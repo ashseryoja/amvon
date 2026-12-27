@@ -11,7 +11,9 @@ import ProFormat
     /// Shows this Look instead of the one on air, to judge it before using it.
     public var look: LookSpec? { didSet { if look != oldValue { refresh(sync: true, animated: false) } } }
     private let context: AppContext
-    private var stacks: [OutputLayer: LayerStack] = [:]
+    private var stacks: [Plane: LayerStack] = [:]
+    /// The announcements bring a picture of their own, which has its place right under their slide.
+    private struct Plane: Hashable { var layer: OutputLayer, isMedia = false; init(_ l: OutputLayer, media: Bool = false) { layer = l; isMedia = media } }
     /// The newest request per layer; an older one that finishes drawing later is dropped.
     private var requests: [OutputLayer: Int] = [:]
     private var bag: Set<AnyCancellable> = []
@@ -19,7 +21,7 @@ import ProFormat
     private var isScheduled = false, clock: Timer?, prepared: String?
     private var size = CGSize.zero, scale = 2.0
     private var sharpen: DispatchWorkItem?
-    private static let order: [OutputLayer] = [.videoInput, .media, .slide, .announcements, .props, .timers, .mask]
+    private static let order: [Plane] = [Plane(.videoInput, media: true), Plane(.media, media: true), Plane(.slide), Plane(.announcements, media: true), Plane(.announcements), Plane(.props), Plane(.timers), Plane(.mask)]
 
     public init(context: AppContext, screenID: UUID, root: CALayer = CALayer()) {
         self.context = context; self.screenID = screenID; self.root = root
@@ -80,13 +82,15 @@ import ProFormat
         func on(_ l: OutputLayer) -> Bool { look.layers.contains(l) }
 
         media(.media, on(.media) ? live.media.map { m in (AnyHashable(m.stamp), m.item.settings, Self.fills(m.item), { self.context.mediaSurfaces?.makeLayer(for: m) }) } : nil, change, animated)
+        media(.announcements, on(.announcements) ? live.announcementMedia.map { m in (AnyHashable(m.stamp), m.item.settings, Self.fills(m.item), { self.context.mediaSurfaces?.makeLayer(for: m) }) } : nil, change, animated)
         media(.videoInput, on(.videoInput) ? live.videoInput.map { id in (AnyHashable(id), MediaOptions(), true, { self.context.mediaSurfaces?.makeLayer(forInput: id) }) } : nil, change, animated)
 
         let theme = ThemeSource.shared.slide(look.theme, in: ws)
         for (layer, s) in [(OutputLayer.slide, live.slide), (.announcements, live.announcement)] {
-            let shown = on(layer) ? s : nil
+            // The style of a screen is meant for the words of the main slides. Announcements look the way they were made.
+            let shown = on(layer) ? s : nil, theme = layer == .slide ? theme : nil, style = layer == .slide ? look.theme : nil
             slides(layer, shown.map { s in
-                [Item(id: [AnyHashable(s.stamp), AnyHashable(look.theme)] as [AnyHashable], step: s.buildStep, transition: Core.Transition.own(s.slide) ?? live.slideTransition) { ThemeSource.shared.apply(theme, to: s.slide) }]
+                [Item(id: [AnyHashable(s.stamp), AnyHashable(style)] as [AnyHashable], step: s.buildStep, transition: Core.Transition.own(s.slide) ?? live.slideTransition) { ThemeSource.shared.apply(theme, to: s.slide) }]
             } ?? [], leaving: live.slideTransition, change, values, sync, animated)
         }
         let props = on(.props) ? live.props.compactMap { id in ws.props.items.first { $0.id == id } } : []
@@ -112,7 +116,7 @@ import ProFormat
     private var propTransitions: [UUID: Core.Transition] = [:], timerTransition = Core.Transition()
 
     private func slides(_ kind: OutputLayer, _ items: [Item], leaving: Core.Transition?, _ change: Core.Transition?, _ values: LiveValues, _ sync: Bool, _ animated: Bool) {
-        guard let stack = stacks[kind] else { return }
+        guard let stack = stacks[Plane(kind)] else { return }
         // Keep what is already there, and correct it in place when only its content changed.
         for i in items {
             guard let n = stack.node(i.id) as? SlideNode else { continue }
@@ -151,7 +155,7 @@ import ProFormat
     private typealias Surface = (id: AnyHashable, options: MediaOptions, solid: Bool, make: () -> CALayer?)
     private var mediaOptions: [OutputLayer: MediaOptions] = [:]
     private func media(_ kind: OutputLayer, _ s: Surface?, _ change: Core.Transition?, _ animated: Bool) {
-        guard let stack = stacks[kind], s?.id != stack.shown.first?.id else { return }
+        guard let stack = stacks[Plane(kind, media: true)], s?.id != stack.shown.first?.id else { return }
         let old = mediaOptions[kind], usual = context.live.mediaTransition
         func timed(_ seconds: Double?) -> Core.Transition { seconds.map { Core.Transition(usual.kind == .cut ? .dissolve : usual.kind, duration: $0) } ?? usual }
         var nodes: [(id: AnyHashable, node: LayerNode)] = []

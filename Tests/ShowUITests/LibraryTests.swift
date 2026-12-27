@@ -1,5 +1,6 @@
 import AppKit
 import ProFormat
+import SwiftUI
 import Testing
 @testable import Core
 @testable import Render
@@ -110,6 +111,23 @@ import Testing
         lib.open(one.url); model.step(1); model.step(1); model.step(1); #expect(live == "b")
         model.options.continuesPlaylist = false; lib.open(items[1], in: list); model.show(model.entries[1]); model.step(1); #expect(live == "b")
     }
+    /// A plan of a song, an announcement and a song: Space, and “next” from a remote, go through all of it.
+    @Test(arguments: [false, true]) func announcementsInThePlan(remote: Bool) throws {
+        let news = try open(song("News", [("V", ["n", "m"])]), in: c); lib.setAnnouncement(true, [news.url]); lib.insert([news.url], in: list, before: items[2].id)
+        var announced: String? { c.live.announcement?.slide.elements.first.map(RichText.plain) }
+        func go(_ d: Int) { if remote { c.commands.run(d > 0 ? .nextSlide : .previousSlide) } else { model.step(d) } }
+        lib.open(items[1], in: list); model.step(1); go(1); #expect(live == "b"); #expect(announced == nil)
+        go(1); #expect(announced == "n"); #expect(live == "b"); #expect(lib.announcedPlace?.item == items[2].id); #expect(lib.shownPlace?.item == items[1].id)
+        go(1); #expect(announced == "m"); go(-1); #expect(announced == "n"); go(1)
+        go(1); #expect(live == "d"); #expect(announced == nil); #expect(lib.shownPlace?.item == items[4].id) // it makes room for the next song
+        go(-1); #expect(announced == "m"); go(-1); go(-1); #expect(live == "b"); #expect(announced == nil)
+    }
+    @Test func anAnnouncementByItselfDoesNotMoveThePlan() throws {
+        let news = try open(song("News", [("V", ["n"])]), in: c); lib.setAnnouncement(true, [news.url]); lib.insert([news.url], in: list, before: nil)
+        lib.open(items[1], in: list); model.show(model.entries[1]); #expect(live == "b")
+        lib.open(items[5], in: list); model.step(1); #expect(c.live.announcement != nil); #expect(lib.shownPlace?.item == items[1].id)
+        lib.open(items[1], in: list); model.step(1); #expect(live == "d"); #expect(c.live.announcement != nil) // the song goes on to its own neighbour
+    }
     @Test func mediaBetweenPresentations() throws {
         let url = try Sample.gradient(c.workspace.mediaURL.appendingPathComponent("m.png")); lib.insert([url], in: list, before: items[2].id)
         lib.open(items[1], in: list); model.show(model.entries[1]); model.step(1)
@@ -169,5 +187,38 @@ import Testing
         _ = try await fill(); c.workspace.reloadLibraries(); let model = ShowModel(c); model.library.query = "every window"
         #expect(await wait { model.library.hits.count == 1 }); model.library.open(model.library.hits[0])
         #expect(model.document?.url.lastPathComponent == "Morning river.pro"); #expect(model.selection == [model.entries[1].id])
+    }
+}
+
+/// Context menus as AppKit would open them.
+@MainActor func contextMenu<V: View>(@ViewBuilder _ content: @escaping () -> V) throws -> [String: NSMenuItem] {
+    let view = NSHostingView(rootView: Color.black.frame(width: 100, height: 100).contentShape(.rect).contextMenu(menuItems: content))
+    let w = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 100, height: 100), styleMask: [.borderless], backing: .buffered, defer: false); w.isReleasedWhenClosed = false; w.contentView = view; view.layoutSubtreeIfNeeded()
+    let click = try #require(NSEvent.mouseEvent(with: .rightMouseDown, location: CGPoint(x: 50, y: 50), modifierFlags: [], timestamp: 0, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+    let m = try #require(view.hitTest(CGPoint(x: 50, y: 50))?.menu(for: click) ?? view.menu(for: click)); m.delegate?.menuNeedsUpdate?(m); m.update()
+    return Dictionary(m.items.map { ($0.title, $0) }, uniquingKeysWith: { a, _ in a })
+}
+@MainActor func choose(_ i: NSMenuItem?) throws { let i = try #require(i); #expect(NSApp.sendAction(try #require(i.action), to: i.target, from: i)) }
+
+@MainActor @Suite struct ContextMenus {
+    let c = temporaryContext(), model: ShowModel, one: PresentationDocument, two: PresentationDocument
+    /// Menus are let go after the test, and still look at their model then.
+    private static var kept: [ShowModel] = []
+    init() throws { model = ShowModel(c); Self.kept.append(model); one = try open(song("One", [("V", ["a", "b"])]), in: c); two = try open(song("Two", [("V", ["c"])]), in: c) }
+
+    @Test func aFileInTheListBecomesAnAnnouncement() throws {
+        let u = one.url; func menu(_ l: [URL]) throws -> [String: NSMenuItem] { let lib = model.library; return try contextMenu { PresentationMenu(library: lib, urls: l) } }
+        var m = try menu([u]); #expect(m["Main slides"]?.state == .on && m["Announcements"]?.state == .off)
+        try choose(m["Announcements"]); #expect(one.content.isAnnouncement); #expect(try ProPresentation(data: Data(contentsOf: u)).isAnnouncement)
+        m = try menu([u]); #expect(m["Main slides"]?.state == .off && m["Announcements"]?.state == .on)
+        m = try menu([u, two.url]); #expect(m["Main slides"]?.state == .off && m["Announcements"]?.state == .off, "some are, some are not")
+        try choose(m["Main slides"]); #expect(!one.content.isAnnouncement && !two.content.isAnnouncement)
+    }
+    @Test func mediaOnASlide() throws {
+        model.attach([MediaItem(name: "v", path: "/nowhere/v.mov", kind: .video)], to: model.entries[0].id); model.rebuild(); let show = model, id = model.entries[0].id
+        let video = try #require(try contextMenu { SlideMenu(model: show, id: id) }["Video"]?.submenu); video.delegate?.menuNeedsUpdate?(video); video.update()
+        let m = Dictionary(video.items.map { ($0.title, $0) }, uniquingKeysWith: { a, _ in a })
+        #expect(m["Loop endlessly"]?.state == .on && m["Play the next one"] == nil); try choose(m["Stretch to fill"]); try choose(m["Play once and hold"])
+        let now = try #require(two.content.cues[0].actions.compactMap(\.mediaItem).first); #expect(now.scaling == .stretch && MediaEnd(now) == .hold)
     }
 }

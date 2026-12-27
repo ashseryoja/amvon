@@ -6,7 +6,11 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// What decides how a cell looks. Cells redraw only when one of these changes.
-struct CellState: Equatable { var selected: Bool, live: Bool, announced: Bool, typed: Bool, mark: ShowModel.Mark? }
+struct CellState: Equatable {
+    var selected: Bool, live: Bool, announced: Bool, typed: Bool, mark: ShowModel.Mark?
+    /// On the screen, on either layer.
+    var onAir: Bool { live || announced }
+}
 
 /// Number, name, label and signs under a slide.
 struct SlideCaption: View, Equatable {
@@ -14,7 +18,7 @@ struct SlideCaption: View, Equatable {
     var body: some View {
         let i = entry.info
         HStack(spacing: DS.Space.s) {
-            Text("\(entry.position + 1)").font(DS.caption.monospacedDigit()).foregroundStyle(state.live ? DS.live : DS.ink3)
+            Text("\(entry.position + 1)").font(DS.caption.monospacedDigit()).foregroundStyle(state.onAir ? DS.live : DS.ink3)
             if entry.opensGroup, !entry.group.name.isEmpty { Text(entry.group.name).font(DS.caption).foregroundStyle(DS.ink2).lineLimit(1) }
             if let l = i.label { Chip(l.text, color: l.color?.ui).lineLimit(1).layoutPriority(1) }
             Spacer(minLength: 0)
@@ -56,11 +60,11 @@ struct SlideCell: View, Equatable {
         VStack(alignment: .leading, spacing: DS.Space.s) {
             Group { if options.style == .text { words } else { Thumb(info: entry.info, theme: theme, backdrop: options.showsMedia, width: options.size, find: find) } }
                 .opacity(entry.info.isEnabled ? 1 : 0.32)
-                .dsCard(selected: state.selected, live: state.live)
+                .dsCard(selected: state.selected, live: state.onAir)
                 // Words begin at the top left, so in the text view the sign moves out of their way.
                 .overlay(alignment: options.style == .text ? .bottomTrailing : .topLeading) {
                     HStack(spacing: 0) {
-                        if state.live { CornerTag("dot.radiowaves.left.and.right", DS.live) } else if state.announced { CornerTag("megaphone.fill", DS.live) }
+                        if state.live { CornerTag("dot.radiowaves.left.and.right", DS.live) }; if state.announced { CornerTag("megaphone.fill", DS.live) }
                         if !entry.info.isEnabled { CornerTag("eye.slash", DS.pressed) }
                     }
                 }
@@ -102,7 +106,7 @@ extension View {
     func slideAccessibility(_ e: SlideEntry, _ f: SlideFacts?, _ s: CellState) -> some View {
         accessibilityElement(children: .ignore)
             .accessibilityLabel("Slide \(e.position + 1), \(e.group.name)\(e.info.label.map { ", \($0.text)" } ?? "")\(f.map { ", \($0.text)" } ?? "")")
-            .accessibilityValue([s.live ? "On air" : nil, e.info.isEnabled ? nil : "Disabled", f?.overflows == true ? "Text does not fit" : nil].compactMap { $0 }.joined(separator: ", "))
+            .accessibilityValue([s.live ? "On air" : nil, s.announced ? "On air as an announcement" : nil, e.info.isEnabled ? nil : "Disabled", f?.overflows == true ? "Text does not fit" : nil].compactMap { $0 }.joined(separator: ", "))
             .accessibilityAddTraits(s.selected ? [.isButton, .isSelected] : .isButton)
     }
 }
@@ -112,10 +116,10 @@ struct SlideRow: View, Equatable {
     var body: some View {
         let i = entry.info, height = min(max(options.size * 0.3, 40), 110)
         HStack(spacing: DS.Space.l) {
-            Text("\(entry.position + 1)").font(DS.caption.monospacedDigit()).foregroundStyle(state.live ? DS.live : DS.ink3).frame(width: 26, alignment: .trailing)
+            Text("\(entry.position + 1)").font(DS.caption.monospacedDigit()).foregroundStyle(state.onAir ? DS.live : DS.ink3).frame(width: 26, alignment: .trailing)
             Capsule().fill(entry.group.color?.ui ?? DS.ink4).frame(width: 3).padding(.vertical, -1)
             Thumb(info: i, theme: theme, backdrop: options.showsMedia, width: height * 16 / 9, find: find).frame(height: height).clipShape(.rect(cornerRadius: DS.Radius.s, style: .continuous))
-                .overlay { RoundedRectangle(cornerRadius: DS.Radius.s, style: .continuous).strokeBorder(state.live ? DS.live : DS.line, lineWidth: state.live ? 2 : 1) }
+                .overlay { RoundedRectangle(cornerRadius: DS.Radius.s, style: .continuous).strokeBorder(state.onAir ? DS.live : DS.line, lineWidth: state.onAir ? 2 : 1) }
             VStack(alignment: .leading, spacing: 3) {
                 if entry.opensGroup { Text(entry.group.name).font(DS.caption).foregroundStyle(DS.ink3) }
                 Text(facts?.text.isEmpty == false ? facts!.text.replacingOccurrences(of: "\n", with: " / ") : "No text").foregroundStyle(facts?.text.isEmpty == false ? DS.ink : DS.ink4).lineLimit(2)
@@ -125,7 +129,7 @@ struct SlideRow: View, Equatable {
             Group { if let k = i.hotKey ?? (entry.opensGroup ? entry.group.key : nil) { KeyBadge(key: k) } }.frame(width: 24)
         }
         .opacity(i.isEnabled ? 1 : 0.4).padding(.horizontal, DS.Space.l).padding(.vertical, 5)
-        .background(state.mark == .onto(entry.id) ? DS.pressed : state.selected ? DS.selected : state.live ? DS.live.opacity(0.14) : .clear, in: .rect(cornerRadius: DS.Radius.m, style: .continuous))
+        .background(state.mark == .onto(entry.id) ? DS.pressed : state.selected ? DS.selected : state.onAir ? DS.live.opacity(0.14) : .clear, in: .rect(cornerRadius: DS.Radius.m, style: .continuous))
         .overlay(alignment: state.mark == .after(entry.id) ? .bottom : .top) { if state.mark == .before(entry.id) || state.mark == .after(entry.id) { Capsule().fill(DS.ink).frame(height: 2) } }
         .overlay(alignment: .trailing) { if !i.isEnabled { Image(systemName: "eye.slash").foregroundStyle(DS.ink3).padding(.trailing, 44) } }
         .contentShape(.rect).slideAccessibility(entry, facts, state)

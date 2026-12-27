@@ -12,7 +12,7 @@ struct SlideMenu: View {
         let ids = model.targets(id), entry = model.entry(id), many = ids.count > 1, infos = model.entries.filter { ids.contains($0.cueID) }.map(\.info)
         if let entry {
             Button("Show now") { model.show(entry) }.disabled(!entry.info.isEnabled)
-            Button("Show as announcement") { model.show(entry, asAnnouncement: true) }.disabled(!entry.info.isEnabled)
+            Button(model.announces ? "Show as main slide" : "Show as announcement") { model.show(entry, asAnnouncement: !model.announces) }.disabled(!entry.info.isEnabled)
             Divider()
             Button("Edit slide") { model.selection = [id]; model.context.ui.mode = "edit" }.disabled(!model.context.ui.entries(.mode).contains { $0.id == "edit" })
             Button("Add slide after") { model.addSlide(after: id) }
@@ -34,6 +34,11 @@ struct SlideMenu: View {
             Menu("Transition") { TransitionChoice(current: entry.info.transition, inherited: "Same as presentation") { model.setTransition($0, ids) } }
             Button("Auto-advance…") { model.present(.advance(ids)) }
             Divider()
+            ForEach(model.media(on: ids), id: \.kind) { m in
+                Menu(m.kind == .image ? (many ? "Pictures on these slides" : "Picture") : m.kind == .audio ? (many ? "Sounds on these slides" : "Sound") : many ? "Videos on these slides" : "Video") {
+                    MediaChoiceMenu(m, inList: false) { model.changeMedia(m.kind, on: ids, $0) }
+                }
+            }
             Menu("Add action") { ActionChoice(model: model, ids: ids) }
             if !infos.allSatisfy(\.badges.isEmpty) {
                 Menu("Actions on this slide") {

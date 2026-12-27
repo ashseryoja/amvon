@@ -19,6 +19,8 @@ import SwiftUI
     @Published private(set) var theme: ThemeLook?
     @Published private(set) var liveID: String?
     @Published private(set) var announcedID: String?
+    /// The presentation on the announcements layer, open or not.
+    @Published private(set) var announcedURL: URL?
     /// The presentation on air when it is not the one being looked at.
     @Published private(set) var liveElsewhere: URL?
     @Published private(set) var problem: Error?
@@ -35,7 +37,7 @@ import SwiftUI
     private(set) var anchor: String?
     private var infos: [String: SlideInfo] = [:]
     private var factKeys: [String: Int] = [:]
-    private var bag: Set<AnyCancellable> = [], docBag: Set<AnyCancellable> = [], liveBag: AnyCancellable?
+    private var bag: Set<AnyCancellable> = [], docBag: Set<AnyCancellable> = [], liveBag: Set<AnyCancellable> = []
     private var work: Task<Void, Never>?
 
     init(_ c: AppContext) {
@@ -47,7 +49,7 @@ import SwiftUI
         store.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &bag)
         c.documents.$current.sink { [weak self] d in self?.open(d) }.store(in: &bag)
         c.live.$slide.map { $0.map { [$0.stamp.uuidString, $0.cueID, "\($0.index)", $0.document?.path ?? ""] } }.removeDuplicates().receive(on: RunLoop.main).sink { [weak self] _ in self?.followLive() }.store(in: &bag)
-        c.live.$announcement.map { $0?.stamp }.removeDuplicates().receive(on: RunLoop.main).sink { [weak self] _ in self?.followLive() }.store(in: &bag)
+        c.live.$announcement.map { $0.map { [$0.stamp.uuidString, "\($0.index)", $0.document?.path ?? ""] } }.removeDuplicates().receive(on: RunLoop.main).sink { [weak self] _ in self?.followLive() }.store(in: &bag)
         Publishers.Merge4(c.live.$lookID.map { _ in () }, c.live.$editedLook.map { _ in () }, c.workspace.looks.$items.map { _ in () }, c.workspace.screens.$items.map { _ in () })
             .debounce(for: .milliseconds(30), scheduler: RunLoop.main).sink { [weak self] in self?.refreshTheme() }.store(in: &bag)
         c.workspace.groupColors.objectWillChange.receive(on: RunLoop.main).sink { [weak self] _ in self?.rebuild() }.store(in: &bag)
@@ -77,15 +79,19 @@ import SwiftUI
         d.$lastError.receive(on: RunLoop.main).sink { [weak self] in self?.problem = $0 }.store(in: &docBag)
         rebuild()
         // The place where the operator will most likely go on.
-        if let id = liveID { selection = [id]; anchor = id; reveal.send(id) }
+        if let id = currentID { selection = [id]; anchor = id; reveal.send(id) }
     }
+    /// The slides of the open presentation go to the announcements layer.
+    var announces: Bool { document?.content.isAnnouncement ?? false }
+    /// The slide on air on the layer this presentation belongs to.
+    var currentID: String? { announces ? announcedID ?? liveID : liveID ?? announcedID }
     func rebuild() {
         guard let d = document else { return }
         entries = Self.entries(d.content, arrangement: d.arrangement, keys: groupKeys, cache: &infos)
         let ids = Set(entries.map(\.id))
         if !selection.isSubset(of: ids) { selection.formIntersection(ids) }
         if let a = anchor, !ids.contains(a) { anchor = nil }
-        followLive(); collectFacts()
+        library.follow(d); followLive(); collectFacts()
     }
     /// Keys of the workspace's groups, for groups without a key of their own.
     private var groupKeys: [String: String] { Dictionary(context.workspace.groupColors.items.compactMap { g in g.key.map { (g.name, $0.uppercased()) } }, uniquingKeysWith: { a, _ in a }) }
@@ -140,19 +146,22 @@ import SwiftUI
         }
         let a = place(live.slide), b = place(live.announcement), other = live.slide?.document.flatMap { $0 == here ? nil : $0 }
         if a != liveID { liveID = a; if let a { reveal.send(a) } }
-        if b != announcedID { announcedID = b }
+        if b != announcedID { announcedID = b; if announces, let b { reveal.send(b) } }
         if other != liveElsewhere { liveElsewhere = other }
-        if let d = live.slide?.document { watch(d) } else { liveBag = nil; watched = nil }
+        if live.announcement?.document != announcedURL { announcedURL = live.announcement?.document }
+        watch(Set([live.slide?.document, live.announcement?.document].compactMap { $0 }))
     }
-    private var watched: URL?
-    /// Keeps the slide on air right while its presentation is edited: its number, its neighbours and, if wanted, its picture.
-    private func watch(_ url: URL) {
-        guard watched != url, let d = context.documents.opened(url) else { return }
-        watched = url
-        liveBag = Publishers.Merge(d.$content.dropFirst().map { _ in () }, d.$arrangement.dropFirst().map { _ in () }).receive(on: RunLoop.main).sink { [weak self, weak d] in if let d { self?.reconcile(d) } }
+    private var watched: Set<URL> = []
+    /// Keeps the slides on air right while their presentation is edited: the number, the neighbours and, if wanted, the picture.
+    private func watch(_ urls: Set<URL>) {
+        guard watched != urls else { return }
+        let docs = urls.compactMap(context.documents.opened)
+        watched = Set(docs.map(\.url)); liveBag = []
+        for d in docs { Publishers.Merge(d.$content.dropFirst().map { _ in () }, d.$arrangement.dropFirst().map { _ in () }).receive(on: RunLoop.main).sink { [weak self, weak d] in if let d { self?.reconcile(d) } }.store(in: &liveBag) }
     }
-    func reconcile(_ d: PresentationDocument) {
-        guard var s = context.live.slide, s.document == d.url else { return }
+    func reconcile(_ d: PresentationDocument) { reconcile(d, \.slide); reconcile(d, \.announcement) }
+    private func reconcile(_ d: PresentationDocument, _ layer: ReferenceWritableKeyPath<LiveState, LiveSlide?>) {
+        guard var s = context.live[keyPath: layer], s.document == d.url else { return }
         let seq = d.sequence()
         guard let i = seq.indices.filter({ seq[$0].cue.id.key == s.cueID.key }).min(by: { abs($0 - s.index) < abs($1 - s.index) }) else { return }
         let old = s
@@ -162,26 +171,30 @@ import SwiftUI
             new.raw.set(5, message: s.slide.raw.message(5))
             if new != s.slide { new.raw.set(5, message: Self.cut); s.slide = new; s.stamp = UUID() }
         }
-        if s != old { context.live.slide = s }
+        if s != old { context.live[keyPath: layer] = s }
     }
     private static let cut: WireMessage = { var s = ProSlide(size: ProSize(16, 9)); s.transition = Core.Transition(.cut, duration: 0); return s.raw.message(5) ?? WireMessage() }()
 
     // MARK: Showing
-    @discardableResult func show(_ e: SlideEntry, asAnnouncement: Bool = false) -> Bool {
+    /// The slide goes to the layer its presentation belongs to; `asAnnouncement` decides otherwise for this once.
+    @discardableResult func show(_ e: SlideEntry, asAnnouncement: Bool? = nil) -> Bool {
         guard let d = document, e.info.isEnabled else { NSSound.beep(); return false }
-        library.noteShown(d)
+        let own = d.content.isAnnouncement, asAnnouncement = asAnnouncement ?? own
+        library.noteShown(announced: asAnnouncement)
         // Recorders of timelines and macros listen to commands, and a click is one.
-        if !asAnnouncement { context.commands.performed.send(.slide(presentation: d.url.path, cue: e.cueID)) }
+        if asAnnouncement == own { context.commands.performed.send(.slide(presentation: d.url.path, cue: e.cueID)) }
         return context.commands.show(cue: e.cueID, in: d, position: e.position, asAnnouncement: asAnnouncement)
     }
-    func showSelected(asAnnouncement: Bool = false) {
+    func showSelected(asAnnouncement: Bool? = nil) {
         guard let e = entries.first(where: { selection.contains($0.id) }) ?? entries.first(where: \.info.isEnabled) else { return }
         show(e, asAnnouncement: asAnnouncement)
     }
     /// Space and arrows. They follow the operator: a newly opened presentation starts, instead of the old one going on.
     func step(_ d: Int) {
         typed = ""
-        guard let doc = document, context.live.slide?.document != doc.url, !library.isBetweenPresentations else { step(live: d); return }
+        guard let doc = document, !library.isBetweenPresentations else { step(live: d); return }
+        if doc.content.isAnnouncement { if context.live.announcement?.document == doc.url { library.step(announcement: doc, d); return } }
+        else if context.live.slide?.document == doc.url { step(live: d); return }
         guard d > 0 else { return }
         let start = selection.count == 1 ? entries.firstIndex { selection.contains($0.id) } ?? 0 : 0
         if let e = entries[min(start, entries.count)...].first(where: \.info.isEnabled) { select(e.id); show(e) } else { step(live: d) }
@@ -189,10 +202,10 @@ import SwiftUI
     private func step(live d: Int) { context.commands.run(d > 0 ? .nextSlide : .previousSlide) }
     /// A letter or digit key: slides with that key first, then groups, each time the next one after the current place.
     @discardableResult func press(_ key: String) -> Bool {
-        let now = entries.first { $0.id == liveID }?.position ?? -1
+        let now = entries.first { $0.id == currentID }?.position ?? -1
         func next(_ list: [SlideEntry]) -> SlideEntry? { list.first { $0.position > now } ?? list.first }
         let slides = entries.filter { $0.info.hotKey == key && $0.info.isEnabled }
-        let current = entries.first { $0.id == liveID }?.group.occurrence
+        let current = entries.first { $0.id == currentID }?.group.occurrence
         let groups = entries.filter { $0.group.key == key && $0.info.isEnabled }
         let starts = Dictionary(grouping: groups, by: \.group.occurrence).values.compactMap { $0.min { $0.position < $1.position } }.sorted { $0.position < $1.position }
         guard let e = next(slides) ?? starts.first(where: { $0.group.occurrence > (current ?? -1) }) ?? starts.first else { return false }
@@ -248,7 +261,7 @@ import SwiftUI
 
     func addSlide(after id: String? = nil) {
         guard let d = document else { return }
-        let near = id.flatMap(entry)?.cueID ?? lastSelected ?? entries.first { $0.id == liveID }?.cueID ?? entries.last?.cueID
+        let near = id.flatMap(entry)?.cueID ?? lastSelected ?? entries.first { $0.id == currentID }?.cueID ?? entries.last?.cueID
         let size = near.flatMap { d.content.cue($0)?.slide?.size } ?? options.slideSize, cue = ProCue.blank(size: size)
         edit("Add slide") { p in let s = p.spot(after: near); p.insertSlides([cue], at: s) }
         selectCues([cue.id])
@@ -333,6 +346,26 @@ import SwiftUI
     func removeAction(_ id: String, from cue: String) { edit("Remove action") { $0.change([cue]) { c in c.actions = c.actions.filter { $0.id != id } } } }
     func removeActions(_ ids: Set<String>) { edit("Remove actions") { $0.change(ids) { c in c.actions = c.actions.filter { $0.kind == .slide || $0.kind == .slideDestination } } } }
     func toggleAction(_ id: String, in cue: String) { edit("Switch action") { $0.change([cue]) { c in c.actions = c.actions.map { a in guard a.id == id else { return a }; var b = a; b.isEnabled.toggle(); return b } } } }
+    /// The first picture, video or sound of each kind that these slides bring along, with the settings that count: those of the bin, if the file is in it.
+    func media(on ids: Set<String>) -> [MediaItem] {
+        var out: [MediaItem] = []
+        for a in entries.lazy.filter({ ids.contains($0.cueID) }).flatMap(\.info.cue.actions) { if let i = a.mediaItem, !out.contains(where: { $0.kind == i.kind }) { out.append(binItem(i.path) ?? i) } }
+        return out
+    }
+    /// Size and end of the media of one kind on these slides. The bin has the last word on its files, so it changes with them; and so does what is on air.
+    func changeMedia(_ kind: MediaItem.Kind, on ids: Set<String>, _ f: @escaping (inout MediaItem) -> Void) {
+        var paths: Set<String> = []
+        edit("Change media") { $0.change(ids) { c in c.actions = c.actions.map { a in guard var i = a.mediaItem, i.kind == kind else { return a }; paths.insert(i.path); f(&i); var b = a; b.writeMediaChoices(i); return b } } }
+        changeBin(paths, f)
+    }
+    private func here(_ path: String) -> String { findMedia(URL(fileURLWithPath: path))?.standardizedFileURL.path ?? path }
+    func binItem(_ path: String) -> MediaItem? { let p = here(path); return context.workspace.media.items.lazy.filter { $0.dj == nil }.flatMap(\.items).first { $0.path == path || $0.path == p } }
+    func changeBin(_ paths: Set<String>, _ f: (inout MediaItem) -> Void) {
+        let all = paths.union(paths.map(here)); var lists = context.workspace.media.items
+        for p in lists.indices where lists[p].dj == nil { for i in lists[p].items.indices where all.contains(lists[p].items[i].path) { f(&lists[p].items[i]) } }
+        if lists != context.workspace.media.items { context.workspace.media.items = lists }
+        for layer in [\LiveState.media, \.announcementMedia, \.audio] { if var m = context.live[keyPath: layer], all.contains(m.item.path) { f(&m.item); if m.item != context.live[keyPath: layer]?.item { context.live[keyPath: layer]?.item = m.item } } }
+    }
     /// Pictures, videos and sounds. Several files go to the following slides, one each.
     @discardableResult func attach(_ items: [MediaItem], to id: String) -> Bool {
         guard let start = entry(id), !items.isEmpty else { return false }

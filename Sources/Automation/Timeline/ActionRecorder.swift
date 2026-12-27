@@ -17,7 +17,7 @@ import ProFormat
     init(_ c: AppContext) {
         context = c
         c.commands.performed.sink { [weak self] in self?.add(.ran($0)) }.store(in: &bag)
-        c.didShow.sink { [weak self] d, cue in self?.add(.shown(document: d.url, cue: cue, position: c.live.slide?.cueID == cue.id ? c.live.slide?.index : nil)) }.store(in: &bag)
+        c.didShow.sink { [weak self] d, cue in self?.add(.shown(document: d.url, cue: cue, position: [c.live.slide, c.live.announcement].compactMap { $0 }.first { $0.document == d.url && $0.cueID == cue.id }?.index)) }.store(in: &bag)
     }
     private func add(_ e: Event) {
         guard !isMuted else { return }

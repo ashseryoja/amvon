@@ -134,7 +134,7 @@ import ProFormat
              "version": s.cue.slide.map { Thumbnails.version(s.cue, $0) } ?? "", "media": s.cue.actions.contains { $0.isEnabled && $0.media != nil }]
         }
         let size = d.content.cues.lazy.compactMap(\.slide).first?.size ?? ProSize(1920, 1080)
-        return ["id": id, "name": d.url.deletingPathExtension().lastPathComponent, "width": size.width, "height": size.height, "slides": slides]
+        return ["id": id, "name": d.url.deletingPathExtension().lastPathComponent, "width": size.width, "height": size.height, "announcement": d.content.isAnnouncement, "slides": slides]
     }
     private func controls() -> [String: Any] {
         let ws = context.workspace

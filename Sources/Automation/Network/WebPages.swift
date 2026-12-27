@@ -174,13 +174,13 @@ enum WebPages {
       for(const s of p.slides){
         if(s.group!==group){group=s.group;const dot=h('i');dot.style.background=s.color||'#555';grid.append(h('div',{class:'group'},dot,group||'Slides'))}
         const img=h('img',{src:`/api/v1/presentations/${p.id}/slides/${encodeURIComponent(s.slide)}/thumbnail?width=420&v=${s.version}`,loading:'lazy',alt:s.text||'Slide without text'});img.style.aspectRatio=p.width+'/'+p.height;
-        grid.append(h('button',{class:'slide'+(s.enabled?'':' off'),color:s.color||'#555','data-at':s.position,'data-slide':s.slide,disabled:!control()||!s.enabled,onclick:()=>{follow=true;send('trigger',{presentation:p.id,slide:s.slide,position:s.position})}},img,h('span',null,String(s.position+1),h('em',null,s.label))));
+        grid.append(h('button',{class:'slide'+(s.enabled?'':' off'),color:s.color||'#555','data-at':s.position,'data-slide':s.slide,disabled:!control()||!s.enabled,onclick:()=>{follow=!p.announcement;send('trigger',{presentation:p.id,slide:s.slide,position:s.position})}},img,h('span',null,String(s.position+1),h('em',null,s.label))));
       }
       parts.jump=h('button',{class:'chip',onclick:()=>{follow=true;load(state.live.slide.presentation)}},'Go to what is on air');parts.place=h('div',{class:'place'},h('h1',null,p.name),parts.jump);
       parts.view.replaceChildren(parts.place,grid);touched=0;mark(true);
     }
     function mark(jump){
-      if(tab!=='slides'||!shown)return;const s=state.live?.slide,here=s&&s.presentation===shown.id;if(parts.place){parts.place.hidden=!!here;parts.jump.hidden=!s||!!here}
+      if(tab!=='slides'||!shown)return;const main=state.live?.slide,over=state.live?.announcement,s=over&&over.presentation===shown.id&&main?.presentation!==shown.id?over:main,here=s&&s.presentation===shown.id;if(parts.place){parts.place.hidden=!!here;parts.jump.hidden=!s||!!here}
       parts.view.querySelectorAll('.slide').forEach(b=>{const at=+b.dataset.at,on=here&&at===s.position&&b.dataset.slide===s.slide;b.classList.toggle('live',!!on);b.setAttribute('aria-pressed',on?'true':'false');b.classList.toggle('next',!!here&&at===s.position+1);
         if(on&&Date.now()-touched>4000){const t=touched;b.scrollIntoView({block:'center',behavior:jump||calm.matches?'auto':'smooth'});setTimeout(()=>{touched=t},700)}});
     }

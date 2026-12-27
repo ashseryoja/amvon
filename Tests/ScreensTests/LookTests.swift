@@ -32,6 +32,22 @@ import ProFormat
         }
         #expect(!controller.isEdited || controller.current.transition.kind == .cut)
     }
+    /// From below: background, words, picture of the announcements, their words.
+    @Test func announcementsBringTheirOwnPicture() throws {
+        final class Colours: MediaSurfaceProvider {
+            func makeLayer(for m: LiveMedia) -> CALayer? { let l = CALayer(); l.backgroundColor = CGColor(srgbRed: m.item.name == "back" ? 1 : 0, green: m.item.name == "back" ? 0 : 1, blue: 0, alpha: 1); return l }
+            func makeLayer(forInput id: UUID) -> CALayer? { nil }
+        }
+        let c = temporaryContext(), b = try Bench(c), id = c.workspace.screens.items[0].id, surfaces = Colours(); c.mediaSurfaces = surfaces; c.live.mediaTransition = .init(.cut)
+        let l = LookController(c, preferences: Store(c.workspace.root.appendingPathComponent("p.json"), defaults: [ScreensPreferences()])); l.editLive { $0.transition = .init(.cut) }
+        c.live.media = LiveMedia(MediaItem(name: "back", path: "/a.png", kind: .image)); b.put(makeSlide([colorBox(ProRect(0, 0, 960, 1080), blue)]))
+        func at(_ x: Double) throws -> ProColor { b.picture.refresh(animated: true); return try b.pixels(after: 0.6).at(x, 540) }
+        #expect(try at(400).b > 0.8); #expect(try at(1500).r > 0.8)
+        c.live.announcementMedia = LiveMedia(MediaItem(name: "own", path: "/b.png", kind: .image)); #expect(try at(400).g > 0.8); #expect(try at(1500).g > 0.8)
+        c.live.announcement = LiveSlide(document: nil, cueID: "a", slide: makeSlide([colorBox(ProRect(960, 0, 960, 1080), blue)])); #expect(try at(400).g > 0.8); #expect(try at(1500).b > 0.8)
+        l.editLive { var s = $0.screen(id); s.layers.remove(.announcements); $0.screens[id] = s }; #expect(try at(400).b > 0.8); #expect(try at(1500).r > 0.8)
+        l.editLive { var s = $0.screen(id); s.layers.insert(.announcements); $0.screens[id] = s }; c.commands.run(.clear(.announcements)); #expect(try at(400).b > 0.8); #expect(try at(1500).r > 0.8)
+    }
     @Test func liveChangesDoNotTouchTheSavedLook() {
         let c = temporaryContext(), l = LookController(c, preferences: Store(c.workspace.root.appendingPathComponent("p.json"), defaults: [ScreensPreferences()])), id = c.workspace.screens.items[0].id, saved = c.workspace.looks.items[0]
         l.editLive { $0.screens[id] = { var s = LookSpec.Screen(); s.layers = [.media]; return s }() }

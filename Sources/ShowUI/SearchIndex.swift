@@ -16,6 +16,7 @@ actor SearchIndex {
     private struct Slide { var cue: String; var text: String; var folded: String }
     private struct Entry { var stamp: Date; var size: Int; var name: String; var folded: String; var slides: [Slide] }
     private var entries: [URL: Entry] = [:]
+    private var layers: [URL: (stamp: Date, size: Int, announces: Bool)] = [:]
     private(set) var isComplete = false
     var count: Int { entries.count }
 
@@ -25,6 +26,20 @@ actor SearchIndex {
         for u in s.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil).unicodeScalars {
             if CharacterSet.alphanumerics.contains(u) { if gap, !out.isEmpty { out.append(" ") }; gap = false; out.unicodeScalars.append(u) }
             else if u != "'" && u != "’" && u != "ʼ" { gap = true }
+        }
+        return out
+    }
+    /// Which of these files belong to the announcements. Quick: it opens a file without reading its slides, and only when it changed.
+    func announcements(_ urls: [URL]) -> Set<URL> {
+        var out: Set<URL> = []
+        for url in urls {
+            guard let v = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey]), let stamp = v.contentModificationDate else { continue }
+            let size = v.fileSize ?? 0
+            if layers[url]?.stamp != stamp || layers[url]?.size != size {
+                let on = autoreleasepool { (try? Data(contentsOf: url, options: .mappedIfSafe)).map(ProPresentation.isAnnouncement) ?? false }
+                layers[url] = (stamp, size, on)
+            }
+            if layers[url]?.announces == true { out.insert(url.standardizedFileURL) }
         }
         return out
     }

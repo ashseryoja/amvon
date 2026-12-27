@@ -66,7 +66,7 @@ import Core
     func resolved(_ m: MediaItem) -> MediaItem {
         if var i = item(m.id) { i.isForeground = m.isForeground; return i }
         let path = catalog.url(m)?.standardizedFileURL.path ?? m.path
-        if let i = all.lazy.filter({ $0.dj == nil }).flatMap(\.items).first(where: { $0.path == m.path || $0.path == path }), i.kind == m.kind { return i }
+        if var i = all.lazy.filter({ $0.dj == nil }).flatMap(\.items).first(where: { $0.path == m.path || $0.path == path }), i.kind == m.kind { i.isForeground = m.isForeground; return i }
         var out = m
         // An unknown sound is an effect or a track that belongs to a slide: once is enough.
         if m.kind == .audio, m.playback == .loop, m.options == nil { out.playback = .stop }

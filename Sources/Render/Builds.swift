@@ -70,4 +70,10 @@ extension Core.Transition {
         live.slide?.buildStep += 1
         return true
     }
+    /// The same for the slide of the announcements.
+    public static func advanceAnnouncement(_ live: LiveState) -> Bool {
+        guard let s = live.announcement, s.buildStep < BuildSchedule(s.slide).clicks else { return false }
+        live.announcement?.buildStep += 1
+        return true
+    }
 }

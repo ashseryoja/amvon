@@ -81,7 +81,7 @@ struct ArrangementEditor: View {
         }.padding(.horizontal, DS.Space.xl).padding(.vertical, DS.Space.l)
     }
     private func playing(_ i: Int, _ p: ProPresentation, _ order: [String]) -> Bool {
-        guard let now = model.entries.first(where: { $0.id == model.liveID })?.group.occurrence else { return false }
+        guard let now = model.entries.first(where: { $0.id == model.currentID })?.group.occurrence else { return false }
         return order.indices.filter { p.groupIndex(order[$0]) != nil }.dropFirst(now).first == i
     }
 }

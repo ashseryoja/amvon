@@ -269,7 +269,7 @@ public enum ProPresenterConfig {
             guard p.int(3) != 4, p.int(3) != 2 else { return }
             if p.has(14) || p.int(3) == 3 { out.notes.append("Playlist “\(name)” follows a folder on disk. Only the items it had were copied.") }
             let announced = (p.message(13)?.messages(1) ?? []).filter { $0.message(4)?.int(3) == 1 }.count
-            if announced > 0 { out.notes.append("Playlist “\(name)”: \(plural(announced, "presentation")) \(announced == 1 ? "is" : "are") set to play on the announcements layer in ProPresenter. Amvon playlists do not store this.") }
+            if announced > 0 { out.notes.append("Playlist “\(name)”: \(plural(announced, "presentation")) \(announced == 1 ? "is" : "are") set to play on the announcements layer. Amvon keeps this in the presentation itself; right-click one to change it.") }
             var t = PlaylistTree(name: name, folder: path.isEmpty ? nil : path.joined(separator: "/"), id: uuid(p.message(1)), items: [])
             for i in p.message(13)?.messages(1) ?? [] { if let e = entry(i, name, &out.notes) { t.items.append(e) } }
             out.items.append(t)

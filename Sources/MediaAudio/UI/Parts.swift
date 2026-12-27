@@ -12,11 +12,8 @@ extension MediaItem {
     func playingTime(of duration: Double) -> Double { max(0, min(outPoint ?? duration, duration) - inPoint) }
 }
 
-extension MediaScaling {
-    var title: String { switch self { case .fit: "Fit"; case .fill: "Fill"; case .stretch: "Stretch"; case .fitWithBlur: "Fit, blurred edges" } }
-}
 extension PlaybackMode {
-    var title: String { switch self { case .stop: "Stop at the end"; case .loop: "Loop"; case .next: "Play the next one" } }
+    var title: String { switch self { case .stop: "Play once and hold"; case .loop: "Loop"; case .next: "Play the next one" } }
     var symbol: String { switch self { case .stop: "arrow.right.to.line"; case .loop: "repeat"; case .next: "text.line.first.and.arrowtriangle.forward" } }
 }
 extension Core.Transition.Kind {

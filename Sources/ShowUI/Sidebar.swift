@@ -155,11 +155,11 @@ private struct NameFilter: View {
 private struct PresentationRows: View {
     @ObservedObject var library: LibraryModel
     /// Which presentation is open and which is on air: all that a row shows of the slides.
-    private struct Marks: Equatable { var open: URL?, live: URL? }
+    private struct Marks: Equatable { var open: URL?, live: URL?, announced: URL? }
     @StateObject private var marks: Part<Marks>
     init(library: LibraryModel, show: ShowModel) {
         self.library = library
-        _marks = StateObject(wrappedValue: Part(show) { s in Marks(open: s.document?.url.standardizedFileURL, live: (s.liveElsewhere ?? (s.liveID == nil ? nil : s.document?.url))?.standardizedFileURL) })
+        _marks = StateObject(wrappedValue: Part(show) { s in Marks(open: s.document?.url.standardizedFileURL, live: (s.liveElsewhere ?? (s.liveID == nil ? nil : s.document?.url))?.standardizedFileURL, announced: s.announcedURL?.standardizedFileURL) })
     }
     var body: some View {
         let order = library.visible.map(\.path)
@@ -178,14 +178,27 @@ private struct PresentationRows: View {
         let here = u.standardizedFileURL
         return HStack(spacing: DS.Space.s) {
             Text(u.deletingPathExtension().lastPathComponent).lineLimit(1).truncationMode(.middle); Spacer(minLength: 0)
-            if marks.value.live == here { Circle().fill(DS.live).frame(width: 7, height: 7).help("On air").accessibilityLabel("On air") }
+            AirMarks(live: marks.value.live == here, announced: marks.value.announced == here, isAnnouncement: library.announcements.contains(here))
         }.dsRow(selected: library.picked.contains(u.path) || (library.picked.isEmpty && marks.value.open == here))
+    }
+}
+/// At the end of a row: a megaphone for announcements, and in red what is on the screen.
+struct AirMarks: View {
+    let live: Bool, announced: Bool, isAnnouncement: Bool
+    var body: some View {
+        if announced || isAnnouncement {
+            let t = announced ? "On air as an announcement" : "Announcement: plays over the main slides"
+            Image(systemName: announced ? "megaphone.fill" : "megaphone").font(DS.caption).foregroundStyle(announced ? DS.live : DS.ink3).help(t).accessibilityLabel(t)
+        }
+        if live { Circle().fill(DS.live).frame(width: 7, height: 7).help("On air").accessibilityLabel("On air") }
     }
 }
 struct PresentationMenu: View {
     let library: LibraryModel, urls: [URL]
     var body: some View {
         if urls.count == 1 { Button("Open") { library.open(urls[0]) }; Button("Rename…") { library.rename(urls[0]) } }
+        LayerChoice(library: library, urls: urls)
+        Divider()
         Button("Duplicate") { library.duplicate(urls) }
         Menu("Move to library") { ForEach(library.libraries.filter { l in !urls.allSatisfy { $0.deletingLastPathComponent().standardizedFileURL == l.url.standardizedFileURL } }) { l in Button(l.name) { library.move(urls, to: l) } } }
         Menu("Add to playlist") { if library.playlists.isEmpty { Text("No playlists yet") }; ForEach(library.playlists) { p in Button(p.name) { library.insert(urls, in: p.id) } } }
@@ -213,7 +226,7 @@ private struct PlaylistRows: View {
         let order = list.items.map(\.id.uuidString)
         ScrollView { LazyVStack(spacing: 2) {
             ForEach(list.items) { i in
-                Button { if library.pick(i.id.uuidString, in: order, NSEvent.modifierFlags) { library.open(i, in: list.id) } } label: { PlaylistRow(item: i, selected: library.picked.contains(i.id.uuidString), open: library.openPlace?.item == i.id && library.openPlace?.playlist == list.id, shown: library.shownPlace?.item == i.id && (show.context.live.slide != nil || library.isBetweenPresentations), isMissing: isMissing(i)) }.buttonStyle(.plain)
+                Button { if library.pick(i.id.uuidString, in: order, NSEvent.modifierFlags) { library.open(i, in: list.id) } } label: { PlaylistRow(item: i, selected: library.picked.contains(i.id.uuidString), open: library.openPlace?.item == i.id && library.openPlace?.playlist == list.id, shown: library.shownPlace?.item == i.id && (show.context.live.slide != nil || library.isBetweenPresentations), announced: library.announcedPlace?.item == i.id && show.announcedURL != nil, isAnnouncement: announces(i), isMissing: isMissing(i)) }.buttonStyle(.plain)
                     .overlay(alignment: .top) { if target == i.id { Capsule().fill(DS.ink).frame(height: 2).offset(y: -2) } }
                     .onDrag { NSItemProvider(object: i.id.uuidString as NSString) }
                     .onDrop(of: [.fileURL, DropTypes.media, .text], isTargeted: Binding { target == i.id } set: { target = $0 ? i.id : target == i.id ? nil : target }) { take($0, before: i.id) }
@@ -222,6 +235,7 @@ private struct PlaylistRows: View {
             Color.clear.frame(height: 36).overlay(alignment: .top) { if atEnd { Capsule().fill(DS.ink).frame(height: 2) } }.contentShape(.rect).onDrop(of: [.fileURL, DropTypes.media, .text], isTargeted: $atEnd) { take($0, before: nil) }
         }.padding(DS.Space.s) }
     }
+    private func announces(_ i: PlaylistItem) -> Bool { if case .presentation(let p, _) = i.content { library.isAnnouncement(URL(fileURLWithPath: p)) } else { false } }
     private func isMissing(_ i: PlaylistItem) -> Bool {
         switch i.content { case .presentation(let p, _): !FileManager.default.fileExists(atPath: p); case .media(let p): show.findMedia(URL(fileURLWithPath: p)) == nil; default: false }
     }
@@ -239,7 +253,12 @@ private struct PlaylistRows: View {
     @ViewBuilder private func menu(_ i: PlaylistItem) -> some View {
         let ids: Set<UUID> = library.picked.contains(i.id.uuidString) ? Set(library.picked.compactMap(UUID.init)) : [i.id]
         Button("Rename…") { library.renameItem(i, in: list.id) }
-        if case .presentation(let path, _) = i.content { Button("Show in Finder") { library.reveal([URL(fileURLWithPath: path)]) } }
+        if case .presentation(let path, _) = i.content {
+            Button("Show in Finder") { library.reveal([URL(fileURLWithPath: path)]) }
+            LayerChoice(library: library, urls: list.items.compactMap { if ids.contains($0.id), case .presentation(let p, _) = $0.content, FileManager.default.fileExists(atPath: p) { URL(fileURLWithPath: p) } else { nil } })
+            Divider()
+        }
+        if case .media(let path) = i.content, let m = show.binItem(path) { MediaChoiceMenu(m) { show.changeBin([path], $0) }; Divider() }
         if case .header(let c) = i.content { Menu("Colour") { ForEach(show.context.workspace.groupColors.items, id: \.self) { g in Button { library.update(list.id) { p in if let k = p.items.firstIndex(where: { $0.id == i.id }) { p.items[k].content = .header(g.color) } } } label: { Label { Text(g.name) } icon: { if g.color == c { Image(systemName: "checkmark") } else { swatch(g.color) } } } } } }
         Menu("Insert before") { AddToPlaylist(library: library, list: list.id, before: i.id) }
         Divider()
@@ -247,7 +266,7 @@ private struct PlaylistRows: View {
     }
 }
 private struct PlaylistRow: View {
-    let item: PlaylistItem, selected: Bool, open: Bool, shown: Bool, isMissing: Bool
+    let item: PlaylistItem, selected: Bool, open: Bool, shown: Bool, announced: Bool, isAnnouncement: Bool, isMissing: Bool
     var body: some View {
         if case .header(let c) = item.content {
             HStack(spacing: DS.Space.s) { Capsule().fill(c.ui).frame(width: 3, height: 14); Text(item.name).font(DS.caption.weight(.medium)).foregroundStyle(DS.ink2).lineLimit(1); Spacer(minLength: 0) }
@@ -258,7 +277,7 @@ private struct PlaylistRow: View {
                 Text(item.name).foregroundStyle(isPlaceholder || isMissing ? DS.ink3 : selected || open ? DS.ink : DS.ink2).italic(isPlaceholder).lineLimit(1)
                 Spacer(minLength: 0)
                 if isMissing { Text("Missing").font(DS.caption).foregroundStyle(DS.warn) }
-                if shown { Circle().fill(DS.live).frame(width: 7, height: 7).help("On air").accessibilityLabel("On air") }
+                AirMarks(live: shown, announced: announced, isAnnouncement: isAnnouncement)
             }.dsRow(selected: selected || open)
         }
     }

@@ -42,6 +42,7 @@ import ProFormat
         ui.addMenu("Media", "Next marker in audio", key: "m", modifiers: a) { [weak e] in e?.jumpToNextMarker(on: .audio) }
         ui.addMenu("Media", "Edit selected media…", key: "i", modifiers: v) { [weak e] in if let id = media.anchor ?? audio.anchor { e?.inspect(id) } else { ui.openWindow("media-inspector") } }
         model.keys.start()
+        ui.addMenu("Media", "Show or hide the list of playlists", key: "m", modifiers: [.command, .control]) { [weak e] in e?.settings.value.hidesLists.toggle() }
         ui.addMenu("Media", "Find missing files…", modifiers: []) { [weak e] in e?.locateAll() }
         ui.addMenu("Media", "Start or stop recording", key: "r", modifiers: v) { [weak e] in e.map { _ = $0.context.commands.run(.record($0.recorder.phase != .recording)) } }
     }

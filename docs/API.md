@@ -41,7 +41,7 @@ Errors look like `{"error": "There is no such slide"}` with a fitting status: `4
 | `/api/v1/libraries/{id}?search=text` | `presentations`: `id`, `name` |
 | `/api/v1/playlists` | `playlists`: `id`, `name`, `folder`, `items` |
 | `/api/v1/playlists/{id}` | One playlist. An item has `id`, `name`, `kind` (`header`, `presentation`, `media`, `placeholder`), and `color` or `presentation`; `presentation` is null when the file is not in a library |
-| `/api/v1/presentations/{id}` | `name`, `width`, `height` and `slides` in running order: `slide` (identifier), `position` from 0, `label`, `group`, `color`, `text`, `enabled`, `media`, `version` |
+| `/api/v1/presentations/{id}` | `name`, `width`, `height`, `announcement` (true when its slides play on the announcements layer) and `slides` in running order: `slide` (identifier), `position` from 0, `label`, `group`, `color`, `text`, `enabled`, `media`, `version` |
 | `/api/v1/presentations/{id}/slides/{slide}/thumbnail?width=320` | JPEG, 80 to 1280 pixels wide, with `ETag` |
 | `/api/v1/controls` | Names and identifiers of `timers`, `props`, `macros`, `looks`, `stageLayouts`, `media` |
 

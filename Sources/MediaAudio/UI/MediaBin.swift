@@ -37,6 +37,7 @@ struct MediaBin: View {
     @State private var removing: MediaPlaylist?
     @State private var target: UUID?
     @FocusState private var focused: Bool
+    @Environment(\.accessibilityReduceMotion) private var still
     init(_ e: MediaEngine, _ m: BinModel) { engine = e; store = e.context.workspace.media; settings = e.settings; catalog = e.catalog; live = e.context.live; model = m; _onAir = StateObject(wrappedValue: Part(e.context.live) { OnAir(media: $0.media?.item.id, input: $0.videoInput, transition: $0.mediaTransition) }) }
 
     private var lists: [MediaPlaylist] { engine.library.playlists(audio: false) }
@@ -48,14 +49,14 @@ struct MediaBin: View {
     }
     var body: some View {
         HStack(spacing: 0) {
-            column.frame(width: 176)
-            Hairline(vertical: true)
+            if !settings.value.hidesLists { HStack(spacing: 0) { column.frame(width: 176); Hairline(vertical: true) }.transition(.move(edge: .leading).combined(with: .opacity)) }
             VStack(spacing: 0) {
                 header
                 if engine.notice != nil { NoticeBar(engine: engine) }
                 content
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .clipped().animation(still ? nil : DS.Motion.base, value: settings.value.hidesLists)
         .confirmationDialog("Delete the playlist “\(removing?.name ?? "")”?", isPresented: Binding { removing != nil } set: { if !$0 { removing = nil } }, presenting: removing) { p in
             Button("Delete playlist", role: .destructive) { engine.library.removePlaylist(p.id); if model.playlist == p.id { model.playlist = nil } }
         } message: { _ in Text("The files stay on disk.") }
@@ -65,7 +66,7 @@ struct MediaBin: View {
     // MARK: Playlists
     private var column: some View {
         VStack(spacing: 0) {
-            PanelHeader("Media") { IconButton("plus", "New playlist") { let id = engine.library.addPlaylist("Playlist", audio: false, folder: current?.folder); model.playlist = id; renaming = id } }
+            PanelHeader("Media") { IconButton("plus", "New playlist", action: addPlaylist) }
             ScrollView {
                 LazyVStack(spacing: 1) {
                     row(nil, "All media", "square.grid.2x2")
@@ -78,6 +79,7 @@ struct MediaBin: View {
             }
         }
     }
+    private func addPlaylist() { let id = engine.library.addPlaylist("Playlist", audio: false, folder: current?.folder); model.playlist = id; renaming = id }
     private func row(_ id: UUID?, _ title: String, _ symbol: String) -> some View {
         HStack(spacing: DS.Space.m) { Image(systemName: symbol).font(DS.body).frame(width: 18); Text(title).lineLimit(1) }.dsRow(selected: model.playlist == id).onTapGesture { model.playlist = id; model.selection = [] }.accessibilityAddTraits(.isButton)
     }
@@ -102,10 +104,17 @@ struct MediaBin: View {
     // MARK: Header
     private var header: some View {
         HStack(spacing: DS.Space.m) {
-            Text(showsInputs ? "Video inputs" : current?.name ?? "All media").font(DS.strong).lineLimit(1).layoutPriority(1)
+            let hidden = settings.value.hidesLists, title = showsInputs ? "Video inputs" : current?.name ?? "All media"
+            IconButton("sidebar.left", hidden ? "Show the list of playlists" : "Hide the list of playlists", size: 28) { settings.value.hidesLists.toggle() }.padding(.leading, -DS.Space.s)
+            if hidden {
+                // With the list away, its choices are behind the title.
+                Menu { places } label: { HStack(spacing: DS.Space.s) { Text(title).font(DS.strong).lineLimit(1); Image(systemName: "chevron.down").font(DS.text(8, .medium)).foregroundStyle(DS.ink3) }.contentShape(.rect) }
+                    .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).layoutPriority(1).help("Choose a playlist")
+                    .popover(isPresented: Binding { renaming != nil && settings.value.hidesLists } set: { if !$0 { renaming = nil } }) { if let p = lists.first(where: { $0.id == renaming }) { NamePrompt(title: "Playlist name", name: p.name) { n in engine.library.change(playlist: p.id) { $0.name = n } } } }
+            } else { Text(title).font(DS.strong).lineLimit(1).layoutPriority(1) }
             Text("\(items.count)").font(DS.small.monospacedDigit()).foregroundStyle(DS.ink3)
             let lost = store.items.filter { !$0.isAudio }.flatMap(\.items).filter(catalog.isMissing).count
-            if lost > 0, !showsInputs { Button { engine.locateAll() } label: { Label("\(lost) missing", systemImage: "questionmark.folder").font(DS.small).foregroundStyle(DS.bad) }.buttonStyle(.plain).help("Search a folder for missing files") }
+            if lost > 0, !showsInputs { Button { engine.locateAll() } label: { Label("\(lost) missing", systemImage: "questionmark.folder").font(DS.small).foregroundStyle(DS.bad).lineLimit(1).fixedSize() }.buttonStyle(.plain).help("Search a folder for missing files") }
             Spacer(minLength: DS.Space.m)
             HStack(spacing: DS.Space.s) {
                 Image(systemName: "magnifyingglass").font(DS.caption).foregroundStyle(DS.ink3)
@@ -119,6 +128,15 @@ struct MediaBin: View {
             if showsInputs { InputMenu(engine: engine, devices: engine.devices) } else { IconButton("plus", "Add files") { pick() } }
         }.padding(.leading, DS.Space.l).padding(.trailing, DS.Space.m).frame(height: 44)
     }
+    @ViewBuilder private var places: some View {
+        place(nil, "All media"); place(MediaPlaylist.inputsID, "Video inputs")
+        Divider()
+        ForEach(lists.filter { $0.folder == nil }) { place($0.id, $0.name) }
+        ForEach(Array(Set(lists.compactMap(\.folder))).sorted { $0.localizedStandardCompare($1) == .orderedAscending }, id: \.self) { f in Menu(f) { ForEach(lists.filter { $0.folder == f }) { place($0.id, $0.name) } } }
+        Divider()
+        Button("New playlist", action: addPlaylist)
+    }
+    private func place(_ id: UUID?, _ title: String) -> some View { Toggle(title, isOn: Binding { model.playlist == id } set: { _ in model.playlist = id; model.selection = [] }) }
     private func pick() {
         let p = NSOpenPanel(); p.allowsMultipleSelection = true; p.canChooseDirectories = true; p.allowedContentTypes = [.image, .movie, .video, .audio]; p.prompt = "Add"
         if p.runModal() == .OK { engine.add(p.urls, to: current?.id) }
@@ -240,9 +258,9 @@ struct ItemMenu: View {
         }
         Button("Edit…") { engine.inspect(item.id) }
         Divider()
-        if !sound { Menu("Scaling") { ForEach(MediaScaling.allCases, id: \.self) { s in Toggle(s.title, isOn: Binding { item.scaling == s } set: { _ in lib.change(ids) { $0.scaling = s } }) } } }
+        MediaChoiceMenu(item) { f in lib.change(ids, f) }
         if item.kind != .input {
-            Menu("At the end") { ForEach(PlaybackMode.allCases, id: \.self) { m in Toggle(m.title, isOn: Binding { item.playback == m } set: { _ in lib.change(ids) { $0.playback = m } }) } }
+            Divider()
             if !sound { Toggle("Foreground", isOn: Binding { item.isForeground } set: { v in lib.change(ids) { $0.isForeground = v } }) }
             Divider()
             Button(engine.catalog.isMissing(item) ? "Locate file…" : "Replace file…") { engine.locate(item.id) }

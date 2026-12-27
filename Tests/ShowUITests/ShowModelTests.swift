@@ -88,6 +88,46 @@ import Testing
         model.show(entry("a")); model.show(entry("c"), asAnnouncement: true)
         #expect(live == "a"); #expect(c.live.announcement?.cueID == d.content.id("c")); await settle(); #expect(model.announcedID == entry("c").id); #expect(model.liveID == entry("a").id)
     }
+    @Test func aPresentationCanBeAnAnnouncement() async throws {
+        let news = try open(song("News", [("Intro", ["n", "m"]), ("Verse", ["o", "p"])]), in: c); var announced: String? { c.live.announcement.flatMap { $0.slide.elements.first.map(RichText.plain) } }
+        c.documents.current = d; model.show(entry("b")); c.documents.current = news; #expect(!model.announces)
+        model.library.setAnnouncement(true, [news.url]); #expect(model.announces); #expect(model.library.isAnnouncement(news.url)); #expect(!model.library.isAnnouncement(d.url)); #expect(live == "b")
+        // Space, keys and clicks work on the announcements; the song stays below.
+        model.step(1); #expect(announced == "n"); model.step(1); #expect(announced == "m"); await settle(); #expect(model.announcedID == model.entries[1].id); #expect(model.liveID == nil); #expect(model.currentID == model.entries[1].id)
+        #expect(model.press("V")); #expect(announced == "o"); model.click(model.entries[3].id, []); #expect(announced == "p"); model.step(1); #expect(announced == "p"); model.step(-1); #expect(announced == "o"); #expect(live == "b")
+        model.show(model.entries[0], asAnnouncement: false); #expect(live == "n"); #expect(announced == "o")
+        // Back at the song, Space goes on there.
+        c.documents.current = d; model.show(entry("b")); await settle(); #expect(model.announcedURL == news.url); model.step(1); #expect(live == "c"); #expect(announced == "o")
+        // Undo works as for every other change, and the lists follow.
+        c.documents.current = news; news.undo.undo(); await settle(); #expect(!model.announces); #expect(!model.library.isAnnouncement(news.url))
+    }
+    @Test func severalFilesBecomeAnnouncementsAtOnce() async throws {
+        let others = try ["X", "Y"].map { n in try open(song(n, [("Verse", ["x"])]), in: c).url }; c.documents.current = d
+        func inFile(_ u: URL) throws -> Bool { try ProPresentation(data: Data(contentsOf: u)).isAnnouncement }
+        model.library.setAnnouncement(true, others); #expect(try others.allSatisfy(inFile)); #expect(others.allSatisfy(model.library.isAnnouncement)); #expect(!model.announces)
+        model.library.setAnnouncement(false, [others[0]]); #expect(try !inFile(others[0])); #expect(try inFile(others[1])); #expect(!model.library.isAnnouncement(others[0]))
+        // A file that arrives as an announcement is marked without being opened.
+        var p = song("Z", [("Verse", ["z"])]); p.isAnnouncement = true; let z = c.workspace.libraries[0].url.appendingPathComponent("Z.pro"); try p.encoded().write(to: z)
+        model.library.refresh(); #expect(await wait { model.library.isAnnouncement(z) }); #expect(model.library.isAnnouncement(others[1])); #expect(c.documents.opened(z) == nil)
+    }
+    @Test func editingAnAnnouncementOnAirFollows() async throws {
+        model.library.setAnnouncement(true, [d.url]); model.show(entry("c")); await settle()
+        model.duplicate([d.content.id("a")]); await settle(); #expect(c.live.announcement?.index == 3); #expect(c.live.announcement?.total == 6)
+        d.edit("Type") { p in p.change([p.id("c")]) { var x = $0.slide!; x.elements[0].rtf = rtf("new"); $0.slide = x } }; await settle(); #expect(c.live.announcement?.slide.elements.first.map(RichText.plain) == "new"); #expect(c.live.slide == nil)
+    }
+    @Test func sizeAndEndOfMediaOnSlides() async throws {
+        let url = try Sample.gradient(c.workspace.root.appendingPathComponent("p.png")), a = d.content.id("a"), b = d.content.id("b")
+        func item(_ n: String) -> MediaItem { MediaFiles.item(url)! }
+        model.attach([item("p"), item("p")], to: entry("a").id); model.attach([MediaItem(name: "v", path: "/nowhere/v.mov", kind: .video)], to: entry("c").id); model.rebuild()
+        #expect(model.media(on: [a, d.content.id("c")]).map(\.kind) == [.image, .video]); #expect(model.media(on: [d.content.id("d")]).isEmpty)
+        model.show(entry("a")); #expect(c.live.media?.item.scaling == .fill); let stamp = c.live.media?.stamp
+        model.changeMedia(.image, on: [a, b]) { $0.scaling = .stretch }; model.rebuild()
+        #expect(model.media(on: [a]).first?.scaling == .stretch); #expect(model.media(on: [b]).first?.scaling == .stretch); #expect(c.live.media?.item.scaling == .stretch); #expect(c.live.media?.stamp == stamp)
+        #expect(d.undo.canUndo); model.changeMedia(.video, on: [d.content.id("c")]) { MediaEnd.hold.apply(to: &$0) }; #expect(MediaEnd(d.content.cue(d.content.id("c"))!.actions.compactMap(\.mediaItem)[0]) == .hold)
+        // A file of the bin has one setting everywhere.
+        var bin = MediaPlaylist(name: "Bin"); bin.items = [item("p")]; c.workspace.media.items = [bin]
+        model.changeMedia(.image, on: [a]) { $0.scaling = .fit }; #expect(c.workspace.media.items[0].items[0].scaling == .fit); #expect(model.binItem(url.path)?.scaling == .fit); #expect(model.media(on: [b]).first?.scaling == .fit)
+    }
     @Test func repeatedGroupsAreSeparatePlaces() async {
         let g = d.content.groups.map(\.id); model.newArrangement("A"); model.editArrangement("Change") { $0 = [g[1], g[0], g[1]] }; model.rebuild()
         #expect(model.entries.map { $0.words } == ["c", "d", "a", "b", "c", "d"])

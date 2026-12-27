@@ -93,16 +93,7 @@ public extension ProAction {
         case .macro: return reference.map { [.macro(id: $0.id, name: $0.name)] } ?? []
         case .media:
             guard let m = media, var item = context.mediaItem(m) else { return [] }
-            item.isForeground = raw.message(20)?.int(10) == 1
-            let kind = m.content == .audio ? 4 : m.content == .video ? 6 : 5, at = m.content == .audio ? (0, 1, 2) : (1, 2, 3)
-            if let d = m.raw.at(kind, at.0) { item.scaling = d.bool(16) ? .fitWithBlur : [1: .fill, 2: .stretch][d.int(1) ?? 0] ?? .fit }
-            if m.content != .image {
-                item.volume = m.raw.at(kind, at.1)?.double(1) ?? 1
-                let t = m.raw.at(kind, at.2)
-                item.playback = (t?.int(12) ?? 0) == 0 ? .stop : .loop
-                item.inPoint = t?.double(2) ?? 0
-                if let end = t?.double(3), end > item.inPoint, abs(end - (raw.double(8) ?? 0)) > 0.05 { item.outPoint = end }
-            }
+            readMedia(into: &item)
             return [item.kind == .audio ? .audio(item) : .media(item)]
         case .clear:
             let layer = raw.message(26)?.int(2) ?? 0

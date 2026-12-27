@@ -116,6 +116,8 @@ struct MediaFile {
 
 /// Plays one item: loading, in and out points, loops, fades and markers. All outputs share its feed.
 @MainActor final class MediaPlayback {
+    /// Belongs to the layer of the announcements.
+    var isAnnounced = false
     enum Phase: Equatable { case loading, playing, paused, ended, failed(String) }
     let stamp: UUID, feed: SurfaceFeed
     private(set) var item: MediaItem

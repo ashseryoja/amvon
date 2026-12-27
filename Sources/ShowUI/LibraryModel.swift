@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import Core
 import ProFormat
+import Render
 import SwiftUI
 
 /// Libraries, playlists and search: what the sidebar shows and what "go on with the next entry" means.
@@ -30,6 +31,8 @@ import SwiftUI
     @Published private(set) var openPlace: Place?
     /// The playlist entry that was shown last; the playlist goes on from here.
     @Published private(set) var shownPlace: Place?
+    /// The same for the announcements, which run beside the main slides.
+    @Published private(set) var announcedPlace: Place?
     @Published private(set) var isBetweenPresentations = false
     let focusSearch = PassthroughSubject<Void, Never>(), focusFilter = PassthroughSubject<Void, Never>()
     private var watcher: FolderWatcher?
@@ -46,8 +49,10 @@ import SwiftUI
         ws.playlists.objectWillChange.receive(on: RunLoop.main).sink { [weak self] _ in self?.playlistsChanged() }.store(in: &bag)
         s.context.reachedEnd.sink { [weak self] d in self?.reachedEnd(d) }.store(in: &bag)
         s.context.commands.register { [weak self] c in
-            guard let self, self.isBetweenPresentations else { return false }
-            switch c { case .nextSlide: return self.goOn(1); case .previousSlide: return self.goOn(-1); default: return false }
+            guard let self else { return false }
+            let d: Int; switch c { case .nextSlide: d = 1; case .previousSlide: d = -1; default: return false }
+            if let a = self.detoured { return self.step(announcement: a, d) }
+            return self.isBetweenPresentations && self.goOn(d, from: self.shownPlace)
         }
         watcher = FolderWatcher { [weak self] in self?.refresh() }
         watchFolders(); refreshFiles(); reindex()
@@ -97,7 +102,10 @@ import SwiftUI
     private func reindex() {
         let urls = allPresentations
         indexing?.cancel(); isIndexing = true
+        let planned = context.workspace.playlists.items.flatMap(\.items).compactMap { if case .presentation(let p, _) = $0.content { URL(fileURLWithPath: p) } else { nil } }
         indexing = Task(priority: .utility) { [weak self, index] in
+            let announced = await index.announcements(Array(Set(urls + planned)))
+            if !Task.isCancelled { self?.take(announcements: announced) }
             await index.update(urls)
             guard !Task.isCancelled else { return }
             self?.isIndexing = false; self?.runSearch()
@@ -120,6 +128,33 @@ import SwiftUI
         if let c = h.cueID, let e = show.entries.first(where: { $0.cueID.key == c.key }) { show.select(e.id) }
     }
 
+    // MARK: Announcements
+    /// Files whose slides go to the announcements layer, by their standardized address.
+    @Published private(set) var announcements: Set<URL> = []
+    func isAnnouncement(_ u: URL) -> Bool { announcements.contains(u.standardizedFileURL) }
+    private func take(announcements new: Set<URL>) {
+        var set = new
+        // What is open may have changes that are not in the file yet.
+        if let d = show.document { if d.content.isAnnouncement { set.insert(d.url) } else { set.remove(d.url) } }
+        if set != announcements { announcements = set }
+    }
+    /// The open presentation was read or changed, also by undo.
+    func follow(_ d: PresentationDocument) {
+        let on = d.content.isAnnouncement
+        if on != announcements.contains(d.url) { if on { announcements.insert(d.url) } else { announcements.remove(d.url) } }
+    }
+    /// Sends the slides of these presentations to the announcements layer, or back to the main one. What is on air stays where it is until the next slide.
+    func setAnnouncement(_ on: Bool, _ urls: [URL]) {
+        for u in urls {
+            do {
+                let d = try context.documents.document(u)
+                d.edit(on ? "Turn into announcement" : "Turn into main slides") { $0.isAnnouncement = on }
+                follow(d)
+                if d !== show.document { d.saveNow(); if let e = d.lastError { throw e } }
+            } catch { show.report(error) }
+        }
+    }
+
     // MARK: Opening
     @discardableResult func open(_ url: URL, at place: Place? = nil, arrangement: String? = nil) -> Bool {
         do {
@@ -130,7 +165,8 @@ import SwiftUI
             return true
         } catch { show.report(error); return false }
     }
-    func noteShown(_ d: PresentationDocument) { isBetweenPresentations = false; shownPlace = openPlace }
+    /// A slide of the open presentation was shown, on the main layer or among the announcements.
+    func noteShown(announced: Bool) { if announced { announcedPlace = openPlace } else { isBetweenPresentations = false; shownPlace = openPlace; detour = nil } }
     /// Click on a playlist entry: presentations open, media plays at once.
     func open(_ item: PlaylistItem, in list: UUID) {
         let place = Place(playlist: list, item: item.id)
@@ -144,7 +180,7 @@ import SwiftUI
     }
     private func play(_ item: PlaylistItem, at place: Place) {
         guard case .media(let path) = item.content, let url = context.resolve(URL(fileURLWithPath: path)), var m = MediaFiles.item(url) else { NSSound.beep(); return }
-        shownPlace = place; isBetweenPresentations = true
+        shownPlace = place; isBetweenPresentations = true; detour = nil
         if m.kind == .audio { context.commands.run(.audio(m)); return }
         // A clip from the plan is meant to be seen, so the words leave the screen; and it plays once.
         m.isForeground = true; m.playback = .stop
@@ -152,10 +188,25 @@ import SwiftUI
     }
 
     // MARK: Going through a playlist
-    private func reachedEnd(_ d: Int) { if show.options.continuesPlaylist { goOn(d) } }
+    private func reachedEnd(_ d: Int) { if show.options.continuesPlaylist { goOn(d, from: shownPlace) } }
+    /// Set while the playlist has gone on from the main slides into an announcement. “Next” then goes through that first, although the main slides are still there below it.
+    private var detour: (announcement: URL, over: UUID?)?
+    private var detoured: PresentationDocument? {
+        guard let t = detour, let a = context.live.announcement?.document, a == t.announcement, context.live.slide?.stamp == t.over else { return nil }
+        return context.documents.opened(a)
+    }
+    /// One slide on or back within an announcement. After its last one the playlist goes on, and the announcement makes room for what follows.
+    @discardableResult func step(announcement doc: PresentationDocument, _ d: Int) -> Bool {
+        if d > 0, Builds.advanceAnnouncement(context.live) { return true }
+        if context.commands.step(d, in: doc, asAnnouncement: true) { return true }
+        let last = context.live.announcement?.stamp
+        guard show.options.continuesPlaylist, goOn(d, from: announcedPlace) else { return false }
+        if context.live.announcement?.stamp == last { context.commands.run(.clear(.announcements)) }
+        return true
+    }
     /// Shows the next (or previous) entry that has something to show.
-    @discardableResult private func goOn(_ d: Int) -> Bool {
-        guard let p = shownPlace, let list = playlist(p.playlist), var i = list.items.firstIndex(where: { $0.id == p.item }) else { return false }
+    @discardableResult private func goOn(_ d: Int, from place: Place?) -> Bool {
+        guard let p = place, let list = playlist(p.playlist), var i = list.items.firstIndex(where: { $0.id == p.item }) else { return false }
         i += d
         while list.items.indices.contains(i) {
             let item = list.items[i], place = Place(playlist: list.id, item: item.id)
@@ -164,8 +215,11 @@ import SwiftUI
                 guard open(URL(fileURLWithPath: path), at: place, arrangement: arr), let doc = show.document else { break }
                 let seq = doc.sequence()
                 if let at = d > 0 ? seq.firstIndex(where: \.cue.isEnabled) : seq.lastIndex(where: \.cue.isEnabled) {
-                    noteShown(doc)
-                    return context.commands.show(cue: seq[at].cue.id, in: doc, position: at)
+                    let announces = doc.content.isAnnouncement
+                    noteShown(announced: announces)
+                    guard context.commands.show(cue: seq[at].cue.id, in: doc, position: at) else { return false }
+                    detour = announces ? (doc.url, context.live.slide?.stamp) : nil
+                    return true
                 }
             case .media(let path) where context.resolve(URL(fileURLWithPath: path)) != nil: play(item, at: place); return true
             default: break

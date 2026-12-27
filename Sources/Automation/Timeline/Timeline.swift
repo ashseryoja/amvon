@@ -144,7 +144,7 @@ struct Timeline: Codable, Equatable, Identifiable, Sendable {
     /// Shows the slide that belongs here when playing starts in the middle.
     private func catchUp() {
         guard position > 0, let c = timeline?.cues.last(where: { $0.isSlide && $0.time < position }), case .slide(_, let id) = c.command else { return }
-        if let s = context.live.slide, s.cueID == id, c.position == nil || s.index == c.position { return }
+        if [context.live.slide, context.live.announcement].contains(where: { $0?.cueID == id && (c.position == nil || $0?.index == c.position) }) { return }
         run([c])
     }
     private func run(_ cues: [TimelineCue]) {

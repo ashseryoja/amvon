@@ -56,7 +56,7 @@ struct ShowHeader: View {
     @State private var width = 0.0
     // Chosen from the width: trying out all three forms would measure each of them on every change in the window.
     var body: some View {
-        let long = DS.displayWidth(title), name = DS.displayWidth(model.arrangementName), rest = 290 + (model.liveElsewhere == nil ? 0 : 200.0)
+        let long = DS.displayWidth(title), name = DS.displayWidth(model.arrangementName), rest = 326 + (model.liveElsewhere == nil ? 0 : 200.0)
         header(width >= rest + long + name + 100 ? .full : width >= rest + long + name ? .medium : .small)
             .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
     }
@@ -66,6 +66,7 @@ struct ShowHeader: View {
                 Button { if let d = try? model.context.documents.document(u) { model.context.documents.current = d } } label: { HStack(spacing: DS.Space.s) { Circle().fill(DS.live).frame(width: 7, height: 7); Text(u.deletingPathExtension().lastPathComponent).lineLimit(1) } }
                     .buttonStyle(.ds(.outline)).help("On air now. Click to go there.").frame(maxWidth: 200)
             }
+            LayerMenu(model: model)
             ArrangementMenu(model: model, isShort: room == .small)
             Segments(model.binding(\.style), [.init(.grid, "Grid", symbol: "square.grid.2x2"), .init(.list, "List", symbol: "list.bullet"), .init(.text, "Text only", symbol: "text.alignleft")], iconsOnly: true)
             if room == .full { SlimSlider("Slide size", value: model.binding(\.size), in: 120...520).frame(width: 84).help("Slide size") }
@@ -77,6 +78,30 @@ struct ShowHeader: View {
                 Toggle("Go on with the next playlist entry", isOn: model.binding(\.continuesPlaylist))
             } label: { Image(systemName: "ellipsis").font(DS.body).foregroundStyle(DS.ink2).frame(width: DS.Height.control, height: DS.Height.control).contentShape(.circle) }
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help("View options").accessibilityLabel("View options")
+        }
+    }
+}
+/// Where the slides of a presentation go. White while they are announcements, so that it is seen before the first click.
+struct LayerMenu: View {
+    @ObservedObject var model: ShowModel
+    var body: some View {
+        let on = model.announces
+        Menu { if let d = model.document { LayerChoice(library: model.library, urls: [d.url]) } } label: {
+            Image(systemName: on ? "megaphone.fill" : "megaphone").font(DS.body).foregroundStyle(on ? .black : DS.ink2).frame(width: DS.Height.control, height: DS.Height.control).background(on ? .white : .clear, in: .circle).contentShape(.circle)
+        }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+            .help(on ? "These slides are announcements: they play over the main slides, on their own layer" : "Layer: main slides. Announcements play over them, on a layer of their own")
+            .accessibilityLabel("Layer").accessibilityValue(on ? "Announcements" : "Main slides")
+    }
+}
+/// The two layers slides can go to, for one presentation or several.
+struct LayerChoice: View {
+    @ObservedObject var library: LibraryModel
+    let urls: [URL]
+    var body: some View {
+        let some = urls.contains(where: library.isAnnouncement), all = urls.allSatisfy(library.isAnnouncement)
+        Section("Show on layer") {
+            Toggle(isOn: Binding { !some } set: { _ in library.setAnnouncement(false, urls) }) { Label("Main slides", systemImage: "rectangle.on.rectangle") }
+            Toggle(isOn: Binding { all } set: { _ in library.setAnnouncement(true, urls) }) { Label("Announcements", systemImage: "megaphone") }
         }
     }
 }
@@ -114,7 +139,7 @@ struct SlideBoard: View {
                 }.frame(maxWidth: .infinity).background { Color.clear.contentShape(.rect).onTapGesture { model.selection = []; model.takeKeys() } }
             }
             .onReceive(model.reveal) { id in withAnimation(still ? nil : DS.Motion.base) { proxy.scrollTo(id) } }
-            .onAppear { if let id = model.liveID ?? model.selection.first { proxy.scrollTo(id, anchor: .center) } }
+            .onAppear { if let id = model.currentID ?? model.selection.first { proxy.scrollTo(id, anchor: .center) } }
             .contextMenu { Button("Add slide") { model.addSlide() }; Button("Paste") { model.paste() }.disabled(!model.canPaste()); Button("Select all") { model.selectAll() } }
             // Nothing reaches a slide's drop area below the last row, so the board takes it to the end.
             .onDrop(of: [DropTypes.slides], isTargeted: nil) { _ in

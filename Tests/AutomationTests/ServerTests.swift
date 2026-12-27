@@ -154,6 +154,10 @@ func message(_ t: URLSessionWebSocketTask, _ topic: String, where ok: ([String: 
         try await ok(["action": "next"]); #expect(c.live.slide?.index == 0); try await ok(["action": "next"]); try await ok(["action": "previous"]); #expect(c.live.slide?.index == 0); #expect(try await r.act(["action": "previous"], key).status == 409)
         try await ok(["action": "trigger", "presentation": id, "position": 2]); #expect(c.live.slide?.index == 2); try await ok(["action": "slideNumber", "number": 1]); #expect(c.live.slide?.index == 0)
         try await ok(["action": "trigger", "presentation": id, "slide": d.content.sequence()[1].cue.id]); #expect(c.live.slide?.index == 1); #expect(try await r.act(["action": "trigger", "presentation": id, "position": 9], key).status == 404)
+        // A presentation that is an announcement plays on its own layer, whoever asks for it.
+        #expect(try await r.call("/api/v1/presentations/\(id)", key: key).json["announcement"] as? Bool == false); d.edit("Announce") { $0.isAnnouncement = true }; #expect(try await r.call("/api/v1/presentations/\(id)", key: key).json["announcement"] as? Bool == true)
+        try await ok(["action": "trigger", "presentation": id, "position": 2]); #expect(c.live.announcement?.index == 2); #expect(c.live.slide?.index == 1)
+        try await ok(["action": "clear", "layer": "announcements"]); #expect(c.live.announcement == nil); d.edit("Back") { $0.isAnnouncement = false }
         try await ok(["action": "clear", "layer": "slide"]); #expect(c.live.slide == nil); #expect(try await r.act(["action": "clear", "layer": "roof"], key).status == 404)
         let look = LookSpec(name: "Wide"), p = PropSpec(name: "Logo", slide: Data()); var macro = MacroSpec(name: "Hello"); macro.commands = [sign("from macro")]
         c.workspace.looks.items.append(look); c.workspace.props.items = [p]; c.workspace.macros.items = [macro]
