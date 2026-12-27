@@ -46,6 +46,16 @@ import Testing
         d.b.click(verse: 5, .command); d.b.click(verse: 5, .command); #expect(d.b.picks == nil && d.c.live.slide == nil)
         d.b.find("river"); try await Task.sleep(for: .milliseconds(400)); d.b.pick(d.b.hits[2]); d.b.pick(.command); #expect(d.b.picks?.count == 1)
     }
+    /// Real clicks on the rows, in a window far away from the screen. With Command they reach a program that is not in front; a plain click would only bring it there.
+    @Test func clicksReachTheRows() async throws {
+        let d = try await Desk(windowed: false), w = NSWindow(contentRect: CGRect(x: -6000, y: -6000, width: 1200, height: 760), styleMask: [.titled], backing: .buffered, defer: false); w.isReleasedWhenClosed = false; defer { w.orderOut(nil); w.contentView = nil; d.close() }
+        w.contentView = NSHostingView(rootView: BiblePage(d.m).frame(width: 1200, height: 760)); w.orderBack(nil); d.b.type("ин 3 1", in: .book); w.layoutIfNeeded(); try await Task.sleep(for: .milliseconds(300))
+        func click(_ y: Double, until ok: () -> Bool) async throws -> Bool {
+            for t in [NSEvent.EventType.leftMouseDown, .leftMouseUp] { w.sendEvent(NSEvent.mouseEvent(with: t, location: CGPoint(x: 560, y: 760 - y), modifierFlags: .command, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!); try await Task.sleep(for: .milliseconds(30)) }
+            for _ in 0..<40 where !ok() { try await Task.sleep(for: .milliseconds(50)) }; return ok()
+        }
+        #expect(try await click(400) { d.b.spot.verses.lowerBound > 1 }); d.b.gather(true); try await Task.sleep(for: .milliseconds(600)); #expect(try await click(316) { d.b.picks?.count == 1 })
+    }
     @Test func oneVerseWithoutGathering() async throws {
         let d = try await Desk(), p = board(); defer { d.close(); p.releaseGlobally() }; let keys = BibleKeys(d.b)
         d.keys("ин 3 16-18"); #expect(d.b.copiesVerses && keys.take(key(d, 8, .control), board: p)); #expect(SlideClip.read(p)?.count == 1, "together on one slide, as on the screen"); #expect(p.string(forType: .string)?.hasSuffix("Հովհաննես 3:16–18") == true)
