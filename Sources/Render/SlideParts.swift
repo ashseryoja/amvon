@@ -153,7 +153,7 @@ final class RenderCache: @unchecked Sendable {
         override func isEqual(_ o: Any?) -> Bool { (o as? Box)?.key == key }
     }
     private let cache = NSCache<Box, CGImage>()
-    init() { cache.totalCostLimit = 384 << 20 }
+    init() { cache.totalCostLimit = 160 << 20 }
     subscript(_ k: Key) -> CGImage? {
         get { cache.object(forKey: Box(k)) }
         set { if let newValue { cache.setObject(newValue, forKey: Box(k), cost: newValue.bytesPerRow * newValue.height) } }

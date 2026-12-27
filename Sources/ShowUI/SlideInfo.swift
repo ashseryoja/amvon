@@ -113,7 +113,7 @@ enum SlideWork {
 final class Posters: @unchecked Sendable {
     static let shared = Posters()
     private let cache = NSCache<NSURL, CGImage>()
-    private init() { cache.totalCostLimit = 96 << 20 }
+    private init() { cache.totalCostLimit = 64 << 20 }
     func image(_ url: URL?) -> CGImage? {
         guard let url, url.isFileURL else { return nil }
         if let hit = cache.object(forKey: url as NSURL) { return hit }
@@ -136,7 +136,7 @@ final class Thumbnails: @unchecked Sendable {
     private final class Box: NSObject { let k: Key; init(_ k: Key) { self.k = k }; override var hash: Int { k.hashValue }; override func isEqual(_ o: Any?) -> Bool { (o as? Box)?.k == k } }
     private final class Flag: @unchecked Sendable { private let l = NSLock(); private var v = false; var isSet: Bool { l.withLock { v } }; func set() { l.withLock { v = true } } }
     private let cache = NSCache<Box, CGImage>(), queue = OperationQueue()
-    private init() { cache.totalCostLimit = 256 << 20; queue.maxConcurrentOperationCount = max(2, min(4, ProcessInfo.processInfo.activeProcessorCount / 2)); queue.qualityOfService = .userInitiated }
+    private init() { cache.totalCostLimit = 96 << 20; queue.maxConcurrentOperationCount = max(2, min(4, ProcessInfo.processInfo.activeProcessorCount / 2)); queue.qualityOfService = .userInitiated }
 
     /// Few sizes, so that moving the size slider does not draw everything again at every step.
     static func pixels(_ width: Double) -> Int { [240, 400, 640, 960].first { Double($0) >= width * 1.8 } ?? 1280 }

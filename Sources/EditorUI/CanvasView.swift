@@ -123,7 +123,7 @@ final class CanvasView: NSView {
         guard let ctx = CGContext(data: nil, width: max(1, Int((region.width * px).rounded())), height: max(1, Int((region.height * px).rounded())), bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         ctx.translateBy(x: -(region.minX - r.minX) * px, y: -(r.maxY - region.maxY) * px)
         var draw = SlideRenderer(); draw.hidesText = { $0.id == id }
-        let context = editor.context; draw.image = { ImageCache.shared.image(context.resolve($0.url)) }
+        let context = editor.context; draw.image = { m in context.resolve(m.url).flatMap { ImageCache.shared.image($0) } ?? m.url.flatMap { MissingFile.picture($0.lastPathComponent) } }
         draw.draw(s, in: ctx, size: CGSize(width: size.width * px, height: size.height * px))
         slowest = max(CACurrentMediaTime() - started, slowest * 0.9)
         guard let img = ctx.makeImage() else { return nil }
@@ -562,4 +562,23 @@ struct CanvasHost: NSViewRepresentable {
     let editor: SlideEditor
     func makeNSView(context: Context) -> CanvasView { CanvasView(editor, options: .shared) }
     func updateNSView(_ v: CanvasView, context: Context) {}
+}
+
+/// Stands in the editor for a picture or video whose file is gone. It is never shown to the audience.
+@MainActor enum MissingFile {
+    private static var made: [String: CGImage] = [:]
+    static func picture(_ name: String) -> CGImage? {
+        if let m = made[name] { return m }
+        let size = CGSize(width: 960, height: 540)
+        guard let ctx = CGContext(data: nil, width: 960, height: 540, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        NSGraphicsContext.saveGraphicsState(); defer { NSGraphicsContext.restoreGraphicsState() }
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
+        NSColor(white: 0.13, alpha: 1).setFill(); CGRect(origin: .zero, size: size).fill()
+        let edge = NSBezierPath(rect: CGRect(x: 6, y: 6, width: 948, height: 528)); edge.lineWidth = 4; edge.setLineDash([24, 16], count: 2, phase: 0); NSColor(white: 1, alpha: 0.35).setStroke(); edge.stroke()
+        let p = NSMutableParagraphStyle(); p.alignment = .center; p.lineBreakMode = .byTruncatingMiddle
+        for (text, y, size, white) in [("File not found", 270.0, 44.0, 0.95), (name, 205, 30, 0.6)] {
+            (text as NSString).draw(in: CGRect(x: 60, y: y, width: 840, height: size * 1.4), withAttributes: [.font: NSFont.systemFont(ofSize: size, weight: .medium), .foregroundColor: NSColor(white: white, alpha: 1), .paragraphStyle: p])
+        }
+        made[name] = ctx.makeImage(); return made[name]
+    }
 }

@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import Combine
 import Core
+import ProFormat
 import Render
 #if canImport(ShowUI)
 import ShowUI
@@ -76,6 +77,10 @@ func option(_ n: String) -> String? { arguments.firstIndex(of: n).flatMap { argu
         context.ui.$menuItems.receive(on: DispatchQueue.main).sink { [weak self] _ in self?.buildMenu() }.store(in: &bag)
         if let t = option("--tool") { context.ui.tool = t }
         if let text = option("--open") { openForDevelopment(text) }
+        if let kind = option("--edit"), let open = context.editSlide { // a prop or a mask in its own editor window
+            let ws = context.workspace, p = ws.props.items.first, m = ws.masks.items.first
+            if let (name, data) = kind == "mask" ? m.map({ ($0.name, $0.slide) }) : p.map({ ($0.name, $0.slide) }), let raw = try? WireMessage(data: data) { let had = Set(NSApp.windows); open(name, ProSlide(raw: raw)) { _ in }; edited = NSApp.windows.first { !had.contains($0) } }
+        }
         for (i, m) in context.ui.entries(.mode).enumerated() where i < 9 { context.ui.addMenu("View", m.title, key: "\(i + 1)") { [weak self] in self?.context.ui.mode = m.id; self?.open("main") } }
         isReady = true; open(files: waiting); waiting = []
         if let id = option("--window") { open(id) }
@@ -110,8 +115,9 @@ func option(_ n: String) -> String? { arguments.firstIndex(of: n).flatMap { argu
         guard let e = context.ui.entries(.window).first(where: { $0.id == id }) else { return }
         make(id, e.title, CGSize(width: 1000, height: 680), WindowRoot(title: e.title, content: e.view())).makeKeyAndOrderFront(nil)
     }
+    private var edited: NSWindow?
     func snapshot(_ path: String) {
-        let w = option("--window").flatMap { windows[$0] } ?? windows["main"]!
+        let w = edited ?? option("--window").flatMap { windows[$0] } ?? windows["main"]!
         w.displayIfNeeded()
         if let v = w.contentView, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) { v.cacheDisplay(in: v.bounds, to: rep); try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path)) }
         NSApp.terminate(nil)

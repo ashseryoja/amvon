@@ -239,7 +239,7 @@ public struct SlideRenderer {
 public final class ImageCache: @unchecked Sendable {
     public static let shared = ImageCache()
     private let cache = NSCache<NSURL, CGImage>()
-    init() { cache.totalCostLimit = 512 << 20 }
+    init() { cache.totalCostLimit = 192 << 20 }
     /// Decodes at most 4K, which keeps large photos from exhausting memory.
     public func image(_ url: URL?) -> CGImage? {
         guard let url, url.isFileURL else { return nil }
