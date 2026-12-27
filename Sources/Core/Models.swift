@@ -30,10 +30,12 @@ public struct MediaItem: Codable, Identifiable, Hashable, Sendable {
     public var id = UUID(); public var name: String; public var path: String; public var kind: Kind
     public var scaling: MediaScaling = .fill; public var playback: PlaybackMode = .loop
     public var inPoint: Double = 0; public var outPoint: Double?; public var volume: Double = 1; public var isForeground = false; public var markers: [Double] = []
+    public var options: MediaOptions?
     public init(name: String, path: String, kind: Kind) { self.name = name; self.path = path; self.kind = kind }
 }
 public struct MediaPlaylist: Codable, Identifiable, Hashable, Sendable {
     public var id = UUID(); public var name: String; public var items: [MediaItem] = []; public var isAudio: Bool
+    public var folder: String?; public var shuffles: Bool?; public var repeats: Bool?
     public init(name: String, isAudio: Bool = false) { self.name = name; self.isAudio = isAudio }
 }
 
