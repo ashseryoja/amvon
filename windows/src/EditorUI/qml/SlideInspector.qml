@@ -22,7 +22,7 @@ ColumnLayout {
         FieldFace {
             id: theme
             label: "Apply a theme"; text: "Apply a theme…"; isOpen: themes.visible; onClicked: themes.open()
-            SidePopover { id: themes; anchor: theme; contentItem: ThemeChoice { onApplied: (slide, everywhere) => { themes.close(); root.sheet.applyTheme(slide, everywhere) } onLeft: themes.close() } }
+            SidePopover { id: themes; anchor: theme; contentItem: ThemeChoice { onApplied: (slide, everywhere) => { themes.close(); root.sheet.applyTheme(slide, everywhere) } onClosed: themes.close() } }
         }
     }
     PropertyGroup { visible: root.isPresentation; title: "Notes"; NotesField { sheet: root.sheet } }

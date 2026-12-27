@@ -6,16 +6,16 @@ Item {
     id: root
     property var smallest
     property var largest
-    readonly property real bottom: 10
-    readonly property real top: 300
+    readonly property real least: 10
+    readonly property real most: 300
     /// `limit`: a size, or NaN for none.
     signal moved(bool isLargest, real limit)
     readonly property bool hasLow: smallest !== undefined && smallest !== null
     readonly property bool hasHigh: largest !== undefined && largest !== null
     readonly property real low: hasLow ? place(smallest) : 0
     readonly property real high: hasHigh ? place(largest) : 1
-    function place(v) { return Math.max(0, Math.min(1, (v - bottom) / (top - bottom))) }
-    function sizeAt(t, isLargest) { const v = Math.round(bottom + Math.max(0, Math.min(1, t)) * (top - bottom)); return isLargest ? (v >= top ? NaN : v) : (v <= bottom ? NaN : v) }
+    function place(v) { return Math.max(0, Math.min(1, (v - least) / (most - least))) }
+    function sizeAt(t, isLargest) { const v = Math.round(least + Math.max(0, Math.min(1, t)) * (most - least)); return isLargest ? (v >= most ? NaN : v) : (v <= least ? NaN : v) }
     implicitHeight: 18
     Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 3; radius: 1.5; color: DS.line2 }
     Rectangle { anchors.verticalCenter: parent.verticalCenter; x: 6 + root.low * (root.width - 12); width: Math.max(0, root.high - root.low) * (root.width - 12); height: 3; color: DS.ink }
@@ -30,7 +30,7 @@ Item {
         Accessible.role: Accessible.Slider
         Accessible.name: isLargest ? "Biggest size" : "Smallest size"
         Accessible.description: has ? String(Math.round(isLargest ? root.largest : root.smallest)) : "No limit"
-        function by(d) { const v = (has ? (isLargest ? root.largest : root.smallest) : isLargest ? root.top : root.bottom) + d; root.moved(isLargest, isLargest ? (v >= root.top ? NaN : v) : (v <= root.bottom ? NaN : v)) }
+        function by(d) { const v = (has ? (isLargest ? root.largest : root.smallest) : isLargest ? root.most : root.least) + d; root.moved(isLargest, isLargest ? (v >= root.most ? NaN : v) : (v <= root.least ? NaN : v)) }
         Keys.onLeftPressed: by(-5)
         Keys.onRightPressed: by(5)
     }

@@ -142,7 +142,7 @@ void SlideSurface::refresh() { layoutSlide(); refreshed(); dirtyOver = true; pol
 void SlideSurface::touch() { dirtyOver = true; polish(); update(); }
 QColor SlideSurface::color(const char *name) const
 {
-    if (palette) if (const auto v = palette->property(name); v.isValid()) return v.value<QColor>();
+    if (design) if (const auto v = design->property(name); v.isValid()) return v.value<QColor>();
     // Tests have no design around them.
     static const QHash<QByteArray, float> strengths{{"ink", 1.f}, {"ink2", .8f}, {"ink3", .58f}, {"ink4", .34f}, {"line", .08f}, {"line2", .16f}, {"line3", .4f}, {"raised", .07f}, {"hover", .06f}, {"warn", .9f}};
     if (const auto s = strengths.constFind(name); s != strengths.constEnd()) return QColor::fromRgbF(1, 1, 1, *s);
@@ -193,8 +193,9 @@ void SlideSurface::took(const Key &key, const QImage &image, double seconds)
 }
 void SlideSurface::updatePolish()
 {
-    requestPicture(isDirect || switches);
-    switches = false;
+    // Another slide is there in the same frame as its frame and its numbers. Before the page has its size nothing can be drawn.
+    requestPicture(isDirect || switches || picture.isNull());
+    if (!size().isEmpty()) switches = false;
     if (!dirtyOver) return;
     dirtyOver = false;
     const double d = density();

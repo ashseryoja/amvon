@@ -31,7 +31,7 @@ class SlideList : public QObject {
     Q_OBJECT
     QML_ELEMENT
     Q_PROPERTY(amvon::editor::SlideEditor *editor READ editor WRITE setEditor NOTIFY editorChanged)
-    /// {number, name, section, color, slide, isOn, isTight, isShown}; `section` only where one begins.
+    /// {number, name, section, color, slide, ratio, isOn, isTight, isShown}; `section` only where one begins.
     Q_PROPERTY(amvon::RowList *rows READ rows CONSTANT)
     Q_PROPERTY(int current READ current NOTIFY currentChanged)
     Q_PROPERTY(bool canAdd READ canAdd NOTIFY editorChanged)

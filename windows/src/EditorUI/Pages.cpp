@@ -42,7 +42,7 @@ void EditorKeeper::follow()
 }
 
 // MARK: Slides
-SlideList::SlideList(QObject *parent) : QObject(parent), list(new RowList({"number", "name", "section", "color", "slide", "isOn", "isTight", "isShown"}, this)) {}
+SlideList::SlideList(QObject *parent) : QObject(parent), list(new RowList({"number", "name", "section", "color", "slide", "ratio", "isOn", "isTight", "isShown"}, this)) {}
 void SlideList::setEditor(SlideEditor *v)
 {
     if (v == e) return;
@@ -69,7 +69,7 @@ void SlideList::refresh()
                 t = {slide, std::any_of(objects.cbegin(), objects.cend(), [](const ProElement &x) { return !x.isHidden() && TextLayout::overflows(x); })};
             }
             now.insert(s.id, t);
-            rows.append({s.id, {int(i + 1), s.name, starts ? s.section : QString(), starts && s.color ? QVariant::fromValue(s.color->color()) : QVariant::fromValue(QColor(Qt::transparent)), QVariant::fromValue(slide), s.isEnabled, t.isTight, isShown}});
+            rows.append({s.id, {int(i + 1), s.name, starts ? s.section : QString(), starts && s.color ? QVariant::fromValue(s.color->color()) : QVariant::fromValue(QColor(Qt::transparent)), QVariant::fromValue(slide), slide.size().width > 0 ? slide.size().height / slide.size().width : 0.5625, s.isEnabled, t.isTight, isShown}});
         }
         known = now;
     }

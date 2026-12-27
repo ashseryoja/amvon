@@ -12,7 +12,7 @@ ColumnLayout {
     property bool everywhere: scopes.length < 2
     signal applied(var slide, bool everywhere)
     /// The window with the themes was opened instead.
-    signal left()
+    signal closed()
     spacing: 0
     ThemeShelf { id: shelf }
     onVisibleChanged: if (visible) shelf.reload()
@@ -23,7 +23,7 @@ ColumnLayout {
         implicitWidth: 316; implicitHeight: 372
         EmptyState {
             visible: shelf.themes.length === 0; anchors.fill: parent; symbol: "paintpalette"; title: "No themes yet"; hint: "A theme keeps fonts, places and colours for reuse."
-            DSButton { kind: "outline"; text: "Open themes"; onClicked: { root.left(); App.ui.openWindow("themes") } }
+            DSButton { kind: "outline"; text: "Open themes"; onClicked: { root.closed(); App.ui.openWindow("themes") } }
         }
         ColumnLayout {
             visible: shelf.themes.length > 0; anchors.fill: parent; spacing: 0
@@ -60,7 +60,7 @@ ColumnLayout {
                 }
             }
             Hairline {}
-            DSButton { Layout.alignment: Qt.AlignHCenter; Layout.margins: DS.space.xs; text: "Edit themes…"; onClicked: { root.left(); App.ui.openWindow("themes") } }
+            DSButton { Layout.alignment: Qt.AlignHCenter; Layout.margins: DS.space.xs; text: "Edit themes…"; onClicked: { root.closed(); App.ui.openWindow("themes") } }
         }
     }
 }

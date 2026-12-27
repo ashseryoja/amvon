@@ -25,8 +25,8 @@ class SlideSurface : public QQuickItem {
     Q_OBJECT
     QML_ANONYMOUS
     Q_PROPERTY(amvon::editor::SlideEditor *editor READ editor WRITE setEditor NOTIFY editorChanged)
-    /// The design's colours: `palette: DS`.
-    Q_PROPERTY(QObject *palette MEMBER palette NOTIFY paletteChanged)
+    /// The design's colours: `design: DS`.
+    Q_PROPERTY(QObject *design MEMBER design NOTIFY designChanged)
     // As text fields have them. The first is nothing while nothing is typed, so the shell knows whether keys are letters.
     Q_PROPERTY(QVariant cursorPosition READ cursorPosition NOTIFY typed)
     Q_PROPERTY(bool readOnly READ readOnly CONSTANT)
@@ -66,7 +66,7 @@ public:
     QImage snapshot(double density);
 signals:
     void editorChanged();
-    void paletteChanged();
+    void designChanged();
     void typed();
     /// Right click: `items` for CommandMenu.qml, empty while typing, when the menu of text fields opens.
     void menuWanted(const QPointF &at, const QVariantList &items);
@@ -117,7 +117,7 @@ private:
     double density() const;
     void blink();
     void startCaret();
-    QObject *palette = nullptr;
+    QObject *design = nullptr;
     Key shown, asked;
     QImage picture, over;
     bool isDrawing = false, newPicture = false, newOver = false, dirtyOver = true, caretOn = true;
