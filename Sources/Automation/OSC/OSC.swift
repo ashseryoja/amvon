@@ -71,6 +71,7 @@ struct OSCMessage: Equatable, Sendable {
         case "clear" where isPress:
             guard let l = named(1) else { return ["action": "clearAll"] }
             return l == "all" ? ["action": "clearAll"] : ["action": "clear", "layer": l]
+        case "playlist" where isPress: return named(1).map { ["action": "playlist", "name": $0, "press": true] }
         case "macro" where isPress, "look" where isPress, "media" where isPress, "audio" where isPress: return named(1).map { ["action": rest[0], "name": $0] }
         case "timer" where isPress: return rest.count > 1 ? (rest.count > 2 ? rest[2...].joined(separator: "/") : word(first)).map { ["action": "timer", "do": rest[1], "name": $0] } : nil
         case "prop":

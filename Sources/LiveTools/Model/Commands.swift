@@ -12,23 +12,23 @@ extension OutputLayer {
 
 /// The kinds of command, for menus and editors.
 enum CommandKind: String, CaseIterable, Identifiable {
-    case slide, nextSlide, previousSlide, media, audio, videoInput, prop, timer, showTimer, adjustTimer, look, stageLayout, clear, clearGroup, clearAll, macro, timeline, record, midi, retired
+    case slide, nextSlide, previousSlide, media, audio, playlist, videoInput, prop, timer, showTimer, adjustTimer, look, stageLayout, clear, clearGroup, clearAll, macro, timeline, record, midi, retired
     var id: String { rawValue }
     /// The ones that can be added. Clear groups come only with imported macros.
     static let groups: [(title: String, kinds: [CommandKind])] = [
-        ("Slides", [.slide, .nextSlide, .previousSlide, .timeline]), ("Media", [.media, .audio, .videoInput, .record]), ("Timers and props", [.showTimer, .timer, .adjustTimer, .prop]),
+        ("Slides", [.slide, .nextSlide, .previousSlide, .timeline]), ("Media", [.media, .audio, .playlist, .videoInput, .record]), ("Timers and props", [.showTimer, .timer, .adjustTimer, .prop]),
         ("Screens", [.look, .stageLayout]), ("Clear", [.clear, .clearAll]), ("Control", [.macro, .midi]),
     ]
     var title: String {
         switch self {
-        case .slide: "Show a slide"; case .nextSlide: "Next slide"; case .previousSlide: "Previous slide"; case .media: "Play media"; case .audio: "Play audio"; case .videoInput: "Show video input"
+        case .slide: "Show a slide"; case .nextSlide: "Next slide"; case .previousSlide: "Previous slide"; case .media: "Play media"; case .audio: "Play audio"; case .playlist: "DJ playlist"; case .videoInput: "Show video input"
         case .prop: "Prop"; case .timer: "Run timer"; case .showTimer: "Show timer"; case .adjustTimer: "Change timer by"; case .look: "Look"; case .stageLayout: "Stage layout"; case .retired: "No longer available"
         case .clear: "Clear layer"; case .clearGroup: "Clear group"; case .clearAll: "Clear everything"; case .macro: "Run macro"; case .timeline: "Timeline"; case .record: "Recording"; case .midi: "Send MIDI"
         }
     }
     var symbol: String {
         switch self {
-        case .slide: "rectangle.on.rectangle"; case .nextSlide: "forward.end"; case .previousSlide: "backward.end"; case .media: "photo.on.rectangle"; case .audio: "speaker.wave.2"; case .videoInput: "video"
+        case .slide: "rectangle.on.rectangle"; case .nextSlide: "forward.end"; case .previousSlide: "backward.end"; case .media: "photo.on.rectangle"; case .audio: "speaker.wave.2"; case .playlist: "headphones"; case .videoInput: "video"
         case .retired: "circle.slash"; case .prop: "seal"; case .timer: "timer"; case .showTimer: "display"; case .adjustTimer: "goforward"; case .look: "square.grid.3x3"; case .stageLayout: "person.and.background.dotted"
         case .clear, .clearGroup, .clearAll: "xmark.circle"; case .macro: "bolt"; case .timeline: "point.topleft.down.to.point.bottomright.curvepath"; case .record: "record.circle"; case .midi: "pianokeys"
         }
@@ -44,6 +44,7 @@ enum CommandKind: String, CaseIterable, Identifiable {
         case .previousSlide: return .previousSlide
         case .media: return ws.media.items.lazy.filter { !$0.isAudio }.compactMap(\.items.first).first.map { .media($0) } ?? .media(MediaItem(name: "", path: "", kind: .image))
         case .audio: return ws.media.items.lazy.filter(\.isAudio).compactMap(\.items.first).first.map { .audio($0) } ?? .audio(MediaItem(name: "", path: "", kind: .audio))
+        case .playlist: return DJPlaylists.list(c).first.map { .playlist($0.id, .play) }
         case .videoInput: return VideoInputs.list(c).first.map { .videoInput($0.id) }
         case .prop: return ws.props.items.first.map { .prop($0.id, on: true) }
         case .timer: return ws.timers.items.first.map { .timer($0.id, .start) }
@@ -65,7 +66,7 @@ enum CommandKind: String, CaseIterable, Identifiable {
     }
     var missing: String {
         switch self {
-        case .prop: "Add a prop first"; case .timer, .showTimer, .adjustTimer: "Add a timer first"; case .videoInput: "Add a video input to the media bin first"
+        case .prop: "Add a prop first"; case .timer, .showTimer, .adjustTimer: "Add a timer first"; case .videoInput: "Add a video input to the media bin first"; case .playlist: "Add a playlist in the DJ panel first"
         case .stageLayout: "Add a stage screen and a stage layout first"; case .clearGroup: "Add a clear group first"; case .look: "Add a look first"; default: "Nothing to choose from yet"
         }
     }
@@ -76,11 +77,16 @@ enum CommandKind: String, CaseIterable, Identifiable {
     static func list(_ c: AppContext) -> [MediaItem] { c.workspace.media.items.flatMap(\.items).filter { $0.kind == .input } }
 }
 
+/// Playlists of the DJ panel.
+@MainActor enum DJPlaylists {
+    static func list(_ c: AppContext) -> [MediaPlaylist] { c.workspace.media.items.filter { $0.dj != nil } }
+}
+
 @MainActor extension Command {
     var kind: CommandKind {
         switch self {
         case .clear: .clear; case .clearAll: .clearAll; case .clearGroup: .clearGroup; case .look: .look; case .stageLayout: .stageLayout; case .macro: .macro; case .timer: .timer; case .showTimer: .showTimer; case .adjustTimer: .adjustTimer
-        case .message, .hideMessage, .stageMessage: .retired; case .prop: .prop; case .media: .media; case .audio: .audio; case .videoInput: .videoInput; case .slide: .slide
+        case .message, .hideMessage, .stageMessage: .retired; case .prop: .prop; case .media: .media; case .audio: .audio; case .playlist: .playlist; case .videoInput: .videoInput; case .slide: .slide
         case .nextSlide: .nextSlide; case .previousSlide: .previousSlide; case .timeline: .timeline; case .record: .record; case .midi: .midi
         }
     }
@@ -104,6 +110,7 @@ enum CommandKind: String, CaseIterable, Identifiable {
         switch self {
         case .clear, .clearAll, .nextSlide, .previousSlide, .record: return nil
         case .message, .hideMessage, .stageMessage: return "messages are not part of Amvon any more."
+        case .playlist(let id, _): return DJPlaylists.list(c).contains { $0.id == id } ? nil : "the playlist was deleted."
         case .videoInput(let id): return VideoInputs.list(c).isEmpty || VideoInputs.list(c).contains { $0.id == id } ? nil : "the video input was deleted."
         case .clearGroup(let id): return ws.clearGroups.items.contains { $0.id == id } ? nil : "the clear group was deleted."
         case .look(let id): return ws.looks.items.contains { $0.id == id } ? nil : "the look was deleted."
@@ -136,6 +143,7 @@ enum CommandKind: String, CaseIterable, Identifiable {
         case .prop(let id, let on): return "\(on ? "Show" : "Hide") prop \(q(ws.props.items.first { $0.id == id }?.name))"
         case .media(let m): return "Play media \(m.name.isEmpty ? file(m.path) : q(m.name))"
         case .audio(let m): return "Play audio \(m.name.isEmpty ? file(m.path) : q(m.name))"
+        case .playlist(let id, let how): return "\(how == .play ? "Play" : "Start or stop") playlist \(q(DJPlaylists.list(c).first { $0.id == id }?.name))"
         case .videoInput(let id): return "Show video input \(q(VideoInputs.list(c).first { $0.id == id }?.name))"
         case .slide(let p, _): return "Show a slide from \(file(p))"
         case .nextSlide: return "Next slide"

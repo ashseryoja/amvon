@@ -27,6 +27,7 @@ import ProFormat
         case .prop(let id, let on): return "\(on ? "Show" : "Hide") prop \(name(ws.props.items.first { $0.id == id }?.name))"
         case .media(let m): return "Play media “\(m.name)”"
         case .audio(let m): return "Play audio “\(m.name)”"
+        case .playlist(let id, let how): return "\(how == .play ? "Play" : "Start or stop") playlist \(name(ws.media.items.first { $0.id == id }?.name))"
         case .videoInput(let id): return "Show video input \(name(inputs.first { $0.id == id }?.name))"
         case .slide(let path, let cue):
             let file = URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent
@@ -43,7 +44,7 @@ import ProFormat
     static func symbol(_ c: Command) -> String {
         switch c {
         case .clear, .clearAll, .clearGroup: "xmark.circle"; case .look: "square.on.square"; case .stageLayout: "person.wave.2"; case .macro: "square.stack.3d.up"
-        case .timer, .showTimer, .adjustTimer: "timer"; case .message, .hideMessage, .stageMessage: "circle.slash"; case .prop: "seal"; case .media: "photo.on.rectangle"; case .audio: "speaker.wave.2"; case .videoInput: "video"
+        case .timer, .showTimer, .adjustTimer: "timer"; case .message, .hideMessage, .stageMessage: "circle.slash"; case .prop: "seal"; case .media: "photo.on.rectangle"; case .audio: "speaker.wave.2"; case .playlist: "headphones"; case .videoInput: "video"
         case .slide: "rectangle.on.rectangle"; case .nextSlide: "forward.end"; case .previousSlide: "backward.end"; case .timeline: "point.topleft.down.to.point.bottomright.curvepath"; case .record: "record.circle"; case .midi: "pianokeys"
         }
     }
@@ -64,6 +65,7 @@ import ProFormat
             Section(title: "Media", commands: ws.media.items.filter { !$0.isAudio }.flatMap(\.items).filter { $0.kind != .input }.map { .media($0) }),
             Section(title: "Video inputs", commands: inputs.map { .videoInput($0.id) }),
             Section(title: "Audio", commands: ws.media.items.filter(\.isAudio).flatMap(\.items).map { .audio($0) }),
+            Section(title: "DJ", commands: ws.media.items.filter { $0.dj != nil }.flatMap { [.playlist($0.id, .press), .playlist($0.id, .play)] }),
             Section(title: "Stage layouts", commands: ws.screens.items.filter(\.isStage).flatMap { s in ws.stageLayouts.items.map { .stageLayout(screen: s.id, layout: $0.id) } }),
             Section(title: "Recording", commands: [.record(true), .record(false)]),
         ].filter { !$0.commands.isEmpty }

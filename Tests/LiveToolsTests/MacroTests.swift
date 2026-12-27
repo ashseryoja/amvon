@@ -59,7 +59,7 @@ import ProFormat
     }
     @Test func everyKindHasWordsAndAStart() throws {
         let b = Bench(); _ = b.add(.countdown(seconds: 1)); macro(b, "M", []); b.ws.props.items = [PropSpec(name: "P", slide: Data())]; b.ws.stageLayouts.items = [StageLayoutSpec(name: "L")]
-        var bin = MediaPlaylist(name: "In"); bin.items = [MediaItem(name: "Cam", path: "", kind: .input)]; b.ws.media.items = [bin]
+        var bin = MediaPlaylist(name: "In"); bin.items = [MediaItem(name: "Cam", path: "", kind: .input)]; var dj = MediaPlaylist(name: "D", isAudio: true); dj.dj = DJRules(); b.ws.media.items = [bin, dj]
         for k in CommandKind.allCases where k != .retired { let c = try #require(k.make(b.context), "\(k)"); #expect(c.kind == k); #expect(!c.summary(b.context).contains("deleted"), "\(k)"); #expect(!k.title.isEmpty); #expect(try JSONDecoder().decode(Command.self, from: JSONEncoder().encode(c)) == c) }
         let offered = CommandKind.groups.flatMap(\.kinds); #expect(Set(offered) == Set(CommandKind.allCases).subtracting([.retired, .clearGroup])); #expect(offered.count == Set(offered).count)
         for k in CommandKind.allCases { #expect(NSImage(systemSymbolName: k.symbol, accessibilityDescription: nil) != nil, "\(k.symbol)") }

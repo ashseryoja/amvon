@@ -39,7 +39,33 @@ public struct MediaItem: Codable, Identifiable, Hashable, Sendable {
 public struct MediaPlaylist: Codable, Identifiable, Hashable, Sendable {
     public var id = UUID(); public var name: String; public var items: [MediaItem] = []; public var isAudio: Bool
     public var folder: String?; public var shuffles: Bool?; public var repeats: Bool?
+    /// Set for playlists of the DJ panel. They are not listed among the audio playlists.
+    public var dj: DJRules?
     public init(name: String, isAudio: Bool = false) { self.name = name; self.isAudio = isAudio }
+}
+/// How a DJ playlist plays: one set of rules for all its tracks.
+public struct DJRules: Codable, Hashable, Sendable {
+    /// When a track ends: the next one follows, what played before goes on, or it is quiet.
+    public enum Ending: String, Codable, CaseIterable, Sendable { case next, back, stop }
+    /// The shortcut pressed while the playlist plays: put an end to it, or play another track.
+    public enum Again: String, Codable, CaseIterable, Sendable { case end, another }
+    public var ending = Ending.next, again = Again.end
+    /// Seconds: when this playlist takes over or gives way, and from one of its tracks into the next.
+    public var fade = 1.0, crossfade = 2.0
+    public var volume = 1.0
+    /// Plays no more than this many seconds of each track.
+    public var longest: Double?
+    /// Goes on from where the playlist was left, not with a new track.
+    public var resumes = false
+    public var shortcut: KeyShortcut?
+    public init(_ ending: Ending = .next) { self.ending = ending }
+    public init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self), n = DJRules()
+        ending = (try? c.decodeIfPresent(Ending.self, forKey: .ending)) ?? n.ending; again = (try? c.decodeIfPresent(Again.self, forKey: .again)) ?? n.again
+        fade = try c.decodeIfPresent(Double.self, forKey: .fade) ?? n.fade; crossfade = try c.decodeIfPresent(Double.self, forKey: .crossfade) ?? n.crossfade
+        volume = try c.decodeIfPresent(Double.self, forKey: .volume) ?? n.volume; longest = try c.decodeIfPresent(Double.self, forKey: .longest)
+        resumes = try c.decodeIfPresent(Bool.self, forKey: .resumes) ?? n.resumes; shortcut = try? c.decodeIfPresent(KeyShortcut.self, forKey: .shortcut)
+    }
 }
 
 public struct TimerSpec: Codable, Identifiable, Hashable, Sendable {
@@ -71,9 +97,12 @@ public enum Command: Codable, Hashable, Sendable {
     case timer(UUID, TimerCommand), showTimer(UUID, on: Bool), adjustTimer(UUID, by: Double), prop(UUID, on: Bool)
     case media(MediaItem), audio(MediaItem), videoInput(UUID), slide(presentation: String, cue: String), nextSlide, previousSlide
     case timeline(presentation: String, play: Bool), record(Bool), midi([UInt8])
+    /// A playlist of the DJ panel: `press` does what its shortcut does, `play` always starts a track.
+    case playlist(UUID, PlaylistCommand)
     /// No longer offered and does nothing. Lists saved earlier may still hold them, and must stay readable.
     case message(UUID, tokens: [String: String]), hideMessage(UUID), stageMessage(String)
     public enum TimerCommand: String, Codable, Sendable { case start, stop, reset }
+    public enum PlaylistCommand: String, Codable, Sendable { case press, play }
 }
 public struct MacroSpec: Codable, Identifiable, Hashable, Sendable {
     /// String identifier, because .pro files refer to macros by theirs.

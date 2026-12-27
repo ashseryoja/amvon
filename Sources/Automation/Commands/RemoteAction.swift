@@ -47,6 +47,8 @@ struct ActionError: Error, Equatable { let status: Int, message: String }
         case "media", "audio":
             let audio = action == "audio", items = ws.media.items.filter { $0.isAudio == audio }.flatMap(\.items)
             let m = try find(o, items, \.id.uuidString, \.name, action); try command(audio ? .audio(m) : .media(m))
+        case "playlist":
+            let p = try find(o, ws.media.items.filter { $0.dj != nil }, \.id.uuidString, \.name, "DJ playlist"); try command(.playlist(p.id, o["press"] as? Bool == true ? .press : .play))
         case "transport":
             guard let layer = OutputLayer(rawValue: try text(o, "layer")), layer == .media || layer == .audio else { throw ActionError(status: 400, message: "Use the media or audio layer") }
             let seconds = (o["seconds"] as? Double).flatMap { $0.isFinite ? $0 : nil }, what: PlaybackAction

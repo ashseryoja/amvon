@@ -119,35 +119,6 @@ struct ColorDot: View {
 }
 extension ProColor { var ui: Color { Color(cgColor: cg) } }
 
-/// Click, then press the keys.
-struct ShortcutField: View {
-    let tools: LiveTools, entry: String
-    @Binding var shortcut: KeyShortcut?
-    @State private var recording = false
-    @State private var note: String?
-    @State private var monitor: Any?
-    var body: some View {
-        VStack(alignment: .trailing, spacing: DS.Space.xs) {
-            HStack(spacing: DS.Space.xs) {
-                Button(recording ? "Press the keys…" : shortcut?.title ?? "Add shortcut") { recording ? stop() : start() }.buttonStyle(.ds(.outline)).accessibilityLabel("Keyboard shortcut").accessibilityValue(shortcut?.title ?? "None")
-                if shortcut != nil, !recording { IconButton("xmark", "Remove shortcut") { shortcut = nil; note = nil } }
-            }
-            if let note { Text(note).font(DS.caption).foregroundStyle(DS.warn).multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true) }
-        }.onDisappear(perform: stop)
-    }
-    private func start() {
-        note = nil; recording = true; tools.shortcuts.isRecording = true
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in MainActor.assumeIsolated { take(KeyShortcut(e), escape: e.keyCode == 53) }; return nil }
-    }
-    private func take(_ s: KeyShortcut, escape: Bool) {
-        if escape { stop(); return }
-        guard s.isAllowed else { note = "Use ⌘, ⌃ or ⌥ with a key, or a function key."; return }
-        if let who = tools.shortcuts.owner(of: s, except: entry) { note = "\(s.title) belongs to “\(who)”."; return }
-        shortcut = s; note = nil; stop()
-    }
-    private func stop() { if let m = monitor { NSEvent.removeMonitor(m) }; monitor = nil; if recording { recording = false; tools.shortcuts.isRecording = false } }
-}
-
 enum Symbols {
     static let all: [String] = [
         "bolt", "bolt.fill", "sparkles", "star.fill", "heart.fill", "flame", "sun.max", "sunrise", "sunset", "moon", "moon.stars", "cloud", "snowflake", "leaf", "drop",

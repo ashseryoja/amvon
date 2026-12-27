@@ -82,7 +82,7 @@ struct MacroEditor: View {
             }
             Field("Collection") { CollectionChoice(collection: $spec.collection, known: collections).frame(width: 200) }
             Field("Symbol and colour") { HStack(spacing: DS.Space.m) { SymbolField(symbol: $spec.symbol, color: spec.color.ui); ColorDot("Colour", $spec.color) } }
-            Field("Shortcut") { ShortcutField(tools: tools, entry: "macro/\(spec.id)", shortcut: Binding(get: { settings.config.macroShortcuts[spec.id] }, set: { settings.config.macroShortcuts[spec.id] = $0 })) }
+            Field("Shortcut") { ShortcutField(Binding(get: { settings.config.macroShortcuts[spec.id] }, set: { settings.config.macroShortcuts[spec.id] = $0 })) { tools.shortcuts.owner(of: $0, except: "macro/\(spec.id)") } }
             HStack { SectionLabel("Steps, from top to bottom"); add }.padding(.top, DS.Space.l)
             if steps.isEmpty { Text("Add what this macro should do. Slides that use it run it too.").font(DS.small).foregroundStyle(DS.ink3) }
             if MacroLookup.loops(spec.id, in: tools.context.workspace.macros.items) { Label("This macro leads back to itself. The repeat is skipped.", systemImage: "arrow.triangle.2.circlepath").font(DS.small).foregroundStyle(DS.warn) }
@@ -155,6 +155,9 @@ struct CommandFields: View {
         case .prop(let id, let on): HStack(spacing: DS.Space.s) { pick("Prop", ws.props.items.map { ($0.id, $0.name) }, id) { .prop($0, on: on) }; onOff("Show", "Hide", on) { .prop(id, on: $0) } }
         case .media(let m): MediaChoice(tools: tools, audio: false, item: m) { command = .media($0) }
         case .audio(let m): MediaChoice(tools: tools, audio: true, item: m) { command = .audio($0) }
+        case .playlist(let id, let how): HStack(spacing: DS.Space.s) {
+            pick("Playlist", DJPlaylists.list(tools.context).map { ($0.id, $0.name) }, id) { .playlist($0, how) }
+            Segments(Binding(get: { how }, set: { command = .playlist(id, $0) }), [.init(.play, "Play"), .init(.press, "Play or stop")]).fixedSize() }
         case .videoInput(let id): pick("Video input", VideoInputs.list(tools.context).map { ($0.id, $0.name) }, id) { .videoInput($0) }
         case .slide(let p, let cue): PresentationChoice(tools: tools, path: p) { new in command = .slide(presentation: new, cue: new == p ? cue : (try? tools.context.documents.document(URL(fileURLWithPath: new)))?.content.sequence().first?.cue.id ?? "") }
         case .timeline(let p, let on): HStack(spacing: DS.Space.s) { PresentationChoice(tools: tools, path: p) { command = .timeline(presentation: $0, play: on) }; onOff("Play", "Stop", on) { .timeline(presentation: p, play: $0) } }

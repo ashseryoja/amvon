@@ -86,7 +86,7 @@ public struct LiveMedia: Equatable { public var item: MediaItem; public var stam
             return show(cue: cue, in: d)
         case .nextSlide: return step(1)
         case .previousSlide: return step(-1)
-        case .timer, .showTimer, .adjustTimer, .timeline, .record, .midi, .message, .hideMessage, .stageMessage: return false
+        case .timer, .showTimer, .adjustTimer, .timeline, .record, .midi, .playlist, .message, .hideMessage, .stageMessage: return false
         }
         return true
     }

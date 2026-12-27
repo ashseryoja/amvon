@@ -142,6 +142,7 @@ import Core
         #expect(action("/amvon/next") == ["action": "next"]); #expect(action("/amvon/next", [.int(1)]) == ["action": "next"]); #expect(action("/amvon/next", [.float(0)]) == nil)
         #expect(action("/amvon/clear") == ["action": "clearAll"]); #expect(action("/amvon/clear/media") == ["action": "clear", "layer": "media"])
         #expect(action("/amvon/macro", [.string("Go")]) == ["action": "macro", "name": "Go"]); #expect(action("/amvon/macro/Go%20now", [.int(1)]) == ["action": "macro", "name": "Go now"])
+        #expect(action("/amvon/playlist", [.string("In")]) == ["action": "playlist", "name": "In", "press": true]); #expect(action("/amvon/playlist/In", [.int(0)]) == nil)
         #expect(action("/amvon/timer/start", [.string("T")]) == ["action": "timer", "do": "start", "name": "T"]); #expect(action("/amvon/prop", [.string("P"), .int(0)]) == ["action": "prop", "name": "P", "on": false]); #expect(action("/amvon/prop/P") == ["action": "prop", "name": "P"])
         #expect(action("/amvon/timer/show/Break", [.int(1)]) == ["action": "timer", "do": "show", "name": "Break"]); #expect(action("/amvon/message", [.string("M"), .int(0)]) == nil); #expect(action("/amvon/stage", [.string("Hi")]) == nil)
         #expect(action("/amvon/transport/audio/seek", [.float(12)]) == ["action": "transport", "layer": "audio", "do": "seek", "seconds": 12.0]); #expect(action("/amvon/slide", [.int(3)]) == ["action": "slideNumber", "number": 3])

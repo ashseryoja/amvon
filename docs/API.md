@@ -63,6 +63,7 @@ A slide that appears twice in an arrangement has the same `slide` and different 
 | `{"action": "prop", …, "on": true}` | Without `on` it switches over |
 | `{"action": "stageLayout", …, "screen": "Stage"}` | Without `screen` the first stage screen |
 | `{"action": "media", …}`, `{"action": "audio", …}` | Play an item from the bins |
+| `{"action": "playlist", …, "press": true}` | Start a playlist of the DJ panel. With `press` it does what its shortcut does: pressed again it ends |
 | `{"action": "transport", "layer": "audio", "do": "seek", "seconds": 30}` | Layers `media` and `audio`. `play`, `pause`, `toggle`, `seek`, `skip`; the last two need `seconds` |
 | `{"action": "timeline", "presentation": id, "play": true}` | Play or pause |
 | `{"action": "record", "on": true}` | Start or stop recording |
@@ -97,6 +98,7 @@ Off by default, UDP port 8421, one chosen network and a list of addresses that m
 | `/amvon/macro`, `/amvon/look`, `/amvon/media`, `/amvon/audio` | Name, or `/amvon/macro/{name}` |
 | `/amvon/timer/start`, `/stop`, `/reset`, `/show`, `/hide` | Name |
 | `/amvon/prop` | Name, then 1 to show or 0 to hide |
+| `/amvon/playlist` | Name of a DJ playlist, or `/amvon/playlist/{name}`; the same as its shortcut |
 | `/amvon/transport/{media or audio}/{play, pause, toggle, seek, skip}` | Seconds for the last two |
 | `/amvon/record` | 1 or 0 |
 
