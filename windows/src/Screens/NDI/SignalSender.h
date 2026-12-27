@@ -8,7 +8,7 @@ namespace amvon {
 class SoundSource;
 
 /// Sound that waits for its frame: as much of it is held back as the picture is delayed.
-class Voice {
+class SignalVoice {
 public:
     void empty();
     /// Interleaved stereo.

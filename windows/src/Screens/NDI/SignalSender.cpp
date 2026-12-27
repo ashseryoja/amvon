@@ -12,15 +12,15 @@
 namespace amvon {
 
 // MARK: Sound
-void Voice::empty() { std::lock_guard l(lock); held.clear(); }
-void Voice::add(const float *s, int frames)
+void SignalVoice::empty() { std::lock_guard l(lock); held.clear(); }
+void SignalVoice::add(const float *s, int frames)
 {
     std::lock_guard l(lock);
     held.insert(held.end(), s, s + size_t(frames) * 2);
     // Four seconds are more than the longest delay.
     if (constexpr size_t most = 96000 * 4; held.size() > most) held.erase(held.begin(), held.begin() + std::ptrdiff_t(held.size() - most));
 }
-std::vector<float> Voice::take(double seconds)
+std::vector<float> SignalVoice::take(double seconds)
 {
     std::lock_guard l(lock);
     const auto wait = size_t(seconds * 48000) * 2;
@@ -50,7 +50,7 @@ struct SignalSender::Shared {
     SoundSource *sound = nullptr;
     std::function<void(double, bool)> wants;
     std::function<void(const SignalState &)> changed;
-    Voice voice;
+    SignalVoice voice;
     mutable std::mutex lock;
     bool isStopped = false, sendsSound = false, isStale = true;
     int rateN = 60, rateD = 1, delay = 0;

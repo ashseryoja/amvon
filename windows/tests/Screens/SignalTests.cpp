@@ -72,7 +72,7 @@ private slots:
     }
     void soundWaitsAsLongAsThePicture()
     {
-        Voice v; QVERIFY(v.take(0).empty());
+        SignalVoice v; QVERIFY(v.take(0).empty());
         const float four[]{1, 2, 3, 4}; v.add(four, 2); QCOMPARE(v.take(0), std::vector<float>({1, 3, 2, 4})); // one channel after the other
         const std::vector<float> ones(9600, 1.f), twos(960, 2.f);
         v.add(ones.data(), 4800); QVERIFY(v.take(0.1).empty()); v.add(twos.data(), 480);
