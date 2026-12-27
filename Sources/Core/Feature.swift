@@ -17,6 +17,8 @@ import ProFormat
     public let ui = UIRegistry()
     public weak var mediaSurfaces: MediaSurfaceProvider?
     public weak var playback: PlaybackController?
+    /// Opens the full slide editor on a slide kept outside presentations, such as a prop or a mask. `save` runs after every change. Set by EditorUI.
+    public var editSlide: ((_ title: String, _ slide: ProSlide, _ save: @escaping (ProSlide) -> Void) -> Void)?
     public let didShow = PassthroughSubject<(PresentationDocument, ProCue), Never>()
     /// Sent when next/previous runs past a presentation; the value is the direction. Playlists use it to continue.
     public let reachedEnd = PassthroughSubject<Int, Never>()
@@ -63,6 +65,11 @@ import ProFormat
     }
     public func addMenu(_ menu: String, _ title: String, key: String = "", modifiers: NSEvent.ModifierFlags = .command, action: @escaping () -> Void) {
         menuItems.append(MenuItem(id: menu + "/" + title, menu: menu, title: title, key: key, modifiers: modifiers, action: action))
+    }
+    /// Replaces the items `owner` added to a menu before, for menus built from the user's own lists such as clear groups.
+    public func setMenu(_ menu: String, owner: String, _ items: [(title: String, key: String, modifiers: NSEvent.ModifierFlags, action: () -> Void)]) {
+        let prefix = "\(owner)>\(menu)/"
+        menuItems = menuItems.filter { !$0.id.hasPrefix(prefix) } + items.enumerated().map { MenuItem(id: "\(prefix)\($0)", menu: menu, title: $1.title, key: $1.key, modifiers: $1.modifiers, action: $1.action) }
     }
     public func entries(_ slot: Slot) -> [Entry] { entries.filter { $0.slot == slot } }
 }

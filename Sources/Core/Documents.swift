@@ -72,6 +72,8 @@ public enum DocumentError: LocalizedError {
     private var open: [URL: PresentationDocument] = [:]
     private let backups: URL
     @Published public var current: PresentationDocument?
+    /// Identifiers of the slides (cues) selected in show mode. The quick style popover works on these, or on the whole presentation when empty.
+    @Published public var selectedCues: Set<String> = []
     public init(backups: URL) { self.backups = backups }
     public func document(_ url: URL) throws -> PresentationDocument {
         let key = url.standardizedFileURL

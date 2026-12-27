@@ -130,7 +130,8 @@ func option(_ n: String) -> String? { arguments.firstIndex(of: n).flatMap { argu
         let typing = (NSApp.keyWindow?.firstResponder as? NSTextView)?.undoManager
         let redo = s == #selector(UndoManager.redo)
         if let t = typing, redo ? t.canRedo : t.canUndo { redo ? t.redo() : t.undo(); return }
-        guard let u = context.documents.current?.undo else { return }
+        // A window that edits something else, such as a theme, supplies its own undo through its delegate.
+        guard let u = NSApp.keyWindow.flatMap({ w in w.delegate?.windowWillReturnUndoManager?(w) }) ?? context.documents.current?.undo else { return }
         if redo { if u.canRedo { u.redo() } } else if u.canUndo { u.undo() }
     }
 }
