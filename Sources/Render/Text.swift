@@ -458,6 +458,30 @@ public enum Theming {
         }
         return out
     }
+    /// Like `apply`, for words of any length, as Bible verses are. They get smaller until they fit, and take a place that people see:
+    /// a style may keep a text box outside the picture to hide the second language of songs. Texts without a place of their own share the first one.
+    public static func fit(_ theme: ProSlide?, to slide: ProSlide) -> ProSlide {
+        guard var theme else { return slide }
+        let canvas = theme.size, boxes = theme.elements.filter(\.isTextBox), seen = Set(boxes.filter { !$0.isHidden && prominence($0, canvas) > $0.frame.width * $0.frame.height / 2 }.map(\.id))
+        guard !seen.isEmpty else { return apply(theme, to: slide) }
+        theme.elements.removeAll { $0.isTextBox && !seen.contains($0.id) }
+        var out = apply(theme, to: slide)
+        let texts = out.elements.indices.filter { out.elements[$0].isTextBox }
+        if texts.count > seen.count, let best = theme.elements.filter(\.isTextBox).max(by: { prominence($0, canvas) < prominence($1, canvas) }) {
+            let own = texts.map { out.elements[$0] }.compactMap { e in slide.elements.first { $0.id == e.id } }, f = best.frame, gap = min(f.width, f.height) * 0.04, n = Double(texts.count)
+            // Side by side when the slide has them so, otherwise one above the other with more room for the longer one.
+            let across = own.count == 2 && own[0].frame.x + own[0].frame.width <= own[1].frame.x
+            let long = texts.map { Double(max(1, RichText.plain(out.elements[$0]).count)) }, sum = long.reduce(0, +), share = long.map { max(0.14, $0 / sum) }, all = share.reduce(0, +)
+            var y = f.y
+            for (k, i) in texts.enumerated() {
+                let h = (f.height - gap * (n - 1)) * share[k] / all, w = (f.width - gap) / 2
+                out.elements[i].adoptStyle(of: best)
+                out.elements[i].frame = across ? ProRect(f.x + Double(k) * (w + gap), f.y, w, f.height) : ProRect(f.x, y, f.width, h); y += h + gap
+            }
+        }
+        for i in texts where out.elements[i].textScaling != .fontBoth { out.elements[i].textScaling = out.elements[i].textScaling == .fontUp ? .fontBoth : .fontDown }
+        return out
+    }
     static func words(_ e: ProElement, like t: ProElement, in r: inout ProElement) {
         let look = RichText.baseAttributes(t)
         RichText.store(restyle(RichText.parse(e.rtf), like: NSAttributedString(string: " ", attributes: look)), in: &r, emptyStyle: look)

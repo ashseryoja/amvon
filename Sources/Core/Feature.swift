@@ -56,9 +56,11 @@ public extension MediaSurfaceProvider { func isInFront(input id: UUID) -> Bool {
     public struct MenuItem: Identifiable { public let id: String; public let menu: String; public let title: String; public let key: String; public let modifiers: NSEvent.ModifierFlags; public let action: () -> Void }
     @Published public private(set) var entries: [Entry] = []
     @Published public private(set) var menuItems: [MenuItem] = []
-    /// Selected main mode: "show", "edit", "reflow" or "browser", which takes the place of the slides and leaves the panels around them.
+    /// Selected main mode: "show", "edit", "bible" or "browser", which takes the place of the slides and leaves the panels around them.
     @Published public var mode = "show"
     @Published public var tool: String?
+    /// What ⌘F does in a mode that has something of its own to search, by its id. Elsewhere it looks for songs.
+    public var finders: [String: () -> Void] = [:]
     /// Set by the shell; opens a `.window` entry by id.
     public var openWindow: (String) -> Void = { _ in }
     public func add<V: View>(_ slot: Slot, id: String, title: String, symbol: String, order: Int = 100, @ViewBuilder view: @escaping () -> V) {

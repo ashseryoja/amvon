@@ -10,4 +10,6 @@ public extension ProPresentation {
     }
     /// The same answer straight from a file, without reading its slides.
     static func isAnnouncement(_ file: Data) -> Bool { (try? WireMessage(data: file))?.int(19) == 1 }
+    /// True for passages of the Bible: the file names the book they are from. The style of a screen makes their words fit, however long they are.
+    var isScripture: Bool { raw.message(15) != nil }
 }
