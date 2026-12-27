@@ -6,15 +6,32 @@
 #include "Interchange/Work.h"
 #include "Interchange/Zip.h"
 #include "Tests.h"
+#include <QBuffer>
+#include <QCryptographicHash>
+#include <QDateTime>
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
+#include <QImage>
 #include <QUrlQuery>
+#include <thread>
 
 // Neutral text in place of songs and translations: nothing here is taken from a real one.
 
 namespace amvon::tests {
 
+/// A picture of one colour, encoded.
+inline QByteArray png(int w = 64, int h = 36, const QColor &c = QColor(48, 176, 199), const char *format = "PNG")
+{
+    QImage i(w, h, QImage::Format_RGB32);
+    i.fill(c);
+    QByteArray d;
+    QBuffer b(&d);
+    b.open(QIODevice::WriteOnly);
+    if (!i.save(&b, format)) qFatal("test picture");
+    return d;
+}
 /// A folder that disappears with the test.
 class Scratch {
     QTemporaryDir dir;
@@ -30,12 +47,33 @@ public:
     }
     QString write(const QString &name, const QString &text) const { return write(name, text.toUtf8()); }
     QString write(const QString &name, const char16_t *text) const { return write(name, QString::fromUtf16(text).toUtf8()); }
+    QString picture(const QString &name, int w = 64, int h = 36, const QColor &c = QColor(48, 176, 199)) const { return write(name, png(w, h, c)); }
     QStringList files(const QString &folder = {}) const { return QDir((*this)(folder)).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot, QDir::Name); }
 };
 inline QByteArray content(const QString &path) { QFile f(path); return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray(); }
 
 /// What a failing call says went wrong; nothing if it works.
 template<class F> std::optional<Failure> failure(F f) { try { f(); } catch (const Failure &e) { return e; } return std::nullopt; }
+
+/// Path, size, date and content of every file, to prove that a folder was not touched.
+inline QMap<QString, QByteArray> fingerprint(const QString &root)
+{
+    QMap<QString, QByteArray> out;
+    for (QDirIterator i(root, QDir::Files | QDir::Hidden, QDirIterator::Subdirectories); i.hasNext();) {
+        const QFileInfo f = i.nextFileInfo();
+        out[f.filePath()] = QByteArray::number(f.lastModified().toMSecsSinceEpoch()) + QCryptographicHash::hash(content(f.filePath()), QCryptographicHash::Sha1);
+    }
+    return out;
+}
+/// Runs something the way the program does: away from the main thread.
+template<class F> auto elsewhere(F f)
+{
+    std::exception_ptr error;
+    std::optional<std::invoke_result_t<F>> out;
+    std::thread([&] { try { out.emplace(f()); } catch (...) { error = std::current_exception(); } }).join();
+    if (error) std::rethrow_exception(error);
+    return std::move(*out);
+}
 
 struct FakeBible {
     static Bible psalms(const QHash<int, int> &counts, const QString &language = QStringLiteral("en"))
