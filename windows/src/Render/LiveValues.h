@@ -4,6 +4,8 @@
 
 namespace amvon {
 
+struct LiveContent;
+
 /// Values that change while on air, read from LiveState. Same rules as Sources/Render/LiveValues.swift.
 class LiveValues {
 public:
@@ -23,7 +25,22 @@ public:
     static QString duration(double seconds);
     /// The words of a slide in reading order. Boxes are stored back to front, which says nothing about their place.
     static QString words(const ProSlide &s);
+    /// The time of day as the user's system writes it.
+    static QString clock();
+    /// Everything an object shows right now, ready to be drawn elsewhere (`SlideParts.h`).
+    LiveContent content(const ProElement &e, const ProSlide &in) const;
+    /// Whether something on this slide changes with the time alone, without any signal of `LiveState`: clocks, and conditions about what runs.
+    static bool followsClock(const ProSlide &s);
 private:
+    /// Another element of the same slide, by identifier first and then by name.
+    static std::optional<ProElement> other(const QString &id, const QString &name, const ProSlide &in);
+    std::optional<QUuid> timer(const WireMessage &m) const;
+    std::optional<QUuid> timer(const QString &id, const QString &name) const;
+    std::optional<ProColor> timerColor(const QUuid &id, const WireMessage &link) const;
+    std::optional<ProColor> groupColor() const;
+    std::optional<bool> holds(const ProVisibility::Condition &c, const ProSlide *in) const;
+    const ProPresentation *document() const;
+    const ProCue *cue() const;
     AppContext *context;
 };
 
@@ -68,6 +85,7 @@ public:
     /// Ready-made layouts: for the band, for singers far from the screen, for a speaker.
     static QList<StageLayoutSpec> builtIn();
 private:
+    std::optional<QString> chart() const;
     AppContext *context;
 };
 
