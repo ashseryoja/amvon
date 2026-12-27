@@ -6,7 +6,10 @@ import ProFormat
 @MainActor public protocol MediaSurfaceProvider: AnyObject {
     func makeLayer(for media: LiveMedia) -> CALayer?
     func makeLayer(forInput id: UUID) -> CALayer?
+    /// Cameras lie under the media, as in ProPresenter. An input that says so here lies over it, under the words.
+    func isInFront(input id: UUID) -> Bool
 }
+public extension MediaSurfaceProvider { func isInFront(input id: UUID) -> Bool { false } }
 
 /// Shared services handed to every module.
 @MainActor public final class AppContext: ObservableObject {

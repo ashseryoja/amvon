@@ -1,4 +1,5 @@
 import AppKit
+import ProFormat
 import SwiftUI
 import Testing
 import Core
@@ -50,6 +51,18 @@ import Render
         b.engine.perform(.pause, on: .videoInput); #expect(await soon { b.engine.web.phase == .paused }); b.engine.perform(.seek(3), on: .videoInput); #expect(await soon { abs(b.engine.web.position - 3) < 0.1 }); b.engine.perform(.toggle, on: .videoInput); #expect(await soon { b.engine.web.isPlaying && b.engine.web.position > 3.2 })
         b.context.commands.run(.clear(.videoInput)); #expect(b.live.videoInput == nil && b.engine.web.item == nil); #expect(await soon { browser.air == .off && browser.web.superview === p.host }); #expect(b.engine.session(Browser.id) == nil && b.engine.picture?.phase == .playing)
         #expect(await soon { browser.video?.isPaused == true }, "it does not go on unheard"); #expect(await browser.web.evaluate("document.querySelectorAll('[data-amvon]').length") as? Int == 0, "the page is as it was")
+    }
+    /// To the light on a screen, over a background that goes on playing: this is what people and the preview see.
+    @Test func overTheBackground() async throws {
+        _ = Panel(browser); let bg = b.item(try await b.clip("bg.mov", seconds: 6, picture: { _ in .green })); b.bin([bg]); b.live.mediaTransition = .init(.dissolve, duration: 0.3)
+        let size = CGSize(width: 192, height: 108), out = OutputCompositor(context: b.context, screenID: b.context.workspace.screens.items[0].id); out.resize(to: size, scale: 1); let frames = try #require(FrameRenderer(out.root, size: size))
+        func seen(_ x: Double = 0.5, _ y: Double = 0.5) throws -> Make.Look { out.refresh(animated: true); return colour(try #require(frames.image(at: CACurrentMediaTime())), x: x, y: y) }
+        func until(_ ok: (Make.Look) -> Bool, _ x: Double = 0.5) async throws -> Bool { for _ in 0..<50 { if ok(try seen(x)) { return true }; await pause(0.1) }; return false }
+        b.engine.play(bg); #expect(try await until { $0.g > 0.5 && $0.r < 0.4 }, "background"); await opened(try await page())
+        browser.show(); #expect(await soon { browser.air == .on }); #expect(try await until { $0.r > 0.7 && $0.g < 0.3 }, "the video hides the background"); #expect(b.live.media != nil && b.engine.picture?.phase == .playing)
+        browser.wantsPage = true; #expect(try await until({ $0.b > 0.7 && $0.g < 0.3 }, 0.9), "the page too")
+        b.live.slide = LiveSlide(document: nil, cueID: "x", slide: { var s = ProSlide(size: .init(1920, 1080)); s.background = .init(1, 1, 1); s.drawsBackground = true; return s }()); #expect(try await until { $0.r > 0.9 && $0.g > 0.9 && $0.b > 0.9 }, "slides stay above it"); b.live.slide = nil
+        browser.takeOff(); #expect(try await until { $0.g > 0.5 && $0.r < 0.4 && $0.b < 0.4 }, "and the background is back")
     }
     @Test func thePageAsItIs() async throws {
         let p = Panel(browser); await opened(try await page()); browser.wantsPage = true; #expect(browser.next == .page)

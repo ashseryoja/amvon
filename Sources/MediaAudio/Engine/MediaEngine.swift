@@ -300,7 +300,13 @@ struct Notice: Identifiable, Equatable {
         guard let p = [picture, announced].compactMap({ $0 }).first(where: { $0.stamp == media.stamp }) ?? leaving.first(where: { $0.stamp == media.stamp }) else { return nil }
         return p.feed.makeLayer(holding: pictureFade < 0.2 ? leaving.last { $0.isAnnounced == p.isAnnounced && $0.feed.shown != nil }?.feed.shown : nil)
     }
-    func makeLayer(forInput id: UUID) -> CALayer? { sessions[id]?.feed.makeLayer() }
+    func makeLayer(forInput id: UUID) -> CALayer? {
+        let l = sessions[id]?.feed.makeLayer()
+        // A page of another shape leaves room at its sides. The background must not look through there.
+        if id == Browser.id { l?.backgroundColor = .black }
+        return l
+    }
+    func isInFront(input id: UUID) -> Bool { id == Browser.id }
 
     // MARK: Video inputs
     private func inputChanged(_ id: UUID?) {

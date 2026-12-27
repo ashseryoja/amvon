@@ -27,7 +27,7 @@ struct BrowserView: View {
                 if browser.isLoading { GeometryReader { g in Rectangle().fill(.white).frame(width: g.size.width * browser.progress, height: 1).animation(DS.Motion.quick, value: browser.progress) }.frame(height: 1) }
             }.frame(height: 1)
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
-            if browser.air != .off { Hairline(); AirStrip(browser: browser) }
+            if browser.air != .off { Hairline(); AirStrip(browser: browser, live: engine.context.live) }
         }.overlay(alignment: .bottom) { NoticeBar(engine: engine).padding(.bottom, browser.air == .off ? 0 : 40) }
     }
     @ViewBuilder private var content: some View {
@@ -114,11 +114,15 @@ private struct AddressField: View {
 /// Says what people see right now. It also keeps the rounded corners of the panel out of a page that is being shown.
 private struct AirStrip: View {
     @ObservedObject var browser: Browser
+    let live: LiveState
+    @StateObject private var audience: Part<Bool>
+    init(browser: Browser, live: LiveState) { self.browser = browser; self.live = live; _audience = StateObject(wrappedValue: Part(live) { $0.audienceEnabled }) }
     var body: some View {
-        let video = browser.isOnStage
+        let video = browser.isOnStage, unseen = browser.air == .on && !audience.value
         HStack(spacing: DS.Space.m) {
-            Circle().fill(browser.air == .on ? DS.live : DS.ink4).frame(width: 7, height: 7)
-            Text(browser.air == .starting ? "Getting ready…" : browser.air == .leaving ? "Leaving the screen…" : video ? "People see the video alone" : "People see the page as it is here").foregroundStyle(DS.ink2).lineLimit(1)
+            Circle().fill(unseen ? DS.warn : browser.air == .on ? DS.live : DS.ink4).frame(width: 7, height: 7)
+            Text(browser.air == .starting ? "Getting ready…" : browser.air == .leaving ? "Leaving the screen…" : unseen ? "Audience is off. Only the preview shows it." : video ? "People see the video alone" : "People see the page as it is here").foregroundStyle(DS.ink2).lineLimit(1)
+            if unseen { Button("Turn on Audience") { live.audienceEnabled = true }.buttonStyle(.plain).font(DS.small.weight(.medium)).foregroundStyle(DS.ink).underline().help("Turn the outputs for the audience on") }
             Spacer(minLength: DS.Space.m)
             if video, browser.air == .on {
                 Image(systemName: "speaker.wave.1").foregroundStyle(DS.ink3).accessibilityHidden(true)
