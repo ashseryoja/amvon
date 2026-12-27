@@ -30,7 +30,7 @@ struct ThemeInfo: Identifiable, Sendable { var name: String, slides: [(id: Strin
 
 /// State shared by the windows, menus and settings of this module.
 @MainActor final class InterchangeModel: ObservableObject {
-    static let window = "interchange", bibleWindow = "bible"
+    static let window = "interchange"
     enum Page: String, CaseIterable, Identifiable {
         case proPresenter = "propresenter", text, files, export, media, backups
         var id: String { rawValue }

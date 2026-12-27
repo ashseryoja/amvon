@@ -7,6 +7,8 @@ import Render
 public struct DeckBuilder: Sendable {
     public var size = ProSize(1920, 1080), theme: ProSlide?, groups: [NamedColor] = []
     public var font = "Helvetica Neue Bold", fontSize = 90.0
+    /// Long words get smaller until they fit the style.
+    public var fits = false
     public init(theme: ProSlide? = nil, groups: [NamedColor] = []) { self.theme = theme; self.groups = groups; if let theme { size = theme.size } }
 
     public struct TextBox: Equatable, Sendable {
@@ -35,7 +37,7 @@ public struct DeckBuilder: Sendable {
         s.elements = elements
         if let background { s.background = background; s.drawsBackground = true }
         if themed, let theme {
-            s = Theming.apply(theme, to: s); s.id = id
+            s = fits ? Theming.fit(theme, to: s) : Theming.apply(theme, to: s); s.id = id
             if theme.drawsBackground { s.background = theme.background; s.drawsBackground = true }
             let own = Set(elements.map(\.id))
             s.elements = s.elements.map { e in var e = e; if !own.contains(e.id) { e.id = newProID() }; return e } // theme shapes repeat on every slide

@@ -12,6 +12,8 @@ import Render
     /// Fills or empties the Object menu.
     var changed: ((SlideEditor?) -> Void)?
     private(set) weak var editor: SlideEditor?
+    /// An editor may be gone before its canvas says goodbye. The menu has to hear about it all the same.
+    private var hasEditor = false
     init() { observer = NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { n in MainActor.assumeIsolated { EditorFocus.shared.update(n.object as? NSWindow) } } }
     func placed(_ c: CanvasView, in w: NSWindow?) {
         entries.removeAll { $0.canvas == nil || $0.window == nil || $0.canvas === c }
@@ -22,7 +24,7 @@ import Render
         // Panels such as popovers belong to the window they came from.
         var w = w; while let p = w?.parent { w = p }
         let e = entries.last { $0.window != nil && $0.window === w }?.canvas?.editor
-        if e !== editor { editor = e; changed?(e) }
+        if e !== editor || hasEditor != (e != nil) { editor = e; hasEditor = e != nil; changed?(e) }
     }
 }
 

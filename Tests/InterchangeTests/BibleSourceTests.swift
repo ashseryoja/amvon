@@ -121,7 +121,7 @@ struct FakeSite: Sendable {
         let old = try Data(contentsOf: s("Workspace/Bibles/\(i.id.uuidString).json")); var broken = f; broken.files["garden.example/data/json/b07.json"] = nil; site.get = broken.get
         site.check(i); try await wait(site); #expect(site.problem?.contains("Nothing was changed") == true); #expect(try Data(contentsOf: s("Workspace/Bibles/\(i.id.uuidString).json")) == old); site.close()
         // Changes are shown first and replace the text only when confirmed.
-        f.correct([FakeSite.record("1_1", ["Corrected again", "Corrected"])]); site.get = f.get; b.query = "Genesis 1:1"; #expect(b.slides.count == 1)
+        f.correct([FakeSite.record("1_1", ["Corrected again", "Corrected"])]); site.get = f.get; b.type("Genesis 1:1", in: .book); #expect(b.verses.first?.text != "Corrected again")
         site.check(i); try await wait(site); #expect(changes(site)?.verses.map(\.after) == ["Corrected again"]); #expect(try Data(contentsOf: s("Workspace/Bibles/\(i.id.uuidString).json")) == old)
         site.confirm(); for _ in 0..<300 where site.isOpen { try await Task.sleep(for: .milliseconds(10)) }
         #expect(m.shelf.list.items.count == 1 && m.shelf.list.items[0].id == i.id && m.shelf.list.items[0].fingerprint != i.fingerprint); #expect(b.first?.bible.book("GEN")?.chapter(1)[0].text == "Corrected again"); #expect(try FileManager.default.contentsOfDirectory(atPath: s("Workspace/Bibles").path).count == 1); #expect(discarded.count == 1 && discarded[0].hasPrefix("Garden Text "))
@@ -159,9 +159,12 @@ struct FakeSite: Sendable {
         // A Russian translation with the other numbering keeps its own.
         var own = hebrew; own.books[0].name = "Псалмы"; #expect(here("Псалом 23", own) == nil)
     }
-    @Test @MainActor func theWindowSaysSo() async throws {
+    @Test @MainActor func thePageSaysSo() async throws {
         let s = try Scratch(), m = InterchangeModel(s.context()), b = m.bible; defer { m.settings.save(); withExtendedLifetime(s) {} }
-        await b.take(try await m.shelf.add(hebrew, source: "x").info); b.query = "Псалом 22:1"; #expect(b.heading == "Սաղմոս 23:1"); #expect(b.note == "Псалом 22:1 is 23:1 in this Bible"); b.query = "Սաղմոս 23:1"; #expect(b.note == nil && b.heading == "Սաղմոս 23:1")
+        await b.take(try await m.shelf.add(hebrew, source: "x").info); b.type("Пс", in: .book); #expect(b.hint == nil); b.type("22", in: .chapter)
+        // The fields mean the numbers of this Bible, and the page says when the other tradition has another one.
+        #expect(b.title(b.spot) == "Սաղմոս 22:1"); #expect(b.hint?.text == "Псалом 22 of a Russian Bible is 23 here"); b.useHint(); #expect(b.title(b.spot) == "Սաղմոս 23:1" && b.hint == nil)
+        b.type("Пс 22 4", in: .book); #expect(b.hint?.text == "Псалом 22:4 of a Russian Bible is 23:4 here"); b.type("Սաղմոս 22", in: .book); #expect(b.hint == nil); b.type("Пс 5", in: .book); #expect(b.hint == nil)
     }
 }
 
@@ -176,5 +179,14 @@ struct FakeSite: Sendable {
         guard let p = ProcessInfo.processInfo.environment["AMVON_BIBLE"] else { return }
         let m = try BibleFile.read(URL(fileURLWithPath: p)); let d = BibleChanges(from: m, to: t.published); print("SITE published text against the module:", d.verses.count, "verses,", d.names.count, "names differ; module", m.name, m.abbreviation, m.books.count, m.verseCount)
         let k = try await shelf.add(m, source: "module").info; print("MODULE kept in a workspace:", k.books, "books,", k.verses, "verses")
+    }
+}
+
+/// Takes the text from the website into the workspace AMVON_BIBLE_INTO, as “Get from website” does. Prints counts only.
+@Suite(.enabled(if: ProcessInfo.processInfo.environment["AMVON_BIBLE_INTO"] != nil)) @MainActor struct TakeBible {
+    @Test(.timeLimit(.minutes(3))) func intoAWorkspace() async throws {
+        let shelf = BibleShelf(Workspace(root: URL(fileURLWithPath: ProcessInfo.processInfo.environment["AMVON_BIBLE_INTO"]!))), site = try BibleSite(BibleSite.home), t = try await site.fetch()
+        let (i, new) = try await shelf.add(t.bible, source: site.host, site: site.address.absoluteString); shelf.list.save()
+        #expect(try await shelf.load(i.id).bible == t.bible); print("TAKEN", i.books, "books,", i.verses, "verses, new:", new, "corrected:", BibleChanges(from: t.published, to: t.bible).verses.count)
     }
 }

@@ -11,7 +11,8 @@ import ProFormat
     public func activate(_ context: AppContext) {
         let m = InterchangeModel(context), ui = context.ui
         model = m
-        ui.add(.window, id: InterchangeModel.bibleWindow, title: "Bible", symbol: "book.closed", order: 50) { BibleWindow(m) }
+        ui.add(.mode, id: BibleModel.mode, title: "Bible", symbol: "book.closed", order: 3) { BiblePage(m) }
+        ui.finders[BibleModel.mode] = { [weak m] in m?.bible.focus(.words) }
         ui.add(.window, id: InterchangeModel.window, title: "Import and export", symbol: "arrow.left.arrow.right", order: 90) { InterchangeWindow(model: m) }
         ui.add(.settings, id: "interchange", title: "Import and backups", symbol: "arrow.left.arrow.right", order: 80) { InterchangeSettingsPage(model: m) }
         ui.addMenu("File", "Import from ProPresenter…") { m.open(.proPresenter) }
@@ -25,8 +26,11 @@ import ProFormat
         ui.addMenu("File", "Find Missing Media…") { m.open(.media) }
         ui.addMenu("File", "Back Up Now") { m.open(.backups); m.backUpNow() }
         ui.addMenu("File", "Restore from Backup…") { m.open(.backups) }
-        ui.addMenu("Window", "Bible", key: "b", modifiers: [.command, .shift]) { ui.openWindow(InterchangeModel.bibleWindow) }
         if let p = Launch.option("--page").flatMap(InterchangeModel.Page.init(rawValue:)) { m.page = p }
-        if Launch.option("--snapshot") == nil { m.backups.start() }
+        if Launch.option("--snapshot") == nil {
+            m.backups.start()
+            // The text is read before anyone asks for it.
+            Task { try? await Task.sleep(for: .seconds(2)); await m.bible.start() }
+        }
     }
 }

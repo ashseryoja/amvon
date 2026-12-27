@@ -18,7 +18,7 @@ Dark, minimal, glassy. The direction was chosen by the user after two products t
 
 Lists are `ScrollView` + `LazyVStack` with `.dsRow`, not `List`, whose own background and selection do not fit. Missing a piece? Build it from these in your module and name it in your report.
 
-Mode order: `show` 1, `edit` 2, `reflow` 3.
+Mode order: `show` 1, `edit` 2, `bible` 3.
 
 ## Fonts
 Headings: Unbounded, bundled under the SIL Open Font License (`Sources/Render/Resources/Unbounded-OFL.txt`). Text: Garet if it is installed on the Mac, otherwise the system font slightly widened. The Garet file we have seen is marked "All rights reserved": never add it to the repo. Armenian falls back to the system font.

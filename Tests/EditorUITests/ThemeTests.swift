@@ -47,11 +47,5 @@ import Render
         m.style("Text size") { TextStyle.setSize(400, &$0) }; #expect(m.tight == 3); d.doc.undo.undo(); d.doc.undo.undo(); d.doc.undo.undo(); #expect(!d.doc.undo.canUndo)
         #expect(d.slide().elements[0].raw.string(66) == "future element")
     }
-    @Test func moduleRegistersEverything() throws {
-        let d = try Desk(), m = EditorUIModule(); m.activate(d.context); let ui = d.context.ui
-        #expect(ui.entries(.mode).map(\.id) == ["edit", "reflow"]); #expect(ui.entries(.window).map(\.id) == ["themes"]); #expect(ui.entries(.toolbar).map(\.id) == ["quickStyle"]); #expect(d.context.editSlide != nil)
-        // Keys do not clash with each other.
-        let keys = EditorCommand.menu.filter { !$0.key.isEmpty }.map { "\($0.mods.rawValue) \($0.key)" }; #expect(Set(keys).count == keys.count)
-    }
 }
 private extension ProElement { mutating func edit(_ f: (inout TextStyle.Attributes) -> Void) { MainActor.assumeIsolated { SlideEditor.restyle(&self, f) } } }

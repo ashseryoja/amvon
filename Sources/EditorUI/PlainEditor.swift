@@ -17,16 +17,11 @@ extension NSAttributedString {
     }
 }
 
-/// A plain text area that grows with its text and tells its owner about keys that leave it.
+/// A plain text area that grows with its text.
 struct PlainEditor: NSViewRepresentable {
-    enum Leave { case up, down, before, after, split, joinBefore, joinAfter, next, previous }
     let label: String, text: String, size: Double, color: Color, minLines: Int
-    var focus: Int? // Put the cursor here.
     var changed: (String) -> Void
-    var leaves: (Leave, NSRange) -> Bool = { _, _ in false }
     var focused: (Bool) -> Void = { _ in }
-    var moved: (NSRange) -> Void = { _ in }
-    var pasted: (String, NSRange) -> Bool = { _, _ in false }
     var undo: () -> UndoManager? = { nil }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -41,8 +36,6 @@ struct PlainEditor: NSViewRepresentable {
     func updateNSView(_ v: Area, context: Context) {
         context.coordinator.owner = self
         if v.string != text { let s = v.selectedRange(); v.string = text; apply(v); v.setSelectedRange(NSRange(location: min(s.location, text.utf16.count), length: 0)) }
-        if let focus, context.coordinator.done != focus { context.coordinator.done = focus; DispatchQueue.main.async { v.window?.makeFirstResponder(v); v.setSelectedRange(NSRange(location: min(focus, v.string.utf16.count), length: 0)) } }
-        if focus == nil { context.coordinator.done = nil }
     }
     func sizeThatFits(_ p: ProposedViewSize, nsView v: Area, context: Context) -> CGSize? { let w = p.width ?? 300; return CGSize(width: w, height: v.height(for: w)) }
 
@@ -63,37 +56,20 @@ struct PlainEditor: NSViewRepresentable {
         }
         override func becomeFirstResponder() -> Bool { let r = super.becomeFirstResponder(); if r { coordinator?.owner.focused(true) }; return r }
         override func resignFirstResponder() -> Bool { let r = super.resignFirstResponder(); if r { coordinator?.owner.focused(false) }; return r }
-        override func paste(_ sender: Any?) {
-            if let s = NSPasteboard.general.string(forType: .string), coordinator?.owner.pasted(s, selectedRange()) == true { return }
-            pasteAsPlainText(sender)
-        }
+        override func paste(_ sender: Any?) { pasteAsPlainText(sender) }
         override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); coordinator = delegate as? Coordinator }
     }
     final class Coordinator: NSObject, NSTextViewDelegate {
-        var owner: PlainEditor, done: Int?
+        var owner: PlainEditor
         init(_ o: PlainEditor) { owner = o }
         func textDidChange(_ n: Notification) { if let v = n.object as? NSTextView { owner.changed(v.string) } }
-        func textViewDidChangeSelection(_ n: Notification) { if let v = n.object as? NSTextView, v.window?.firstResponder === v { owner.moved(v.selectedRange()) } }
-        func textView(_ v: NSTextView, doCommandBy s: Selector) -> Bool {
-            let r = v.selectedRange(), text = v.string as NSString, atStart = r.location == 0 && r.length == 0, atEnd = r.location == text.length && r.length == 0
-            func line(_ first: Bool) -> Bool {
-                guard let m = v.layoutManager, text.length > 0 else { return true }
-                let c = min(r.location, text.length - 1), y = m.lineFragmentRect(forGlyphAt: m.glyphIndexForCharacter(at: c), effectiveRange: nil)
-                if first { return y.minY < 1 }
-                return r.location == text.length || NSMaxRange(m.characterRange(forGlyphRange: { var g = NSRange(); m.lineFragmentRect(forGlyphAt: m.glyphIndexForCharacter(at: c), effectiveRange: &g); return g }(), actualGlyphRange: nil)) >= text.length && !text.hasSuffix("\n")
-            }
-            switch s {
-            case #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)): return owner.leaves(.split, r)
-            case #selector(NSResponder.deleteBackward(_:)) where atStart: return owner.leaves(.joinBefore, r)
-            case #selector(NSResponder.deleteForward(_:)) where atEnd: return owner.leaves(.joinAfter, r)
-            case #selector(NSResponder.moveUp(_:)) where line(true): return owner.leaves(.up, r)
-            case #selector(NSResponder.moveDown(_:)) where line(false): return owner.leaves(.down, r)
-            case #selector(NSResponder.moveLeft(_:)) where atStart: return owner.leaves(.before, r)
-            case #selector(NSResponder.moveRight(_:)) where atEnd: return owner.leaves(.after, r)
-            case #selector(NSResponder.insertTab(_:)): return owner.leaves(.next, r)
-            case #selector(NSResponder.insertBacktab(_:)): return owner.leaves(.previous, r)
-            default: return false
-            }
-        }
     }
+}
+
+/// Saves words still being typed before the presentation undoes, so the last typing is what goes first.
+final class FlushingUndo: UndoManager, @unchecked Sendable {
+    private let flush: @MainActor () -> Void
+    init(_ f: @escaping @MainActor () -> Void) { flush = f; super.init() }
+    override var canUndo: Bool { MainActor.assumeIsolated { flush() }; return false }
+    override var canRedo: Bool { MainActor.assumeIsolated { flush() }; return false }
 }

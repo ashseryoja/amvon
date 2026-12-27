@@ -1,0 +1,279 @@
+import SwiftUI
+import Core
+import Render
+import ProFormat
+
+/// Main mode “Bible”. The fields stand over the lists they lead through: book, chapter, verse.
+struct BiblePage: View {
+    @ObservedObject var model: InterchangeModel
+    @ObservedObject var bible: BibleModel
+    @ObservedObject var site: SiteModel
+    @State private var hovering = false
+    @State private var removing: BibleInfo?
+    @State private var showsOptions = false
+    init(_ m: InterchangeModel) { model = m; bible = m.bible; site = m.bible.site }
+    private var shelf: [BibleInfo] { model.shelf.list.items }
+
+    var body: some View {
+        Group {
+            if site.isOpen { BibleSitePage(model: model, site: site) } else if shelf.isEmpty {
+                EmptyState("book.closed", bible.isAdding ? "Reading the text" : "No Bible yet", hint: bible.problem ?? "Take the text from your website, or open a file: ProPresenter module, USFM, OSIS, Zefania XML or .spb.") {
+                    Button("Get from website") { site.open() }.buttonStyle(.ds(.primary)).disabled(bible.isAdding)
+                    Button("Open a file…") { Task { await bible.choose() } }.buttonStyle(.ds(.outline)).disabled(bible.isAdding)
+                }
+            } else { page }
+        }.takesFiles($hovering) { u in Task { await bible.add(u) } }
+            .task { bible.focus(bible.isSearching ? .words : .book); await bible.start(); await model.loadThemes() }
+            .confirmationDialog("Remove “\(removing?.name ?? "")”?", isPresented: Binding { removing != nil } set: { if !$0 { removing = nil } }) { Button("Remove", role: .destructive) { if let r = removing { Task { await bible.remove(r) } } }; Button("Cancel", role: .cancel) {} } message: { Text("The text goes to the Trash. Presentations made from it stay.") }
+    }
+    private var page: some View {
+        VStack(spacing: 0) {
+            header; Hairline()
+            HStack(spacing: 0) {
+                BookColumn(bible: bible).frame(width: Self.books)
+                Hairline(vertical: true)
+                ChapterColumn(bible: bible).frame(width: Self.chapters)
+                Hairline(vertical: true)
+                Group { if bible.isSearching { HitList(bible: bible) } else { VerseColumn(bible: bible) } }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                Hairline(vertical: true)
+                AirColumn(model: model, bible: bible).frame(width: Self.side)
+            }
+        }
+    }
+    static let books = 220.0, chapters = 92.0, side = 300.0
+
+    // MARK: Fields
+    private var header: some View {
+        HStack(alignment: .bottom, spacing: 0) {
+            field(.book, "Book").padding(.leading, DS.Space.m).padding(.trailing, DS.Space.s).frame(width: Self.books)
+            field(.chapter, "Chapter").padding(.horizontal, DS.Space.s).frame(width: Self.chapters)
+            HStack(alignment: .bottom, spacing: DS.Space.m) {
+                field(.verse, "Verse").frame(width: 92)
+                Button("Show") { bible.show() }.buttonStyle(.ds(.primary)).disabled(bible.trouble != nil || bible.verses.isEmpty).help("Put the chosen verse on the screen (↩)").frame(height: 36)
+                HStack(spacing: 0) {
+                    IconButton("chevron.up", "Previous verse (↑)") { bible.go(-1) }; IconButton("chevron.down", "Next verse (↓)") { bible.go(1) }
+                }.frame(height: 36)
+                HStack(spacing: 0) { note; Spacer(minLength: 0) }.frame(minHeight: 36)
+            }.padding(.leading, DS.Space.s).padding(.trailing, DS.Space.m)
+            words.padding(.horizontal, DS.Space.m).frame(width: Self.side)
+        }.padding(.top, DS.Space.m).padding(.bottom, DS.Space.m)
+    }
+    private func field(_ e: BibleModel.Entry, _ name: String) -> some View {
+        VStack(alignment: .leading, spacing: DS.Space.xs) {
+            Text(name).font(DS.caption).foregroundStyle(DS.ink3).padding(.leading, DS.Space.xs).accessibilityHidden(true)
+            box(e, name, "")
+        }
+    }
+    private func box(_ e: BibleModel.Entry, _ name: String, _ placeholder: String) -> some View {
+        let wrong = bible.trouble?.entry == e
+        return EntryField(bible: bible, entry: e, text: bible.texts[e] ?? "", label: name, placeholder: placeholder, size: e == .words ? 13 : 16)
+            .padding(.horizontal, DS.Space.m).frame(height: 36).background(DS.well, in: .rect(cornerRadius: DS.Radius.s, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: DS.Radius.s, style: .continuous).strokeBorder(wrong ? DS.warn : bible.entry == e ? DS.line3 : DS.line).allowsHitTesting(false) }
+    }
+    private var words: some View {
+        VStack(alignment: .leading, spacing: DS.Space.xs) {
+            HStack(spacing: DS.Space.s) { Text("Words in the text").font(DS.caption).foregroundStyle(DS.ink3).padding(.leading, DS.Space.xs); Spacer(minLength: 0) }.accessibilityHidden(true)
+            HStack(spacing: 0) {
+                box(.words, "Words in the text", "Find (⌘F)").overlay(alignment: .trailing) { if bible.isSearching { IconButton("xmark.circle.fill", "Close the results (Esc)", tint: DS.ink3, size: 26) { _ = bible.press(#selector(NSResponder.cancelOperation(_:)), in: .words) }.padding(.trailing, 4) } }
+                IconButton("slider.horizontal.3", "Slide options", active: showsOptions) { showsOptions.toggle() }.popover(isPresented: $showsOptions, arrowEdge: .bottom) { ScriptureChoices(model: model, bible: bible) }.padding(.leading, DS.Space.s)
+                more
+            }
+        }
+    }
+    @ViewBuilder private var note: some View {
+        if let t = bible.trouble { Text(t.text).font(DS.small).foregroundStyle(DS.warn).lineLimit(2) }
+        else if let h = bible.hint { Button { bible.useHint() } label: { HStack(spacing: DS.Space.s) { Text(h.text).lineLimit(2).multilineTextAlignment(.leading); Text("Go there").foregroundStyle(DS.ink).underline() }.font(DS.small).foregroundStyle(DS.ink3) }.buttonStyle(.plain).help("Open that psalm (⌥↩)") }
+        else if let p = bible.problem { Text(p).font(DS.small).foregroundStyle(DS.warn).lineLimit(2) }
+        else if let u = bible.saved { HStack(spacing: DS.Space.s) { Text("Saved in “\(model.library)”").foregroundStyle(DS.ink3); Button("Open") { model.openInShow(u) }.buttonStyle(.plain).underline() }.font(DS.small) }
+    }
+    private var more: some View {
+        MoreMenu {
+            Button("Save \(bible.title(bible.spot)) as presentation") { bible.save() }; Button("Copy \(bible.title(bible.spot))") { bible.copy() }
+            Divider()
+            Picker("Text", selection: Binding { bible.first?.info.id } set: { id in Task { await bible.use(first: id) } }) { ForEach(shelf) { b in Text(b.name).tag(Optional(b.id)) } }
+            if shelf.count > 1 { Picker("Second text on the slides", selection: Binding { bible.second?.info.id } set: { id in Task { await bible.use(second: id) } }) { Text("None").tag(UUID?.none); ForEach(shelf.filter { $0.id != bible.first?.info.id }) { b in Text(b.name).tag(Optional(b.id)) } } }
+            Divider(); Button("Get another text from a website…") { site.open() }; Button("Open a file…") { Task { await bible.choose() } }
+            if let i = bible.first?.info, let from = i.site { Button("Check for changes on \(URL(string: from)?.host ?? "the website")…") { site.check(i) } }
+            Menu("Remove") { ForEach(shelf) { b in Button("\(b.name)…") { removing = b } } }
+        }
+    }
+}
+
+// MARK: Lists
+private struct AirDot: View { var body: some View { Circle().fill(DS.live).frame(width: 7, height: 7).accessibilityLabel("On the screen") } }
+
+private struct BookColumn: View {
+    @ObservedObject var bible: BibleModel
+    var body: some View {
+        let all = bible.first?.bible.books ?? [], names = Dictionary(all.map { ($0.code, $0.name) }, uniquingKeysWith: { a, _ in a })
+        let list = bible.matches ?? all.map { .init(code: $0.code, said: nil) }
+        ScrollViewReader { r in
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    if list.isEmpty { Text(bible.first == nil ? "Reading the text" : "↩ looks for these words in the text").font(DS.small).foregroundStyle(DS.ink3).frame(maxWidth: .infinity, alignment: .leading).padding(DS.Space.m) }
+                    ForEach(list) { m in
+                        Button { bible.choose(book: m.code) } label: {
+                            HStack(spacing: DS.Space.s) {
+                                Text(names[m.code] ?? m.code).lineLimit(1); Spacer(minLength: 0)
+                                if let s = m.said { Text(s).font(DS.caption).foregroundStyle(DS.ink4).lineLimit(1) }
+                                if bible.air?.spot.book == m.code { AirDot() }
+                            }.dsRow(selected: m.code == bible.spot.book)
+                        }.buttonStyle(.plain).accessibilityAddTraits(m.code == bible.spot.book ? .isSelected : [])
+                    }
+                }.padding(DS.Space.s)
+            }.onChange(of: bible.spot.book) { _, b in r.scrollTo(b, anchor: bible.matches == nil ? .center : nil) }.onChange(of: bible.matches == nil) { r.scrollTo(bible.spot.book, anchor: .center) }.onAppear { r.scrollTo(bible.spot.book, anchor: .center) }
+        }.accessibilityLabel("Books")
+    }
+}
+private struct ChapterColumn: View {
+    @ObservedObject var bible: BibleModel
+    var body: some View {
+        let k = bible.book, air = bible.air?.spot.book == bible.spot.book ? bible.air?.spot.chapter : nil
+        ScrollViewReader { r in
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(1..<((k?.chapters.count ?? 0) + 1), id: \.self) { n in
+                        Button { bible.choose(chapter: n) } label: {
+                            HStack(spacing: DS.Space.s) { Text("\(n)").monospacedDigit(); Spacer(minLength: 0); if air == n { AirDot() } }.padding(.leading, DS.Space.s).dsRow(selected: n == bible.spot.chapter)
+                        }.buttonStyle(.plain).disabled(k?.chapter(n).isEmpty != false).accessibilityLabel("Chapter \(n)").accessibilityAddTraits(n == bible.spot.chapter ? .isSelected : [])
+                    }
+                }.padding(DS.Space.s)
+            }.id(bible.spot.book).onChange(of: bible.spot.chapter) { _, n in r.scrollTo(n) }.onAppear { r.scrollTo(bible.spot.chapter, anchor: .center) }
+        }.accessibilityLabel("Chapters")
+    }
+}
+private struct VerseColumn: View {
+    @ObservedObject var bible: BibleModel
+    var body: some View {
+        let s = bible.spot, air = bible.air.flatMap { $0.spot.book == s.book && $0.spot.chapter == s.chapter ? $0 : nil }
+        ScrollViewReader { r in
+            ScrollView {
+                LazyVStack(spacing: 2) {
+                    ForEach(bible.verses, id: \.number) { v in
+                        let on = air?.spot.verses.contains(v.number) == true
+                        VerseRow(verse: v, isChosen: s.verses.contains(v.number), isOnAir: on, part: on && (air?.parts ?? 1) > 1 ? "\(air!.part) of \(air!.parts)" : nil).equatable()
+                            .gesture(TapGesture(count: 2).onEnded { bible.show() }).simultaneousGesture(TapGesture().onEnded { bible.choose(verse: v.number, upTo: NSEvent.modifierFlags.contains(.shift)) })
+                            .contextMenu {
+                                Button("Show on the screen") { bible.choose(verse: v.number); bible.show() }
+                                Button("Take all up to this verse") { bible.choose(verse: v.number, upTo: true) }
+                                Button("Copy") { if !s.verses.contains(v.number) { bible.choose(verse: v.number) }; bible.copy() }
+                            }.accessibilityAction { bible.choose(verse: v.number); bible.show() }
+                    }
+                }.padding(DS.Space.m)
+            }.id("\(s.book) \(s.chapter)").onChange(of: s.verses) { _, n in r.scrollTo(n.lowerBound, anchor: UnitPoint(x: 0.5, y: 0.4)) }.onAppear { if s.verses.lowerBound > 1 { r.scrollTo(s.verses.lowerBound, anchor: UnitPoint(x: 0.5, y: 0.4)) } }
+        }.accessibilityLabel("Verses")
+    }
+}
+private struct VerseRow: View, Equatable {
+    let verse: Bible.Verse, isChosen: Bool, isOnAir: Bool, part: String?
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: DS.Space.l) {
+            Text(verse.label).font(DS.small).monospacedDigit().foregroundStyle(isOnAir ? DS.live : isChosen ? DS.ink : DS.ink3).frame(minWidth: 26, alignment: .trailing)
+            Text(verse.text).font(DS.text(15)).lineSpacing(3).foregroundStyle(isChosen || isOnAir ? DS.ink : DS.ink2).frame(maxWidth: .infinity, alignment: .leading)
+            if let part { Text(part).font(DS.caption).monospacedDigit().foregroundStyle(DS.live) }
+        }.padding(.vertical, DS.Space.m).padding(.horizontal, DS.Space.m).background(isChosen ? DS.selected : .clear, in: .rect(cornerRadius: DS.Radius.s, style: .continuous))
+            .overlay(alignment: .leading) { if isOnAir { Capsule().fill(DS.live).frame(width: 3).padding(.vertical, DS.Space.s) } }.contentShape(.rect)
+            .accessibilityElement(children: .ignore).accessibilityLabel("\(verse.label). \(verse.text)").accessibilityValue(isOnAir ? "On the screen" : "").accessibilityAddTraits(isChosen ? [.isButton, .isSelected] : .isButton)
+    }
+}
+private struct HitList: View {
+    @ObservedObject var bible: BibleModel
+    var body: some View {
+        let query = bible.texts[.words] ?? ""
+        VStack(spacing: 0) {
+            HStack(spacing: DS.Space.m) {
+                Text(bible.total == 0 ? "Nothing found" : bible.total > bible.hits.count ? "First \(bible.hits.count) of \(bible.total.formatted()) verses" : plural(bible.total, "verse")).font(DS.small).foregroundStyle(DS.ink3).monospacedDigit()
+                Spacer(minLength: 0)
+                Segments($bible.searchesBook, [.init(false, "Whole Bible"), .init(true, bible.book?.name ?? "This book")])
+            }.padding(.horizontal, DS.Space.l).frame(height: 44)
+            Hairline()
+            ScrollViewReader { r in
+                ScrollView {
+                    LazyVStack(spacing: 2) {
+                        ForEach(Array(bible.hits.enumerated()), id: \.element.id) { i, h in
+                            let on = bible.air?.spot.book == h.book && bible.air?.spot.chapter == h.address.chapter && bible.air?.spot.verses.contains(h.address.verse) == true
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack(spacing: DS.Space.s) { Text("\(bible.first?.bible.book(h.book)?.name ?? h.book) \(h.address.chapter):\(h.address.verse)").font(DS.small).foregroundStyle(DS.ink); if on { AirDot() } }
+                                marked(h.text, query).font(DS.text(14)).lineSpacing(2)
+                            }.frame(maxWidth: .infinity, alignment: .leading).padding(DS.Space.m).background(i == bible.hit ? DS.selected : .clear, in: .rect(cornerRadius: DS.Radius.s, style: .continuous)).contentShape(.rect)
+                                .gesture(TapGesture(count: 2).onEnded { bible.show(h) }).simultaneousGesture(TapGesture().onEnded { bible.pick(h) }).id(i)
+                                .accessibilityElement(children: .combine).accessibilityAddTraits(i == bible.hit ? [.isButton, .isSelected] : .isButton).accessibilityAction { bible.show(h) }
+                        }
+                    }.padding(DS.Space.m)
+                }.onChange(of: bible.hit) { _, i in r.scrollTo(i) }.onChange(of: bible.hits) { r.scrollTo(0, anchor: .top) }
+            }
+        }
+    }
+    private func marked(_ text: String, _ query: String) -> Text {
+        var out = AttributedString()
+        for (i, m) in BibleSearch.marks(text, query).enumerated() { var a = AttributedString((i == 0 ? "" : " ") + m.word); a.foregroundColor = m.found ? DS.ink : DS.ink3; out += a }
+        return Text(out)
+    }
+}
+
+// MARK: The screen
+private struct AirColumn: View {
+    @ObservedObject var model: InterchangeModel
+    @ObservedObject var bible: BibleModel
+    @ObservedObject var screens: Store<ScreenSpec>
+    @StateObject private var audience: Part<Bool>
+    @StateObject private var shows: Part<Bool>
+    init(model m: InterchangeModel, bible: BibleModel) {
+        model = m; self.bible = bible; screens = m.ws.screens; let live = m.context.live
+        _audience = StateObject(wrappedValue: Part(live) { $0.audienceEnabled }); _shows = StateObject(wrappedValue: Part(live) { $0.slide != nil })
+    }
+    var body: some View {
+        let recent = model.options.recentPassages
+        VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: DS.Space.m) {
+                if let s = screens.items.first(where: { !$0.isStage }) {
+                    OutputPreview(model.context, screenID: s.id).aspectRatio(s.size.width / max(s.size.height, 1), contentMode: .fit).clipShape(.rect(cornerRadius: DS.Radius.m, style: .continuous))
+                        .overlay { RoundedRectangle(cornerRadius: DS.Radius.m, style: .continuous).strokeBorder(DS.line) }.accessibilityLabel("Preview of \(s.name)")
+                }
+                HStack(spacing: DS.Space.s) {
+                    Circle().fill(shows.value && audience.value ? DS.live : DS.ink4).frame(width: 7, height: 7)
+                    Text(bible.air.map { bible.title($0.spot) } ?? (shows.value ? "Another slide" : "Nothing on the screen")).foregroundStyle(shows.value ? DS.ink : DS.ink3).lineLimit(1)
+                    if let a = bible.air, a.parts > 1 { Text("\(a.part) of \(a.parts)").font(DS.small).foregroundStyle(DS.ink3).monospacedDigit().fixedSize() }
+                    Spacer(minLength: 0)
+                    Button("Clear") { bible.clear() }.buttonStyle(.ds(.outline)).disabled(!shows.value).help("Take the words off the screen")
+                }
+                if !audience.value { HStack(spacing: DS.Space.s) { Text("People do not see it yet.").foregroundStyle(DS.ink3); Button("Turn on Audience") { model.context.live.audienceEnabled = true }.buttonStyle(.plain).underline().help("Turn the outputs for the audience on") }.font(DS.small) }
+            }.padding(DS.Space.l)
+            Hairline()
+            PanelHeader("History") { if !recent.isEmpty { IconButton("trash", "Clear the history") { bible.forgetHistory() } } }
+            if recent.isEmpty { EmptyState("clock", "Nothing shown yet", hint: "Type a book, ⇥ chapter, ⇥ verse, ↩ to the screen.") } else {
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(recent, id: \.self) { r in
+                            Text(r).lineLimit(1).dsRow(selected: r == bible.title(bible.spot)).gesture(TapGesture(count: 2).onEnded { if bible.open(r) { bible.show() } }).simultaneousGesture(TapGesture().onEnded { if bible.open(r), !bible.isSearching { bible.focus(.verse) } })
+                                .help("Click to choose, double-click to show").accessibilityAddTraits(.isButton).accessibilityAction { if bible.open(r) { bible.show() } }
+                        }
+                    }.padding(.horizontal, DS.Space.s).padding(.bottom, DS.Space.s)
+                }
+            }
+        }
+    }
+}
+
+// MARK: Options
+struct ScriptureChoices: View {
+    @ObservedObject var model: InterchangeModel
+    @ObservedObject var bible: BibleModel
+    var body: some View {
+        let o = bible.options
+        VStack(spacing: DS.Space.s) {
+            if let s = bible.sample { SlideThumbnail(s, width: 376).clipShape(.rect(cornerRadius: DS.Radius.m, style: .continuous)).overlay { RoundedRectangle(cornerRadius: DS.Radius.m, style: .continuous).strokeBorder(DS.line) }.padding(.bottom, DS.Space.xs).accessibilityLabel("How the chosen verse will look") }
+            Field("Verses per slide") { Counter("Verses per slide", bible.bind(\.versesPerSlide), in: 1...12) }
+            Field("Divide verses longer than") { Counter("Divide long verses", bible.bind(\.longest), in: 0...1000, step: 20) { $0 == 0 ? "Never" : "\($0) letters" } }
+            Toggle("Verse numbers", isOn: bible.bind(\.numbers)).toggleStyle(.ds).frame(minHeight: DS.Height.control)
+            Toggle("Each verse on a new line", isOn: bible.bind(\.newLines)).toggleStyle(.ds).frame(minHeight: DS.Height.control)
+            Hairline().padding(.vertical, DS.Space.xs)
+            Field("Reference") { DropMenu(o.reference.title) { ForEach(ScriptureOptions.Reference.allCases, id: \.self) { r in Button(r.title) { bible.options.reference = r } } }.fixedSize() }
+            if o.reference != .none { Toggle("Name of the translation", isOn: bible.bind(\.addsTranslation)).toggleStyle(.ds).frame(minHeight: DS.Height.control) }
+            Hairline().padding(.vertical, DS.Space.xs)
+            Field("Style") { ThemeMenu(model: model, choice: bible.bind(\.theme)).fixedSize() }
+            if bible.second != nil { Field("Two texts") { Segments(bible.bind(\.sideBySide), [.init(false, "One above other"), .init(true, "Side by side")]) } }
+            Field("Text boxes") { HStack(spacing: DS.Space.s) { TextField("First", text: bible.bind(\.firstBox)).dsField(); if bible.second != nil { TextField("Second", text: bible.bind(\.secondBox)).dsField() } }.frame(width: 200) }.help("A theme styles boxes by these names")
+        }.padding(DS.Space.l).frame(width: 400).background(DS.panel).foregroundStyle(DS.ink).font(DS.body).preferredColorScheme(.dark)
+    }
+}

@@ -72,6 +72,8 @@ public struct BibleBook: Sendable {
         for full in [true, false] { for b in all { for n in [b.osis, b.code] + b.english + b.russian + b.armenian { let k = key(n, keepsAll: full); if d[k] == nil { d[k] = b.code } } } }
         return d
     }()
+    /// The book with exactly this name or abbreviation.
+    static func alias(_ typed: String) -> String? { aliases[key(typed, keepsAll: true)] ?? aliases[key(typed)] }
     private static let ordered: [(key: String, code: String)] = all.flatMap { b in ([b.osis] + b.english + b.russian + b.armenian).map { (key($0), b.code) } }
 
     /// The book meant by a typed name. A beginning is enough if it fits one book only; otherwise the candidates are returned.
@@ -85,5 +87,64 @@ public struct BibleBook: Sendable {
         // Someone writes the name longer than we know it, for example with an ending.
         if out.isEmpty, k.count >= 5 { for (n, c) in own + ordered where n.count >= 4 && k.hasPrefix(n) && !out.contains(c) { out.append(c) } }
         return (out.count == 1 ? out[0] : nil, out)
+    }
+}
+
+/// Finds the book someone is typing, in any of the languages we know and in the words of the open translation.
+public struct BookFinder: Sendable {
+    public struct Match: Equatable, Sendable, Identifiable {
+        public var code: String
+        /// The name that was meant, when the translation itself calls the book differently.
+        public var said: String?
+        public var id: String { code }
+    }
+    private struct Book: Sendable { var code: String, names: [(key: String, name: String)] }
+    private let books: [Book]
+    public init(_ b: Bible) {
+        books = b.books.map { k in
+            let known = BibleBook.code(k.code).map { $0.armenian + $0.russian + $0.english } ?? []
+            return Book(code: k.code, names: ([k.name] + known).map { (BibleBook.key($0), $0) }.filter { !$0.key.isEmpty })
+        }
+    }
+    /// The likeliest first: an exact name or abbreviation, then every name that begins like this, in the order of the Bible.
+    public func find(_ typed: String) -> [Match] {
+        let first = look(typed)
+        guard first.isEmpty else { return first }
+        // Typed with the other keyboard layout switched on.
+        let other = Self.otherLayout(typed); return other == typed ? [] : look(other)
+    }
+    private func look(_ typed: String) -> [Match] {
+        let k = BibleBook.key(typed), alias = BibleBook.alias(typed)
+        guard !k.isEmpty else { return [] }
+        let isNumbered = k.first!.isNumber
+        func best(_ b: Book) -> (rank: Int, name: String)? {
+            var out: (rank: Int, name: String)?
+            for (i, n) in b.names.enumerated() {
+                let bare = isNumbered ? n.key : String(n.key.drop { $0.isNumber })
+                let r = n.key == k ? 0 : n.key.hasPrefix(k) || bare.hasPrefix(k) ? 1 : k.count > 2 && n.key.contains(k) ? 2 : k.count > 4 && n.key.count > 3 && k.hasPrefix(n.key) ? 3 : 9
+                // The full name of the language that was typed says more than its abbreviation.
+                if r < 9, r < out?.rank ?? 9 { out = (r, i == 0 ? "" : Self.fullName(b.code, like: n.name)) }
+            }
+            // Another name in the language of this Bible says nothing new.
+            if let n = out?.name, let own = b.names.first?.name, LyricParser.script(n) == LyricParser.script(own) { out?.name = "" }
+            return b.code == alias ? (0, out?.name ?? "") : out
+        }
+        let all = books.compactMap { b in best(b).map { (b.code, $0) } }, top = all.map(\.1.rank).min() ?? 9
+        return all.filter { top < 2 ? $0.1.rank < 2 : $0.1.rank == top }.enumerated().sorted { ($0.element.1.rank, $0.offset) < ($1.element.1.rank, $1.offset) }.map { Match(code: $0.element.0, said: $0.element.1.name.isEmpty ? nil : $0.element.1.name) }
+    }
+    private static func fullName(_ code: String, like n: String) -> String {
+        guard let b = BibleBook.code(code) else { return n }
+        return [b.armenian, b.russian, b.english].first { $0.contains(n) }?.first ?? n
+    }
+    private static let layouts: [Character: Character] = {
+        let a = Array("qwertyuiop[]asdfghjkl;'zxcvbnm,.`"), b = Array("йцукенгшщзхъфывапролджэячсмитьбюё"); var d: [Character: Character] = [:]
+        for (x, y) in zip(a, b) { d[x] = y; d[y] = x }
+        return d
+    }()
+    static func otherLayout(_ s: String) -> String { String(s.lowercased().map { layouts[$0] ?? $0 }) }
+    /// “1 Cor 13 4-7” is the name of a book and the numbers after it.
+    static func split(_ s: String) -> (name: String, numbers: String) {
+        guard let m = s.firstMatch(of: #/^(\s*[1-4]?[^\d]*\p{L}[^\d]*?)[\s.,:]*(\d[\d\s:.,–—−‑\-]*)?$/#) else { return (s, "") }
+        return (String(m.1), m.2.map(String.init) ?? "")
     }
 }

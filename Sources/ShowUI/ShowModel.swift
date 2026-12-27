@@ -101,7 +101,7 @@ import SwiftUI
         for (n, g) in p.runningGroups(arrangement: arrangement).enumerated() {
             let list = g.cueIDs.compactMap { cues[$0.key] }, tag = SlideEntry.Group(id: g.id, name: g.name, color: g.color, key: g.hotKey.flatMap(ProKey.name) ?? keys[g.name], occurrence: n, count: list.count)
             for (i, c) in list.enumerated() {
-                let k = c.id.key, info = fresh[k] ?? cache[k].flatMap { $0.cue == c ? $0 : nil } ?? SlideInfo(c)
+                let k = c.id.key, info = fresh[k] ?? cache[k].flatMap { $0.cue == c ? $0 : nil } ?? SlideInfo(c, fits: p.isScripture)
                 fresh[k] = info; let turn = seen[k, default: 0]; seen[k] = turn + 1
                 out.append(SlideEntry(id: turn == 0 ? k : "\(k)#\(turn)", position: out.count, group: tag, indexInGroup: i, info: info))
             }

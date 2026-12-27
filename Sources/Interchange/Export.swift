@@ -38,7 +38,7 @@ public enum Exporter {
                 if a.kind == .clear, a.raw.message(26)?.int(4) != 1, [0, 2].contains(a.raw.message(26)?.int(2) ?? 0) { media = nil }
                 if let m = a.media, m.content == .image || m.content == .video { media = m.url; isVideo = m.content == .video }
             }
-            if let s = c.slide { out.append(ExportSlide(group: g.name, name: c.name, slide: Theming.apply(theme, to: s), media: media, isVideo: isVideo)) }
+            if let s = c.slide { out.append(ExportSlide(group: g.name, name: c.name, slide: p.isScripture ? Theming.fit(theme, to: s) : Theming.apply(theme, to: s), media: media, isVideo: isVideo)) }
         }
         return out
     }

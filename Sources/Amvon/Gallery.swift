@@ -9,7 +9,7 @@ import ProFormat
     static func install(_ ui: UIRegistry) {
         ui.add(.mode, id: "show", title: "Show", symbol: "play.fill", order: 1) { Slides() }
         ui.add(.mode, id: "edit", title: "Edit", symbol: "pencil", order: 2) { EmptyState("pencil", "Nothing to edit", hint: "Choose a presentation in the library.") { Button("Open library") {}.buttonStyle(.ds(.outline)) } }
-        ui.add(.mode, id: "reflow", title: "Reflow", symbol: "text.alignleft", order: 3) { EmptyState("text.alignleft", "No text yet", hint: "Paste lyrics to split them into slides.") }
+        ui.add(.mode, id: "bible", title: "Bible", symbol: "book.closed", order: 3) { EmptyState("book.closed", "No Bible yet", hint: "Take the text from your website, or open a file.") }
         ui.add(.sidebar, id: "library", title: "Library", symbol: "books.vertical", order: 1) { Rows(title: "Library", detail: "128", items: ["Morning light", "Open the gates", "River song", "Quiet harbour", "Seventh hour"], selected: 1, symbol: "music.note") }
         ui.add(.sidebar, id: "playlists", title: "Playlists", symbol: "list.bullet", order: 2) { Rows(title: "Playlists", detail: nil, items: ["Sunday, 10:00", "Rehearsal", "Youth evening"], selected: 0, symbol: "list.bullet") }
         ui.add(.bottom, id: "media", title: "Media", symbol: "photo") { EmptyState("photo.on.rectangle", "Media bin", hint: "Drop pictures and videos here.") { Button("Import…") {}.buttonStyle(.ds(.primary)) } }

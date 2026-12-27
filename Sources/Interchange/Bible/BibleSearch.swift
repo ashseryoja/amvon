@@ -41,15 +41,22 @@ public final class BibleSearch: Sendable {
         }
         return out
     }
-    public func search(_ query: String, limit: Int = 300, isCancelled: () -> Bool = { false }) -> (hits: [Hit], total: Int) {
+    /// The words of a verse, marked where they are what was looked for.
+    static func marks(_ text: String, _ query: String) -> [(word: String, found: Bool)] {
+        let terms = terms(query).joined().flatMap { $0.split(separator: " ").map { " \($0)" } }
+        return text.components(separatedBy: " ").map { w in let f = fold(w); return (w, terms.contains { f.contains($0) }) }
+    }
+    public func search(_ query: String, in book: String? = nil, limit: Int = 300, isCancelled: () -> Bool = { false }) -> (hits: [Hit], total: Int) {
         let terms = Self.terms(query).map { $0.map { Array($0.utf8) } }.sorted { $0[0].count > $1[0].count }
         guard let first = terms.first, first[0].count > 2 else { return ([], 0) }
+        let only = book.map { c in bible.books.firstIndex { $0.code == c } ?? -1 }
         var hits: [Hit] = [], total = 0
         bytes.withUnsafeBufferPointer { all in
             guard let base = all.baseAddress else { return }
             func found(_ t: [[UInt8]], _ from: Int, _ to: Int) -> Bool { t.contains { memmem(base + from, to - from, $0, $0.count) != nil } }
             for (p, x) in places.enumerated() {
                 if p & 1023 == 0, isCancelled() { return }
+                if let only, x.book != only { continue }
                 let end = p + 1 < places.count ? places[p + 1].start : all.count
                 guard terms.allSatisfy({ found($0, x.start, end) }) else { continue }
                 total += 1

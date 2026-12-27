@@ -13,9 +13,11 @@ struct SlideInfo: Equatable {
     /// Picture or video started by the slide, shown behind its thumbnail.
     var backdrop: ProMedia?
     var media: [URL]
+    /// The words are fitted into a style, as they are on the screen.
+    var fits = false
 
-    init(_ cue: ProCue) {
-        self.cue = cue
+    init(_ cue: ProCue, fits: Bool = false) {
+        self.cue = cue; self.fits = fits
         let actions = cue.actions
         slide = actions.lazy.compactMap(\.slide).first
         var h = Hasher(); (slide?.raw.encoded() ?? Data()).withUnsafeBytes { h.combine(bytes: $0) }
@@ -82,7 +84,7 @@ struct MediaFinder: Sendable {
 enum SlideWork {
     static func facts(_ info: SlideInfo, theme: ThemeLook?, find: MediaFinder) -> SlideFacts {
         guard let slide = info.slide else { return SlideFacts(missing: missing(info, find)) }
-        let shown = Theming.apply(theme?.slide, to: slide), canvas = shown.size
+        let shown = info.fits ? Theming.fit(theme?.slide, to: slide) : Theming.apply(theme?.slide, to: slide), canvas = shown.size
         // A box that lies outside the picture is hidden on purpose; only visible text can be cut off.
         let cut = shown.elements.contains { e in
             let f = e.frame
@@ -96,7 +98,7 @@ enum SlideWork {
 
     static func picture(_ info: SlideInfo, theme: ThemeLook?, backdrop: Bool, pixels w: Int, find: MediaFinder) -> CGImage? {
         guard let slide = info.slide else { return nil }
-        let shown = Theming.apply(theme?.slide, to: slide), h = max(1, Int((Double(w) * shown.size.height / max(shown.size.width, 1)).rounded()))
+        let shown = info.fits ? Theming.fit(theme?.slide, to: slide) : Theming.apply(theme?.slide, to: slide), h = max(1, Int((Double(w) * shown.size.height / max(shown.size.width, 1)).rounded()))
         guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         let box = CGRect(x: 0, y: 0, width: w, height: h)
         ctx.setFillColor(.black); ctx.fill(box)

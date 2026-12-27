@@ -44,34 +44,10 @@ import Testing
 }
 
 @Suite @MainActor struct Interface {
-    private func bible(_ s: Scratch) async throws -> (AppContext, InterchangeModel, BibleModel) {
-        let c = s.context(), m = InterchangeModel(c), b = FakeBible.john.books[1]
-        try s.write("b.usfm", "\\id JHN - Garden Text\n\\h John\n" + b.chapters.enumerated().map { i, v in "\\c \(i + 1)\n" + v.map { "\\v \($0.number) \($0.text)" }.joined(separator: "\n") }.joined(separator: "\n"))
-        await m.bible.add([s("b.usfm")]); await m.bible.start(); return (c, m, m.bible)
-    }
-    /// Settings are saved a moment after a change: do it now, or the test folder would come back after it is removed.
-    private func finish(_ m: InterchangeModel, _ s: Scratch) { m.settings.save(); withExtendedLifetime(s) {} }
     @Test func moduleRegistersItsPlaces() throws {
         let s = try Scratch(), c = s.context(), m = InterchangeModule(); m.activate(c)
-        #expect(c.ui.entries(.window).map(\.id) == ["bible", "interchange"]); #expect(c.ui.entries(.settings).map(\.id) == ["interchange"]); #expect(c.ui.menuItems.filter { $0.menu == "File" }.count == 8)
+        #expect(c.ui.entries(.window).map(\.id) == ["interchange"]); #expect(c.ui.entries(.mode).map(\.id) == ["bible"]); #expect(c.ui.finders["bible"] != nil); #expect(c.ui.entries(.settings).map(\.id) == ["interchange"]); #expect(c.ui.menuItems.filter { $0.menu == "File" }.count == 8)
         var opened: [String] = []; c.ui.openWindow = { opened.append($0) }; c.ui.menuItems.first { $0.title.hasPrefix("Find Missing") }?.action(); #expect(opened == ["interchange"])
-    }
-    @Test func bibleGoesOnAir() async throws {
-        let s = try Scratch(), (c, m, b) = try await bible(s); defer { finish(m, s) }; #expect(b.first?.info.name == "Garden Text")
-        b.query = "John 3:4-6"; #expect(b.slides.count == 3 && b.heading == "John 3:4–6"); #expect(b.liveIndex(c.live) == nil)
-        b.step(1); #expect(b.liveIndex(c.live) == 0); b.show(2); #expect(b.liveIndex(c.live) == 2); b.step(1); #expect(b.liveIndex(c.live) == 2); b.step(-1); #expect(b.liveIndex(c.live) == 1)
-        #expect(m.options.recentPassages == ["John 3:4–6"]); #expect(try FileManager.default.contentsOfDirectory(atPath: c.workspace.root.appendingPathComponent("Passages").path).count == 1)
-        // Typing the next reference leaves the slide on air alone.
-        let on = c.live.slide; b.query = "John 4"; #expect(c.live.slide == on); #expect(b.liveIndex(c.live) == nil && b.slides.count == 5)
-        b.save(); #expect(b.saved?.lastPathComponent == "John 4.pro"); #expect(b.problem == nil)
-    }
-    @Test func bibleFinds() async throws {
-        let s = try Scratch(), (_, m, b) = try await bible(s); defer { finish(m, s) }
-        b.query = "John"; #expect(b.book?.code == "JHN" && b.slides.isEmpty); b.pick(chapter: 4); #expect(b.slides.count == 5); #expect(b.chapter?.chosen == [1, 2, 3, 4, 5])
-        b.pick(verse: 2, upTo: false); #expect(b.query == "John 4:2"); b.pick(verse: 4, upTo: true); #expect(b.query == "John 4:2–4" && b.slides.count == 3); b.extend(); #expect(b.heading == "John 4:2–5"); #expect(b.following == nil)
-        b.query = "John 3:20"; b.extend(); #expect(b.heading == "John 3:20–4:1")
-        b.query = "number 7"; for _ in 0..<100 where b.hits.isEmpty { try await Task.sleep(for: .milliseconds(20)) }; let h = try #require(b.hits.first); #expect(b.total == 1); b.pick(h); #expect(b.heading == "John 3:7" && b.isPicked(h)); b.extend(); #expect(b.heading == "John 3:7–8")
-        b.options.versesPerSlide = 2; #expect(b.slides.count == 1); m.shelf.discard = { try? FileManager.default.removeItem(at: $0) }; await b.remove(try #require(b.first?.info)); #expect(b.first == nil && b.slides.isEmpty)
     }
     @Test func settingsSurviveUnknownAndMissingFields() throws {
         let o = try JSONDecoder().decode(InterchangeSettings.self, from: Data(#"{"backupLimit":5,"future":1,"backupSchedule":"sometimes"}"#.utf8)); #expect(o.backupLimit == 5 && o.backupSchedule == .daily && o.lyrics == LyricOptions())

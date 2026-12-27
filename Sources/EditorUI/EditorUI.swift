@@ -11,7 +11,6 @@ import SwiftUI
     public func activate(_ context: AppContext) {
         let ui = context.ui
         ui.add(.mode, id: "edit", title: "Edit", symbol: "square.and.pencil", order: 2) { EditMode(context) }
-        ui.add(.mode, id: "reflow", title: "Reflow", symbol: "text.justify.left", order: 3) { ReflowMode(context) }
         ui.add(.toolbar, id: "quickStyle", title: "Quick text style", symbol: "textformat.alt", order: 20) { QuickStyleButton(context) }
         ui.add(.window, id: "themes", title: "Themes", symbol: "paintpalette", order: 30) { ThemeWindow(context) }
         ui.addMenu("Window", "Themes") { [weak ui] in ui?.openWindow("themes") }

@@ -54,11 +54,10 @@ import Render
         let d = try Desk(slides: 3); d.context.documents.selectedCues = [d.doc.content.cues[1].id]
         await photograph("edit", CGSize(width: 1280, height: 760), EditMode(d.context))
         await photograph("edit-narrow", CGSize(width: 860, height: 600), EditMode(d.context))
-        await photograph("reflow", CGSize(width: 1000, height: 760), ReflowMode(d.context))
         await photograph("quick", CGSize(width: 302, height: 620), QuickStylePanel(QuickStyleModel(d.context, d.doc)))
         await photograph("options", CGSize(width: 268, height: 330), CanvasSettings(editor: d.editor()))
         d.context.documents.current = nil
-        await photograph("edit-empty", CGSize(width: 900, height: 500), EditMode(d.context)); await photograph("reflow-empty", CGSize(width: 900, height: 500), ReflowMode(d.context))
+        await photograph("edit-empty", CGSize(width: 900, height: 500), EditMode(d.context))
         #expect(d.doc.content.cues.count == 3)
     }
     @Test func themes() async throws {

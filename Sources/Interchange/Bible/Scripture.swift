@@ -24,6 +24,13 @@ public struct ScriptureSlide: Equatable, Sendable, Identifiable {
     public static func == (a: Self, b: Self) -> Bool { a.title == b.title && a.texts == b.texts && a.references == b.references }
 }
 
+/// The slides of a chapter and the verses on each of them.
+public struct ChapterSlides: Equatable, Sendable {
+    /// A long verse takes several slides: `part` of `parts`.
+    public struct Place: Equatable, Sendable { public var verses: ClosedRange<Int>, part: Int, parts: Int }
+    public var slides: [ScriptureSlide] = [], places: [Place] = []
+}
+
 public enum Scripture {
     public static func slides(_ p: Passage, in first: Bible, with second: Bible?, options o: ScriptureOptions) -> [ScriptureSlide] {
         let found = first.verses(p)
@@ -84,9 +91,34 @@ public enum Scripture {
         return out
     }
 
+    /// A whole chapter as slides, so that the screen can go on from any verse, by the keyboard as well as by a remote.
+    /// `chosen`: several verses asked for together stay together. One verse begins a slide of its own.
+    public static func chapter(_ n: Int, of book: String, chosen: ClosedRange<Int>, in first: Bible, with second: Bible?, options o: ScriptureOptions) -> ChapterSlides {
+        let all = first.book(book)?.chapter(n) ?? [], per = max(1, o.versesPerSlide)
+        guard !all.isEmpty else { return ChapterSlides() }
+        let a = all.firstIndex { ($0.end ?? $0.number) >= chosen.lowerBound } ?? 0, z = max(a, all.lastIndex { $0.number <= chosen.upperBound } ?? a)
+        func pieces(_ r: Range<Int>) -> [Range<Int>] { stride(from: r.lowerBound, to: r.upperBound, by: per).map { $0..<min($0 + per, r.upperBound) } }
+        var out = ChapterSlides()
+        for r in pieces(0..<a) + (z > a ? [a..<(z + 1)] + pieces((z + 1)..<all.count) : pieces(a..<all.count)) {
+            let from = all[r.lowerBound].number, to = all[r.upperBound - 1].end ?? all[r.upperBound - 1].number; var x = o; x.versesPerSlide = r.count
+            let made = slides(Passage(book: book, ranges: [.init(.init(n, from), .init(n, to))]), in: first, with: second, options: x)
+            for (i, s) in made.enumerated() { out.slides.append(s); out.places.append(.init(verses: from...max(from, to), part: i + 1, parts: made.count)) }
+        }
+        return out
+    }
     /// A presentation with one group per passage.
-    public static func presentation(_ name: String, _ parts: [(title: String, slides: [ScriptureSlide])], options o: ScriptureOptions, builder b: DeckBuilder) -> ProPresentation {
-        b.presentation(name, sections: parts.map { p in (p.title, p.slides.map { cue($0, o, b) }) })
+    /// `from`: the passage and its Bible. Named in the file, which marks the words as Scripture here and in ProPresenter.
+    public static func presentation(_ name: String, _ parts: [(title: String, slides: [ScriptureSlide])], options o: ScriptureOptions, builder: DeckBuilder, from: (Passage, Bible)? = nil) -> ProPresentation {
+        var b = builder; b.fits = true
+        var p = b.presentation(name, sections: parts.map { p in (p.title, p.slides.map { cue($0, o, b) }) })
+        if let (passage, bible) = from, let r = passage.ranges.first {
+            func range(_ a: Int, _ z: Int) -> WireMessage { var m = WireMessage(); m.set(1, int: a); m.set(2, int: z); return m }
+            let last = bible.book(passage.book)?.chapter(r.to.chapter).last.map { $0.end ?? $0.number } ?? 1
+            var m = WireMessage(); m.set(2, string: bible.book(passage.book)?.name ?? passage.book); m.set(3, message: range(r.from.chapter, r.to.chapter)); m.set(4, message: range(max(1, r.from.verse), min(last, r.to.verse)))
+            m.set(5, string: bible.name); if !bible.short.isEmpty { m.set(6, string: bible.short) }
+            p.raw.set(15, message: m)
+        }
+        return p
     }
     static func cue(_ s: ScriptureSlide, _ o: ScriptureOptions, _ b: DeckBuilder) -> ProCue {
         var texts = s.texts
@@ -119,7 +151,7 @@ public struct BibleInfo: Codable, Equatable, Identifiable, Sendable {
 }
 /// A translation in memory with its search index.
 public final class LoadedBible: Sendable {
-    public let info: BibleInfo, bible: Bible, search: BibleSearch
-    init(_ i: BibleInfo, _ b: Bible) { info = i; bible = b; search = BibleSearch(b) }
+    public let info: BibleInfo, bible: Bible, search: BibleSearch, finder: BookFinder
+    init(_ i: BibleInfo, _ b: Bible) { info = i; bible = b; search = BibleSearch(b); finder = BookFinder(b) }
     var names: [(name: String, code: String)] { bible.books.map { ($0.name, $0.code) } }
 }
