@@ -57,6 +57,9 @@ jobs:
       - name: Pictures of the program
         if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         run: powershell -NoProfile -File scripts\pictures.ps1
+      - name: The installer
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
+        run: powershell -NoProfile -File scripts\try-installer.ps1
       - run: if exist build\Testing\Temporary\LastTest.log (if not exist pictures mkdir pictures) & copy build\Testing\Temporary\LastTest.log pictures\Tests.txt
         if: always()
       - uses: actions/upload-artifact@v4
