@@ -51,10 +51,10 @@ Film readBack(const QString &path)
     return f;
 }
 struct Studio : Bench {
-    explicit Studio(const std::function<void(RecordingSettings &)> &change = {})
+    explicit Studio(const std::function<void(RecordingSettings &)> &change = {}, const ProSize &size = ProSize(640, 360))
     {
         auto l = workspace->screens.items();
-        l[0].size = ProSize(640, 360);
+        l[0].size = size;
         workspace->screens.set(l);
         engine->settings.edit([&](auto &s) { s.recording.folder = file("out"); if (change) change(s.recording); });
         live.setMediaTransition({Transition::Kind::Cut, 0});
@@ -103,9 +103,12 @@ private slots:
         for (const double f : flashes) { if (f < 0.3) continue; double off = 9; for (const double s : beeps) off = std::min(off, std::abs(s - f)); worst = std::max(worst, off); }
         QVERIFY2(worst < 0.07, qPrintable(QStringLiteral("beep and flash are %1 s apart").arg(worst)));
     }
+    /// Small and large pictures use different tables of colours.
+    void coloursSurvive_data() { QTest::addColumn<int>("height"); QTest::newRow("small") << 360; QTest::newRow("large") << 720; }
     void coloursSurvive()
     {
-        Studio b([](RecordingSettings &r) { r.includesAudio = false; r.container = RecordingSettings::Container::Mp4; r.codec = MovieWriter::can(RecordingSettings::Codec::Hevc) ? RecordingSettings::Codec::Hevc : RecordingSettings::Codec::H264; });
+        QFETCH(int, height);
+        Studio b([](RecordingSettings &r) { r.includesAudio = false; r.container = RecordingSettings::Container::Mp4; r.codec = MovieWriter::can(RecordingSettings::Codec::Hevc) ? RecordingSettings::Codec::Hevc : RecordingSettings::Codec::H264; }, ProSize(height * 16 / 9, height));
         QDir().mkpath(b.file(""));
         make::picture(b.file("g.png"), QColor(128, 128, 128), {640, 360});
         make::picture(b.file("o.png"), QColor(230, 120, 30), {640, 360});

@@ -2,6 +2,7 @@
 #include <QObject>
 #include <QSize>
 #include <QVideoFrame>
+#include <QVideoFrameFormat>
 #include <functional>
 #include <memory>
 
@@ -16,6 +17,8 @@ public:
     /// `took` gets every frame with its number, on the drawing thread; `tick` runs there after every one.
     struct Taker { std::function<void(const QVideoFrame &, qint64 number)> took; std::function<void()> tick; };
     FilmCanvas(const QSize &pixels, int rate, Taker t);
+    /// The form of the frames. Encoders of Windows do not write into the file which table of colours was used, and players then go by the size: so does this.
+    static QVideoFrameFormat format(const QSize &pixels, int rate);
     ~FilmCanvas() override;
     /// What is to be drawn goes in here. Items count in pixels.
     QQuickItem *root() const;

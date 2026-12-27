@@ -17,6 +17,8 @@ class MovieWriter : public QObject {
 public:
     struct Plan { QString file; QSize size; RecordingSettings settings; };
     explicit MovieWriter(const Plan &p);
+    /// Creates the file. `ready` or `failed` tells how it went.
+    void open();
     ~MovieWriter() override;
     /// Pictures and sound may come as soon as `ready` was sent. False: it cannot take more just now. From one thread at a time.
     bool give(const QVideoFrame &f);

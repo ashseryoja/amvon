@@ -14,6 +14,9 @@
 
 namespace amvon {
 
+/// What players take for a picture of the old television, with its table of colours.
+static bool isSmall(const QSize &pixels) { return pixels.height() <= 576; }
+
 namespace {
 /// Brightness and colour in one piece of memory, as it came from the graphics chip.
 class FilmPicture : public QAbstractVideoBuffer {
@@ -161,7 +164,7 @@ struct FilmCanvas::Private : QThread {
         if (!isFilled) {
             isFilled = true;
             static const float at[]{-1, -1, 1, -1, -1, 1, 1, 1};
-            const float v[]{float(size.width()), float(size.height()), rhi->isYUpInFramebuffer() ? 1.f : 0.f, 0};
+            const float v[]{float(size.width()), float(size.height()), rhi->isYUpInFramebuffer() ? 1.f : 0.f, isSmall(size) ? 1.f : 0.f};
             before->uploadStaticBuffer(corners.get(), at);
             before->updateDynamicBuffer(numbers.get(), 0, sizeof v, v);
         }
@@ -217,12 +220,17 @@ struct FilmCanvas::Private : QThread {
     }
 };
 
+QVideoFrameFormat FilmCanvas::format(const QSize &pixels, int rate)
+{
+    QVideoFrameFormat f(pixels, QVideoFrameFormat::Format_NV12);
+    f.setColorSpace(isSmall(pixels) ? QVideoFrameFormat::ColorSpace_BT601 : QVideoFrameFormat::ColorSpace_BT709); f.setColorTransfer(QVideoFrameFormat::ColorTransfer_BT709); f.setColorRange(QVideoFrameFormat::ColorRange_Video);
+    f.setStreamFrameRate(rate);
+    return f;
+}
 FilmCanvas::FilmCanvas(const QSize &pixels, int rate, Taker t) : d(std::make_unique<Private>())
 {
     d->owner = this; d->size = pixels; d->rate = std::max(1, rate); d->taker = std::move(t);
-    d->form = QVideoFrameFormat(pixels, QVideoFrameFormat::Format_NV12);
-    d->form.setColorSpace(QVideoFrameFormat::ColorSpace_BT709); d->form.setColorTransfer(QVideoFrameFormat::ColorTransfer_BT709); d->form.setColorRange(QVideoFrameFormat::ColorRange_Video);
-    d->form.setStreamFrameRate(rate);
+    d->form = format(pixels, rate);
     d->window = std::make_unique<QQuickWindow>(&d->control);
     d->window->setColor(Qt::black);
     d->window->setGeometry(QRect({0, 0}, pixels));

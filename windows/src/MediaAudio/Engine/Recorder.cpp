@@ -53,9 +53,7 @@ struct MovieWriter::Private {
         const auto &s = plan.settings;
         auto codec = s.usedCodec();
         if (codec == RecordingSettings::Codec::Hevc && !can(codec)) codec = RecordingSettings::Codec::H264;
-        QVideoFrameFormat f(plan.size, QVideoFrameFormat::Format_NV12);
-        f.setColorSpace(QVideoFrameFormat::ColorSpace_BT709); f.setColorTransfer(QVideoFrameFormat::ColorTransfer_BT709); f.setColorRange(QVideoFrameFormat::ColorRange_Video);
-        f.setStreamFrameRate(s.frameRate);
+        const auto f = FilmCanvas::format(plan.size, s.frameRate);
         session = std::make_unique<QMediaCaptureSession>();
         recorder = std::make_unique<QMediaRecorder>();
         pictures = std::make_unique<QVideoFrameInput>(f);
@@ -85,8 +83,8 @@ MovieWriter::MovieWriter(const Plan &p) : d(std::make_unique<Private>())
     d->home->moveToThread(&d->thread);
     connect(&d->thread, &QThread::finished, d->home, [h = d->home] { delete h; }, Qt::DirectConnection);
     d->thread.start();
-    QMetaObject::invokeMethod(d->home, [d = d.get()] { d->open(); }, Qt::QueuedConnection);
 }
+void MovieWriter::open() { QMetaObject::invokeMethod(d->home, [d = d.get()] { d->open(); }, Qt::QueuedConnection); }
 MovieWriter::~MovieWriter()
 {
     if (d->thread.isRunning()) QMetaObject::invokeMethod(d->home, [d = d.get()] { d->isFinishing = d->isTold = true; d->recorder.reset(); d->session.reset(); d->pictures.reset(); d->sounds.reset(); }, Qt::BlockingQueuedConnection);
@@ -225,6 +223,8 @@ std::optional<QString> Recorder::start(const RecordingSettings &s)
             writer->finish();
         });
     });
+    // Its answer may come at once, on the thread of the writer: not before somebody listens.
+    writer->open();
     setPhase(Phase::Recording);
     checkSpace();
     return std::nullopt;
