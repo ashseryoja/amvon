@@ -7,8 +7,6 @@ import Amvon.MediaAudio
 /// One picture, video, track or input: where it starts and ends, how it plays and what it looks like.
 Item {
     id: root
-    readonly property real preferredWidth: 940
-    readonly property real preferredHeight: 660
     readonly property var now: Media.inspector
     readonly property var f: now.fields
     readonly property bool isInput: now.kind === "input"

@@ -39,6 +39,11 @@ private slots:
         QCOMPARE(names(items(list)), "One,Two");
         QVERIFY(p->says(QStringLiteral("Undo")) || p->has(QStringLiteral("Undo")));
         p->shot("removed");
+        p->click("Show as list");
+        p->settle(20);
+        p->shot("bin-list");
+        p->doubleClick("One");
+        QCOMPARE(onAir(), "One");
     }
     void theMenuOfAnItem()
     {
@@ -92,6 +97,23 @@ private slots:
         p->click("Pause");
         QVERIFY(soon([&] { return p->b.engine->picture()->phase() == MediaPlayback::Phase::Paused; }));
     }
+    void inspectorKnowsEveryKind()
+    {
+        auto lost = p->b.item(p->b.file("gone.mp4"));
+        MediaItem camera; camera.name = "Camera"; camera.kind = Kind::Input; camera.path = "input:none";
+        const auto list = p->b.bin({lost, camera, still("Photo")});
+        const auto songs = p->b.bin({p->b.item(p->b.tone("song.wav", 2), Kind::Audio)}, true);
+        p->open("MediaInspector", {1000, 640});
+        const auto show = [&](const MediaItem &i, const char *name) { p->b.engine->inspect(i.id); p->settle(300); p->shot(name); };
+        show(items(list)[0], "inspector-missing");
+        QVERIFY(p->has("Flip left and right"));
+        show(items(list)[1], "inspector-input");
+        QVERIFY(!p->has("Start here"));
+        show(items(list)[2], "inspector-still");
+        QVERIFY(!p->has("Start here") && p->has("Flip left and right"));
+        show(items(songs)[0], "inspector-sound");
+        QVERIFY(p->has("Start here") && !p->has("Flip left and right"));
+    }
     void inspectorChangesAnItem()
     {
         const auto list = p->b.bin({p->b.item(p->b.clip("Waves.mp4", 3))});
@@ -113,7 +135,7 @@ private slots:
     void djHasPadsAndRules()
     {
         auto &dj = p->desk->dj;
-        p->open("DJPanel", {340, 620});
+        p->open("DJPanel", {380, 620});
         QVERIFY(p->says(QStringLiteral("No playlists yet")));
         p->shot("dj-empty");
         p->click("New playlist");
