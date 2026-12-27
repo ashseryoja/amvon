@@ -4,6 +4,7 @@
 #include <string>
 #include <windows.h>
 #include <objbase.h>
+#include <shellapi.h>
 #include <shlobj.h>
 
 namespace amvon::shell::system {
