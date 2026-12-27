@@ -131,11 +131,25 @@ final class OutputWindow: NSWindow {
     override func viewDidChangeBackingProperties() { super.viewDidChangeBackingProperties(); resize() }
 }
 
+/// Textures passed round in a ring: each frame goes into the slot of the oldest one, which has just been shown.
+struct DelayLine<Slot> {
+    private let slots: [Slot], delay: Int
+    private var count = 0
+    init(delay: Int, make: () -> Slot?) { self.delay = delay; slots = (0...max(1, delay)).compactMap { _ in make() } }
+    var isReady: Bool { slots.count == max(1, delay) + 1 }
+    /// Draws the new frame and returns the one drawn `delay` frames ago; nil until there is one.
+    mutating func pass(_ draw: (Slot) -> Void) -> Slot? {
+        guard isReady else { return nil }
+        draw(slots[count % slots.count]); count += 1
+        return count >= slots.count ? slots[count % slots.count] : nil
+    }
+}
+
 /// Shows everything a number of frames later, to match a slower display or a processor in the signal path.
 /// Every frame is drawn into a texture and waits its turn in a ring.
 @MainActor final class DelayedOutputView: OutputCanvas, OutputHosting {
     private let surface: OutputSurface, metal = CAMetalLayer()
-    private var frames: FrameRenderer?, ring: [MTLTexture] = [], count = 0, delay: Int, link: CADisplayLink?
+    private var frames: FrameRenderer?, line: DelayLine<MTLTexture>?, delay: Int, link: CADisplayLink?
     var pattern: TestPattern? { didSet { surface.show(pattern) } }
 
     init?(context: AppContext, item: OutputPlan.Item) {
@@ -155,7 +169,7 @@ final class OutputWindow: NSWindow {
         frames = FrameRenderer(surface.root, size: size, scale: scale)
         guard let d = frames?.device else { return }
         metal.device = d; metal.drawableSize = size
-        ring = (0...delay).compactMap { _ in FrameRenderer.texture(d, size) }; count = 0
+        line = DelayLine(delay: delay) { FrameRenderer.texture(d, size) }
     }
     override func layout() { super.layout(); if frames?.size != pixels { rebuild() } }
     override func viewDidMoveToWindow() {
@@ -166,11 +180,8 @@ final class OutputWindow: NSWindow {
         link = displayLink(target: self, selector: #selector(tick)); link?.add(to: .main, forMode: .common)
     }
     @objc private func tick(_ l: CADisplayLink) {
-        guard let frames, ring.count > delay else { return }
-        frames.render(at: l.targetTimestamp, into: ring[count % ring.count])
-        count += 1
-        guard count > delay, let next = metal.nextDrawable(), let b = frames.queue.makeCommandBuffer(), let e = b.makeBlitCommandEncoder() else { return }
-        let old = ring[count % ring.count] // the oldest one: drawn `delay` frames ago
+        guard let frames, let old = line?.pass({ frames.render(at: l.targetTimestamp, into: $0) }) else { return }
+        guard let next = metal.nextDrawable(), let b = frames.queue.makeCommandBuffer(), let e = b.makeBlitCommandEncoder() else { return }
         if old.width == next.texture.width, old.height == next.texture.height { e.copy(from: old, to: next.texture) }
         e.endEncoding(); b.present(next); b.commit()
     }

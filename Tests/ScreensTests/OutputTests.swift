@@ -1,5 +1,5 @@
 import AppKit
-import Metal
+import IOSurface
 import Testing
 import ProFormat
 @testable import Core
@@ -71,13 +71,40 @@ private let halves = makeSlide([colorBox(ProRect(0, 0, 960, 1080), red), colorBo
         MaskArt.resize(&e, to: ProRect(0, 0, 1920, 1080), canvas: ProSize(1920, 1080))
         let xs = e.path.map(\.x); #expect(near(xs.min()!, -1, 1e-6) && near(xs.max()!, 2, 1e-6) && MaskArt.openingShape(e) == .rectangle)
     }
-    @Test func delayedFramesComeOutInOrder() throws {
-        // What the delayed output does: write into a ring, read the oldest.
-        let b = try Bench(), device = b.frames.device, delay = 3, ring = (0...delay).compactMap { _ in FrameRenderer.texture(device, Bench.size) }
-        #expect(ring.count == 4)
-        var written: [Int] = [], shown: [Int?] = [], slots = [Int?](repeating: nil, count: ring.count)
-        for n in 0..<8 { b.frames.render(at: CACurrentMediaTime(), into: ring[n % ring.count]); slots[n % ring.count] = n; written.append(n); shown.append(slots[(n + 1) % ring.count]) }
-        #expect(Array(shown.suffix(5)) == [0, 1, 2, 3, 4])
+    @Test func delayedFramesComeOutInOrder() {
+        for delay in [1, 3, 60] {
+            var made = 0; final class Slot { var frame = -1 }
+            var line = DelayLine(delay: delay) { made += 1; return Slot() }, shown: [Int?] = []
+            for n in 0..<(delay + 5) { shown.append(line.pass { $0.frame = n }?.frame) }
+            #expect(shown == Array(repeating: nil, count: delay) + [0, 1, 2, 3, 4] && made == delay + 1, "delay \(delay)")
+        }
+    }
+    @Test func delayedOutputsCarryVideo() throws {
+        // Video frames arrive as shared surfaces, one after another in the same layer.
+        final class Video: MediaSurfaceProvider { let layer = CALayer(); func makeLayer(for media: LiveMedia) -> CALayer? { layer }; func makeLayer(forInput id: UUID) -> CALayer? { nil } }
+        func surface(_ r: UInt8, _ g: UInt8) throws -> IOSurface {
+            let s = try #require(IOSurface(properties: [.width: 64, .height: 36, .bytesPerElement: 4, .pixelFormat: kCVPixelFormatType_32BGRA])); s.lock(options: [], seed: nil); let p = s.baseAddress.assumingMemoryBound(to: UInt8.self)
+            for y in 0..<36 { for x in 0..<64 { let i = y * s.bytesPerRow + x * 4; p[i] = 0; p[i + 1] = g; p[i + 2] = r; p[i + 3] = 255 } }; s.unlock(options: [], seed: nil); return s
+        }
+        let b = try Bench(), v = Video(); b.context.mediaSurfaces = v; v.layer.actions = ["contents": NSNull()]; b.live.mediaTransition = .init(.cut); v.layer.contents = try surface(255, 0)
+        b.live.media = LiveMedia(MediaItem(name: "Clip", path: "/none.mov", kind: .video)); b.picture.refresh(animated: false)
+        #expect(try b.pixels().at(960, 540).r > 0.9); v.layer.contents = try surface(0, 255); #expect(try b.pixels().at(960, 540).g > 0.9)
+    }
+    /// A real window, far outside every display, so nobody ever sees it.
+    @Test func realWindowsOpenUpdateAndClose() throws {
+        _ = NSApplication.shared
+        let c = temporaryContext(), id = c.workspace.screens.items[0].id, far = CGRect(x: -30000, y: -30000, width: 320, height: 180)
+        c.live.slideTransition = .init(.cut); c.live.slide = LiveSlide(document: nil, cueID: "x", slide: makeSlide([], background: red))
+        var display = DisplayInfo.projector; display.frame = far
+        func item(_ delay: Int) -> OutputPlan.Item { var t = OutputTarget(); t.delayFrames = delay; return .init(key: .init(screen: id, output: 0), place: .display(display, frame: far), title: "Wall", isStage: false, region: CGRect(x: 0, y: 0, width: 1, height: 1), size: ProSize(1920, 1080), blend: .init(), target: t) }
+        var keys = 0; let w = OutputWindowController(item(0), context: c, closed: {}, key: { _ in keys += 1; return true }), n = w.window
+        #expect(n.frame == far && !NSScreen.screens.contains { $0.frame.intersects(n.frame) }, "never on a display")
+        #expect(n.isVisible && n.styleMask == .borderless && n.level == .screenSaver && !n.hidesOnDeactivate && n.isExcludedFromWindowsMenu)
+        #expect(n.contentView is LiveOutputView); w.show(.grid); #expect((n.contentView as? LiveOutputView)?.pattern == .grid)
+        w.update(item(3)); #expect(n.contentView is DelayedOutputView && (n.contentView as? DelayedOutputView)?.pattern == .grid && n.frame == far, "the test picture stays when the delay changes")
+        w.update(item(0)); #expect(n.contentView is LiveOutputView)
+        n.keyDown(with: try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53))); #expect(keys == 1)
+        w.close(); #expect(!n.isVisible && n.contentView?.subviews.isEmpty != false)
     }
 }
 @Suite struct Boxes {
