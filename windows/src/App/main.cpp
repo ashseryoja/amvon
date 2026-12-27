@@ -158,6 +158,7 @@ int main(int argc, char **argv)
         QTimer::singleShot(int(1000 * (option("--wait").isEmpty() ? 2.0 : option("--wait").toDouble())), &app, [&, path] {
             const QString id = option("--window");
             auto *w = windows.window(id.isEmpty() ? QStringLiteral("main") : id);
+            if (w) w->grabWindow(); // Of several pictures that are new in the very first frame Qt draws one: the second frame has them all.
             const bool ok = w && w->grabWindow().save(path);
             app.exit(ok ? 0 : 1);
         });
