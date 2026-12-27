@@ -70,17 +70,17 @@ struct MediaBin: View {
             ScrollView {
                 LazyVStack(spacing: 1) {
                     row(nil, "All media", "square.grid.2x2")
+                    row(MediaPlaylist.inputsID, "Video inputs", "video")
                     ForEach(lists.filter { $0.folder == nil }) { playlistRow($0) }
                     ForEach(Array(Set(lists.compactMap(\.folder))).sorted { $0.localizedStandardCompare($1) == .orderedAscending }, id: \.self) { f in
                         FolderRows(name: f) { ForEach(lists.filter { $0.folder == f }) { playlistRow($0) } }
                     }
-                    row(MediaPlaylist.inputsID, "Video inputs", "video").onTapGesture { engine.devices.reload(); model.playlist = MediaPlaylist.inputsID }
                 }.padding(.horizontal, DS.Space.m).padding(.bottom, DS.Space.m)
             }
         }
     }
     private func row(_ id: UUID?, _ title: String, _ symbol: String) -> some View {
-        Label(title, systemImage: symbol).lineLimit(1).dsRow(selected: model.playlist == id).onTapGesture { model.playlist = id; model.selection = [] }.accessibilityAddTraits(.isButton)
+        HStack(spacing: DS.Space.m) { Image(systemName: symbol).font(.system(size: 12)).frame(width: 18); Text(title).lineLimit(1) }.dsRow(selected: model.playlist == id).onTapGesture { model.playlist = id; model.selection = [] }.accessibilityAddTraits(.isButton)
     }
     private func playlistRow(_ p: MediaPlaylist) -> some View {
         HStack { Text(p.name).lineLimit(1); Spacer(minLength: 0); Text("\(p.items.count)").font(DS.caption).foregroundStyle(DS.ink4) }
@@ -202,7 +202,7 @@ struct MediaCard: View {
                     HStack(spacing: 3) {
                         if item.kind == .video || item.playback == .next { Badge(symbol: item.playback.symbol, label: item.playback.title) }
                         Spacer(minLength: 0)
-                        if let d = info?.duration { Text(clockText((item.outPoint ?? d) - item.inPoint)).font(DS.caption.monospacedDigit()).padding(.horizontal, 6).frame(height: 18).background(.black.opacity(0.6), in: .capsule) }
+                        if let d = info?.duration { Text(clockText(item.playingTime(of: d))).font(DS.caption.monospacedDigit()).padding(.horizontal, 6).frame(height: 18).background(.black.opacity(0.6), in: .capsule) }
                     }
                 }.padding(5)
             }.aspectRatio(16 / 9, contentMode: .fit).opacity(info?.problem == nil ? 1 : 0.6).dsCard(selected: selected, live: live)
@@ -221,9 +221,9 @@ struct MediaRow: View {
             Spacer(minLength: 0)
             if live { Chip("On screen", color: DS.live) }
             if item.isForeground { Text("Foreground").font(DS.caption).foregroundStyle(DS.ink3) }
-            Text(info?.size.map { "\(Int($0.width)) × \(Int($0.height))" } ?? "").font(DS.caption.monospacedDigit()).foregroundStyle(DS.ink4).frame(width: 84, alignment: .trailing)
+            Text(verbatim: info?.size.map { "\(Int($0.width)) × \(Int($0.height))" } ?? "").font(DS.caption.monospacedDigit()).foregroundStyle(DS.ink4).frame(width: 84, alignment: .trailing)
             Image(systemName: item.playback.symbol).font(.system(size: 10)).foregroundStyle(DS.ink4).help(item.playback.title).opacity(item.kind == .video ? 1 : 0)
-            Text(info?.duration.map { clockText($0) } ?? "").font(DS.small.monospacedDigit()).foregroundStyle(DS.ink3).frame(width: 52, alignment: .trailing)
+            Text(info?.duration.map { clockText(item.playingTime(of: $0)) } ?? "").font(DS.small.monospacedDigit()).foregroundStyle(DS.ink3).frame(width: 52, alignment: .trailing)
         }.dsRow(selected: selected)
     }
 }

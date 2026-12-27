@@ -46,7 +46,7 @@ struct LaneView: View {
                 } else if runs {
                     Scrubber(label: "Position", position: lane.position, duration: lane.duration ?? 0, from: item.inPoint, to: lane.end, markers: item.settings.markers) { engine.perform(.seek($0), on: layer) }
                     HStack(spacing: 0) {
-                        Text(clockText(lane.position)).foregroundStyle(DS.ink2).frame(width: 52, alignment: .leading).accessibilityLabel("Elapsed")
+                        Text(elapsedText(lane.position - item.inPoint)).foregroundStyle(DS.ink2).frame(width: 52, alignment: .leading).accessibilityLabel("Elapsed").accessibilityValue(elapsedText(lane.position - item.inPoint))
                         Spacer(minLength: 0)
                         if layer == .audio { IconButton("backward.end", "Previous track", size: 28) { engine.step(-1, on: layer) } }
                         IconButton("gobackward.\(jumpSymbol(jump))", "Back \(Int(jump)) seconds", size: 28) { engine.perform(.skip(-jump), on: layer) }
@@ -56,7 +56,7 @@ struct LaneView: View {
                         IconButton("forward.end.alt", "Go to the last 30 seconds", size: 28) { engine.jumpToLast(30, on: layer) }
                         if !item.settings.markers.isEmpty { IconButton("bookmark", lane.nextMarker.map { "Next marker: \($0.name.isEmpty ? clockText($0.time) : $0.name)" } ?? "No more markers", size: 28) { engine.jumpToNextMarker(on: layer) }.disabled(lane.nextMarker == nil) }
                         Spacer(minLength: 0)
-                        Text("−" + clockText(lane.remaining)).foregroundStyle(DS.ink2).frame(width: 52, alignment: .trailing).accessibilityLabel("Remaining")
+                        Text("−" + clockText(lane.remaining)).foregroundStyle(DS.ink2).frame(width: 52, alignment: .trailing).accessibilityLabel("Remaining").accessibilityValue(clockText(lane.remaining))
                     }.font(DS.small.monospacedDigit())
                 }
             }.padding(.leading, DS.Space.l).padding(.trailing, DS.Space.m).padding(.vertical, DS.Space.s)
@@ -72,7 +72,7 @@ struct RecordControl: View {
         let on = recorder.phase == .recording
         HStack(spacing: DS.Space.m) {
             if recorder.phase != .idle {
-                Text(recorder.phase == .finishing ? "Saving…" : clockText(recorder.elapsed)).font(DS.small.monospacedDigit()).foregroundStyle(DS.ink)
+                Text(recorder.phase == .finishing ? "Saving…" : elapsedText(recorder.elapsed)).font(DS.small.monospacedDigit()).foregroundStyle(DS.ink)
                 if recorder.dropped > 0 { Text("\(recorder.dropped) dropped").font(DS.caption).foregroundStyle(DS.warn).help("Frames that were not written because this Mac was too busy") }
                 if recorder.lowSpace, let f = recorder.freeBytes { Text("\(f.formatted(.byteCount(style: .file))) left").font(DS.caption).foregroundStyle(DS.warn).help("The disk is filling up") }
             }

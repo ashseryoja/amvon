@@ -14,7 +14,7 @@ struct AudioSettings: View {
                 SectionLabel("Output")
                 Field("Play sound through") { DeviceChoice(settings: settings, outputs: outputs) }
                 if settings.value.outputDevice == nil { Field("System output now") { Text(outputs.defaultName).foregroundStyle(DS.ink3) } }
-                ValueSlider(title: "Master volume", value: $settings.value.masterVolume, range: 0...1, neutral: 1, suffix: " %", scale: 100)
+                ValueSlider(title: "Volume", value: $settings.value.masterVolume, range: 0...1, neutral: 1, suffix: " %", scale: 100)
             }
             VStack(spacing: DS.Space.s) { SectionLabel("Fades between tracks"); seconds("Crossfade", \.crossfade); seconds("Fade in from silence", \.fadeIn); seconds("Fade out when cleared", \.fadeOut) }
             VStack(spacing: DS.Space.s) {

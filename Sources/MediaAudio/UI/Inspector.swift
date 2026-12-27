@@ -25,6 +25,7 @@ private struct ItemInspector: View {
     private func set(_ f: @escaping (inout MediaItem) -> Void) { engine.library.change([item.id], f) }
     private func bind<T>(_ k: WritableKeyPath<MediaItem, T>) -> Binding<T> { Binding { item[keyPath: k] } set: { v in set { $0[keyPath: k] = v } } }
     private var length: Double { preview.duration ?? catalog.info[item.path]?.duration ?? 0 }
+    private var lost: Bool { catalog.isMissing(item) }
     private var plays: Bool { item.kind == .video || item.kind == .audio }
 
     var body: some View {
@@ -34,11 +35,17 @@ private struct ItemInspector: View {
                     TextField("Name", text: $name).textFieldStyle(.plain).font(DS.display(15)).onSubmit(rename).onAppear { name = item.name }.onDisappear(perform: rename)
                     if let u = catalog.url(item) { IconButton("folder", "Show in Finder: \(u.lastPathComponent)") { NSWorkspace.shared.activateFileViewerSelecting([u]) } }
                 }
-                if catalog.isMissing(item) {
-                    HStack { Label("The file is missing.", systemImage: "questionmark.folder").foregroundStyle(DS.bad).font(DS.small); Spacer(); Button("Locate…") { engine.locate(item.id) }.buttonStyle(.ds(.outline)) }
+                if lost {
+                    HStack(alignment: .firstTextBaseline, spacing: DS.Space.l) {
+                        VStack(alignment: .leading, spacing: DS.Space.s) {
+                            Label("The file is missing.", systemImage: "questionmark.folder").foregroundStyle(DS.bad)
+                            Text(verbatim: "It was at \((item.path as NSString).abbreviatingWithTildeInPath)").foregroundStyle(DS.ink3).textSelection(.enabled)
+                        }.font(DS.small)
+                        Spacer(); Button("Locate…") { engine.locate(item.id) }.buttonStyle(.ds(.outline))
+                    }
                 }
-                if item.kind != .audio { screen }
-                if plays { trim; Hairline(); markers } else { Spacer(minLength: 0) }
+                if item.kind != .audio, !lost { screen.layoutPriority(1) }
+                if plays, !lost { trim; Hairline(); markers.frame(minHeight: 92) } else { Spacer(minLength: 0) }
             }.padding(DS.Space.xl).frame(minWidth: 380, maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             Hairline(vertical: true)
             ScrollView {
@@ -163,7 +170,7 @@ private struct ItemInspector: View {
                 ValueSlider(title: "Tint", value: bind(\.settings.effects.tintAmount), range: 0...1, neutral: 0, suffix: " %", scale: 100)
                 ColorPicker("Tint colour", selection: Binding { Color(.sRGB, red: e.tint.r, green: e.tint.g, blue: e.tint.b) } set: { c in if let n = NSColor(c).usingColorSpace(.sRGB) { set { $0.settings.effects.tint = ProColor(n.redComponent, n.greenComponent, n.blueComponent) } } }, supportsOpacity: false).labelsHidden().help("Tint colour")
             }
-            ValueSlider(title: "Black and white", value: bind(\.settings.effects.monochrome), range: 0...1, neutral: 0, suffix: " %", scale: 100)
+            ValueSlider(title: "Greyscale", value: bind(\.settings.effects.monochrome), range: 0...1, neutral: 0, suffix: " %", scale: 100)
             ValueSlider(title: "Sepia", value: bind(\.settings.effects.sepia), range: 0...1, neutral: 0, suffix: " %", scale: 100)
             ValueSlider(title: "Vignette", value: bind(\.settings.effects.vignette), range: 0...1, neutral: 0, suffix: " %", scale: 100)
         }.confirmationDialog("Delete the preset “\(confirmPreset?.name ?? "")”?", isPresented: Binding { confirmPreset != nil } set: { if !$0 { confirmPreset = nil } }, presenting: confirmPreset) { p in Button("Delete preset", role: .destructive) { settings.presets.removeAll { $0.id == p.id } } }

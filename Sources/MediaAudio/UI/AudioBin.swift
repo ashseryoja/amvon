@@ -90,7 +90,7 @@ struct AudioBin: View {
             Spacer(minLength: 0)
             if let p = info?.problem { Image(systemName: "exclamationmark.triangle").font(.system(size: 11)).foregroundStyle(DS.bad).help(p == .missing ? "The file is missing" : "The file cannot be played") }
             if i.playback != .next { Image(systemName: i.playback == .loop ? "repeat.1" : i.playback.symbol).font(.system(size: 10)).foregroundStyle(DS.ink4).help(i.playback.title) }
-            Text(clockText(info?.duration.map { (i.outPoint ?? $0) - i.inPoint })).font(DS.small.monospacedDigit()).foregroundStyle(DS.ink3)
+            Text(clockText(info?.duration.map { i.playingTime(of: $0) })).font(DS.small.monospacedDigit()).foregroundStyle(DS.ink3)
         }.dsRow(selected: model.selection.contains(i.id) || on)
             .overlay(alignment: .top) { if target == i.id { Capsule().fill(.white).frame(height: 2) } }
             .onTapGesture { focused = true; if model.click(i, in: list, NSEvent.modifierFlags) { engine.play(i) } }

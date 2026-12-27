@@ -4,6 +4,14 @@ import Core
 @testable import MediaAudio
 
 @Suite struct ModelTests {
+    @Test @MainActor func timesAddUp() {
+        let whole = { (t: String) in t.split(separator: ":").reduce(0) { $0 * 60 + Int($1)! } }
+        for at in stride(from: 0.0, through: 20, by: 0.13) { #expect(whole(elapsedText(at)) + whole(clockText(20 - at)) == 20, "at \(at)") }
+        // A length that is not whole can come out one second short, never longer than the length shown.
+        for at in stride(from: 0.0, through: 6.9, by: 0.13) { #expect([6, 7].contains(whole(elapsedText(at)) + whole(clockText(6.9 - at))), "at \(at)") }
+        var i = MediaItem(name: "a", path: "/a.mov", kind: .video); #expect(i.playingTime(of: 8) == 8)
+        i.inPoint = 0.5; i.outPoint = 7.4; #expect(abs(i.playingTime(of: 8) - 6.9) < 1e-9); i.outPoint = 20; #expect(i.playingTime(of: 8) == 7.5)
+    }
     @Test func oldFilesStillLoad() throws {
         // Written before `options`, `folder`, `shuffles` and `repeats` existed.
         let old = #"[{"id":"0B8E7E0C-6B0A-4C67-9D3C-1F2A3B4C5D6E","isAudio":false,"name":"Loops","items":[{"id":"1B8E7E0C-6B0A-4C67-9D3C-1F2A3B4C5D6E","name":"Sea","path":"/x/sea.mov","kind":"video","scaling":"fit","playback":"next","inPoint":1.5,"volume":0.5,"isForeground":true,"markers":[2,4]}]}]"#

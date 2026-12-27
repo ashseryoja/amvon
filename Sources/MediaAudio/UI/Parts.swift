@@ -5,6 +5,12 @@ import Render
 import ProFormat
 
 @MainActor func clockText(_ s: Double?) -> String { s.map { LiveValues.duration(max(0, $0)) } ?? "–:––" }
+/// Elapsed time rounds down while remaining time rounds up, so that together they never exceed the length.
+@MainActor func elapsedText(_ s: Double) -> String { clockText(max(0, s + 0.001).rounded(.down)) }
+extension MediaItem {
+    /// How long it plays between its in and out points.
+    func playingTime(of duration: Double) -> Double { max(0, min(outPoint ?? duration, duration) - inPoint) }
+}
 
 extension MediaScaling {
     var title: String { switch self { case .fit: "Fit"; case .fill: "Fill"; case .stretch: "Stretch"; case .fitWithBlur: "Fit, blurred edges" } }
@@ -35,10 +41,10 @@ struct ValueSlider: View {
     let title: String; @Binding var value: Double; let range: ClosedRange<Double>; let neutral: Double; var suffix = ""; var scale = 1.0; var digits = 0
     var body: some View {
         HStack(spacing: DS.Space.m) {
-            Text(title).font(DS.small).foregroundStyle(value == neutral ? DS.ink3 : DS.ink2).frame(width: 92, alignment: .leading).contentShape(.rect).onTapGesture(count: 2) { value = neutral }.help("Double-click to reset")
+            Text(title).font(DS.body).foregroundStyle(DS.ink2).lineLimit(1).frame(width: 104, alignment: .leading).contentShape(.rect).onTapGesture(count: 2) { value = neutral }.help("Double-click to reset")
             SlimSlider(title, value: $value, in: range)
             NumberField(title, value: Binding { value * scale } set: { value = min(range.upperBound, max(range.lowerBound, $0 / scale)) }, digits: digits, suffix: suffix)
-        }
+        }.frame(minHeight: DS.Height.control)
     }
 }
 /// A short number with its unit; takes effect on Return or when leaving it.
@@ -86,10 +92,12 @@ struct Scrubber: View {
     var body: some View {
         GeometryReader { g in
             let w = max(1, g.size.width - 10), d = max(duration, 0.01), at = { (t: Double) in 5 + w * min(1, max(0, t / d)) }, end = to ?? d, p = dragging ?? position
+            // The whole length reaches the rounded ends of the bar; the handle stops half its width before them.
+            let left = from <= 0.01 ? 0 : at(from), right = end >= d - 0.01 ? g.size.width : at(end)
             ZStack(alignment: .leading) {
                 Capsule().fill(DS.raised).frame(height: 4)
-                Capsule().fill(DS.line2).frame(width: max(0, at(end) - at(from)), height: 4).offset(x: at(from))
-                Capsule().fill(live ? DS.live : .white).frame(width: max(0, at(p) - at(from)), height: 4).offset(x: at(from))
+                Capsule().fill(DS.line2).frame(width: max(0, right - left), height: 4).offset(x: left)
+                Capsule().fill(live ? DS.live : .white).frame(width: max(0, at(p) - left), height: 4).offset(x: left)
                 ForEach(markers) { m in Capsule().fill(DS.warn).frame(width: 2, height: 11).offset(x: at(m.time) - 1).help(m.name.isEmpty ? clockText(m.time) : m.name) }
                 Circle().fill(.white).frame(width: 10, height: 10).offset(x: at(p) - 5)
             }.frame(maxHeight: .infinity).contentShape(.rect)

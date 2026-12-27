@@ -17,7 +17,7 @@ import Core
         b.live.mediaTransition = .init(.cut, duration: 0); b.engine.play(i)
         #expect(await soon { b.engine.picture?.phase == .playing })
         b.context.commands.run(.record(true)); #expect(b.live.isRecording && b.engine.recorder.phase == .recording)
-        await pause(2.6); #expect(b.engine.recorder.elapsed > 2 && b.engine.recorder.freeBytes != nil); let dropped = b.engine.recorder.dropped
+        await pause(2.6); #expect(b.engine.recorder.elapsed > 2 && b.engine.recorder.freeBytes != nil); let dropped = b.engine.recorder.dropped; print("dropped while recording:", dropped)
         b.context.commands.run(.record(false)); #expect(await soon { b.engine.recorder.phase == .idle }); #expect(!b.live.isRecording && b.engine.notice?.text.contains("saved") == true)
         let u = try #require(b.engine.recorder.file), r = try await readBack(u), seconds = try await AVURLAsset(url: u).load(.duration).seconds
         #expect(r.size == CGSize(width: 640, height: 360) && u.pathExtension == "mov")
