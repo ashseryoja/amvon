@@ -8,7 +8,7 @@ import Amvon.Screens
 FocusScope {
     id: root
     readonly property real preferredWidth: 1000
-    readonly property real preferredHeight: 700
+    readonly property real preferredHeight: 680
     readonly property var sections: [{ value: "screens", title: "Screens", symbol: "display.2" }, { value: "looks", title: "Looks", symbol: "square.3.layers.3d" }, { value: "stage", title: "Stage layouts", symbol: "music.mic" }, { value: "masks", title: "Masks", symbol: "circle.dashed" }]
     focus: true
     Component.onDestruction: Setup.identifying = false

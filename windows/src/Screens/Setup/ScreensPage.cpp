@@ -207,8 +207,8 @@ void ScreensPage::put(const QString &f, const QVariant &v)
     else if (f == u"columns") regrid(now->arrangement.rows, v.toInt());
     else if (f == u"overlap") editScreen([&](ScreenSpec &s) { rearrange(s, {Arrangement::Type::EdgeBlend, 1, 1, std::round(qBound(0.0, d, 0.5) * 100) / 100}); });
     else if (f == u"signalName") { const QString n = v.toString().trimmed(); if (!n.isEmpty()) editTarget([&](OutputTarget &t) { t.kind.name = n; }); }
-    else if (f == u"width") editScreen([&](ScreenSpec &s) { fill(s, {d, outputSize(s).height}); });
-    else if (f == u"height") editScreen([&](ScreenSpec &s) { fill(s, {outputSize(s).width, d}); });
+    else if (f == u"width") editScreen([&](ScreenSpec &s) { fill(s, {qBound(16.0, d, 8192.0), outputSize(s).height}); });
+    else if (f == u"height") editScreen([&](ScreenSpec &s) { fill(s, {outputSize(s).width, qBound(16.0, d, 8192.0)}); });
     else if (f == u"delay") editTarget([&](OutputTarget &t) { t.delayFrames = qBound(0, v.toInt(), 60); });
     else if (f == u"sendsSound") signal([&](NDISignal &n) { n.sendsSound = v.toBool(); });
     else if (f == u"groups") signal([&](NDISignal &n) { n.groups = v.toString().trimmed(); });
@@ -217,11 +217,11 @@ void ScreensPage::put(const QString &f, const QVariant &v)
     else if (f == u"partWidth") percent(&ProRect::width);
     else if (f == u"partHeight") percent(&ProRect::height);
     else if (f == u"partCell") place(cell(partOf(now->outputs.value(output()).frame).part, v.toInt()));
-    else if (f == u"red") editTarget([&](OutputTarget &t) { t.red = d; });
-    else if (f == u"green") editTarget([&](OutputTarget &t) { t.green = d; });
-    else if (f == u"blue") editTarget([&](OutputTarget &t) { t.blue = d; });
-    else if (f == u"gamma") editTarget([&](OutputTarget &t) { t.gamma = d; });
-    else if (f == u"black") editTarget([&](OutputTarget &t) { t.black = d; });
+    else if (f == u"red") editTarget([&](OutputTarget &t) { t.red = qBound(-1.0, d, 1.0); });
+    else if (f == u"green") editTarget([&](OutputTarget &t) { t.green = qBound(-1.0, d, 1.0); });
+    else if (f == u"blue") editTarget([&](OutputTarget &t) { t.blue = qBound(-1.0, d, 1.0); });
+    else if (f == u"gamma") editTarget([&](OutputTarget &t) { t.gamma = qBound(-1.0, d, 1.0); });
+    else if (f == u"black") editTarget([&](OutputTarget &t) { t.black = qBound(0.0, d, 1.0); });
     else if (f == u"cornersEnabled") editTarget([&](OutputTarget &t) { t.cornersEnabled = v.toBool(); });
     else if (f.startsWith(u"across") || f.startsWith(u"down")) {
         // Kept as a part of the length, measured to the right and down.
@@ -229,7 +229,7 @@ void ScreensPage::put(const QString &f, const QVariant &v)
         const int n = f.back().digitValue();
         const auto one = outputSize(*now);
         const bool isFar = across ? n == 1 || n == 2 : n > 1;
-        const double part = qMin(0.45, d / qMax(across ? one.width : one.height, 1.0)) * (isFar ? -1 : 1);
+        const double part = qBound(0.0, d / qMax(across ? one.width : one.height, 1.0), 0.45) * (isFar ? -1 : 1);
         editTarget([&](OutputTarget &t) { if (t.corners.size() != 4) t.corners = OutputTarget().corners; (across ? t.corners[n].width : t.corners[n].height) = part == 0 ? 0 : part; });
     } else if (f == u"alpha") {
         const QString a = v.toString();
@@ -274,7 +274,8 @@ void ScreensPage::addMenus()
     m.add(QStringLiteral("newScreen"), [this](const QString &which) {
         const bool stage = which == u"stage";
         const auto add = [this, stage](const Destination &d, const Arrangement &a = {}, std::optional<ProSize> size = {}) { chosenOutput = 0; model->addScreen(stage, d, a, size); };
-        QList<E> l{E::heading(QStringLiteral("Displays"))}, formats, windows, places;
+        QList<E> l, formats, windows, places;
+        if (!model->outputs->displays().isEmpty()) l.append(E::heading(QStringLiteral("Displays")));
         for (const auto &d : model->outputs->displays()) l.append(E::item(QStringLiteral("%1, %2").arg(d.name, d.summary()), [=] { add(Destination::to(d)); }));
         for (const auto &f : SignalFormat::all()) formats.append(E::item(f.title, [=, this] { add(Destination::ndi(f, model->freeSignalName())); }));
         formats.append(E::line());
@@ -308,7 +309,8 @@ void ScreensPage::addMenus()
         const auto t = s->outputs.value(output());
         const auto displays = model->outputs->displays();
         const auto here = displayOf(t, displays);
-        QList<E> l{E::heading(QStringLiteral("Displays"))}, formats;
+        QList<E> l, formats;
+        if (!displays.isEmpty()) l.append(E::heading(QStringLiteral("Displays")));
         int n = 0;
         for (const auto &d : displays) l.append(E::tick(QStringLiteral("%1. %2, %3").arg(++n).arg(d.name, d.summary()), here && here->id == d.id, [=, this] { sendTo(Destination::to(d)); }));
         if (t.kind.type == TargetType::Display && !here) l += {E::heading(QStringLiteral("Not connected")), E::tick(t.kind.name, true, {})};

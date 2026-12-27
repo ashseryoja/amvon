@@ -14,6 +14,10 @@ ColumnLayout {
     default property alias actions: header.actions
     signal picked(string id)
     signal removed(string id, string name)
+    /// Up from the first row.
+    signal passedTop()
+    readonly property bool hasFocus: list.activeFocus
+    function take() { list.forceActiveFocus() }
     spacing: 0
     PanelHeader { id: header; title: root.title }
     ListView {
@@ -29,7 +33,7 @@ ColumnLayout {
         WheelScroll { flickable: list }
         function chosen() { for (let i = 0; i < count; ++i) if (model.at(i).selected) return i; return -1 }
         function step(by) { const i = Math.max(0, Math.min(count - 1, chosen() + by)); if (count > 0) { root.picked(model.at(i).id); positionViewAtIndex(i, ListView.Contain) } }
-        Keys.onUpPressed: step(-1)
+        Keys.onUpPressed: { if (chosen() === 0) root.passedTop(); else step(-1) }
         Keys.onDownPressed: step(1)
         Keys.onDeletePressed: { const i = chosen(); if (i >= 0) root.removed(model.at(i).id, model.at(i).name) }
         Keys.onMenuPressed: { const i = chosen(); if (i >= 0) menu.here(model.at(i).id) }
