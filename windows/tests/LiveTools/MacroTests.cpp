@@ -167,7 +167,7 @@ private slots:
         const auto timer = b.add(Kind::countdown(5)); TimerStyle s; s.format = TimerFormat::Seconds; t.settings->setStyle(s, timer); t.duplicate("timers", text(timer));
         QCOMPARE(b.ws().timers.items().size(), 2); QCOMPARE(t.settings->style(b.ws().timers.items()[1].id).format, TimerFormat::Seconds);
         QCOMPARE(t.warning("timers", text(timer)), "This cannot be undone.");
-        QCOMPARE(b.tools->addTimer(), b.ws().timers.items()[2].id); QCOMPARE(b.ws().timers.items()[2].name, "Timer");
+        const auto added = b.tools->addTimer(); QCOMPARE(added, b.ws().timers.items()[2].id); QCOMPARE(b.ws().timers.items()[2].name, "Timer");
     }
     void collections()
     {

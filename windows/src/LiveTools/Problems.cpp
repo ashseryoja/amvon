@@ -1,4 +1,5 @@
 #include "Problems.h"
+#include <QDebug>
 
 namespace amvon {
 
@@ -43,7 +44,7 @@ void Problems::report(const Problem &p)
     list.append(p);
     endInsertRows();
     emit countChanged();
-    qWarning("Amvon: %s. %s", qPrintable(p.title), qPrintable(p.detail));
+    qWarning().noquote() << QStringLiteral("Amvon: %1. %2").arg(p.title, p.detail); // never through the code page of Windows
 }
 void Problems::dismiss(const QString &id)
 {
