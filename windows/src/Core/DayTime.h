@@ -2,6 +2,7 @@
 #include <QDateTime>
 #include <QTimeZone>
 #include <chrono>
+#include <cmath>
 
 // Times of day that stay right on the days when clocks are set forward or back, and time as live tools count it.
 
