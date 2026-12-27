@@ -93,7 +93,7 @@ private struct GroupChip: View {
             Circle().fill(group?.color?.ui ?? DS.ink4).frame(width: 7, height: 7)
             Text(group?.name ?? "Missing group").font(DS.small).padding(.leading, DS.Space.s).foregroundStyle(group == nil ? DS.ink4 : DS.ink).lineLimit(1)
             Button(action: remove) { Image(systemName: "xmark").font(DS.text(8, .semibold)).foregroundStyle(DS.ink3).frame(width: 28, height: 28).contentShape(.rect) }.buttonStyle(.plain).opacity(hovering ? 1 : 0.35).help("Remove").accessibilityLabel("Remove \(group?.name ?? "group")")
-        }.padding(.leading, DS.Space.l).frame(height: 28).background(DS.raised, in: .capsule).overlay { if playing { Capsule().strokeBorder(DS.live, lineWidth: 1.5) } }.contentShape(.capsule).onHover { hovering = $0 }
+        }.padding(.leading, DS.Space.l).frame(height: 28).background(DS.raised, in: .capsule).overlay { if playing { Capsule(style: .circular).strokeBorder(DS.live, lineWidth: 1.5) } }.contentShape(.capsule).onHover { hovering = $0 }
     }
 }
 private struct AddChip: View {
@@ -101,7 +101,7 @@ private struct AddChip: View {
     @State private var hovering = false
     var body: some View {
         HStack(spacing: DS.Space.s) { Image(systemName: "plus").font(DS.text(9, .semibold)).foregroundStyle(DS.ink3); Circle().fill(group.color?.ui ?? DS.ink4).frame(width: 7, height: 7); Text(group.name).font(DS.small).foregroundStyle(DS.ink2).lineLimit(1) }
-            .padding(.horizontal, DS.Space.l).frame(height: 28).background(hovering ? DS.raised : .clear, in: .capsule).overlay { Capsule().strokeBorder(DS.line) }.contentShape(.capsule).onHover { hovering = $0 }
+            .padding(.horizontal, DS.Space.l).frame(height: 28).background(hovering ? DS.raised : .clear, in: .capsule).overlay { Capsule(style: .circular).strokeBorder(DS.line) }.contentShape(.capsule).onHover { hovering = $0 }
     }
 }
 private struct ChipDrop: DropDelegate {

@@ -166,7 +166,7 @@ public struct DSToggleStyle: ToggleStyle {
             HStack(spacing: DS.Space.m) {
                 c.label.font(DS.body).foregroundStyle(DS.ink)
                 Spacer(minLength: DS.Space.m)
-                Capsule().fill(c.isOn ? .white : DS.raised).overlay { Capsule().strokeBorder(c.isOn ? .clear : DS.line2) }.frame(width: 30, height: 18)
+                Capsule().fill(c.isOn ? .white : DS.raised).overlay { Capsule(style: .circular).strokeBorder(c.isOn ? .clear : DS.line2) }.frame(width: 30, height: 18)
                     .overlay(alignment: c.isOn ? .trailing : .leading) { Circle().fill(c.isOn ? .black : DS.ink3).padding(3) }
             }.contentShape(.rect)
         }.buttonStyle(.plain).accessibilityRepresentation { Toggle(isOn: c.$isOn) { c.label } }

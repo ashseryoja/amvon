@@ -170,7 +170,7 @@ struct LookPicker: View {
             Divider(); Button("Edit Looks…") { model.open(.looks) }
         } label: {
             HStack(spacing: DS.Space.s) { Image(systemName: "square.3.layers.3d").font(DS.small); Text(looks.current.name + (looks.isEdited ? " •" : "")).lineLimit(1).frame(maxWidth: 160, alignment: .leading).fixedSize(); Image(systemName: "chevron.down").font(DS.caption).foregroundStyle(DS.ink3) }
-                .font(DS.strong).padding(.horizontal, DS.Space.l).frame(height: DS.Height.control).overlay { Capsule().strokeBorder(DS.line2) }.contentShape(.capsule)
+                .font(DS.strong).padding(.horizontal, DS.Space.l).frame(height: DS.Height.control).overlay { Capsule(style: .circular).strokeBorder(DS.line2) }.contentShape(.capsule)
         }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help(looks.isEdited ? "Look, with changes that are not saved" : "Look").accessibilityLabel("Look").accessibilityValue(looks.current.name)
     }
 }

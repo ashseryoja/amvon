@@ -20,10 +20,16 @@ struct ShowView: View {
                 Hairline()
                 ShowFooter(model: model, advance: advance)
             } else {
-                EmptyState("rectangle.on.rectangle", "Nothing open", hint: "Choose a presentation on the left, or start a new one.") {
+                // A new workspace offers to bring everything over first, when a module can do that.
+                if model.library.presentations.isEmpty, model.context.workspace.libraries.count < 2, let bring = model.context.ui.menuItems.first(where: { $0.title.hasPrefix("Import from ProPresenter") }) {
+                    EmptyState("square.and.arrow.down", "Welcome to Amvon", hint: "Bring over your songs, themes and screens. ProPresenter keeps its own copy.") {
+                        Button("Import from ProPresenter") { bring.action() }.buttonStyle(.ds(.primary))
+                        Button("New presentation") { model.library.newPresentation() }.buttonStyle(.ds(.outline))
+                    }
+                } else { EmptyState("rectangle.on.rectangle", "Nothing open", hint: "Choose a presentation on the left, or start a new one.") {
                     Button("New presentation") { model.library.newPresentation() }.buttonStyle(.ds(.primary))
                     Button("Search") { model.library.focusSearch.send() }.buttonStyle(.ds(.outline))
-                }
+                } }
             }
         }
         .background(ResponderHost(model: model))

@@ -193,7 +193,7 @@ struct ColorEditor: View {
             GeometryReader { g in
                 let w = g.size.width - 14
                 ZStack(alignment: .leading) {
-                    Capsule().fill(LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing)).overlay { Capsule().strokeBorder(DS.line2) }.frame(height: 10)
+                    Capsule().fill(LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing)).overlay { Capsule(style: .circular).strokeBorder(DS.line2) }.frame(height: 10)
                     Circle().fill(.white).overlay { Circle().strokeBorder(.black.opacity(0.4)) }.frame(width: 14, height: 14).offset(x: value * w)
                 }.frame(maxHeight: .infinity).contentShape(.rect).gesture(DragGesture(minimumDistance: 0).onChanged { value = min(1, max(0, ($0.location.x - 7) / w)); changed() })
             }.frame(height: 16).accessibilityElement().accessibilityLabel(label).accessibilityValue("\(Int(value * 100)) percent").accessibilityAdjustableAction { value = min(1, max(0, value + ($0 == .increment ? 0.05 : -0.05))); changed() }
@@ -222,7 +222,7 @@ struct GradientEditor: View {
             GeometryReader { g in
                 let w = g.size.width - 16, part = { (x: Double) -> Double in (min(1, max(0, (x - 8) / w)) * 100).rounded() / 100 }
                 ZStack(alignment: .topLeading) {
-                    Capsule().fill(LinearGradient(stops: sorted.map { .init(color: $0.color.ui, location: min(1, max(0, $0.position))) }, startPoint: .leading, endPoint: .trailing)).overlay { Capsule().strokeBorder(DS.line2) }.frame(height: 16).padding(.horizontal, 2)
+                    Capsule().fill(LinearGradient(stops: sorted.map { .init(color: $0.color.ui, location: min(1, max(0, $0.position))) }, startPoint: .leading, endPoint: .trailing)).overlay { Capsule(style: .circular).strokeBorder(DS.line2) }.frame(height: 16).padding(.horizontal, 2)
                         .contentShape(.rect).onTapGesture(count: 1, coordinateSpace: .local) { p in add(at: part(p.x)) }.help("Click to add a colour")
                     ForEach(gradient.stops.indices, id: \.self) { n in
                         Circle().fill(gradient.stops[n].color.ui).overlay { Circle().strokeBorder(.white, lineWidth: n == i ? 3 : 1.5) }.shadow(radius: 1).frame(width: 16, height: 16).offset(x: min(1, max(0, gradient.stops[n].position)) * w, y: 18)

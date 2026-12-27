@@ -124,7 +124,7 @@ private struct ThemeUse: View {
         let n = documents.selectedCues.count, name = documents.current?.url.deletingPathExtension().lastPathComponent
         Menu {
             if let name { Section(name) { Button(n == 1 ? "To the chosen slide" : "To \(n) chosen slides") { model.apply(selected: true) }.disabled(n == 0); Button("To the whole presentation") { model.apply(selected: false) } } } else { Text("Open a presentation in Show first") }
-        } label: { HStack(spacing: DS.Space.s) { Text("Apply"); Image(systemName: "chevron.down").font(DS.caption) }.font(DS.strong).padding(.horizontal, DS.Space.l).frame(height: DS.Height.control).overlay { Capsule().strokeBorder(DS.line2) }.contentShape(.capsule) }
+        } label: { HStack(spacing: DS.Space.s) { Text("Apply"); Image(systemName: "chevron.down").font(DS.caption) }.font(DS.strong).padding(.horizontal, DS.Space.l).frame(height: DS.Height.control).overlay { Capsule(style: .circular).strokeBorder(DS.line2) }.contentShape(.capsule) }
             .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).help("Put this look on the open presentation").accessibilityLabel("Apply this look")
     }
 }

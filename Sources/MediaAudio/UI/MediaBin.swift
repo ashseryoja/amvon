@@ -109,7 +109,7 @@ struct MediaBin: View {
                 Image(systemName: "magnifyingglass").font(DS.caption).foregroundStyle(DS.ink3)
                 TextField("Search", text: $model.search).textFieldStyle(.plain).font(DS.small)
                 if !model.search.isEmpty { Button { model.search = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(DS.ink3) }.buttonStyle(.plain).help("Clear search").accessibilityLabel("Clear search") }
-            }.padding(.horizontal, 9).frame(minWidth: 70, idealWidth: 150, maxWidth: 170).frame(height: 28).background(DS.well, in: .capsule).overlay { Capsule().strokeBorder(DS.line) }
+            }.padding(.horizontal, 9).frame(minWidth: 70, idealWidth: 150, maxWidth: 170).frame(height: 28).background(DS.well, in: .capsule).overlay { Capsule(style: .circular).strokeBorder(DS.line) }
             Choice("Transition between media", $live.mediaTransition.kind, Core.Transition.Kind.allCases.map { ($0, $0.title) })
             if live.mediaTransition.kind != .cut { NumberField("Transition length in seconds", value: Binding { live.mediaTransition.duration } set: { live.mediaTransition.duration = min(30, max(0, $0)) }, digits: 1, suffix: " s", width: 48) }
             if !settings.value.showsList { SlimSlider("Thumbnail size", value: $settings.value.thumbnailWidth, in: 84...260).frame(width: 64).help("Thumbnail size") }
@@ -261,7 +261,7 @@ struct InputMenu: View {
             if devices.video.allSatisfy({ known.contains($0.id) }) { Text(devices.video.isEmpty ? "No cameras found" : "All cameras are in the list") }
             if !known.contains(InputSession.patternID) { Divider(); Button("Test pattern") { engine.library.addInput("Test pattern", device: InputSession.patternID) } }
         } label: {
-            if wide { Text("Add input").font(DS.strong).padding(.horizontal, 14).frame(height: DS.Height.control).overlay { Capsule().strokeBorder(DS.line2) }.contentShape(.capsule) }
+            if wide { Text("Add input").font(DS.strong).padding(.horizontal, 14).frame(height: DS.Height.control).overlay { Capsule(style: .circular).strokeBorder(DS.line2) }.contentShape(.capsule) }
             else { Image(systemName: "plus").font(DS.body).foregroundStyle(DS.ink2).frame(width: 30, height: 30).contentShape(.circle) }
         }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help("Add input").accessibilityLabel("Add input").onAppear { devices.reload() }
     }

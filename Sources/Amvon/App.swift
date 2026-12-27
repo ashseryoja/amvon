@@ -28,6 +28,9 @@ import Interchange
 // Options for development and tests:
 //   AMVON_WORKSPACE=<folder>   use another workspace instead of the user's
 //   --mode <id>                start in this mode;  --window <id>  also open this window ("settings" for settings)
+//   --open <text>              open the first presentation whose name contains the text;  --slide <n>  also present its slide n
+//   --tool <id>, --page <id>   choose a tool in the right column, or a page in settings;  --wait <seconds>  before the snapshot
+//   --menus                    print the menus and any shortcut used twice, then quit
 //   --gallery                  sample content instead of the modules: the design reference
 //   --snapshot <file.png>      draw the front window to a picture and quit; nothing appears on outputs
 let arguments = CommandLine.arguments
@@ -71,8 +74,22 @@ func option(_ n: String) -> String? { arguments.firstIndex(of: n).flatMap { argu
         w.setFrameAutosaveName(option("--snapshot") == nil ? "Main" : "")
         w.makeKeyAndOrderFront(nil)
         context.ui.$menuItems.receive(on: DispatchQueue.main).sink { [weak self] _ in self?.buildMenu() }.store(in: &bag)
+        if let t = option("--tool") { context.ui.tool = t }
+        if let text = option("--open") { openForDevelopment(text) }
+        for (i, m) in context.ui.entries(.mode).enumerated() where i < 9 { context.ui.addMenu("View", m.title, key: "\(i + 1)") { [weak self] in self?.context.ui.mode = m.id; self?.open("main") } }
+        isReady = true; open(files: waiting); waiting = []
         if let id = option("--window") { open(id) }
-        if let path = option("--snapshot") { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.snapshot(path) } } else { NSApp.activate() }
+        if arguments.contains("--menus") { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.printMenus(); exit(0) } }
+        if let path = option("--snapshot") { DispatchQueue.main.asyncAfter(deadline: .now() + (option("--wait").flatMap(Double.init) ?? 2)) { self.snapshot(path) } } else { NSApp.activate() }
+    }
+    private var isReady = false, waiting: [URL] = []
+    /// Files opened from Finder. Edits are saved in the file itself, as with files in a library.
+    func application(_ s: NSApplication, open urls: [URL]) { if isReady { open(files: urls) } else { waiting += urls } }
+    private func open(files: [URL]) {
+        for u in files where u.pathExtension.lowercased() == "pro" {
+            do { context.documents.current = try context.documents.document(u); context.ui.mode = "show"; open("main") }
+            catch { let a = NSAlert(); a.messageText = "“\(u.lastPathComponent)” could not be opened"; a.informativeText = error.localizedDescription; a.runModal() }
+        }
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ s: NSApplication) -> Bool { false }
     func applicationShouldHandleReopen(_ s: NSApplication, hasVisibleWindows: Bool) -> Bool { windows["main"]?.makeKeyAndOrderFront(nil); return true }
@@ -100,6 +117,26 @@ func option(_ n: String) -> String? { arguments.firstIndex(of: n).flatMap { argu
         NSApp.terminate(nil)
     }
 
+    private func openForDevelopment(_ text: String) {
+        let files = (FileManager.default.enumerator(at: context.workspace.librariesURL, includingPropertiesForKeys: nil)?.compactMap { $0 as? URL } ?? []).filter { $0.pathExtension == "pro" }.sorted { $0.path < $1.path }
+        guard let u = files.first(where: { $0.lastPathComponent.localizedCaseInsensitiveContains(text) }), let d = try? context.documents.document(u) else { print("Nothing named like “\(text)”"); return }
+        context.documents.current = d
+        if let n = option("--slide").flatMap(Int.init), d.sequence().indices.contains(n - 1) { context.commands.run(.slide(presentation: u.path, cue: d.sequence()[n - 1].cue.id)) }
+    }
+    private func printMenus() {
+        var used: [String: [String]] = [:]
+        func walk(_ m: NSMenu, _ path: String) {
+            for i in m.items where !i.isSeparatorItem {
+                let f = i.keyEquivalentModifierMask, k = i.keyEquivalent, shift = f.contains(.shift) || (k.count == 1 && k != k.lowercased())
+                let name = k.isEmpty ? "" : (f.contains(.control) ? "⌃" : "") + (f.contains(.option) ? "⌥" : "") + (shift ? "⇧" : "") + (f.contains(.command) ? "⌘" : "") + (k.unicodeScalars.first.map { $0.value > 0xF700 ? String(format: "key%04X", $0.value) : k.uppercased() } ?? "")
+                print("\(path) ▸ \(i.title)\t\(name)"); if !name.isEmpty { used[name, default: []].append("\(path) ▸ \(i.title)") }
+                if let s = i.submenu { walk(s, "\(path) ▸ \(i.title)") }
+            }
+        }
+        NSApp.mainMenu?.items.forEach { if let s = $0.submenu { walk(s, s.title) } }
+        for (k, v) in used.sorted(by: { $0.key < $1.key }) where v.count > 1 { print("TWICE \(k): \(v.joined(separator: " | "))") }
+    }
+
     // MARK: Menu
     final class ActionItem: NSMenuItem {
         private let run: () -> Void
@@ -121,7 +158,8 @@ func option(_ n: String) -> String? { arguments.firstIndex(of: n).flatMap { argu
         edit.addItem(ActionItem("Undo", "z", .command) { [weak self] in self?.undo(#selector(UndoManager.undo)) }); edit.addItem(ActionItem("Redo", "z", [.command, .shift]) { [weak self] in self?.undo(#selector(UndoManager.redo)) }); edit.addItem(.separator())
         for (t, a, k) in [("Cut", #selector(NSText.cut(_:)), "x"), ("Copy", #selector(NSText.copy(_:)), "c"), ("Paste", #selector(NSText.paste(_:)), "v"), ("Select All", #selector(NSText.selectAll(_:)), "a")] { edit.addItem(withTitle: t, action: a, keyEquivalent: k) }
         fill(edit)
-        for t in custom.keys.filter({ $0 != "Window" }).sorted() { fill(menu(t)) }
+        let order = ["View", "Presentation", "Media", "Actions", "Screens"]
+        for t in order.filter({ custom[$0] != nil }) + custom.keys.filter({ $0 != "Window" && !order.contains($0) }).sorted() { fill(menu(t)) }
         let win = menu("Window")
         win.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m"); win.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"); fill(win); NSApp.windowsMenu = win
         NSApp.mainMenu = bar

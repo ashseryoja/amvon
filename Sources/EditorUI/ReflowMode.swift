@@ -164,7 +164,7 @@ private struct ReflowRow: View {
         VStack(alignment: .leading, spacing: 0) {
             if row.opens { heading.padding(.top, row.number == 1 ? DS.Space.s : DS.Space.xxl).padding(.bottom, DS.Space.m) } else {
                 Hairline().overlay(alignment: .leading) {
-                    if hovering { Button { model.join(row.id) } label: { Label("Join", systemImage: "arrow.up.to.line").font(DS.caption).foregroundStyle(DS.ink2).padding(.horizontal, DS.Space.m).frame(height: 22).background(DS.panel, in: .capsule).overlay { Capsule().strokeBorder(DS.line2) } }.buttonStyle(.plain).padding(.leading, 60).help("Join this slide with the one above") }
+                    if hovering { Button { model.join(row.id) } label: { Label("Join", systemImage: "arrow.up.to.line").font(DS.caption).foregroundStyle(DS.ink2).padding(.horizontal, DS.Space.m).frame(height: 22).background(DS.panel, in: .capsule).overlay { Capsule(style: .circular).strokeBorder(DS.line2) } }.buttonStyle(.plain).padding(.leading, 60).help("Join this slide with the one above") }
                 }.padding(.vertical, DS.Space.m).zIndex(1)
             }
             HStack(alignment: .top, spacing: DS.Space.xl) {

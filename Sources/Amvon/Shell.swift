@@ -50,7 +50,12 @@ struct Shell: View {
             if ui.entries(.mode).count > 1 { Segments($ui.mode, ui.entries(.mode).map { .init($0.id, $0.title, symbol: $0.symbol) }) }
             ForEach(ui.entries(.toolbar)) { $0.view() }
             Spacer(minLength: DS.Space.m)
-            ForEach(ui.entries(.window)) { w in IconButton(w.symbol, w.title) { ui.openWindow(w.id) } }
+            let windows = ui.entries(.window), few = windows.filter { $0.order <= 50 }, rest = windows.filter { $0.order > 50 && $0.order < 200 }
+            ForEach(few) { w in IconButton(w.symbol, w.title) { ui.openWindow(w.id) } }
+            if !rest.isEmpty {
+                Menu { ForEach(rest) { w in Button { ui.openWindow(w.id) } label: { Label(w.title, systemImage: w.symbol) } } } label: { Image(systemName: "ellipsis").foregroundStyle(DS.ink2).frame(width: DS.Height.control, height: DS.Height.control).contentShape(.circle) }
+                    .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help("More windows").accessibilityLabel("More windows")
+            }
             IconButton("gearshape", "Settings") { ui.openWindow("settings") }
             Hairline(vertical: true).frame(height: 18)
             Air(title: "Audience", on: $live.audienceEnabled); Air(title: "Stage", on: $live.stageEnabled)
@@ -76,7 +81,7 @@ struct Air: View {
     }
 }
 struct SettingsRoot: View {
-    let context: AppContext; @State private var selected: String?
+    let context: AppContext; @State private var selected: String? = option("--page")
     var body: some View {
         let all = context.ui.entries(.settings), current = all.first { $0.id == selected } ?? all.first
         HStack(spacing: 8) {
@@ -92,7 +97,7 @@ struct SettingsRoot: View {
         }.padding(8).padding(.top, 28).background(Ground()).ignoresSafeArea().tint(.white).foregroundStyle(DS.ink).font(DS.body).toggleStyle(.ds).preferredColorScheme(.dark)
     }
 }
-/// Frame for windows opened by modules: black ground, title in serif, content in one panel.
+/// Frame for windows opened by modules: black ground, title, content in one panel.
 struct WindowRoot: View {
     let title: String, content: AnyView
     var body: some View {
