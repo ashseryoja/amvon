@@ -7,6 +7,8 @@ import Amvon.Automation
 /// Slides, macros and timers that start at a set time.
 Item {
     id: root
+    readonly property real smallestWidth: 780
+    readonly property real smallestHeight: 470
     CalendarPage { id: page }
     WindowKeys { keys: ["Ctrl+N"]; onPressed: root.add() }
     /// Whoever types gives up the field first, so what was typed goes where it belongs.
@@ -22,7 +24,7 @@ Item {
         visible: list.count > 0
         anchors.fill: parent; spacing: 0
         ColumnLayout {
-            Layout.preferredWidth: 340; Layout.maximumWidth: 340; Layout.fillHeight: true; spacing: 0
+            Layout.preferredWidth: 340; Layout.maximumWidth: 340; Layout.minimumWidth: 270; Layout.fillHeight: true; spacing: 0
             ListView {
                 id: list
                 Layout.fillWidth: true; Layout.fillHeight: true; Layout.leftMargin: DS.space.m

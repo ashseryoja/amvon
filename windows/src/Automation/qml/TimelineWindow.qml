@@ -9,6 +9,8 @@ import Amvon.Automation
 /// Runs slides and actions in time with sound.
 Item {
     id: root
+    readonly property real smallestWidth: 720
+    readonly property real smallestHeight: 440
     /// Points per second; zero means that everything fits.
     property real chosenScale: 0
     readonly property real lane: 44

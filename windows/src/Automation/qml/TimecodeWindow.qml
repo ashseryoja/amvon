@@ -8,6 +8,8 @@ import Amvon.Automation
 /// Timecode that comes in, and the timelines that follow it.
 Item {
     id: root
+    readonly property real smallestWidth: 600
+    readonly property real smallestHeight: 440
     focus: true
     Component.onCompleted: forceActiveFocus()
     Keys.onSpacePressed: page.toggle()

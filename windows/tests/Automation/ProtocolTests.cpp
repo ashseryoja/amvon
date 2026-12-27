@@ -68,7 +68,7 @@ class FrameTests : public QObject {
     {
         const char key[] = {7, 8, 9, 10};
         QByteArray f(1, char((final ? 0x80 : 0) | op));
-        if (d.size() < 126) f.append(char(0x80 | d.size())); else { f.append(char(0x80 | 126)); f.append(char(d.size() >> 8)); f.append(char(d.size() & 255)); }
+        if (d.size() < 126) f.append(char(0x80 | d.size())); else { f.append('\xfe'); f.append(char(d.size() >> 8)); f.append(char(d.size() & 255)); }
         f.append(key, 4);
         for (qsizetype i = 0; i < d.size(); ++i) f.append(char(d[i] ^ key[i & 3]));
         return f;

@@ -81,6 +81,8 @@ private slots:
         if (folder.isEmpty()) QSKIP("only on request");
         Desk d(root);
         const auto save = [&](const char *name) { d.fade(); d.fade(); d.draw().save(folder + u'/' + QString::fromLatin1(name) + QStringLiteral(".png")); for (const auto &w : std::as_const(d.warnings)) qWarning("%s", qPrintable(w)); d.warnings.clear(); };
+        for (const char *w : {"CalendarWindow", "TimelineWindow", "TimecodeWindow"}) { d.open(w); d.open(w, QSize(d.page->property("smallestWidth").toInt(), d.page->property("smallestHeight").toInt())); save(qPrintable(QStringLiteral("narrow-") + QString::fromLatin1(w))); }
+        for (const char *w : {"NetworkSettings", "MidiSettings", "OscSettings"}) { d.open(w, {448, 700}); save(qPrintable(QStringLiteral("narrow-") + QString::fromLatin1(w))); }
         d.open("CalendarWindow", {984, 632});
         d.click(QStringLiteral("Action"));
         save("picker");

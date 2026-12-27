@@ -58,6 +58,12 @@ private slots:
         d.model->change([](auto &a) { a.network.place = QStringLiteral("lo0"); }); d.settle(); QVERIFY(!d.says(QStringLiteral("keeps other devices away")));
         QCOMPARE(d.warnings, QStringList());
     }
+};
+AMVON_TEST(SettingsPageTests)
+
+class ControlPageTests : public QObject {
+    Q_OBJECT
+private slots:
     void mapsMidi()
     {
         Desk d; d.open("MidiSettings", {640, 700}); QVERIFY(d.says(QStringLiteral("Nothing is mapped yet")));
@@ -85,7 +91,7 @@ private slots:
     }
 
 };
-AMVON_TEST(SettingsPageTests)
+AMVON_TEST(ControlPageTests)
 
 class CalendarPageTests : public QObject {
     Q_OBJECT
