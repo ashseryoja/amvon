@@ -11,6 +11,8 @@ public struct Report: Equatable, Sendable {
     public var title: String, lines: [Line] = [], cancelled = false
     /// Where the result is, for “Show in Finder”.
     public var location: URL?
+    /// A new presentation to open.
+    public var opens: URL?
     public init(_ title: String) { self.title = title }
     public mutating func add(_ level: Line.Level, _ text: String, _ detail: String = "") { lines.append(Line(level: level, text: text, detail: detail)) }
     public func count(_ l: Line.Level) -> Int { lines.filter { $0.level == l }.count }

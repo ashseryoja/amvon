@@ -44,7 +44,7 @@ public enum Backups {
     /// Changes whenever a file is added, removed or edited. Settings are written again and again without a change, so their content counts instead of the date.
     static func fingerprint(_ s: [Source]) -> String {
         var h = SHA256()
-        for x in s { h.update(data: Data("\(x.path)|\(x.bytes)|\(x.path.hasPrefix("Settings/") ? 0 : x.changed.timeIntervalSince1970)\n".utf8)); if x.path.hasPrefix("Settings/"), let d = try? Data(contentsOf: x.url) { h.update(data: d) } }
+        for x in s { h.update(data: Data("\(x.path)|\(x.bytes)|\(x.path.hasPrefix("Settings/") ? 0 : x.changed.timeIntervalSince1970)\n".utf8)); if x.path.hasPrefix("Settings/"), let d = try? Data(contentsOf: x.url) { h.update(data: canonical(d)) } }
         return h.finalize().map { String(format: "%02x", $0) }.joined()
     }
     static func make(_ root: URL, to folder: URL, kind: BackupManifest.Kind, media: Bool, isCancelled: () -> Bool = { false }, progress: (Progress) -> Void = { _ in }) throws -> BackupFile {
@@ -120,9 +120,20 @@ public enum Backups {
         return parts.filter { $0.differs || $0.same > 0 } + lists.sorted { $0.title < $1.title }
     }
     private static func same(_ a: Data, _ b: Data) -> Bool {
-        if a == b { return true }
-        guard let x = try? JSONSerialization.jsonObject(with: a, options: .fragmentsAllowed) as? NSObject, let y = try? JSONSerialization.jsonObject(with: b, options: .fragmentsAllowed) as? NSObject else { return false }
-        return x == y
+        a == b || canonical(a) == canonical(b)
+    }
+    /// Sets and dictionaries are written in a new order every time, so lists of plain values and lists of key, value, key, value are sorted before comparing.
+    static func canonical(_ d: Data) -> Data {
+        func text(_ x: Any) -> String { (try? JSONSerialization.data(withJSONObject: x, options: [.sortedKeys, .fragmentsAllowed])).flatMap { String(data: $0, encoding: .utf8) } ?? "" }
+        func sorted(_ x: Any) -> Any {
+            if let o = x as? [String: Any] { return o.mapValues(sorted) }
+            guard let l = (x as? [Any])?.map(sorted) else { return x }
+            if l.allSatisfy({ !($0 is [Any]) && !($0 is [String: Any]) }) { return l.map(text).sorted() }
+            if l.count % 2 == 0, stride(from: 0, to: l.count, by: 2).allSatisfy({ l[$0] is String && !(l[$0 + 1] is String) }) { return stride(from: 0, to: l.count, by: 2).map { text(l[$0]) + text(l[$0 + 1]) }.sorted() }
+            return l
+        }
+        guard let x = try? JSONSerialization.jsonObject(with: d, options: .fragmentsAllowed) else { return d }
+        return Data(text(sorted(x)).utf8)
     }
     static func crc(_ u: URL) -> UInt32? {
         guard let h = try? FileHandle(forReadingFrom: u) else { return nil }
@@ -253,6 +264,7 @@ public struct InterchangeSettings: Codable, Equatable, Sendable {
         var interval: Double? { switch self { case .off: nil; case .hourly: 3600; case .daily: 86_400; case .weekly: 604_800 } } }
     public var backupSchedule = Schedule.daily, backupLimit = 14, backupIncludesMedia = false, backupFolder: String?
     public var lyrics = LyricOptions(), lyricTheme: ThemeReference?, library = "", export = ExportOptions(), scripture = ScriptureOptions()
+    public var powerPoint = PowerPoint.Mode.layout, fillsPictures = false, filePolicy = ConflictPolicy.keepBoth
     public var bible: UUID?, secondBible: UUID?, recentPassages: [String] = [], mediaFolders: [String] = []
     public init() {}
     /// Fields added in later versions get their defaults.
@@ -261,6 +273,7 @@ public struct InterchangeSettings: Codable, Equatable, Sendable {
         func v<T: Decodable>(_ k: CodingKeys, _ x: T) -> T { (try? c.decodeIfPresent(T.self, forKey: k)) ?? x }
         backupSchedule = v(.backupSchedule, n.backupSchedule); backupLimit = v(.backupLimit, n.backupLimit); backupIncludesMedia = v(.backupIncludesMedia, n.backupIncludesMedia); backupFolder = v(.backupFolder, nil as String?)
         lyrics = v(.lyrics, n.lyrics); lyricTheme = v(.lyricTheme, nil as ThemeReference?); library = v(.library, n.library); export = v(.export, n.export); scripture = v(.scripture, n.scripture)
+        powerPoint = v(.powerPoint, n.powerPoint); fillsPictures = v(.fillsPictures, n.fillsPictures); filePolicy = v(.filePolicy, n.filePolicy)
         bible = v(.bible, nil as UUID?); secondBible = v(.secondBible, nil as UUID?); recentPassages = v(.recentPassages, []); mediaFolders = v(.mediaFolders, [])
     }
 }

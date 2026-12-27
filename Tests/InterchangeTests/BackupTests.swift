@@ -52,6 +52,11 @@ import Testing
         guard case .presentation(let path, _)? = other.workspace.playlists.items.first?.items.first?.content else { Issue.record("no playlist"); return }
         #expect(path == other.workspace.librariesURL.appendingPathComponent("Songs/One.pro").path); #expect(FileManager.default.fileExists(atPath: path)); #expect(other.workspace.looks.items.contains { $0.id == other.live.lookID })
     }
+    @Test func orderOfSetsDoesNotCount() {
+        func same(_ a: String, _ b: String) -> Bool { Backups.canonical(Data(a.utf8)) == Backups.canonical(Data(b.utf8)) }
+        #expect(same(#"[{"id":"A","layers":["x","y"]}]"#, #"[{"layers":["y","x"],"id":"A"}]"#)); #expect(same(#"{"s":["A",{"n":1},"B",{"n":2}]}"#, #"{"s":["B",{"n":2},"A",{"n":1}]}"#))
+        #expect(!same(#"[{"n":1},{"n":2}]"#, #"[{"n":2},{"n":1}]"#)); #expect(!same(#"{"s":["A",{"n":1},"B",{"n":2}]}"#, #"{"s":["A",{"n":2},"B",{"n":1}]}"#)); #expect(!same("[1]", "[2]"))
+    }
     @Test func damagedBackups() async throws {
         let s = try Scratch(), (c, k, _, _) = try setUp(s); try c.workspace.add(sample("One"), to: "Songs"); let b = try await k.make(.manual), good = try Data(contentsOf: b.url)
         #expect(throws: ArchiveError.notAnArchive) { try Backups.open(s.write("half.amvonbackup", good.prefix(good.count / 2))) }
