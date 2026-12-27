@@ -45,7 +45,7 @@ Item {
                     required property bool isOn
                     required property bool needsAction
                     required property bool isPast
-                    width: list.width - DS.space.m; height: 50
+                    width: list.width - DS.space.m; height: 48
                     selected: key === page.selected
                     Accessible.name: name; Accessible.description: when; Accessible.selected: selected
                     onClicked: { root.settle(); page.selected = key }

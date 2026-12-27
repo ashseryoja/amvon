@@ -21,7 +21,7 @@ struct DateWords {
     QString time(const QTime &t) const;
     QString day(const QDate &d) const;
     QString moment(const QDateTime &t) const { return day(t.date()) + QStringLiteral(" at ") + time(t.time()); }
-    /// "Today, 10:00", "Mon 8 Jun, 10:00".
+    /// "Today, 10:00", "Mon, 8 Jun, 10:00".
     QString coming(const QDateTime &t, const QDate &today) const;
 
     // A field to type in: 05.06.2026 10:00:00, without the date if `showsDay` is false.

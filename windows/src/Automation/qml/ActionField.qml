@@ -17,7 +17,7 @@ AbstractButton {
     Accessible.name: "Action"; Accessible.description: words || "Not chosen"
     onClicked: { list.active = true; list.item.open() }
     contentItem: Item {
-        Symbol { id: icon; x: DS.space.m; anchors.verticalCenter: parent.verticalCenter; width: 18; name: Automation.symbol(root.command); size: 14; color: DS.ink3 }
+        Symbol { id: icon; x: DS.space.m; anchors.verticalCenter: parent.verticalCenter; width: 18; name: Automation.symbol(root.command); size: 16; color: DS.ink3 }
         Text { anchors { left: icon.right; leftMargin: DS.space.m; right: arrow.left; rightMargin: DS.space.m; verticalCenter: parent.verticalCenter } text: root.words || "Choose an action…"; font: DS.body; color: root.words ? DS.ink : DS.ink3; elide: Text.ElideMiddle }
         Symbol { id: arrow; anchors { right: parent.right; rightMargin: DS.space.m; verticalCenter: parent.verticalCenter } name: "chevron.down"; size: 11; color: DS.ink4 }
     }

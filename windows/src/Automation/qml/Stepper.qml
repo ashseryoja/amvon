@@ -18,7 +18,7 @@ Rectangle {
     IconButton { x: 3; anchors.verticalCenter: parent.verticalCenter; symbol: "minus"; label: "Lower " + root.label.toLowerCase(); size: 24; autoRepeat: true; enabled: root.value > root.from; onClicked: root.put(root.value - 1) }
     TextField {
         id: field
-        anchors.centerIn: parent; width: 30; padding: 0
+        anchors.centerIn: parent; width: 30; padding: 0; leftPadding: 0; rightPadding: 0
         horizontalAlignment: TextInput.AlignHCenter; verticalAlignment: TextInput.AlignVCenter
         font: DS.small; color: DS.ink; selectionColor: "#ffffff"; selectedTextColor: "#000000"; selectByMouse: true
         background: null

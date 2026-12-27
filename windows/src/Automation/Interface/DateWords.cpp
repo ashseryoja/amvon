@@ -28,7 +28,7 @@ QString DateWords::day(const QDate &d) const { return english.toString(d, order 
 QString DateWords::coming(const QDateTime &t, const QDate &today) const
 {
     const auto away = today.daysTo(t.date());
-    return (away == 0 ? QStringLiteral("Today") : away == 1 ? QStringLiteral("Tomorrow") : english.toString(t.date(), order == Order::MonthFirst ? QStringLiteral("ddd, MMM d") : QStringLiteral("ddd d MMM"))) + QStringLiteral(", ") + time(t.time());
+    return (away == 0 ? QStringLiteral("Today") : away == 1 ? QStringLiteral("Tomorrow") : english.toString(t.date(), order == Order::MonthFirst ? QStringLiteral("ddd, MMM d") : QStringLiteral("ddd, d MMM"))) + QStringLiteral(", ") + time(QTime(t.time().hour(), t.time().minute()));
 }
 
 QList<DateWords::Part> DateWords::parts(bool showsDay) const
