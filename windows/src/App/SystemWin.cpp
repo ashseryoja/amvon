@@ -1,6 +1,7 @@
 #include "System.h"
 #include <QDateTime>
 #include <QDir>
+#include <QFileInfo>
 #include <QFile>
 #include <QMutex>
 #include <QQuickWindow>

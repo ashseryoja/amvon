@@ -13,6 +13,8 @@ public:
     Windows(AppContext *c, QQmlApplicationEngine *e, bool visible, QObject *parent = nullptr);
     QQuickWindow *open(const QString &id);
     QQuickWindow *window(const QString &id) const { return all.value(id); }
+private slots:
+    void systemMenu();
 private:
     AppContext *context;
     QQmlApplicationEngine *engine;

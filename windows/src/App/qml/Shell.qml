@@ -46,7 +46,7 @@ Item {
         }
         RowLayout {
             id: right
-            anchors { right: parent.right; rightMargin: root.buttonsRight + DS.space.l; verticalCenter: parent.verticalCenter }
+            anchors { right: parent.right; rightMargin: (root.buttonsRight ? root.buttonsRight + DS.space.s : DS.space.l); verticalCenter: parent.verticalCenter }
             spacing: DS.space.m
             Repeater { model: root.slots.window.filter(w => w.order <= 50); IconButton { required property var modelData; symbol: modelData.symbol; label: modelData.title; onClicked: App.ui.openWindow(modelData.id) } }
             IconButton {

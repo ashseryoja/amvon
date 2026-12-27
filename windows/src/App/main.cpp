@@ -22,7 +22,7 @@
 //   --mode <id>                start in this mode;  --window <id>  also open this window ("settings" for settings)
 //   --open <text>              open the first presentation whose name contains the text;  --slide <n>  also present its slide n
 //   --tool <id>, --page <id>   choose a tool in the right column, or a page in settings;  --wait <seconds>  before the snapshot
-//   --size <w>x<h>             size of the main window
+//   --size <w>x<h>             size of the main window, or `max`
 //   --menus                    print the menus and any shortcut used twice, then quit
 //   --do <menu item>           run a menu item by its title once everything is open
 //   --snapshot <file.png>      draw the front window to a picture and quit; nothing appears on the screen or on outputs
@@ -130,6 +130,7 @@ int main(int argc, char **argv)
     auto *main = windows.open(QStringLiteral("main"));
     if (!main) return 1;
     if (const auto s = option("--size").split(u'x'); s.size() == 2) main->resize(s[0].toInt(), s[1].toInt());
+    if (option("--size") == QStringLiteral("max") && !quiet) main->showMaximized();
     QObject::connect(main, &QWindow::visibleChanged, &app, [&](bool visible) { if (!visible && !quiet) app.quit(); });
     if (const QString id = option("--window"); !id.isEmpty()) windows.open(id);
 

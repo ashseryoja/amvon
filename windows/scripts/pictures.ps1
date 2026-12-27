@@ -23,8 +23,9 @@ Get-Content scripts\pictures.txt | Where-Object { $_ -and -not $_.StartsWith("#"
         if ($p.HasExited) { "$name ended by itself ($($p.ExitCode))"; $failed++ }
         else {
             "{0}: {1:N0} MB of memory, {2:N1} s of processor time" -f $name, ($p.WorkingSet64 / 1MB), $p.TotalProcessorTime.TotalSeconds
-            $p.CloseMainWindow() | Out-Null
-            if (-not $p.WaitForExit(8000)) { "$name did not close"; $p.Kill(); $failed++ }
+            # The window in front first, then the one behind it.
+            1..3 | ForEach-Object { if (-not $p.HasExited) { $p.Refresh(); $p.CloseMainWindow() | Out-Null; $p.WaitForExit(3000) | Out-Null } }
+            if (-not $p.HasExited) { "$name did not close"; $p.Kill(); $failed++ }
         }
         Get-ChildItem "$env:AMVON_WORKSPACE\Settings\Amvon\Problems" -ErrorAction SilentlyContinue | Copy-Item -Destination { "pictures\$name " + $_.Name }
     } else {

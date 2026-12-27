@@ -9,9 +9,10 @@ ApplicationWindow {
     property real bar: 40
     /// Room the system's window buttons need.
     readonly property real buttonsLeft: Qt.platform.os === "osx" ? 76 : 0
-    readonly property real buttonsRight: Qt.platform.os === "windows" ? 142 : 0
+    readonly property real buttonsRight: Qt.platform.os === "windows" ? 138 : 0
+    signal systemMenuWanted()
     default property alias content: page.data
-    flags: Qt.Window | Qt.ExpandedClientAreaHint | Qt.NoTitleBarBackgroundHint
+    flags: Qt.platform.os === "windows" ? Qt.Window : Qt.Window | Qt.ExpandedClientAreaHint | Qt.NoTitleBarBackgroundHint
     color: DS.bg
     font: DS.body
     topPadding: 0; leftPadding: 0; rightPadding: 0; bottomPadding: 0
@@ -20,6 +21,8 @@ ApplicationWindow {
         width: root.width; height: root.bar
         DragHandler { target: null; grabPermissions: PointerHandler.CanTakeOverFromAnything; onActiveChanged: if (active) root.startSystemMove() }
         TapHandler { onDoubleTapped: root.visibility === Window.Maximized ? root.showNormal() : root.showMaximized() }
+        TapHandler { acceptedButtons: Qt.RightButton; onTapped: root.systemMenuWanted() }
     }
     Item { id: page; anchors.fill: parent }
+    WindowButtons { window: root; visible: Qt.platform.os === "windows"; height: root.bar; anchors { top: parent.top; right: parent.right } }
 }

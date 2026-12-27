@@ -53,8 +53,14 @@ QQuickWindow *Windows::open(const QString &id)
     if (!w) { for (const auto &e : component.errors()) qWarning().noquote() << e.toString(); return nullptr; }
     static_cast<QObject *>(w)->setParent(this);
     all.insert(id, w);
-    if (visible) { bringOntoScreen(w); platform::dress(w); w->show(); w->requestActivate(); }
+    connect(w, SIGNAL(systemMenuWanted()), this, SLOT(systemMenu()));
+    if (visible) { platform::frame(w); platform::dress(w); bringOntoScreen(w); w->show(); w->requestActivate(); }
     return w;
+}
+
+void Windows::systemMenu()
+{
+    if (auto *w = qobject_cast<QQuickWindow *>(sender())) platform::systemMenu(w);
 }
 
 } // namespace amvon

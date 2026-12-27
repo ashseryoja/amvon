@@ -3,3 +3,4 @@ main --mode show --open test --slide 2
 settings --window settings
 desktop --mode show --open test --slide 2 --size 960x640
 desktop-settings --window settings
+desktop-maximized --mode show --open test --size max
