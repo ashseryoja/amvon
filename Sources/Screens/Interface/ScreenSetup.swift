@@ -4,6 +4,7 @@ import Core
 import ProFormat
 import Render
 
+/// All screens on the left, the chosen one on the right: its outputs as boxes, and below them the settings of the chosen output.
 struct ScreenSetupView: View {
     @ObservedObject var model: ScreensModel
     @ObservedObject private var store: Store<ScreenSpec>
@@ -15,198 +16,229 @@ struct ScreenSetupView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            SideList("Screens") {
-                IconMenu("plus", "Add a screen") { Button("Audience screen") { model.screen = model.addScreen(isStage: false) }; Button("Stage screen") { model.screen = model.addScreen(isStage: true) } }
-            } rows: {
-                rows("Audience", store.items.filter { !$0.isStage })
-                rows("Stage", store.items.filter(\.isStage)).padding(.top, DS.Space.l)
-            }
+            VStack(spacing: 0) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: DS.Space.l) {
+                        group("Audience", isStage: false, $live.audienceEnabled); group("Stage", isStage: true, $live.stageEnabled)
+                    }.padding(DS.Space.m)
+                }
+                Hairline()
+                VStack(spacing: DS.Space.xs) {
+                    Toggle("Identify displays", isOn: Binding(get: { outputs.isIdentifying }, set: { outputs.keepIdentifying($0) })).toggleStyle(.ds).frame(minHeight: DS.Height.control).help("Shows a number on every display")
+                    if let s = selected { TestPictures(outputs: outputs, screen: s) }
+                }.padding(.horizontal, DS.Space.xl).padding(.vertical, DS.Space.m)
+            }.frame(width: 240)
             Hairline(vertical: true)
             if let s = selected { ScreenDetail(model: model, outputs: outputs, live: live, screen: store.binding(s), delete: { deleting = s }).id(s.id) }
-            else { EmptyState("display", "No screens yet", hint: "An audience screen shows slides and media. A stage screen helps the people on stage.") { Button("Add audience screen") { model.screen = model.addScreen(isStage: false) }.buttonStyle(.ds(.primary)) } }
+            else { EmptyState("display", "No screens yet", hint: "Add one with the plus beside Audience or Stage: a display, a window or an NDI signal.") }
         }
-        .onAppear { outputs.apply() }
+        .onAppear { outputs.apply() }.onDisappear { outputs.keepIdentifying(false) }
         .alert("Delete “\(deleting?.name ?? "")”?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
             Button("Cancel", role: .cancel) {}; Button("Delete", role: .destructive) { if let d = deleting { model.deleteScreen(d.id) } }
         } message: { Text("Looks lose their settings for this screen. This cannot be undone.") }
     }
-    @ViewBuilder private func rows(_ title: String, _ list: [ScreenSpec]) -> some View {
-        if !list.isEmpty {
-            VStack(alignment: .leading, spacing: 2) {
-                SectionLabel(title).padding(.horizontal, DS.Space.m).padding(.bottom, 2)
-                ForEach(list) { s in
-                    let shown = outputs.plan.items.contains { $0.key.screen == s.id }, wrong = outputs.check.problems.contains { $0.key.screen == s.id }
-                    SideRow(s.name, selected: s.id == selected?.id) { model.screen = s.id } trailing: {
-                        if shown { Circle().fill(DS.live).frame(width: 7, height: 7).help("On air") } else if wrong { Image(systemName: "exclamationmark.circle").font(DS.small).foregroundStyle(DS.ink3).help(outputs.check.problems.first { $0.key.screen == s.id }?.text ?? "") }
-                    }.contextMenu {
-                        Button("Move up") { store.move(s.id, by: -1) { $0.isStage == s.isStage } }.disabled(s.id == list.first?.id); Button("Move down") { store.move(s.id, by: 1) { $0.isStage == s.isStage } }.disabled(s.id == list.last?.id)
-                        Button("Duplicate") { model.screen = model.duplicateScreen(s.id) }; Divider(); Button("Delete…") { deleting = s }
-                    }
-                }
-            }
+    private func group(_ title: String, isStage: Bool, _ on: Binding<Bool>) -> some View {
+        let list = store.items.filter { $0.isStage == isStage }
+        return VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: DS.Space.m) {
+                Switch(on.wrappedValue ? "Turn \(title.lowercased()) off" : "Turn \(title.lowercased()) on", on, leads: true)
+                Text(title).font(DS.title).accessibilityAddTraits(.isHeader); if on.wrappedValue { Circle().fill(DS.live).frame(width: 7, height: 7).help("On air") }
+                Spacer(minLength: 0); IconMenu("plus", isStage ? "Add a stage screen" : "Add an audience screen") { NewScreenMenu(model: model, displays: outputs.displays, isStage: isStage) }
+            }.padding(.horizontal, DS.Space.m).frame(height: 40)
+            ForEach(list) { s in ScreenRow(screen: s, outputs: outputs, signals: outputs.signals, selected: s.id == selected?.id) { model.screen = s.id }.contextMenu {
+                Button("Move up") { store.move(s.id, by: -1) { $0.isStage == s.isStage } }.disabled(s.id == list.first?.id); Button("Move down") { store.move(s.id, by: 1) { $0.isStage == s.isStage } }.disabled(s.id == list.last?.id)
+                Button("Duplicate") { model.screen = model.duplicateScreen(s.id) }; Divider(); Button("Delete…") { deleting = s }
+            } }
+            if list.isEmpty { Text(isStage ? "Helps the people on stage" : "Shows slides and media").font(DS.small).foregroundStyle(DS.ink3).padding(.horizontal, DS.Space.m).frame(minHeight: DS.Height.row) }
         }
     }
 }
 
+/// Everything a new screen can be shown on.
+private struct NewScreenMenu: View {
+    let model: ScreensModel, displays: [DisplayInfo], isStage: Bool
+    private static let sizes = [ProSize(1280, 720), ProSize(1920, 1080), ProSize(3840, 2160)]
+    var body: some View {
+        Section("Displays") { ForEach(displays) { d in Button("\(d.name), \(d.summary)") { model.addScreen(isStage: isStage, to: .display(d)) } } }
+        Section("Network") { Menu("NDI signal") {
+            ForEach(SignalFormat.all) { f in Button(f.title) { add(f) } }
+            Divider(); Button("Own size…") { add(.usual); model.wantsOwnFormat = model.screen }
+        } }
+        Section("On this Mac") {
+            Menu("Window") { ForEach(Self.sizes, id: \.text) { s in Button(s.text) { model.addScreen(isStage: isStage, to: .window, size: s) } } }
+            Menu("Placeholder") { ForEach(Self.sizes, id: \.text) { s in Button(s.text) { model.addScreen(isStage: isStage, to: .nowhere, size: s) } } }
+        }
+        Section("Several outputs") {
+            Button("Mirrored") { model.addScreen(isStage: isStage, to: .nowhere, arrangement: .mirror) }
+            Button("Grid") { model.addScreen(isStage: isStage, to: .nowhere, arrangement: .grid(rows: 1, columns: 2)) }
+            Button("Edge blend") { model.addScreen(isStage: isStage, to: .nowhere, arrangement: .edgeBlend(overlap: 0.15)) }
+        }
+    }
+    private func add(_ f: SignalFormat) { model.addScreen(isStage: isStage, to: .ndi(f, name: model.freeSignalName())) }
+}
+
+private struct ScreenRow: View {
+    let screen: ScreenSpec
+    @ObservedObject var outputs: OutputController
+    @ObservedObject var signals: SignalStates
+    let selected: Bool, choose: () -> Void
+    var body: some View {
+        let shown = outputs.plan.items.contains { $0.key.screen == screen.id }, wrong = outputs.check.problems.first { $0.key.screen == screen.id }
+        let receivers = signals.all.filter { $0.key.screen == screen.id }.reduce(0) { $0 + $1.value.receivers }
+        Button(action: choose) {
+            HStack(spacing: DS.Space.m) {
+                VStack(alignment: .leading, spacing: 1) { Text(screen.name).lineLimit(1); Text((screen.outputs.first?.isNDI == true ? "NDI, " : "") + screen.size.text).font(DS.caption).foregroundStyle(DS.ink3).monospacedDigit() }
+                Spacer(minLength: 0)
+                if receivers > 0 { Text("\(receivers)").font(DS.caption).foregroundStyle(DS.ink3).monospacedDigit().help("Received by \(receivers)").accessibilityLabel("Received by \(receivers)") }
+                if shown { Circle().fill(DS.live).frame(width: 7, height: 7).help("On air") } else if let wrong { Image(systemName: "exclamationmark.circle").font(DS.small).foregroundStyle(DS.ink3).help(wrong.text) }
+            }.padding(.vertical, 5).dsRow(selected: selected)
+        }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+private struct TestPictures: View {
+    @ObservedObject var outputs: OutputController
+    let screen: ScreenSpec
+    var body: some View {
+        let on = outputs.patterns[screen.id]
+        Choice("Test picture on \(screen.name)", current: on.map { "Test: \($0.title)" } ?? "Test picture") { Tick("Off", on == nil) { outputs.setPattern(nil, on: screen.id) }; Divider(); ForEach(TestPattern.allCases) { p in Tick(p.title, p == on) { outputs.setPattern(p, on: screen.id) } } }
+    }
+}
+
 private struct ScreenDetail: View {
-    let model: ScreensModel
+    @ObservedObject var model: ScreensModel
     @ObservedObject var outputs: OutputController
     @ObservedObject var live: LiveState
     @Binding var screen: ScreenSpec
     let delete: () -> Void
     @State private var output = 0
-    private enum Kind: Hashable { case single, mirror, grid, blend }
-    private var kind: Kind { switch screen.arrangement { case .single: .single; case .mirror: .mirror; case .grid: .grid; case .edgeBlend: .blend } }
-    private var current: Int { min(output, screen.regions.count - 1) }
+    private var current: Int { max(0, min(output, screen.regions.count - 1)) }
+    private var target: Binding<OutputTarget> { let i = current; return Binding(get: { screen.outputs.indices.contains(i) ? screen.outputs[i] : OutputTarget() }, set: { if screen.outputs.indices.contains(i) { screen.outputs[i] = $0 } }) }
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: DS.Space.s) {
-                NameField("Name", screen.name) { screen.name = $0 }.frame(width: 220)
-                Chip(screen.isStage ? "Stage" : "Audience"); Spacer()
-                Button("Identify displays") { outputs.identify() }.buttonStyle(.ds(.outline)).help("Shows a number on every display for three seconds")
+            HStack(spacing: DS.Space.l) {
+                NameField("Name", screen.name) { screen.name = $0 }.frame(width: 220); Text(screen.size.text).font(DS.small).foregroundStyle(DS.ink3).monospacedDigit()
+                Spacer(minLength: 0)
+                if screen.isStage { stageLayout } else { Text("Background").foregroundStyle(DS.ink2); ColorDot("Background", $screen.background) }
                 IconMenu("ellipsis", "More") {
                     Button("Move up") { model.context.workspace.screens.move(screen.id, by: -1) { $0.isStage == screen.isStage } }; Button("Move down") { model.context.workspace.screens.move(screen.id, by: 1) { $0.isStage == screen.isStage } }
                     Button("Duplicate") { model.screen = model.duplicateScreen(screen.id) }; Divider(); Button("Delete…", action: delete)
                 }
-            }.padding(.horizontal, DS.Space.xl).frame(height: 56)
-            ScrollView {
-                HStack(alignment: .top, spacing: DS.Space.xxl) {
+            }.font(DS.body).padding(.horizontal, DS.Space.xl).frame(height: 56)
+            Hairline()
+            ArrangementBar(screen: $screen, output: $output).padding(.horizontal, DS.Space.xl).frame(height: 48)
+            OutputWall(context: model.context, outputs: outputs, screen: $screen, selected: Binding(get: { current }, set: { output = $0 }), movesCorners: model.tab == .corners).frame(minHeight: 170, maxHeight: .infinity).padding(.horizontal, DS.Space.xl).padding(.bottom, DS.Space.l)
+            Hairline()
+            VStack(spacing: 0) {
+                HStack(spacing: DS.Space.l) {
+                    Text(target.wrappedValue.title(in: outputs.displays)).font(DS.title).lineLimit(1).truncationMode(.middle); Spacer(minLength: 0)
+                    Segments($model.tab, OutputTab.allCases.map { .init($0, $0.title) }).fixedSize()
+                }.padding(.horizontal, DS.Space.xl).frame(height: 52)
+                ScrollView {
                     VStack(alignment: .leading, spacing: DS.Space.m) {
-                        preview
-                        ForEach(outputs.check.problems.filter { $0.key.screen == screen.id }) { p in
-                            Notice(p.text, symbol: p.kind == .notAssigned ? "arrow.right.circle" : "exclamationmark.triangle", color: p.kind == .notAssigned ? DS.ink3 : DS.warn) {
-                                if case .coversOperator(let d) = p.kind, screen.isStage ? live.stageEnabled : live.audienceEnabled { Button("Cover it…") { outputs.askAgain(d) }.buttonStyle(.ds()) }
-                            }
+                        ForEach(outputs.check.problems.filter { $0.key.screen == screen.id && $0.key.output == current }) { p in notice(p) }
+                        switch model.tab {
+                        case .hardware: HardwareTab(model: model, outputs: outputs, live: live, screen: $screen, target: target, index: current)
+                        case .colour: ColourTab(target: target)
+                        case .corners: CornersTab(target: target, size: screen.outputSize)
+                        case .alpha: AlphaTab(target: target)
                         }
-                    }.frame(minWidth: 300, maxWidth: 460)
-                    VStack(alignment: .leading, spacing: DS.Space.s) {
-                        SectionLabel("Screen")
-                        sizeFields
-                        Field("Outputs") { Segments(Binding(get: { kind }, set: arrange), [.init(.single, "One"), .init(.mirror, "Mirror"), .init(.grid, "Grid"), .init(.blend, "Blend")]) }
-                        arrangementFields
-                        if screen.isStage { stageLayout } else { Field("Background") { ColorDot("Background", $screen.background) } }
-                        Field("Test picture") { pattern }
-                        VStack(alignment: .leading, spacing: DS.Space.s) { OutputFields(outputs: outputs, screen: $screen, index: $output) }.padding(.top, DS.Space.l)
-                    }.frame(width: 312)
-                }.padding(.horizontal, DS.Space.xl).padding(.bottom, DS.Space.xl)
-            }
-        }
-    }
-    // The picture as it leaves this output: part, corners and colours included.
-    @ViewBuilder private var preview: some View {
-        if let r = screen.regions.first(where: { $0.index == current }) {
-            let item = OutputPlan.Item(key: .init(screen: screen.id, output: r.index), place: .window, title: screen.name, isStage: screen.isStage, region: r.region, size: screen.size, blend: r.blend, target: screen.outputs[r.index])
-            SurfacePreview(context: model.context, item: item, pattern: outputs.patterns[screen.id]).aspectRatio(item.aspect, contentMode: .fit)
-                .overlay { if item.target.cornersEnabled { CornerHandles(corners: Binding(get: { screen.outputs[r.index].corners }, set: { screen.outputs[r.index].corners = $0 })) } }
-                .clipShape(.rect(cornerRadius: DS.Radius.s, style: .continuous)).overlay { RoundedRectangle(cornerRadius: DS.Radius.s, style: .continuous).strokeBorder(DS.line2).allowsHitTesting(false) }
-                .accessibilityElement(children: .contain).accessibilityLabel("Preview of \(screen.name)")
-            if screen.regions.count > 1 { OutputMap(screen: screen, selected: Binding(get: { current }, set: { output = $0 })) }
-        }
-    }
-    private static let sizes: [(String, Double, Double)] = [("Full HD, 1920 × 1080", 1920, 1080), ("4K, 3840 × 2160", 3840, 2160), ("HD, 1280 × 720", 1280, 720), ("1920 × 1200", 1920, 1200), ("4:3, 1024 × 768", 1024, 768), ("Upright, 1080 × 1920", 1080, 1920), ("Square, 1080 × 1080", 1080, 1080)]
-    private var sizeFields: some View {
-        Field("Size") {
-            HStack(spacing: DS.Space.s) {
-                NumberField("Width", $screen.size.width, in: 16...16384, width: 60); Times(); NumberField("Height", $screen.size.height, in: 16...16384, width: 60)
-                IconMenu("chevron.down", "Common sizes") {
-                    ForEach(outputs.displays) { d in Tick("\(d.name), \(Int(d.pixels.width)) × \(Int(d.pixels.height))", screen.size == ProSize(d.pixels.width, d.pixels.height)) { screen.size = ProSize(d.pixels.width, d.pixels.height) } }
-                    Divider(); ForEach(Self.sizes, id: \.0) { s in Tick(s.0, screen.size == ProSize(s.1, s.2)) { screen.size = ProSize(s.1, s.2) } }
+                    }.padding(.horizontal, DS.Space.xl).padding(.bottom, DS.Space.xl)
                 }
-            }
+            }.frame(height: 292)
         }
     }
+    private func notice(_ p: OutputPlan.Problem) -> some View {
+        Notice(p.text, symbol: p.kind == .notAssigned ? "arrow.down.circle" : "exclamationmark.triangle", color: p.kind == .notAssigned ? DS.ink3 : DS.warn) {
+            if case .coversOperator(let d) = p.kind, screen.isStage ? live.stageEnabled : live.audienceEnabled { Button("Cover it…") { outputs.askAgain(d) }.buttonStyle(.ds()) }
+            if p.kind == .needsNDI { Button("Get NDI Tools…") { NSWorkspace.shared.open(NDILibrary.download) }.buttonStyle(.ds(.outline)).help("Opens ndi.video in your browser") }
+        }
+    }
+    private var stageLayout: some View {
+        let l = model.context.workspace.stageLayouts.items, now = StageCompositor.layout(for: screen.id, in: model.context.workspace)
+        return HStack(spacing: DS.Space.s) { Text("Layout").foregroundStyle(DS.ink2).fixedSize(); Choice("Stage layout", current: now.name) { ForEach(l) { x in Tick(x.name, x.id == now.id) { screen.stageLayout = x.id } } }.frame(width: 170); IconButton("pencil", "Edit layout") { model.layout = now.id; model.section = .stage } }
+    }
+}
+
+/// One output, or how several of them share the picture.
+private struct ArrangementBar: View {
+    @Binding var screen: ScreenSpec
+    @Binding var output: Int
+    private enum Kind: CaseIterable { case single, mirror, grid, blend
+        var title: String { switch self { case .single: "One output"; case .mirror: "Mirrored"; case .grid: "Grid"; case .blend: "Edge blend" } } }
+    private var kind: Kind { switch screen.arrangement { case .single: .single; case .mirror: .mirror; case .grid: .grid; case .edgeBlend: .blend } }
+    var body: some View {
+        HStack(spacing: DS.Space.l) {
+            Choice("Arrangement", current: kind.title) { ForEach(Kind.allCases, id: \.self) { k in Tick(k.title, k == kind) { arrange(k) } } }.frame(width: 160)
+            fields; Spacer(minLength: 0)
+        }.font(DS.body)
+    }
+    @ViewBuilder private var fields: some View {
+        switch screen.arrangement {
+        case .single: EmptyView()
+        case .mirror: caption("Outputs"); count(max(1, screen.outputs.count), 1...12, resize)
+        case .grid(let r, let c):
+            caption("Columns"); count(c, 1...8) { screen.rearrange(.grid(rows: r, columns: $0)) }
+            caption("Rows"); count(r, 1...8) { screen.rearrange(.grid(rows: $0, columns: c)) }
+        case .edgeBlend(let o):
+            caption("Projectors"); count(screen.outputCount, 2...8, resize)
+            caption("Overlap"); SlimSlider("Overlap", value: Binding(get: { o }, set: { screen.rearrange(.edgeBlend(overlap: ($0 * 100).rounded() / 100)) }), in: 0...0.5).frame(width: 110); Text("\(Int((o * 100).rounded())) %").foregroundStyle(DS.ink3).monospacedDigit()
+        }
+    }
+    private func caption(_ t: String) -> some View { Text(t).foregroundStyle(DS.ink2) }
     private func arrange(_ k: Kind) {
         guard k != kind else { return }
         if k == .mirror, screen.outputs.count < 2 { screen.outputs.append(OutputTarget()) }
         switch k { case .single: screen.rearrange(.single); case .mirror: screen.rearrange(.mirror); case .grid: screen.rearrange(.grid(rows: 1, columns: 2)); case .blend: screen.rearrange(.edgeBlend(overlap: 0.15)) }
         output = 0
     }
-    @ViewBuilder private var arrangementFields: some View {
-        switch screen.arrangement {
-        case .single: EmptyView()
-        case .mirror: Field("Copies") { count(max(1, screen.outputs.count), 1...12) { n in resize(n) } }
-        case .grid(let r, let c):
-            Field("Rows and columns") { HStack(spacing: DS.Space.m) { count(r, 1...8) { screen.rearrange(.grid(rows: $0, columns: c)) }; Times(); count(c, 1...8) { screen.rearrange(.grid(rows: r, columns: $0)) } } }
-        case .edgeBlend(let o):
-            Field("Projectors") { count(screen.outputCount, 2...8) { n in resize(n) } }
-            Field("Overlap") { HStack(spacing: DS.Space.m) { SlimSlider("Overlap", value: Binding(get: { o }, set: { screen.rearrange(.edgeBlend(overlap: ($0 * 100).rounded() / 100)) }), in: 0...0.5).frame(width: 110); Text("\(Int((o * 100).rounded())) %").foregroundStyle(DS.ink3).monospacedDigit().frame(width: 42, alignment: .trailing) } }
-        }
-    }
     private func resize(_ n: Int) { let one = screen.outputSize; defer { screen.fill(one) }; while screen.outputs.count < n { screen.outputs.append(OutputTarget()) }; if screen.outputs.count > n { screen.outputs.removeLast(screen.outputs.count - n) } }
-    private func count(_ v: Int, _ r: ClosedRange<Int>, set: @escaping (Int) -> Void) -> some View {
+    private func count(_ v: Int, _ r: ClosedRange<Int>, _ set: @escaping (Int) -> Void) -> some View {
         HStack(spacing: 0) { IconButton("minus", "Fewer") { set(v - 1) }.disabled(v <= r.lowerBound); Text("\(v)").monospacedDigit().frame(minWidth: 18); IconButton("plus", "More") { set(v + 1) }.disabled(v >= r.upperBound) }
     }
-    private var stageLayout: some View {
-        let l = model.context.workspace.stageLayouts.items, now = StageCompositor.layout(for: screen.id, in: model.context.workspace)
-        return Field("Layout") { HStack(spacing: DS.Space.s) { Choice("Stage layout", current: now.name) { ForEach(l) { x in Tick(x.name, x.id == now.id) { screen.stageLayout = x.id } } }; IconButton("pencil", "Edit layout") { model.layout = now.id; model.section = .stage } } }
-    }
-    private var pattern: some View {
-        let on = outputs.patterns[screen.id]
-        return Choice("Test picture", current: on?.title ?? "Off") { Tick("Off", on == nil) { outputs.setPattern(nil, on: screen.id) }; Divider(); ForEach(TestPattern.allCases) { p in Tick(p.title, p == on) { outputs.setPattern(p, on: screen.id) } } }.frame(width: 170)
-    }
 }
 
-/// Which part of the wall an output is.
-private struct OutputMap: View {
-    let screen: ScreenSpec
-    @Binding var selected: Int
-    var body: some View {
-        let r = screen.regions
-        if screen.arrangement == .mirror { ScrollView(.horizontal) { HStack(spacing: DS.Space.s) { ForEach(r, id: \.index) { x in Button("\(x.index + 1)") { selected = x.index }.buttonStyle(.ds(x.index == selected ? .primary : .outline)).accessibilityLabel("Output \(x.index + 1)") } } }.scrollIndicators(.never) }
-        else {
-            GeometryReader { g in ForEach(r, id: \.index) { x in part(x.index, CGRect(x: x.region.minX * g.size.width, y: x.region.minY * g.size.height, width: x.region.width * g.size.width, height: x.region.height * g.size.height))
-            } }.aspectRatio(screen.size.width / max(screen.size.height, 1), contentMode: .fit).frame(maxHeight: 90)
-        }
-    }
-    private func part(_ n: Int, _ f: CGRect) -> some View {
-        let on = n == selected, shape = RoundedRectangle(cornerRadius: DS.Radius.s, style: .continuous), w: Double = max(8, f.width - 2), h: Double = max(8, f.height - 2)
-        return Button { selected = n } label: {
-            ZStack { shape.fill(on ? DS.selected : DS.well); shape.strokeBorder(on ? DS.ink : DS.line2); Text("\(n + 1)").font(DS.small).foregroundStyle(on ? DS.ink : DS.ink3) }.frame(width: w, height: h)
-        }.buttonStyle(.plain).offset(x: f.minX, y: f.minY).accessibilityLabel("Output \(n + 1)").accessibilityAddTraits(on ? .isSelected : [])
-    }
-}
-
-private struct OutputFields: View {
+/// The outputs of a screen as boxes that show what leaves them: part, corners and colours included.
+private struct OutputWall: View {
+    let context: AppContext
     @ObservedObject var outputs: OutputController
     @Binding var screen: ScreenSpec
-    @Binding var index: Int
-    @State private var adjusting = false
-    private var i: Int { max(0, min(index, screen.regions.count - 1)) }
-    private var target: Binding<OutputTarget> { Binding(get: { screen.outputs.indices.contains(i) ? screen.outputs[i] : OutputTarget() }, set: { if screen.outputs.indices.contains(i) { screen.outputs[i] = $0 } }) }
+    @Binding var selected: Int
+    let movesCorners: Bool
     var body: some View {
-        let t = target.wrappedValue
-        SectionLabel(screen.regions.count > 1 ? "Output \(i + 1)" : "Output")
-        Field("Shown on") {
-            Choice("Shown on", current: name(t)) {
-                Tick("Nowhere", t.kind == .none) { target.wrappedValue.kind = .none }
-                Tick("A window", t.kind == .window) { target.wrappedValue.kind = .window }
-                Divider()
-                ForEach(Array(outputs.displays.enumerated()), id: \.element.id) { n, d in Tick("\(n + 1). \(d.name), \(d.summary)", t.display(in: outputs.displays)?.id == d.id) { target.wrappedValue.assign(d) } }
-            }.frame(width: 200)
+        GeometryReader { g in
+            let r = screen.regions, f = Self.frames(screen, in: g.size)
+            ForEach(r, id: \.index) { x in box(x.index, x.region, x.blend, alone: r.count == 1, draws: r.count <= 4).frame(width: f[x.index].width, height: f[x.index].height).offset(x: f[x.index].minX, y: f[x.index].minY).zIndex(x.index == selected ? 1 : 0) }
         }
-        DisclosureGroup(isExpanded: $adjusting) {
-            VStack(alignment: .leading, spacing: DS.Space.s) { shape(t); colour(t) }.padding(.top, DS.Space.s)
-        } label: { Text("Adjust").font(DS.body).foregroundStyle(DS.ink2).frame(minHeight: DS.Height.control) }.tint(DS.ink3).onAppear { adjusting = t.cornersEnabled || t.delayFrames > 0 || t.alphaKey }
-        Text("NDI and Syphon are not offered: they need software from their makers that is not part of Amvon.").font(DS.caption).foregroundStyle(DS.ink4).fixedSize(horizontal: false, vertical: true).padding(.top, DS.Space.m)
     }
-    @ViewBuilder private func shape(_ t: OutputTarget) -> some View {
-        if case .display = t.kind { Field("Part of the display, %") { HStack(spacing: DS.Space.xs) { part("Left", \.x); part("Top", \.y); part("Width", \.width, 2); part("Height", \.height, 2) } } }
-        Field("Move the corners") { HStack(spacing: DS.Space.s) { if t.cornersEnabled { IconButton("arrow.counterclockwise", "Straighten") { target.wrappedValue.corners = Array(repeating: ProSize(0, 0), count: 4) } }; Switch("Move the corners", target.cornersEnabled) } }
-        if t.cornersEnabled { Text("Drag the corners in the picture. A test picture helps.").font(DS.caption).foregroundStyle(DS.ink3) }
-        Field("Delay") { HStack(spacing: DS.Space.s) { NumberField("Delay in frames", Binding(get: { Double(t.delayFrames) }, set: { target.wrappedValue.delayFrames = Int($0) }), in: 0...60, width: 48); Text("frames").foregroundStyle(DS.ink3) } }
-        Field("Send key only") { Switch("Send key only", target.alphaKey) }.help("White where there is a picture, black where there is none, for a keyer")
+    private func box(_ n: Int, _ region: CGRect, _ blend: OutputPlan.Blend, alone: Bool, draws: Bool) -> some View {
+        let t = screen.outputs[n], on = n == selected && !alone, shape = RoundedRectangle(cornerRadius: DS.Radius.s, style: .continuous), name = t.title(in: outputs.displays)
+        let item = OutputPlan.Item(key: .init(screen: screen.id, output: n), place: .window, title: screen.name, isStage: screen.isStage, region: region, size: screen.size, blend: blend, target: t)
+        return ZStack(alignment: .bottomLeading) {
+            shape.fill(.black)
+            if draws { SurfacePreview(context: context, item: item, pattern: outputs.patterns[screen.id]).allowsHitTesting(false) }
+            if movesCorners, n == selected, t.cornersEnabled { CornerHandles(corners: Binding(get: { screen.outputs[n].corners }, set: { screen.outputs[n].corners = $0 })) }
+            Text(alone ? name : "\(n + 1). \(name)").font(DS.caption).foregroundStyle(DS.ink2).lineLimit(1).padding(.horizontal, DS.Space.m).frame(height: DS.Height.chip).background(.black.opacity(0.6), in: .capsule).padding(DS.Space.s).allowsHitTesting(false)
+        }.clipShape(shape).overlay { shape.strokeBorder(on ? DS.ink : DS.line2, lineWidth: on ? 1.5 : 1).allowsHitTesting(false) }.contentShape(.rect).simultaneousGesture(TapGesture().onEnded { selected = n })
+            .accessibilityElement(children: .contain).accessibilityLabel("Output \(n + 1), \(name)").accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton).accessibilityAction { selected = n }
     }
-    @ViewBuilder private func colour(_ t: OutputTarget) -> some View {
-        HStack { SectionLabel("Colour"); if t.red != 0 || t.green != 0 || t.blue != 0 || t.gamma != 0 || t.black != 0 { IconButton("arrow.counterclockwise", "Reset colour") { var x = t; x.red = 0; x.green = 0; x.blue = 0; x.gamma = 0; x.black = 0; target.wrappedValue = x } } }.padding(.top, DS.Space.s)
-        level("Red", target.red); level("Green", target.green); level("Blue", target.blue); level("Midtones", target.gamma); level("Black level", target.black, 0...1)
+    /// Copies stand side by side, parts of one picture where they belong in it.
+    static func frames(_ s: ScreenSpec, in room: CGSize) -> [CGRect] {
+        let r = s.regions, gap = 8.0, a = s.size.width / max(s.size.height, 1)
+        func fit(_ w: Double, _ h: Double) -> CGSize { let k = min(w / a, h); return CGSize(width: max(k * a, 1), height: max(k, 1)) }
+        if s.arrangement == .mirror, r.count > 1 {
+            let n = r.count, best = (1...n).map { c -> (Int, CGSize) in let rows = (n + c - 1) / c; return (c, fit((room.width - Double(c - 1) * gap) / Double(c), (room.height - Double(rows - 1) * gap) / Double(rows))) }.max { $0.1.width < $1.1.width }!
+            let c = best.0, b = best.1, rows = (n + c - 1) / c, left = (room.width - Double(c) * b.width - Double(c - 1) * gap) / 2, top = (room.height - Double(rows) * b.height - Double(rows - 1) * gap) / 2
+            return (0..<n).map { CGRect(x: left + Double($0 % c) * (b.width + gap), y: top + Double($0 / c) * (b.height + gap), width: b.width, height: b.height) }
+        }
+        let w = fit(room.width, room.height), left = (room.width - w.width) / 2, top = (room.height - w.height) / 2, space = s.arrangement == .single ? 0.0 : 2
+        return r.map { CGRect(x: left + $0.region.minX * w.width, y: top + $0.region.minY * w.height, width: max($0.region.width * w.width - space, 1), height: max($0.region.height * w.height - space, 1)) }
     }
-    private func name(_ t: OutputTarget) -> String {
-        switch t.kind { case .none: "Nowhere"; case .window: "A window"; case .display(_, let n): t.display(in: outputs.displays)?.name ?? "\(n) (not connected)"; case .ndi(let n): "NDI \(n) (not available)"; case .syphon(let n): "Syphon \(n) (not available)" }
-    }
-    private func part(_ n: String, _ k: WritableKeyPath<ProRect, Double>, _ least: Double = 0) -> some View { NumberField(n, Binding(get: { (target.wrappedValue.frame[keyPath: k] * 1000).rounded() / 10 }, set: { target.wrappedValue.frame[keyPath: k] = $0 / 100 }), in: least...100, width: 42, decimals: 1) }
-    private func level(_ n: String, _ v: Binding<Double>, _ r: ClosedRange<Double> = -1...1) -> some View {
-        Field(n) { HStack(spacing: DS.Space.m) { SlimSlider(n, value: v, in: r).frame(width: 130); Text(v.wrappedValue.formatted(.number.precision(.fractionLength(2)).sign(strategy: .always(includingZero: false)))).font(DS.small).foregroundStyle(DS.ink3).monospacedDigit().frame(width: 40, alignment: .trailing) } }
+}
+
+extension OutputTarget {
+    func title(in displays: [DisplayInfo]) -> String {
+        switch kind { case .none: "No output"; case .window: "Window"; case .display(_, let n): display(in: displays)?.name ?? "\(n) (not connected)"; case .ndi(let n): "NDI \(n)"; case .syphon(let n): "Syphon \(n) (not available)" }
     }
 }
 
@@ -220,7 +252,7 @@ private struct CornerHandles: View {
             ForEach(0..<4, id: \.self) { n in
                 Circle().fill(.white).overlay { Circle().strokeBorder(.black.opacity(0.5)) }.frame(width: 14, height: 14).padding(8).contentShape(.circle)
                     .position(x: min(max(p[n].x, 7), g.size.width - 7), y: min(max(p[n].y, 7), g.size.height - 7))
-                    .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named("corners")).onChanged { move(n, $0.location, g.size) }).accessibilityLabel(["Top left corner", "Top right corner", "Bottom right corner", "Bottom left corner"][n])
+                    .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named("corners")).onChanged { move(n, $0.location, g.size) }).accessibilityLabel(CornersTab.names[n] + " corner")
             }
         }.coordinateSpace(.named("corners"))
     }

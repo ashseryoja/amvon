@@ -41,6 +41,22 @@ import QuartzCore
         renderer.endFrame()
         return t
     }
+    /// Draws only what changed since the last call into the renderer's own texture; nil when nothing did, so there is nothing to pass on either.
+    /// Meant for every frame of a live signal: unlike `render` it does not hurry the layers of the other windows.
+    /// `clears`: the tree has see-through parts, which would otherwise keep showing what was there before.
+    public func renderChanges(at time: CFTimeInterval = CACurrentMediaTime(), clears: Bool = false) -> MTLTexture? {
+        renderer.beginFrame(atTime: time, timeStamp: nil); defer { renderer.endFrame() }
+        guard !renderer.updateBounds().isEmpty else { return nil }
+        if clears, let b = queue.makeCommandBuffer() {
+            let p = MTLRenderPassDescriptor(); p.colorAttachments[0].texture = target; p.colorAttachments[0].loadAction = .clear; p.colorAttachments[0].storeAction = .store; p.colorAttachments[0].clearColor = MTLClearColor()
+            b.makeRenderCommandEncoder(descriptor: p)?.endEncoding(); b.commit()
+            renderer.addUpdate(renderer.bounds)
+        }
+        renderer.render()
+        return target
+    }
+    /// The picture as `renderChanges` left it.
+    public var texture: MTLTexture { target }
     /// When the next frame would look different; infinity while everything stands still.
     public var nextChange: CFTimeInterval { renderer.nextFrameTime() }
 

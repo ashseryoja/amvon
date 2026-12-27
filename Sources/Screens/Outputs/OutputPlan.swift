@@ -7,7 +7,10 @@ import ProFormat
 /// It has no side effects, so plugging, unplugging and every arrangement can be tested without a display.
 struct OutputPlan: Equatable {
     struct Key: Hashable { var screen: UUID; var output: Int }
-    enum Place: Equatable { case display(DisplayInfo, frame: CGRect), window }
+    enum Place: Equatable { case display(DisplayInfo, frame: CGRect), window, ndi
+        /// Moving to another place of the same sort keeps the window.
+        func isSameSort(as o: Place) -> Bool { switch (self, o) { case (.display, .display), (.window, .window), (.ndi, .ndi): true; default: false } }
+    }
     /// Parts of an output's width that overlap its neighbours.
     struct Blend: Equatable { var left = 0.0, right = 0.0 }
     struct Item: Equatable, Identifiable {
@@ -22,13 +25,15 @@ struct OutputPlan: Equatable {
         var aspect: Double { max(0.01, size.width * region.width) / max(0.01, size.height * region.height) }
     }
     struct Problem: Equatable, Identifiable {
-        enum Kind: Equatable { case disconnected(String), coversOperator(DisplayInfo), needsSDK(String), notAssigned, taken(String) }
+        enum Kind: Equatable { case disconnected(String), coversOperator(DisplayInfo), needsNDI, needsSDK(String), notAssigned, taken(String), sameName(String) }
         var key: Key, screen: String, kind: Kind
         var id: Key { key }
         var text: String {
             switch kind {
             case .disconnected(let n): "“\(n)” is not connected. “\(screen)” comes back by itself when it is."
             case .coversOperator(let d): "You work on “\(d.name)”. Amvon asks before “\(screen)” covers it."
+            case .needsNDI: "“\(screen)” is an NDI signal. This Mac has no NDI library yet: it comes with the free NDI Tools."
+            case .sameName(let n): "“\(screen)” and “\(n)” have the same NDI name. Give one of them another."
             case .needsSDK(let n): "“\(screen)” is set to \(n), which Amvon cannot send yet."
             case .notAssigned: "“\(screen)” has no output yet."
             case .taken(let n): "“\(screen)” and “\(n)” use the same part of one display."
@@ -38,7 +43,7 @@ struct OutputPlan: Equatable {
     var items: [Item] = [], problems: [Problem] = []
 
     /// `occupied`: displays with one of the operator's windows. `allowed`: those the operator agreed to cover.
-    static func make(_ screens: [ScreenSpec], displays: [DisplayInfo], audience: Bool, stage: Bool, occupied: Set<UInt32> = [], allowed: Set<UInt32> = []) -> OutputPlan {
+    static func make(_ screens: [ScreenSpec], displays: [DisplayInfo], audience: Bool, stage: Bool, occupied: Set<UInt32> = [], allowed: Set<UInt32> = [], ndi: Bool = NDILibrary.isInstalled) -> OutputPlan {
         var plan = OutputPlan()
         for s in screens where s.isStage ? stage : audience {
             for (i, region, blend) in s.regions {
@@ -47,7 +52,11 @@ struct OutputPlan: Equatable {
                 func fail(_ k: Problem.Kind) { plan.problems.append(Problem(key: key, screen: title, kind: k)) }
                 switch t.kind {
                 case .none: fail(.notAssigned)
-                case .ndi: fail(.needsSDK("NDI"))
+                case .ndi(let name):
+                    guard ndi else { fail(.needsNDI); continue }
+                    // One Mac cannot send two signals of one name.
+                    if let other = plan.items.first(where: { if case .ndi(let n) = $0.target.kind { n == name } else { false } }) { fail(.sameName(other.title)); continue }
+                    item.place = .ndi; plan.items.append(item)
                 case .syphon: fail(.needsSDK("Syphon"))
                 case .window: plan.items.append(item)
                 case .display(_, let name):

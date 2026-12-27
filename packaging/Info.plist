@@ -17,7 +17,8 @@
   <key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoadsInWebContent</key><true/><key>NSAllowsLocalNetworking</key><true/></dict>
   <key>NSCameraUsageDescription</key><string>Shows cameras and capture devices you choose on your screens and in recordings.</string>
   <key>NSMicrophoneUsageDescription</key><string>Adds the sound input you choose to recordings and reads timecode from it.</string>
-  <key>NSLocalNetworkUsageDescription</key><string>Lets phones and other devices control Amvon when you turn on network control or OSC.</string>
+  <key>NSLocalNetworkUsageDescription</key><string>Sends the NDI signals you set up, and lets phones and other devices control Amvon when you turn on network control or OSC.</string>
+  <key>NSBonjourServices</key><array><string>_ndi._tcp</string></array>
   <key>NSDocumentsFolderUsageDescription</key><string>Reads the pictures, videos and sounds that your presentations use from this folder.</string>
   <key>NSDownloadsFolderUsageDescription</key><string>Reads the pictures, videos and sounds that your presentations use from this folder.</string>
   <key>NSDesktopFolderUsageDescription</key><string>Reads the pictures, videos and sounds that your presentations use from this folder.</string>

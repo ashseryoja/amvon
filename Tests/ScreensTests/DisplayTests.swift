@@ -88,10 +88,12 @@ private final class Counter { var value = 0 }
         c.live.audienceEnabled = true; o.apply()
         #expect(opened == 1 && w.open.isEmpty && !c.live.audienceEnabled)
     }
-    @Test func unavailableKindsSaySo() {
-        var s = ScreenSpec(name: "A"); s.outputs[0].kind = .ndi(name: "x")
-        let p = OutputPlan.make([s], displays: [], audience: true, stage: false)
-        #expect(p.items.isEmpty && p.problems.map(\.kind) == [.needsSDK("NDI")] && !s.outputs[0].isAvailable)
+    @Test func signalsNeedALibraryAndANameOfTheirOwn() {
+        var s = ScreenSpec(name: "A"); s.outputs[0].kind = .ndi(name: "x"); var t = s; t.id = UUID(); t.name = "B"; var old = ScreenSpec(name: "C"); old.outputs[0].kind = .syphon(name: "y")
+        let p = OutputPlan.make([s, t, old], displays: [], audience: true, stage: false, ndi: true)
+        #expect(p.items.map(\.place) == [.ndi] && p.problems.map(\.kind) == [.sameName("A"), .needsSDK("Syphon")])
+        #expect(OutputPlan.make([s], displays: [], audience: true, stage: false, ndi: false).problems.map(\.kind) == [.needsNDI])
+        #expect(OutputPlan.make([s], displays: [], audience: false, stage: false, ndi: true).items.isEmpty, "a signal goes on and off with its screen")
     }
     @Test func gridAndBlendCoverTheWholeScreen() {
         var s = ScreenSpec(name: "Wall"); s.rearrange(.grid(rows: 2, columns: 3))

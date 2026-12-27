@@ -14,12 +14,14 @@ let package = Package(
     products: [.executable(name: "Amvon", targets: ["Amvon"])],
     targets: [
         .target(name: "ProFormat"),
+        // Declarations of the NDI library, which is opened while the app runs.
+        .target(name: "NDIBridge"),
         .target(name: "Core", dependencies: ["ProFormat"]),
         .target(name: "Render", dependencies: ["Core"], resources: [.copy("Resources")]),
-    ] + features.map { .target(name: $0, dependencies: ["Core", "Render", "ProFormat"]) } + [
+    ] + features.map { .target(name: $0, dependencies: ["Core", "Render", "ProFormat"] + ($0 == "Screens" ? ["NDIBridge"] : [])) } + [
         .executableTarget(name: "Amvon", dependencies: ["Core", "Render"] + features.map { .init(stringLiteral: $0) }),
         .testTarget(name: "ProFormatTests", dependencies: ["ProFormat"]),
         .testTarget(name: "CoreTests", dependencies: ["Core", "Render"]),
-    ] + features.map { .testTarget(name: $0 + "Tests", dependencies: [.init(stringLiteral: $0), "Core", "Render"]) },
+    ] + features.map { .testTarget(name: $0 + "Tests", dependencies: [.init(stringLiteral: $0), "Core", "Render"] + ($0 == "Screens" ? ["NDIBridge"] : [])) },
     swiftLanguageModes: [.v5]
 )

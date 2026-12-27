@@ -19,8 +19,7 @@ import Render
         self.context = context; self.item = item
         picture = makePicture(context, item.key.screen)
         for l in [root, pinned, crop, edges, pattern] { l.anchorPoint = .zero; l.actions = Self.still }
-        root.backgroundColor = .black; root.isOpaque = true; root.masksToBounds = true
-        crop.masksToBounds = true; crop.backgroundColor = item.target.alphaKey ? nil : .black
+        root.masksToBounds = true; crop.masksToBounds = true
         pattern.contentsGravity = .resize; pattern.isHidden = true
         picture.root.anchorPoint = .zero; picture.root.actions = Self.still
         crop.sublayers = [picture.root, pattern, edges]
@@ -58,9 +57,10 @@ import Render
         let origin = CGPoint(x: -r.minX * full.width, y: -(1 - r.maxY) * full.height)
         picture.root.bounds = CGRect(origin: .zero, size: full); picture.root.position = origin
         pattern.bounds = picture.root.bounds; pattern.position = origin
-        picture.isKey = t.alphaKey
+        picture.isKey = t.alphaKey || t.isSeeThrough
+        root.backgroundColor = t.isSeeThrough ? nil : .black; root.isOpaque = !t.isSeeThrough
         picture.resize(to: full, scale: scale)
-        crop.backgroundColor = t.alphaKey ? nil : .black
+        crop.backgroundColor = t.alphaKey || t.isSeeThrough ? nil : .black
         crop.filters = Geometry.filters(t).isEmpty ? nil : Geometry.filters(t)
         edges.bounds = crop.bounds
         edges.sublayers = [Geometry.ramp(item.blend.left, box.size, onLeft: true), Geometry.ramp(item.blend.right, box.size, onLeft: false)].compactMap { $0 }

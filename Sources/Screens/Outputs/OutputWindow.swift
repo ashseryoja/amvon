@@ -16,8 +16,10 @@ import Render
 }
 
 @MainActor final class SystemPresenter: OutputPresenter {
+    private let signals: SignalStates
+    init(_ s: SignalStates) { signals = s }
     func present(_ item: OutputPlan.Item, context: AppContext, closed: @escaping () -> Void, key: @escaping (NSEvent) -> Bool) -> any OutputPresenting {
-        OutputWindowController(item, context: context, closed: closed, key: key)
+        item.place == .ndi ? SignalOutput(item, context: context, states: signals) : OutputWindowController(item, context: context, closed: closed, key: key)
     }
 }
 
@@ -46,7 +48,7 @@ final class OutputWindow: NSWindow {
             window.level = .screenSaver // above the menu bar, the Dock and notifications
             window.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
             window.isMovable = false
-        case .window:
+        case .window, .ndi:
             let w = 960.0
             window = OutputWindow(contentRect: CGRect(x: 0, y: 0, width: w, height: (w / item.aspect).rounded()), styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
             window.titlebarAppearsTransparent = true; window.appearance = NSAppearance(named: .darkAqua)

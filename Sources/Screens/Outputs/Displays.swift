@@ -46,5 +46,7 @@ extension OutputTarget {
         return same.count == 1 ? same[0] : nil
     }
     mutating func assign(_ d: DisplayInfo) { kind = .display(id: d.id, name: d.name); displayUUID = d.uuid }
-    var isAvailable: Bool { switch kind { case .ndi, .syphon: false; default: true } }
+    var isNDI: Bool { if case .ndi = kind { true } else { false } }
+    /// The background is left out and travels as a transparent part.
+    var isSeeThrough: Bool { isNDI && (ndi?.alpha ?? .none) != .none }
 }

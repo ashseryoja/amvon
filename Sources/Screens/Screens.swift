@@ -29,10 +29,10 @@ import ProFormat
         ui.addMenu("Screens", "Turn stage on or off", key: "2", modifiers: [.command, .option]) { live.stageEnabled.toggle() }
         ui.addMenu("Screens", "Turn all outputs off", key: "0", modifiers: [.command, .option]) { m.outputs.turnEverythingOff() }
         ui.addMenu("Screens", "Identify displays", key: "") { m.outputs.identify() }
-        ui.addMenu("Screens", "Screen setup…", key: "s", modifiers: [.command, .option]) { m.open(.screens) }
-        ui.addMenu("Screens", "Looks…", key: "l", modifiers: [.command, .option]) { m.open(.looks) }
-        ui.addMenu("Screens", "Stage layouts…", key: "") { m.open(.stage) }
-        ui.addMenu("Screens", "Masks…", key: "") { m.open(.masks) }
+        ui.addMenu("Screens", "Configure screens…", key: "s", modifiers: [.command, .option]) { m.open(.screens) }
+        ui.addMenu("Screens", "Edit Looks…", key: "l", modifiers: [.command, .option]) { m.open(.looks) }
+        ui.addMenu("Screens", "Edit stage layouts…", key: "") { m.open(.stage) }
+        ui.addMenu("Screens", "Edit masks…", key: "") { m.open(.masks) }
         // Looks by number, rebuilt when the list changes. Command and Control with a number belongs to the views.
         context.workspace.looks.$items.receive(on: DispatchQueue.main).sink { looks in
             ui.setMenu("Screens", owner: "looks", looks.prefix(9).enumerated().map { i, l in ("Use Look “\(l.name)”", "\(i + 1)", [.command, .option, .control], { m.looks.use(l.id) }) })
@@ -44,7 +44,7 @@ import ProFormat
             if m.settings.turnsOnAudience { live.audienceEnabled = true }
             if m.settings.turnsOnStage { live.stageEnabled = true }
         }
-        NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification).sink { _ in m.preferences.save() }.store(in: &bag)
+        NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification).sink { _ in m.preferences.save(); m.outputs.closeSignals() }.store(in: &bag)
     }
 }
 
@@ -59,6 +59,11 @@ import ProFormat
     @Published var screen: UUID?
     @Published var layout: UUID?
     @Published var mask: UUID?
+    /// Which settings of an output are open, the same for every screen.
+    @Published var tab = OutputTab.hardware
+    /// The screen whose signal or part of a display is set by numbers although it has one of the usual ones.
+    @Published var wantsOwnFormat: UUID?
+    @Published var wantsOwnPart: UUID?
     func open(_ s: ScreensSection) { section = s; context.ui.openWindow("screens") }
     var settings: ScreensPreferences {
         get { preferences.items.first ?? ScreensPreferences() }
@@ -77,6 +82,7 @@ import ProFormat
         outputs.needsSetup = { [weak self] in self?.open(.screens) }
         outputs.controlsSlides = { [weak self] in self?.settings.controlsSlidesFromOutputs ?? false }
         if let i = CommandLine.arguments.firstIndex(of: "--section"), CommandLine.arguments.indices.contains(i + 1) { section = ScreensSection(rawValue: CommandLine.arguments[i + 1]) ?? section }
+        if let i = CommandLine.arguments.firstIndex(of: "--output"), CommandLine.arguments.indices.contains(i + 1) { tab = OutputTab(rawValue: CommandLine.arguments[i + 1]) ?? tab }
     }
 
     // MARK: Screens

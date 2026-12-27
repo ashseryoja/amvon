@@ -13,7 +13,7 @@ Deliver, fully working:
 - Masks: list and simple editor for shapes and images.
 - Stage display: renderer for all `StageLayoutSpec.Content` kinds, layout editor with drag and resize, three useful starting layouts of your own design, assignment per stage screen, stage message display.
 - `OutputView`: every `Transition.Kind` including a real wipe, per-slide transitions, object build in/out, scrolling text, clock and timers that keep updating, visibility conditions for live-linked elements, media below slides, correct behaviour when a transition is interrupted, no flicker when only a timer changes. Smooth at 1080p60: measure rendering time and avoid drawing on the main thread where it would drop frames.
-- NDI and Syphon need third-party SDKs that are not installed. Do not show them as available; explain in the setup window and in your report.
+- NDI signals (`Sources/Screens/NDI`, declarations in `Sources/NDIBridge`): the library of NDI Tools is opened while the app runs and never copied; rules in `SPEC.md` 7. Syphon is not there: do not show it as available.
 
 The Editor session extends `SlideRenderer.swift` and `Text.swift`; keep your changes there minimal and additive. Never open output windows over the user's screens during development: test with small off-screen windows, layer rendering to images and snapshots.
 

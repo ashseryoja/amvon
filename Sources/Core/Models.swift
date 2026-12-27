@@ -118,6 +118,24 @@ public struct ClearGroupSpec: Codable, Identifiable, Hashable, Sendable {
 public struct ThemeReference: Codable, Hashable, Sendable { public var theme: String; public var slideID: String
     public init(theme: String, slideID: String) { self.theme = theme; self.slideID = slideID } }
 
+/// How an output that is sent as an NDI signal looks to its receivers. Its size is that of the screen.
+public struct NDISignal: Codable, Hashable, Sendable {
+    /// See-through parts travel with the picture. Straight keeps colours at full strength, premultiplied has them darkened already.
+    public enum Alpha: String, Codable, CaseIterable, Sendable { case none, straight, premultiplied }
+    /// Frames per second as a fraction, because television counts 60000 in 1001 seconds.
+    public var rateN = 60, rateD = 1
+    public var alpha = Alpha.none, sendsSound = false
+    /// Receivers in other groups do not see it. Empty: everyone does.
+    public var groups = ""
+    public init(rateN: Int = 60, rateD: Int = 1) { self.rateN = rateN; self.rateD = rateD }
+    public init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self), n = NDISignal()
+        rateN = max(1, try c.decodeIfPresent(Int.self, forKey: .rateN) ?? n.rateN); rateD = max(1, try c.decodeIfPresent(Int.self, forKey: .rateD) ?? n.rateD)
+        alpha = (try? c.decodeIfPresent(Alpha.self, forKey: .alpha)) ?? .none; sendsSound = try c.decodeIfPresent(Bool.self, forKey: .sendsSound) ?? false
+        groups = try c.decodeIfPresent(String.self, forKey: .groups) ?? ""
+    }
+    public var rate: Double { Double(rateN) / Double(rateD) }
+}
 public struct OutputTarget: Codable, Hashable, Sendable {
     public enum Kind: Codable, Hashable, Sendable { case none, display(id: UInt32, name: String), window, ndi(name: String), syphon(name: String) }
     public var kind: Kind = .none; public var frame = ProRect(0, 0, 1, 1); public var delayFrames = 0
@@ -126,6 +144,8 @@ public struct OutputTarget: Codable, Hashable, Sendable {
     public var red = 0.0, green = 0.0, blue = 0.0, gamma = 0.0, black = 0.0; public var alphaKey = false
     /// Finds the display again after it was unplugged; without it the name is used.
     public var displayUUID: String?
+    /// Used when `kind` is `ndi`. Nil: the usual settings.
+    public var ndi: NDISignal?
     public init() {}
 }
 public struct ScreenSpec: Codable, Identifiable, Hashable, Sendable {

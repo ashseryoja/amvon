@@ -49,13 +49,23 @@ struct IconMenu<Items: View>: View {
             .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help(label).accessibilityLabel(label).onHover { hovering = $0 }
     }
 }
+/// Takes the cursor a window would otherwise put into its first name field, where a stray key would rename a screen.
+struct QuietStart: NSViewRepresentable {
+    final class Holder: NSView {
+        override var acceptsFirstResponder: Bool { true }
+        override func viewDidMoveToWindow() { window?.initialFirstResponder = self; DispatchQueue.main.async { [weak self] in if let self, let w = self.window, w.firstResponder is NSText { w.makeFirstResponder(self) } } }
+    }
+    func makeNSView(context: Context) -> Holder { Holder() }
+    func updateNSView(_ v: Holder, context: Context) {}
+}
 /// The sign between width and height.
 struct Times: View { var body: some View { Image(systemName: "multiply").font(DS.caption).foregroundStyle(DS.ink3).accessibilityHidden(true) } }
 /// A switch without a visible name, for rows that already show one.
 struct Switch: View {
-    let label: String; @Binding var on: Bool
-    init(_ label: String, _ on: Binding<Bool>) { self.label = label; _on = on }
-    var body: some View { Toggle(isOn: $on) { EmptyView() }.toggleStyle(.ds).fixedSize().accessibilityLabel(label).help(label) }
+    let label: String, leads: Bool; @Binding var on: Bool
+    /// `leads`: it stands at the beginning of its row, where the style's room for a name would only move it in.
+    init(_ label: String, _ on: Binding<Bool>, leads: Bool = false) { self.label = label; self.leads = leads; _on = on }
+    var body: some View { Toggle(isOn: $on) { EmptyView() }.toggleStyle(.ds).fixedSize().padding(.leading, leads ? -DS.Space.xl : 0).accessibilityLabel(label).help(label) }
 }
 /// A number that is taken over when typing ends; anything unreadable goes back to what it was.
 struct NumberField: View {
@@ -74,16 +84,16 @@ struct NumberField: View {
     }
     private func commit() { if let v = parsed, v != value { value = v }; typed = Self.text(value, decimals) }
 }
-/// A name that is taken over when typing ends; an empty one is refused.
+/// A name that is taken over when typing ends; an empty one is refused unless it means something.
 struct NameField: View {
-    let label: String, name: String, rename: (String) -> Void
+    let label: String, name: String, allowsEmpty: Bool, rename: (String) -> Void
     @State private var typed: String
     @FocusState private var focused: Bool
-    init(_ label: String, _ name: String, rename: @escaping (String) -> Void) { self.label = label; self.name = name; self.rename = rename; _typed = State(initialValue: name) }
+    init(_ label: String, _ name: String, allowsEmpty: Bool = false, rename: @escaping (String) -> Void) { self.label = label; self.name = name; self.allowsEmpty = allowsEmpty; self.rename = rename; _typed = State(initialValue: name) }
     var body: some View {
         TextField(label, text: $typed).focused($focused).dsField().onSubmit(commit).onChange(of: focused) { if !focused { commit() } }.onChange(of: name) { typed = name }.accessibilityLabel(label)
     }
-    private func commit() { let n = typed.trimmingCharacters(in: .whitespacesAndNewlines); if n.isEmpty { typed = name } else if n != name { rename(n) } }
+    private func commit() { let n = typed.trimmingCharacters(in: .whitespacesAndNewlines); if n.isEmpty, !allowsEmpty { typed = name } else if n != name { rename(n) } }
 }
 struct ColorDot: View {
     let label: String; @Binding var color: ProColor

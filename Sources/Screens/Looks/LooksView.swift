@@ -17,6 +17,7 @@ struct LooksView: View {
     @State private var deleting: LookSpec?
     @State private var naming = false
     @State private var name = ""
+    @State private var room = 700.0
     init(model m: ScreensModel) { model = m; looks = m.looks; live = m.context.live; screens = m.context.workspace.screens }
 
     private var shown: LookSpec { if case .saved(let id) = choice { looks.presets.first { $0.id == id } ?? looks.current } else { looks.current } }
@@ -26,67 +27,98 @@ struct LooksView: View {
     var body: some View {
         let audience = screens.items.filter { !$0.isStage }
         HStack(spacing: 0) {
-            SideList("Looks") { IconButton("plus", "New Look") { choice = .saved(looks.create()) } } rows: {
-                SectionLabel("In use").padding(.horizontal, DS.Space.m)
-                SideRow(looks.current.name, selected: isLive) { choice = .live } trailing: { if looks.isEdited { Text("Changed").font(DS.caption).foregroundStyle(DS.ink3) } }
-                SectionLabel("Saved").padding(.horizontal, DS.Space.m).padding(.top, DS.Space.l)
-                ForEach(looks.presets) { l in
-                    SideRow(l.name, selected: !isLive && choice == .saved(l.id)) { choice = .saved(l.id) } trailing: { if l.id == live.lookID, !looks.isEdited { if live.audienceEnabled { Circle().fill(DS.live).frame(width: 7, height: 7).help("On air") } else { Image(systemName: "checkmark").font(DS.caption).foregroundStyle(DS.ink3).help("In use") } } }
-                        .contextMenu {
-                            Button("Use now") { looks.use(l.id) }; Button("Duplicate") { if let n = looks.duplicate(l.id) { choice = .saved(n) } }
-                            Button("Move up") { model.context.workspace.looks.move(l.id, by: -1) }.disabled(l.id == looks.presets.first?.id); Button("Move down") { model.context.workspace.looks.move(l.id, by: 1) }.disabled(l.id == looks.presets.last?.id)
-                            Divider(); Button("Delete…") { deleting = l }.disabled(looks.presets.count < 2)
-                        }
-                }
-            }
+            VStack(spacing: 0) {
+                liveRow.padding(.horizontal, DS.Space.m).padding(.vertical, DS.Space.m)
+                Hairline()
+                PanelHeader("Presets") { IconButton("plus", "New Look") { choice = .saved(looks.create()) } }
+                ScrollView { LazyVStack(alignment: .leading, spacing: 2) { ForEach(looks.presets, content: row) }.padding(.horizontal, DS.Space.m).padding(.bottom, DS.Space.m) }
+            }.frame(width: 240)
             Hairline(vertical: true)
             VStack(spacing: 0) {
                 header
+                Hairline()
                 if audience.isEmpty { EmptyState("display", "No audience screens", hint: "A Look says what each audience screen shows.") { Button("Set up screens") { model.section = .screens }.buttonStyle(.ds(.primary)) } }
                 else {
                     ScrollView {
-                        VStack(alignment: .leading, spacing: DS.Space.xl) {
-                            ScrollView(.horizontal) { LookMatrix(context: model.context, look: shown, isLive: isLive, screens: audience, edit: edit, editMasks: { model.mask = $0; model.section = .masks }) }.scrollIndicators(.automatic)
+                        VStack(alignment: .leading, spacing: DS.Space.l) {
+                            ScrollView(.horizontal) { LookMatrix(context: model.context, look: shown, isLive: isLive, screens: audience, edit: edit, editMasks: { model.mask = $0; model.section = .masks }, room: room) }.scrollIndicators(.automatic)
+                                .onGeometryChange(for: Double.self) { $0.size.width } action: { room = $0 }
                             StyleChecks(context: model.context, documents: model.context.documents, look: shown, screens: audience)
-                            VStack(spacing: DS.Space.s) { Field("Change of Look") { TransitionFields(transition: Binding(get: { shown.transition }, set: { t in edit { $0.transition = t } })).frame(width: 260) } }.frame(maxWidth: 460)
-                        }.padding(.horizontal, DS.Space.xl).padding(.bottom, DS.Space.xl)
+                        }.padding(.horizontal, DS.Space.xl).padding(.vertical, DS.Space.l)
                     }
+                    Hairline()
+                    ChangeBar(transition: Binding(get: { shown.transition }, set: { t in edit { $0.transition = t } })).padding(.horizontal, DS.Space.xl).frame(height: 52)
                 }
             }
         }
+        .onDisappear { model.outputs.keepIdentifying(false) }
         .alert("Delete “\(deleting?.name ?? "")”?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
             Button("Cancel", role: .cancel) {}; Button("Delete", role: .destructive) { if let d = deleting { looks.delete(d.id); choice = .live } }
         } message: { Text("The screens keep what they show now. Slides and macros that use this Look will do nothing. This cannot be undone.") }
         .alert("Save as a new Look", isPresented: $naming) { TextField("Name", text: $name); Button("Cancel", role: .cancel) {}; Button("Save") { looks.saveLive(as: name.trimmingCharacters(in: .whitespacesAndNewlines)); choice = .live } }
     }
+    /// What the screens follow at this moment. Changes made here are seen at once and stay out of the preset until they are saved.
+    private var liveRow: some View {
+        SideRow("Live", selected: isLive) { choice = .live } trailing: {
+            Text(looks.current.name + (looks.isEdited ? " •" : "")).font(DS.small).foregroundStyle(DS.ink3).lineLimit(1).help(looks.isEdited ? "With changes that are not saved" : looks.current.name)
+            if live.audienceEnabled { Circle().fill(DS.live).frame(width: 7, height: 7).help("On air") }
+        }.accessibilityValue(looks.current.name + (looks.isEdited ? ", changed" : ""))
+    }
+    private func row(_ l: LookSpec) -> some View {
+        SideRow(l.name, selected: !isLive && choice == .saved(l.id)) { choice = .saved(l.id) } trailing: { if l.id == looks.current.id { Image(systemName: "checkmark").font(DS.caption).foregroundStyle(DS.ink3).help("Live") } }
+            .contextMenu {
+                Button("Make live") { looks.use(l.id) }; Button("Duplicate") { if let n = looks.duplicate(l.id) { choice = .saved(n) } }
+                Button("Move up") { model.context.workspace.looks.move(l.id, by: -1) }.disabled(l.id == looks.presets.first?.id); Button("Move down") { model.context.workspace.looks.move(l.id, by: 1) }.disabled(l.id == looks.presets.last?.id)
+                Divider(); Button("Delete…") { deleting = l }.disabled(looks.presets.count < 2)
+            }
+    }
     private var header: some View {
-        HStack(spacing: DS.Space.s) {
+        HStack(spacing: DS.Space.m) {
+            NameField("Name", shown.name) { looks.rename(shown.id, $0) }.frame(width: 220).id(shown.id)
+            if isLive, looks.isEdited { Text("Changed").font(DS.small).foregroundStyle(DS.ink3) }
+            Spacer(minLength: 0)
+            Identify(outputs: model.outputs)
             if isLive {
-                Text(looks.current.name).font(DS.title); if live.audienceEnabled { Chip("On air", color: DS.live) }
-                Spacer()
-                if looks.isEdited {
-                    if looks.preset != nil { Button("Undo changes") { looks.revert() }.buttonStyle(.ds()) }
-                    Button("Save as…") { name = looks.current.name + " 2"; naming = true }.buttonStyle(.ds(.outline)); Button("Save") { looks.saveLive() }.buttonStyle(.ds(.primary))
-                } else { Button("Save as…") { name = looks.current.name + " 2"; naming = true }.buttonStyle(.ds(.outline)) }
+                if looks.isEdited, looks.preset != nil { Button("Undo") { looks.revert() }.buttonStyle(.ds()).help("Back to the saved Look") }
+                Button("Save") { looks.saveLive() }.buttonStyle(.ds(.primary)).disabled(!looks.isEdited).help("Keep the changes in “\(looks.current.name)”")
+                IconMenu("ellipsis", "More") { Button("Save as a new Look…") { name = looks.current.name + " 2"; naming = true } }
             } else {
-                NameField("Name", shown.name) { looks.rename(shown.id, $0) }.frame(width: 220).id(shown.id)
-                Spacer()
-                Button("Use now") { looks.use(shown.id); choice = .live }.buttonStyle(.ds(.primary)).help("Show this Look on the screens")
+                Button("Make live") { looks.use(shown.id); choice = .live }.buttonStyle(.ds(.primary)).help("Show this Look on the screens")
                 IconMenu("ellipsis", "More") { Button("Duplicate") { if let n = looks.duplicate(shown.id) { choice = .saved(n) } }; Divider(); Button("Delete…") { deleting = shown }.disabled(looks.presets.count < 2) }
             }
         }.padding(.horizontal, DS.Space.xl).frame(height: 56)
     }
 }
+private struct Identify: View {
+    @ObservedObject var outputs: OutputController
+    var body: some View { Toggle("Identify displays", isOn: Binding(get: { outputs.isIdentifying }, set: { outputs.keepIdentifying($0) })).toggleStyle(.ds).fixedSize().help("Shows a number on every display") }
+}
+/// How one Look turns into the next.
+private struct ChangeBar: View {
+    @Binding var transition: Core.Transition
+    var body: some View {
+        HStack(spacing: DS.Space.l) {
+            Image(systemName: "square.on.square").font(DS.title).foregroundStyle(DS.ink3).accessibilityHidden(true)
+            Choice("Change of Look", current: TransitionFields.title(transition.kind)) { ForEach(Core.Transition.Kind.allCases, id: \.self) { k in Tick(TransitionFields.title(k), k == transition.kind) { transition.kind = k } } }.frame(width: 190)
+            if transition.kind != .cut {
+                SlimSlider("Seconds", value: Binding(get: { min(transition.duration, 5) }, set: { transition.duration = ($0 * 10).rounded() / 10 }), in: 0...5).frame(width: 180)
+                NumberField("Seconds", $transition.duration, in: 0...10, width: 48, decimals: 1); Text("s").font(DS.body).foregroundStyle(DS.ink3)
+            }
+            Spacer(minLength: 0)
+        }
+    }
+}
 
-/// Layers down, screens across: a white dot means the screen shows the layer.
+/// Layers down, screens across, from the front of the picture to its back. A white dot means the screen shows the layer.
 private struct LookMatrix: View {
     let context: AppContext, look: LookSpec, isLive: Bool, screens: [ScreenSpec], edit: (@escaping (inout LookSpec) -> Void) -> Void, editMasks: (UUID?) -> Void
-    static let layers: [(OutputLayer, String, String)] = [(.timers, "Timers", "timer"), (.props, "Props", "seal"), (.announcements, "Announcements", "megaphone"), (.slide, "Slide", "text.alignleft"), (.media, "Media", "photo"), (.videoInput, "Video input", "video")]
-    private let column = 176.0
+    /// The room for the whole table; with many screens the columns get narrower before the table starts to scroll.
+    let room: Double
+    private var column: Double { min(176, max(120, (room - 150) / Double(max(screens.count, 1)) - DS.Space.l)) }
     var body: some View {
         Grid(alignment: .leading, horizontalSpacing: DS.Space.l, verticalSpacing: 0) {
-            GridRow {
-                Color.clear.frame(width: 140, height: 1)
+            GridRow(alignment: .bottom) {
+                Color.clear.frame(width: 150, height: 1)
                 ForEach(screens) { s in
                     VStack(alignment: .leading, spacing: DS.Space.s) {
                         LookPreview(context: context, screenID: s.id, look: isLive ? nil : look).aspectRatio(s.size.width / max(s.size.height, 1), contentMode: .fit).clipShape(.rect(cornerRadius: DS.Radius.s, style: .continuous)).overlay { RoundedRectangle(cornerRadius: DS.Radius.s, style: .continuous).strokeBorder(DS.line2) }
@@ -94,27 +126,27 @@ private struct LookMatrix: View {
                     }.frame(width: column).padding(.bottom, DS.Space.m)
                 }
             }
-            ForEach(Self.layers, id: \.0) { l in
-                Hairline().gridCellColumns(screens.count + 1)
-                GridRow {
-                    Label(l.1, systemImage: l.2).font(DS.body).foregroundStyle(DS.ink2).frame(height: 34)
-                    ForEach(screens) { s in cell(l.0, l.1, s) }
-                }
-            }
-            Hairline().gridCellColumns(screens.count + 1)
-            GridRow { Label("Text style", systemImage: "textformat").font(DS.body).foregroundStyle(DS.ink2).frame(height: 42).help("Shows every song in the style of one theme slide. Song files do not change."); ForEach(screens) { s in
-                ThemePicker(context: context, theme: Binding(get: { look.screen(s.id).theme }, set: { t in change(s) { $0.theme = t } })).frame(width: column) } }
-            Hairline().gridCellColumns(screens.count + 1)
-            GridRow { Label("Mask", systemImage: "circle.dashed").font(DS.body).foregroundStyle(DS.ink2).frame(height: 42); ForEach(screens) { s in
-                MaskPicker(store: context.workspace.masks, mask: Binding(get: { look.screen(s.id).mask }, set: { m in change(s) { $0.mask = m } }), edit: editMasks).frame(width: column) } }
+            line("Mask", "circle.dashed", height: 40) { s in MaskPicker(store: context.workspace.masks, mask: Binding(get: { look.screen(s.id).mask }, set: { m in change(s) { $0.mask = m } }), edit: editMasks).frame(width: column) }
+            layer(.timers, "Timers", "timer"); layer(.props, "Props", "seal"); layer(.announcements, "Announcements", "megaphone")
+            line("Presentation", "rectangle.on.rectangle", height: 40) { s in ThemePicker(context: context, theme: Binding(get: { look.screen(s.id).theme }, set: { t in change(s) { $0.theme = t } })).frame(width: column) }.help("The style of the words. Every song can take that of one theme slide; its file does not change.")
+            layer(.slide, "Slide", "text.alignleft", isPart: true); layer(.media, "Media", "photo", isPart: true)
+            layer(.videoInput, "Video input", "video")
         }
     }
+    @ViewBuilder private func line<Cell: View>(_ name: String, _ symbol: String, height: Double, isPart: Bool = false, @ViewBuilder cell: @escaping (ScreenSpec) -> Cell) -> some View {
+        if !isPart { Hairline().gridCellColumns(screens.count + 1) }
+        GridRow {
+            HStack(spacing: DS.Space.m) { Image(systemName: symbol).frame(width: 18); Text(name) }.font(isPart ? DS.small : DS.body).foregroundStyle(isPart ? DS.ink3 : DS.ink2).padding(.leading, isPart ? DS.Space.xxl : 0).frame(height: height)
+            ForEach(screens) { s in cell(s) }
+        }
+    }
+    private func layer(_ l: OutputLayer, _ name: String, _ symbol: String, isPart: Bool = false) -> some View { line(name, symbol, height: isPart ? 28 : 32, isPart: isPart) { s in cell(l, name, s, height: isPart ? 28 : 32) } }
     private func change(_ s: ScreenSpec, _ f: @escaping (inout LookSpec.Screen) -> Void) { edit { l in var x = l.screen(s.id); f(&x); l.screens[s.id] = x } }
-    private func cell(_ l: OutputLayer, _ name: String, _ s: ScreenSpec) -> some View {
+    private func cell(_ l: OutputLayer, _ name: String, _ s: ScreenSpec, height: Double) -> some View {
         let on = look.screen(s.id).layers.contains(l)
         return Button { change(s) { if on { $0.layers.remove(l) } else { $0.layers.insert(l) } } } label: {
             ZStack { Circle().fill(on ? .white : .clear).overlay { Circle().strokeBorder(on ? .clear : DS.line3, lineWidth: 1) }; if on { Image(systemName: "checkmark").font(DS.caption.weight(.bold)).foregroundStyle(.black) } }
-                .frame(width: 20, height: 20).frame(width: column, height: 34, alignment: .leading).contentShape(.rect)
+                .frame(width: 20, height: 20).frame(width: column, height: height, alignment: .leading).contentShape(.rect)
         }.buttonStyle(.plain).help("\(on ? "Hide" : "Show") \(name.lowercased()) on \(s.name)").accessibilityLabel("\(name) on \(s.name)").accessibilityValue(on ? "Shown" : "Hidden").accessibilityAddTraits(on ? .isSelected : [])
     }
 }

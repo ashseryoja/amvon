@@ -12,7 +12,7 @@ Native Mac app for running slides, lyrics and media live. Same capabilities and 
 ## Building
 - Working on one module, always set `AMVON_ONLY`: `AMVON_ONLY=ShowUI scripts/sw build`, `AMVON_ONLY=ShowUI scripts/sw test --filter ShowUITests`. It builds the app with your module alone in `.build-only/ShowUI`, so other sessions' unfinished work cannot break yours. The app is then `.build-only/ShowUI/debug/Amvon`, the full log `.build-only/ShowUI/last.log`.
 - Without `AMVON_ONLY` the script builds everything in `.build`: only the coordinating session does this.
-- `scripts/package` builds the finished `dist/Amvon.app`. `scripts/check-format <files>` checks `.pro` files against the format description inside the installed ProPresenter. Start timing tests (`ScreensTests`, suite `Speed`) alone: other suites beside them slow them down. The same goes for `MediaAudioTests`; two copies of `BrowserOnAir` at once even make macOS ask about recording the screen.
+- `scripts/package` builds the finished `dist/Amvon.app`. `scripts/check-format <files>` checks `.pro` files against the format description inside the installed ProPresenter. Start timing tests (`ScreensTests`, suite `Speed`) alone: other suites beside them slow them down. The same goes for `MediaAudioTests` and `SignalTests` (real NDI, kept on this Mac by `Receiver.swift`, skipped without NDI Tools); two copies of `BrowserOnAir` at once even make macOS ask about recording the screen.
 - Always use this script: it picks the SDK and lets two builds run at a time on this Mac.
 - Full Xcode is not installed: no xcodebuild, no Metal shader compiler (use Core Image / Core Animation), no XCTest (use Swift Testing).
 - Look at your interface without touching the user's screen:
@@ -29,7 +29,7 @@ Native Mac app for running slides, lyrics and media live. Same capabilities and 
 |---|---|
 | ShowUI | mode `show`, sidebar: libraries, playlists, slide grid/list, groups, arrangements, search, hot keys, slide context menu, auto-advance, general settings, preview slot |
 | EditorUI | mode `edit`, theme editor, quick text style, applying themes to files |
-| Screens (+ `Render`) | output windows, screen setup, Looks, masks, stage layouts, live-linked text, transitions, builds, scrolling text |
+| Screens (+ `Render`, `NDIBridge`) | output windows, NDI signals (`SPEC.md` 7), screen setup, Looks, masks, stage layouts, live-linked text, transitions, builds, scrolling text |
 | MediaAudio | media and audio bins, DJ panel (playlists with rules, return to the music before, shortcuts, QLab import; `SPEC.md` 11а), playback, transport, video inputs, media effects, recording, the web browser (`Browser/`; `SPEC.md` 11а); `MediaSurfaceProvider` |
 | LiveTools | timers (counting, showing on the screen, their look), props, macros. No messages, stage message or clear group panel: `SPEC.md` 11а |
 | Automation | HTTP/WebSocket API, web remote, MIDI, OSC, calendar, timeline, timecode |

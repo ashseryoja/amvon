@@ -4,7 +4,7 @@ import ProFormat
 import Render
 
 enum ScreensSection: String, CaseIterable { case screens, looks, stage, masks
-    var title: String { switch self { case .screens: "Outputs"; case .looks: "Looks"; case .stage: "Stage layouts"; case .masks: "Masks" } }
+    var title: String { switch self { case .screens: "Screens"; case .looks: "Looks"; case .stage: "Stage layouts"; case .masks: "Masks" } }
     var symbol: String { switch self { case .screens: "display.2"; case .looks: "square.3.layers.3d"; case .stage: "music.mic"; case .masks: "circle.dashed" } }
 }
 /// One window for everything about screens, so the toolbar needs one button.
@@ -20,7 +20,7 @@ struct ScreensWindow: View {
             case .stage: StageLayoutsView(model: model)
             case .masks: MasksView(model: model)
             }
-        }
+        }.background { QuietStart() }
     }
 }
 

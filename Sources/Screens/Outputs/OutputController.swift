@@ -32,6 +32,8 @@ struct ScreensPreferences: Codable, Equatable {
     /// Asks before covering such a display. The answer may come later; until then the output stays off.
     private let ask: (OutputPlan.Item?, DisplayInfo, @escaping (CoverAnswer) -> Void) -> Void
     private(set) var windows: [OutputPlan.Key: any OutputPresenting] = [:]
+    /// Who receives the NDI signals.
+    let signals = SignalStates()
     private var allowed: Set<UInt32> = [], asking: Set<UInt32> = [], declined: Set<UInt32> = [], dismissed: Set<OutputPlan.Key> = []
     private var awake: NSObjectProtocol?, bag: Set<AnyCancellable> = [], isScheduled = false
     var controlsSlides: () -> Bool = { true }
@@ -42,7 +44,7 @@ struct ScreensPreferences: Codable, Equatable {
 
     init(_ c: AppContext, source: DisplaySource? = nil, presenter: OutputPresenter? = nil, occupied: (() -> Set<UInt32>)? = nil, ask: ((OutputPlan.Item?, DisplayInfo, @escaping (CoverAnswer) -> Void) -> Void)? = nil) {
         context = c
-        self.source = source ?? SystemDisplays(); self.presenter = presenter ?? SystemPresenter()
+        self.source = source ?? SystemDisplays(); self.presenter = presenter ?? SystemPresenter(signals)
         self.occupied = occupied ?? Self.operatorDisplays; self.ask = ask ?? Self.askWithAlert
         displays = self.source.displays
         check = OutputPlan.make(c.workspace.screens.items, displays: displays, audience: true, stage: true)
@@ -61,7 +63,7 @@ struct ScreensPreferences: Codable, Equatable {
     /// Opens, moves and closes windows until they match the plan. Doing it again changes nothing.
     func apply() {
         let now = source.displays
-        if now != displays { displays = now }
+        if now != displays { displays = now; if isIdentifying { labels.forEach { $0.orderOut(nil) }; showLabels() } }
         let live = context.live
         let new = OutputPlan.make(context.workspace.screens.items, displays: now, audience: live.audienceEnabled, stage: live.stageEnabled, occupied: occupied(), allowed: allowed)
         let wanted = new.items.filter { !dismissed.contains($0.key) }
@@ -90,7 +92,7 @@ struct ScreensPreferences: Codable, Equatable {
         keepAwake(live.audienceEnabled || live.stageEnabled)
         for p in new.problems { if case .coversOperator(let d) = p.kind { confirmCovering(d) } }
     }
-    private func sameKind(_ i: OutputPlan.Item, k: OutputPlan.Key) -> Bool { plan.items.first { $0.key == k }.map { ($0.place == .window) == (i.place == .window) } ?? false }
+    private func sameKind(_ i: OutputPlan.Item, k: OutputPlan.Key) -> Bool { plan.items.first { $0.key == k }.map { $0.place.isSameSort(as: i.place) } ?? false }
 
     private func confirmCovering(_ d: DisplayInfo) {
         guard !asking.contains(d.id), !declined.contains(d.id) else { return }
@@ -126,6 +128,8 @@ struct ScreensPreferences: Codable, Equatable {
         context.live.audienceEnabled = false; context.live.stageEnabled = false
         forgetAnswers(); apply()
     }
+    /// Takes the NDI signals off the network before the program ends.
+    func closeSignals() { for (k, w) in windows { if let s = w as? SignalOutput { s.closeAndWait(); windows[k] = nil } } }
     private func handle(_ e: NSEvent) -> Bool {
         if e.keyCode == 53 { turnEverythingOff(); return true }
         guard controlsSlides() else { return false }
@@ -143,10 +147,25 @@ struct ScreensPreferences: Codable, Equatable {
 
     // MARK: Setup aids
     func setPattern(_ p: TestPattern?, on screen: UUID) { patterns[screen] = p; for (k, w) in windows where k.screen == screen { w.show(p) } }
-    private var labels: [NSWindow] = []
-    /// Shows a number on every display for a moment. Small, and it lets clicks through.
+    private var labels: [NSWindow] = [], closing: AnyCancellable?
+    /// The numbers stay until they are switched off or the setup window closes.
+    @Published private(set) var isIdentifying = false
+    func keepIdentifying(_ on: Bool) {
+        guard on != isIdentifying else { return }
+        isIdentifying = on; labels.forEach { $0.orderOut(nil) }; labels = []; closing = nil
+        guard on else { return }
+        showLabels()
+        closing = NotificationCenter.default.publisher(for: NSWindow.willCloseNotification).filter { ($0.object as? NSWindow)?.styleMask.contains(.titled) == true }.sink { [weak self] _ in self?.keepIdentifying(false) }
+    }
+    /// Shows a number on every display for a moment.
     func identify() {
-        labels.forEach { $0.orderOut(nil) }
+        guard !isIdentifying else { return }
+        labels.forEach { $0.orderOut(nil) }; showLabels()
+        let shown = labels
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { shown.forEach { $0.orderOut(nil) } }
+    }
+    /// Small, and they let clicks through.
+    private func showLabels() {
         labels = displays.enumerated().map { i, d in
             let size = CGSize(width: 340, height: 210), v = NSHostingViewLabel(number: i + 1, name: d.name, detail: d.summary)
             let w = NSPanel(contentRect: CGRect(x: d.frame.midX - size.width / 2, y: d.frame.midY - size.height / 2, width: size.width, height: size.height), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -154,8 +173,6 @@ struct ScreensPreferences: Codable, Equatable {
             w.orderFrontRegardless()
             return w
         }
-        let shown = labels
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { shown.forEach { $0.orderOut(nil) } }
     }
 
     // MARK: Asking
