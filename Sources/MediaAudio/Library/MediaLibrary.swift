@@ -104,28 +104,14 @@ import Core
             return (e?.compactMap { $0 as? URL } ?? []).filter { kind(of: $0) != nil }.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
         }
     }
-    /// Copies a file next to the others of the workspace. On the same disk macOS shares the space with the original.
-    nonisolated static func bring(_ u: URL, into folder: URL) throws -> URL {
-        let fm = FileManager.default
-        if u.standardizedFileURL.path.hasPrefix(folder.standardizedFileURL.path + "/") { return u }
-        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
-        let base = u.deletingPathExtension().lastPathComponent
-        var to = folder.appendingPathComponent(u.lastPathComponent), n = 2
-        while fm.fileExists(atPath: to.path) {
-            if fm.contentsEqual(atPath: to.path, andPath: u.path) { return to }
-            to = folder.appendingPathComponent("\(base) \(n)").appendingPathExtension(u.pathExtension); n += 1
-        }
-        try fm.copyItem(at: u, to: to)
-        return to
-    }
     /// Adds files to a playlist. Sound goes to audio playlists and pictures to media playlists, wherever they were dropped.
     @discardableResult func add(_ urls: [URL], to playlist: UUID?, before other: UUID? = nil) async -> ImportResult {
         var r = ImportResult(), pictures: [MediaItem] = [], sounds: [MediaItem] = []
-        let s = settings.value, folder = context.workspace.mediaURL
+        let s = settings.value, folder = context.workspace.mediaURL, copies = context.workspace.copiesMedia
         for u in Self.files(urls) {
             guard let kind = Self.kind(of: u) else { r.skipped.append(u.lastPathComponent); continue }
             do {
-                let at = s.copiesFiles ? try await Task.detached(priority: .userInitiated) { try Self.bring(u, into: folder) }.value : u
+                let at = copies || Workspace.isPassing(u) ? try await Task.detached(priority: .userInitiated) { try Workspace.copy(u, into: folder) }.value : u
                 var i = MediaItem(name: u.deletingPathExtension().lastPathComponent, path: at.path, kind: kind)
                 i.scaling = s.importScaling; i.isForeground = kind != .audio && s.importForeground; i.playback = kind == .audio ? s.audioPlayback : s.importPlayback
                 if kind == .audio { sounds.append(i) } else { pictures.append(i) }

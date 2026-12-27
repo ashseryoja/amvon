@@ -124,11 +124,13 @@ enum Deck {
     @Test func picturesBecomeSlides() throws {
         let s = try Scratch(), a = try s.picture("one/View.png", 1000, 1000), b = try s.picture("two/View.png", 1920, 1080, .systemRed), bad = try s.write("note.png", "text")
         let before = try Tree.fingerprint(s("one"))
-        let (p, skipped) = try PictureImport.pictures([a, bad, b], title: "Views", builder: DeckBuilder(), fills: false, mediaFolder: s("Media"))
+        let (p, skipped) = try PictureImport.pictures([a, bad, b], title: "Views", builder: DeckBuilder(), fills: false, mediaFolder: s("Media"), copies: true)
         #expect(skipped == ["note.png"]); #expect(p.cues.count == 2)
         let e = p.cues.compactMap { $0.slide?.elements.first }
         #expect(e[0].frame == ProRect(420, 0, 1080, 1080)); #expect(e.map { $0.fillMedia!.url!.lastPathComponent } == ["View.png", "View 2.png"])
         #expect(try Data(contentsOf: e[1].fillMedia!.url!) == Data(contentsOf: b)); #expect(try Tree.fingerprint(s("one")) == before)
+        let linked = try PictureImport.pictures([a, b], title: "Linked", builder: DeckBuilder(), fills: false, mediaFolder: s("Media"))
+        #expect(linked.0.cues.compactMap { $0.slide?.elements.first?.fillMedia?.url?.path } == [a, b].map(\.standardizedFileURL.path)); #expect(try FileManager.default.contentsOfDirectory(atPath: s("Media").path) == ["Views"])
         #expect(try PictureImport.pictures([a], title: "Fill", builder: DeckBuilder(), fills: true, mediaFolder: s("Media")).0.cues[0].slide?.elements[0].frame == ProRect(0, -420, 1920, 1920))
         #expect(throws: ImportError.self) { try PictureImport.pictures([bad], title: "None", builder: DeckBuilder(), fills: false, mediaFolder: s("Media")) }
     }

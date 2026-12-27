@@ -160,20 +160,7 @@ struct MasksView: View {
     private func choosePicture(_ s: Binding<ProSlide>) {
         let p = NSOpenPanel(); p.allowedContentTypes = [.image]; p.message = "Choose a picture with transparent parts, for example a PNG."
         guard p.runModal() == .OK, let url = p.url else { return }
-        if let e = MaskArt.picture(MaskFiles.keep(url, in: model.context.workspace.mediaURL), canvas: s.wrappedValue.size) { insert(s, e) }
-    }
-}
-enum MaskFiles {
-    /// Copies a picture into the workspace, so the mask survives a tidy-up of the original folder.
-    static func keep(_ url: URL, in folder: URL) -> URL {
-        let url = url.standardizedFileURL, fm = FileManager.default
-        guard !url.path.hasPrefix(folder.standardizedFileURL.path + "/") else { return url }
-        var to = folder.appendingPathComponent(url.lastPathComponent), n = 2
-        while fm.fileExists(atPath: to.path) {
-            if fm.contentsEqual(atPath: to.path, andPath: url.path) { return to }
-            to = folder.appendingPathComponent("\(url.deletingPathExtension().lastPathComponent) \(n)").appendingPathExtension(url.pathExtension); n += 1
-        }
-        do { try fm.copyItem(at: url, to: to); return to } catch { return url }
+        if let home = try? model.context.workspace.home(for: url), let e = MaskArt.picture(home, canvas: s.wrappedValue.size) { insert(s, e) }
     }
 }
 /// The mask over a striped stand-in for the picture behind it.

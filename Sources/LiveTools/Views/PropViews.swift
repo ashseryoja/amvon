@@ -22,22 +22,11 @@ struct NewPropMenu: View {
     private func make(_ name: String, _ s: ProSlide) { tools.router.edit(.props, tools.addProp(name, s).uuidString) }
 }
 @MainActor enum Pictures {
-    /// Asks for a picture and copies it into the workspace, so the prop survives a tidy-up of the original folder.
+    /// Asks for a picture. The prop links to it where it is; see `Workspace.home`.
     static func choose(_ c: AppContext) -> URL? {
         let p = NSOpenPanel(); p.allowedContentTypes = [.image]; p.message = "Choose a picture. PNG and PDF files keep their transparency."
         guard p.runModal() == .OK, let url = p.url else { return nil }
-        return keep(url, in: c.workspace.mediaURL)
-    }
-    static func keep(_ url: URL, in folder: URL) -> URL {
-        let url = url.standardizedFileURL, fm = FileManager.default
-        guard !url.path.hasPrefix(folder.standardizedFileURL.path + "/") else { return url }
-        let base = url.deletingPathExtension().lastPathComponent
-        var to = folder.appendingPathComponent(url.lastPathComponent), n = 2
-        while fm.fileExists(atPath: to.path) {
-            if fm.contentsEqual(atPath: to.path, andPath: url.path) { return to }
-            to = folder.appendingPathComponent("\(base) \(n)").appendingPathExtension(url.pathExtension); n += 1
-        }
-        do { try fm.copyItem(at: url, to: to); return to } catch { return url }
+        return try? c.workspace.home(for: url)
     }
 }
 

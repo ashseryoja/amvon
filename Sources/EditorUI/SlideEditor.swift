@@ -184,16 +184,15 @@ enum CanvasTool: Equatable { case select, pen, freehand, points(String) }
         if !closed { e.fillEnabled = false; e.strokeEnabled = true; e.strokeWidth = 6; e.strokeColor = .white }
         insert([e], "Draw path")
     }
-    /// Copies the file into the workspace media folder, so the slide keeps working when the original moves.
-    func insertFiles(_ urls: [URL], at point: CGPoint? = nil) {
+    /// The slide links to the files where they are; see `Workspace.home`. `passing`: they are about to disappear and are copied.
+    func insertFiles(_ urls: [URL], at point: CGPoint? = nil, passing: Bool = false) {
         var list: [ProElement] = []
-        for u in urls { if let e = Self.object(for: u, in: context, slide: slide, name: freeName(u.deletingPathExtension().lastPathComponent), at: point) { list.append(e) } }
+        for u in urls { if let e = Self.object(for: u, in: context, slide: slide, name: freeName(u.deletingPathExtension().lastPathComponent), at: point, passing: passing) { list.append(e) } }
         if !list.isEmpty { insert(list, list.count == 1 ? "Add media" : "Add \(list.count) media") }
     }
-    static func object(for url: URL, in context: AppContext, slide: ProSlide, name: String, at point: CGPoint?) -> ProElement? {
+    static func object(for url: URL, in context: AppContext, slide: ProSlide, name: String, at point: CGPoint?, passing: Bool = false) -> ProElement? {
         guard let kind = UTType(filenameExtension: url.pathExtension), kind.conforms(to: .image) || kind.conforms(to: .audiovisualContent) else { return nil }
-        let home = MediaKeeper.keep(url, in: context.workspace.mediaURL)
-        guard let img = ImageCache.shared.image(home) else { return nil }
+        guard let home = try? context.workspace.home(for: url, passing: passing), let img = ImageCache.shared.image(home) else { return nil }
         let size = kind.conforms(to: .image) ? MediaKeeper.pixels(home) ?? ProSize(Double(img.width), Double(img.height)) : ProSize(Double(img.width), Double(img.height))
         let k = min(1, slide.size.width * 0.8 / size.width, slide.size.height * 0.8 / size.height), w = (size.width * k).rounded(), h = (size.height * k).rounded()
         let c = point ?? CGPoint(x: slide.size.width / 2, y: slide.size.height / 2)
@@ -302,7 +301,7 @@ enum CanvasTool: Equatable { case select, pen, freehand, points(String) }
         } else if let urls = p.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty { insertFiles(urls)
         } else if let img = p.data(forType: .png) ?? p.data(forType: .tiff).flatMap({ NSBitmapImageRep(data: $0)?.representation(using: .png, properties: [:]) }) {
             let u = FileManager.default.temporaryDirectory.appendingPathComponent("Pasted picture \(Int(Date().timeIntervalSince1970)).png")
-            if (try? img.write(to: u)) != nil { insertFiles([u]); try? FileManager.default.removeItem(at: u) }
+            if (try? img.write(to: u)) != nil { insertFiles([u], passing: true); try? FileManager.default.removeItem(at: u) }
         } else if let s = p.string(forType: .string), !s.isEmpty {
             let e = ProElement.text(s, frame: center(slide.size.width * 0.8, slide.size.height * 0.5), name: freeName("Text")); insert([e], "Paste text")
         }
@@ -346,19 +345,6 @@ extension ProPathPoint {
 }
 
 enum MediaKeeper {
-    /// The file inside the media folder: itself, an identical copy that is already there, or a new copy.
-    static func keep(_ url: URL, in folder: URL) -> URL {
-        let fm = FileManager.default, home = folder.standardizedFileURL.path + "/"
-        guard !url.standardizedFileURL.path.hasPrefix(home) else { return url }
-        try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
-        let base = url.deletingPathExtension().lastPathComponent, ext = url.pathExtension
-        for n in 1...999 {
-            let to = folder.appendingPathComponent(n == 1 ? "\(base).\(ext)" : "\(base) \(n).\(ext)")
-            if fm.contentsEqual(atPath: url.path, andPath: to.path) { return to }
-            if !fm.fileExists(atPath: to.path) { do { try fm.copyItem(at: url, to: to); return to } catch { return url } }
-        }
-        return url
-    }
     static func pixels(_ url: URL) -> ProSize? {
         guard let s = CGImageSourceCreateWithURL(url as CFURL, nil), let p = CGImageSourceCopyPropertiesAtIndex(s, 0, nil) as? [CFString: Any], let w = p[kCGImagePropertyPixelWidth] as? Double, let h = p[kCGImagePropertyPixelHeight] as? Double else { return nil }
         let turned = (p[kCGImagePropertyOrientation] as? Int ?? 1) > 4

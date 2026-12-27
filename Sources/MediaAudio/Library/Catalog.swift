@@ -64,7 +64,7 @@ enum StillImages { static func load(_ u: URL) -> CGImage? { ImageCache.shared.im
         let time = i.inPoint, name = "\(u.path)|\(a.changed)|\(a.size)|\(time)"
         let key = SHA256.hash(data: Data(name.utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()
         if let hit = cache.object(forKey: key as NSString) { return hit }
-        await Self.gate.enter(); defer { Self.gate.leave() }
+        await Self.gate.enter(first: true); defer { Self.gate.leave() }
         if Task.isCancelled { return nil }
         let file = folder.appendingPathComponent(key + ".png"), video = i.kind == .video
         let img: CGImage? = await Task.detached(priority: .utility) { () -> CGImage? in
@@ -89,11 +89,11 @@ enum StillImages { static func load(_ u: URL) -> CGImage? { ImageCache.shared.im
         if let img { cache.setObject(img, forKey: key as NSString) }
         return img
     }
-    /// Lets only a few files be read at a time, so opening a large bin does not disturb playback.
+    /// Lets only a few files be read at a time, so opening a large bin does not disturb playback. Thumbnails in view go before details of files further down.
     @MainActor final class Gate {
         private var free: Int, waiting: [CheckedContinuation<Void, Never>] = []
         init(_ n: Int) { free = n }
-        func enter() async { if free > 0 { free -= 1 } else { await withCheckedContinuation { waiting.append($0) } } }
+        func enter(first: Bool = false) async { if free > 0 { free -= 1 } else { await withCheckedContinuation { waiting.insert($0, at: first ? 0 : waiting.count) } } }
         func leave() { if waiting.isEmpty { free += 1 } else { waiting.removeFirst().resume() } }
     }
 }

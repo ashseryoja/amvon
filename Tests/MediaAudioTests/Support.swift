@@ -73,10 +73,9 @@ enum Make {
     var engine: MediaEngine { module.engine! }
     var live: LiveState { context.live }
     var library: MediaLibrary { engine.library }
-    init() {
-        context = AppContext(workspace: Workspace(root: root.appendingPathComponent("workspace")))
+    init(workspace: URL? = nil) {
+        context = AppContext(workspace: Workspace(root: workspace ?? root.appendingPathComponent("workspace")))
         module.activate(context, silent: true, cacheFolder: root.appendingPathComponent("cache"))
-        engine.settings.value.copiesFiles = false
         live.mediaTransition = .init(.dissolve, duration: 0.3)
     }
     deinit { try? FileManager.default.removeItem(at: root) }

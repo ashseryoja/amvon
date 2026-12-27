@@ -59,6 +59,6 @@ import Render
     }
     @Test func settings() async {
         let b = Bench(); b.engine.settings.value.recording.megabits = 12
-        await shoot("settings-audio", 620, 460, AudioSettings(b.engine).padding(24).toggleStyle(.ds)); await shoot("settings-recording", 620, 640, RecordingSettingsPage(b.engine).padding(24).toggleStyle(.ds)); await shoot("settings-media", 620, 260, MediaSettingsPage(settings: b.engine.settings).padding(24).toggleStyle(.ds))
+        await shoot("settings-audio", 620, 460, AudioSettings(b.engine).padding(24).toggleStyle(.ds)); await shoot("settings-recording", 620, 640, RecordingSettingsPage(b.engine).padding(24).toggleStyle(.ds)); await shoot("settings-media", 620, 260, MediaSettingsPage(b.context.workspace, b.engine.settings).padding(24).toggleStyle(.ds))
     }
 }

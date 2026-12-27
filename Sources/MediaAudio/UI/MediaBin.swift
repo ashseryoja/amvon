@@ -102,7 +102,7 @@ struct MediaBin: View {
         HStack(spacing: DS.Space.m) {
             Text(showsInputs ? "Video inputs" : current?.name ?? "All media").font(DS.strong).lineLimit(1).layoutPriority(1)
             Text("\(items.count)").font(DS.small.monospacedDigit()).foregroundStyle(DS.ink3)
-            let lost = store.items.flatMap(\.items).filter(catalog.isMissing).count
+            let lost = store.items.filter { !$0.isAudio }.flatMap(\.items).filter(catalog.isMissing).count
             if lost > 0, !showsInputs { Button { engine.locateAll() } label: { Label("\(lost) missing", systemImage: "questionmark.folder").font(DS.small).foregroundStyle(DS.bad) }.buttonStyle(.plain).help("Search a folder for missing files") }
             Spacer(minLength: DS.Space.m)
             HStack(spacing: DS.Space.s) {

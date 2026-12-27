@@ -60,6 +60,8 @@ struct Notice: Identifiable, Equatable {
         outputs.$outputs.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in self?.deviceListChanged() }.store(in: &bag)
         NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification).sink { [weak self] _ in MainActor.assumeIsolated { guard let self else { return }; self.catalog.refresh(self.library.all.flatMap(\.items)) } }.store(in: &bag)
         NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification).sink { [weak self] _ in MainActor.assumeIsolated { self?.finishBeforeQuit() } }.store(in: &bag)
+        // An import adds hundreds of files at once; the count of missing ones covers them all, not only those scrolled into view.
+        c.workspace.media.$items.debounce(for: .milliseconds(200), scheduler: DispatchQueue.main).sink { [weak self] l in MainActor.assumeIsolated { l.flatMap(\.items).forEach { self?.catalog.want($0) } } }.store(in: &bag)
         recorder.onError = { [weak self] in self?.post($0) }
         recorder.beforeFrame = { [weak self] in self?.frame($0) }
         clock.onFrame = { [weak self] in self?.frame($0) }; clock.onTick = { [weak self] in self?.tick($0) }

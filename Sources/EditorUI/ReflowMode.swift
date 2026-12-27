@@ -178,7 +178,7 @@ private struct ReflowRow: View {
                         if row.boxes.count > 1, !b.name.isEmpty { Text(b.name).font(DS.caption).foregroundStyle(DS.ink4) }
                         PlainEditor(label: "Slide \(row.number)\(b.name.isEmpty ? "" : ", \(b.name)")", text: b.text, size: i == 0 ? size : max(12, size - 2), color: i == 0 ? DS.ink : DS.ink3, minLines: 1, focus: model.goes.flatMap { $0.row == row.id && $0.box == b.id ? $0.at : nil },
                                     changed: { model.type(row.id, b.id, $0) }, leaves: { model.leave($0, row.id, b.id, $1) },
-                                    focused: { on in if on { DispatchQueue.main.async { if model.goes?.row == row.id { model.goes = nil } } } }, moved: { model.moved(row.id, b.id, $0.location) }, pasted: { model.paste($0, row.id, b.id, $1) }, undo: { model.undo })
+                                    focused: { on in if on { DispatchQueue.main.async { if model.goes?.row == row.id, model.goes?.box == b.id { model.goes = nil } } } }, moved: { model.moved(row.id, b.id, $0.location) }, pasted: { model.paste($0, row.id, b.id, $1) }, undo: { model.undo })
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }.contentShape(.rect).contextMenu { menu }

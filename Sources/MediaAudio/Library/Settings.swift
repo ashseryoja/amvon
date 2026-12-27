@@ -16,7 +16,7 @@ struct MediaSettings: Codable, Equatable {
     var masterVolume = 1.0, outputDevice: String?, jump = 15.0
     /// Seconds: from one track into the next, at a track's start from silence, and when audio is cleared.
     var crossfade = 2.0, fadeIn = 0.0, fadeOut = 1.5
-    var copiesFiles = true, importScaling = MediaScaling.fill, importPlayback = PlaybackMode.loop, importForeground = false, audioPlayback = PlaybackMode.next
+    var importScaling = MediaScaling.fill, importPlayback = PlaybackMode.loop, importForeground = false, audioPlayback = PlaybackMode.next
     var transition = Core.Transition(.dissolve, duration: 1)
     var thumbnailWidth = 132.0, showsList = false
     var recording = RecordingSettings()
@@ -26,7 +26,7 @@ struct MediaSettings: Codable, Equatable {
         func v<T: Decodable>(_ k: CodingKeys, _ or: T) throws -> T { try c.decodeIfPresent(T.self, forKey: k) ?? or }
         masterVolume = try v(.masterVolume, n.masterVolume); outputDevice = try c.decodeIfPresent(String.self, forKey: .outputDevice); jump = try v(.jump, n.jump)
         crossfade = try v(.crossfade, n.crossfade); fadeIn = try v(.fadeIn, n.fadeIn); fadeOut = try v(.fadeOut, n.fadeOut)
-        copiesFiles = try v(.copiesFiles, n.copiesFiles); importScaling = try v(.importScaling, n.importScaling); importPlayback = try v(.importPlayback, n.importPlayback)
+        importScaling = try v(.importScaling, n.importScaling); importPlayback = try v(.importPlayback, n.importPlayback)
         importForeground = try v(.importForeground, n.importForeground); audioPlayback = try v(.audioPlayback, n.audioPlayback); transition = try v(.transition, n.transition)
         thumbnailWidth = try v(.thumbnailWidth, n.thumbnailWidth); showsList = try v(.showsList, n.showsList); recording = try v(.recording, n.recording)
     }

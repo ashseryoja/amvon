@@ -92,7 +92,7 @@ public enum Backups {
         public var differs: Bool { !missing.isEmpty || !changed.isEmpty }
     }
     static let settings: [String: (String, String)] = ["playlists": ("Playlists", "list.bullet"), "media": ("Media bin", "photo.stack"), "timers": ("Timers", "timer"), "messages": ("Messages", "text.bubble"), "props": ("Props", "square.on.square"), "macros": ("Macros", "bolt"), "masks": ("Masks", "theatermasks"),
-        "external-libraries": ("Linked libraries", "externaldrive"), "clear-groups": ("Clear groups", "xmark.circle"), "screens": ("Screens", "display.2"), "looks": ("Looks", "square.grid.3x3"), "stage-layouts": ("Stage layouts", "person.wave.2"), "groups": ("Group names", "tag"), "labels": ("Slide labels", "bookmark"), "bibles": ("List of Bibles", "book.closed"), "interchange": ("Import and backup settings", "arrow.left.arrow.right")]
+        "external-libraries": ("Linked libraries", "externaldrive"), "clear-groups": ("Clear groups", "xmark.circle"), "screens": ("Screens", "display.2"), "looks": ("Looks", "square.grid.3x3"), "stage-layouts": ("Stage layouts", "person.wave.2"), "groups": ("Group names", "tag"), "labels": ("Slide labels", "bookmark"), "bibles": ("List of Bibles", "book.closed"), "interchange": ("Import and backup settings", "arrow.left.arrow.right"), "media-rules": ("Added files", "photo.on.rectangle")]
     /// Settings files name the same thing with different words, so the content is compared, not the bytes.
     static func localised(_ d: Data, from old: String, to new: String) -> Data {
         guard old != new, let s = String(data: d, encoding: .utf8) else { return d }
@@ -246,7 +246,7 @@ public enum Backups {
             let ok = try put(ws.looks)
             if !ws.looks.items.contains(where: { $0.id == context.live.lookID }) { context.live.lookID = ws.looks.items.first?.id }
             return ok
-        case "groups": return try put(ws.groupColors); case "labels": return try put(ws.slideLabels); case "bibles": return try put(shelf.list); case "interchange": return try put(settings)
+        case "groups": return try put(ws.groupColors); case "labels": return try put(ws.slideLabels); case "bibles": return try put(shelf.list); case "interchange": return try put(settings); case "media-rules": return try put(ws.mediaRules)
         default: return false
         }
     }

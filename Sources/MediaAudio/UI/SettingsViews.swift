@@ -26,11 +26,13 @@ struct AudioSettings: View {
     }
 }
 struct MediaSettingsPage: View {
-    @ObservedObject var settings: SettingsBox
+    let workspace: Workspace
+    @ObservedObject var settings: SettingsBox; @ObservedObject var rules: Store<MediaRules>
+    init(_ w: Workspace, _ s: SettingsBox) { workspace = w; settings = s; rules = w.mediaRules }
     var body: some View {
         VStack(spacing: DS.Space.s) {
-            SectionLabel("Files added to the media bin")
-            Toggle("Copy files into the workspace", isOn: $settings.value.copiesFiles).frame(minHeight: DS.Height.control).help("Files keep working when the original is moved or a drive is unplugged. On the same disk copies take no extra space.")
+            SectionLabel("Added files")
+            Toggle("Copy added files into the workspace", isOn: Binding { workspace.copiesMedia } set: { workspace.copiesMedia = $0 }).frame(minHeight: DS.Height.control).help("Off: files play from where they are, and nothing is copied. On: added files are copied into the workspace and keep working when the original is moved or a drive is unplugged.")
             Field("Scaling") { Choice("Scaling", $settings.value.importScaling, MediaScaling.allCases.map { ($0, $0.title) }) }
             Field("Videos at the end") { Choice("Videos at the end", $settings.value.importPlayback, PlaybackMode.allCases.map { ($0, $0.title) }) }
             Field("Shown") { Segments($settings.value.importForeground, [.init(false, "Behind words"), .init(true, "Instead of words")]) }

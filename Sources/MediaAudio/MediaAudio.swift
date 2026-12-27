@@ -23,7 +23,7 @@ import ProFormat
         ui.add(.tool, id: "audio", title: "Audio", symbol: "music.note", order: 10) { AudioBin(e, audio) }
         ui.add(.window, id: "media-inspector", title: "Media inspector", symbol: "slider.horizontal.below.rectangle", order: 60) { MediaInspector(e) }
         ui.add(.settings, id: "audio", title: "Audio", symbol: "speaker.wave.2", order: 30) { AudioSettings(e) }
-        ui.add(.settings, id: "media", title: "Media", symbol: "photo.on.rectangle", order: 31) { MediaSettingsPage(settings: e.settings) }
+        ui.add(.settings, id: "media", title: "Media", symbol: "photo.on.rectangle", order: 31) { MediaSettingsPage(context.workspace, e.settings) }
         ui.add(.settings, id: "recording", title: "Recording", symbol: "record.circle", order: 32) { RecordingSettingsPage(e) }
 
         let left = String(UnicodeScalar(NSLeftArrowFunctionKey)!), right = String(UnicodeScalar(NSRightArrowFunctionKey)!), v: NSEvent.ModifierFlags = [.command, .option], a: NSEvent.ModifierFlags = [.command, .option, .shift]

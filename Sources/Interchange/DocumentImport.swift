@@ -110,20 +110,26 @@ public enum PictureImport {
         page.draw(with: .cropBox, to: c)
         return c.makeImage()
     }
-    /// One slide per picture, in the order given.
-    public static func pictures(_ urls: [URL], title: String, builder: DeckBuilder, fills: Bool, mediaFolder: URL, progress: (Progress) -> Void = { _ in }) throws -> (ProPresentation, skipped: [String]) {
+    /// One slide per picture, in the order given. Slides link to the pictures where they are, unless `copies` is on.
+    public static func pictures(_ urls: [URL], title: String, builder: DeckBuilder, fills: Bool, mediaFolder: URL, copies: Bool = false, progress: (Progress) -> Void = { _ in }) throws -> (ProPresentation, skipped: [String]) {
         var skipped: [String] = []
-        let p = try Staged.write(to: mediaFolder, named: FileName.safe(title)) { folder, final in
+        func deck(_ home: (URL) throws -> URL) throws -> ProPresentation {
             var cues: [ProCue] = []
             for (i, u) in urls.enumerated() {
-                progress(Progress("Copying pictures", i, urls.count))
+                progress(Progress(copies ? "Copying pictures" : "Reading pictures", i, urls.count))
                 guard let size = MediaSearch.pictureSize(u) else { skipped.append(u.lastPathComponent); continue }
-                let t = FileName.free(folder, u.deletingPathExtension().lastPathComponent, u.pathExtension)
-                try FileManager.default.copyItem(at: u, to: t)
-                cues.append(builder.cue(elements: [builder.picture(final.appendingPathComponent(t.lastPathComponent), pixels: size, fills: fills)], background: .black, name: u.deletingPathExtension().lastPathComponent, themed: false))
+                cues.append(builder.cue(elements: [builder.picture(try home(u), pixels: size, fills: fills)], background: .black, name: u.deletingPathExtension().lastPathComponent, themed: false))
             }
             guard !cues.isEmpty else { throw ImportError.unreadable(urls.first?.lastPathComponent ?? title) }
             return builder.presentation(title, sections: [("Pictures", cues)])
+        }
+        guard copies else { return (try deck { Workspace.isPassing($0) ? try Workspace.copy($0, into: mediaFolder) : $0.standardizedFileURL }, skipped) }
+        let p = try Staged.write(to: mediaFolder, named: FileName.safe(title)) { folder, final in
+            try deck { u in
+                let t = FileName.free(folder, u.deletingPathExtension().lastPathComponent, u.pathExtension)
+                try FileManager.default.copyItem(at: u, to: t)
+                return final.appendingPathComponent(t.lastPathComponent)
+            }
         }
         return (p, skipped)
     }

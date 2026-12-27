@@ -71,9 +71,9 @@ import ProFormat
                 case .picture:
                     // All pictures together make one presentation, in the place of the first one.
                     guard !pictures.isEmpty else { continue }
-                    let all = pictures, fills = o.fills; pictures = []
+                    let all = pictures, fills = o.fills, copies = ws.copiesMedia; pictures = []
                     let name = all.count == 1 ? title : u.deletingLastPathComponent().lastPathComponent
-                    let r = try await offMain { try PictureImport.pictures(all, title: name, builder: builder, fills: fills, mediaFolder: media, progress: progress) }
+                    let r = try await offMain { try PictureImport.pictures(all, title: name, builder: builder, fills: fills, mediaFolder: media, copies: copies, progress: progress) }
                     try add(r.0, from: u); r.skipped.forEach { report.add(.failed, $0, "Not a picture Amvon can read.") }
                 case .presentation:
                     let data = try Data(contentsOf: u), p = try ProPresentation(data: data)

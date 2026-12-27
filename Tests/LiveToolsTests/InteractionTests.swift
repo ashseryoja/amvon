@@ -80,11 +80,6 @@ import ProFormat
         #expect(c.live.messages.isEmpty); #expect(c.live.timerText[spec.id] == "0:00"); let end = try #require(seen.last { $0.0 == "0:00" }); #expect(end.1 >= 1 && end.1 < 1.25)
         #expect(t.engine.run(spec.id).phase == .finished)
     }
-    @Test func keepsPicturesOnce() throws {
-        let fm = FileManager.default, a = fm.temporaryDirectory.appendingPathComponent("amvon-\(UUID())"), media = a.appendingPathComponent("Media"), one = a.appendingPathComponent("one/logo.png"), two = a.appendingPathComponent("two/logo.png"); defer { try? fm.removeItem(at: a) }
-        for u in [media, one.deletingLastPathComponent(), two.deletingLastPathComponent()] { try fm.createDirectory(at: u, withIntermediateDirectories: true) }; try Data([1]).write(to: one); try Data([2]).write(to: two)
-        #expect(Pictures.keep(one, in: media).lastPathComponent == "logo.png"); #expect(Pictures.keep(one, in: media).lastPathComponent == "logo.png"); let k = Pictures.keep(two, in: media); #expect(k.lastPathComponent == "logo 2.png"); #expect(Pictures.keep(k, in: media).lastPathComponent == "logo 2.png"); #expect(try fm.contentsOfDirectory(atPath: media.path).count == 2)
-    }
     @Test func readsTimesOfDay() {
         for (s, v) in [("10:00", 36_000.0), ("7:30 pm", 70_200), ("12 am", 0), ("12:15 PM", 44_100), ("19", 68_400), ("24:00", 0), ("23:59:59", 86_399)] { #expect(TimeOfDay.parse(s) == v, "\(s)") }
         for s in ["", "25:00", "10:60", "13 pm", "0 am", "24:01", "ten", "-1:00", "1:2:3:4"] { #expect(TimeOfDay.parse(s) == nil, "\(s)") }

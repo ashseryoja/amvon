@@ -101,8 +101,20 @@ import Core
         let r = b.library.resolved(old); #expect(r.settings.effects.sepia == 1 && r.isForeground)
         #expect(b.library.resolved(MediaItem(name: "ding", path: "/x/ding.wav", kind: .audio)).playback == .stop, "a sound that belongs to a slide plays once")
     }
+    @Test func addedFilesStayWhereTheyAre() async throws {
+        let b = Bench(), u = b.file("from/loop.png"); try FileManager.default.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true); Make.picture(u, .red)
+        #expect(!b.context.workspace.copiesMedia, "links are the rule until the user asks for copies")
+        await b.library.add([u], to: nil)
+        let i = try #require(b.library.all.flatMap(\.items).first { $0.name == "loop" })
+        #expect(i.path == u.path); #expect(try FileManager.default.contentsOfDirectory(atPath: b.context.workspace.mediaURL.path).isEmpty)
+    }
+    @Test func missingFilesAreCountedWithoutBeingSeen() async throws {
+        let b = Bench(), u = b.file("here.png"); Make.picture(u, .red)
+        b.bin([b.item(u, .image)] + (0..<40).map { b.item(b.file("gone \($0).mp4")) })
+        #expect(await soon { b.context.workspace.media.items.flatMap(\.items).filter(b.engine.catalog.isMissing).count == 40 })
+    }
     @Test func importSortsCopiesAndSkips() async throws {
-        let b = Bench(); b.engine.settings.value.copiesFiles = true
+        let b = Bench(); b.context.workspace.copiesMedia = true
         let from = b.file("from"), sub = from.appendingPathComponent("sub"); try FileManager.default.createDirectory(at: sub, withIntermediateDirectories: true)
         Make.picture(from.appendingPathComponent("a.png"), .red); Make.picture(sub.appendingPathComponent("a.png"), .blue); try Make.tone(from.appendingPathComponent("t.wav"), seconds: 0.2)
         try Data("hello".utf8).write(to: from.appendingPathComponent("notes.txt"))
