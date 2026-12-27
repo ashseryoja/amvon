@@ -103,7 +103,7 @@ public struct LiveMedia: Equatable { public var item: MediaItem; public var stam
         for r in 0...2 { for a in actions where rank(a) == r { a.commands(in: context).forEach { run($0) } } }
         if var slide = cue.slide {
             // A slide without its own transition uses the presentation's.
-            if slide.raw.at(5, 3)?.bool(2) != true, let t = doc.content.raw.message(18), t.message(3)?.bool(2) == true { slide.raw.set(5, message: t) }
+            if !ProAction.setsTransition(slide.raw.message(5)), let t = doc.content.raw.message(18), ProAction.setsTransition(t) { slide.raw.set(5, message: t) }
             let next = seq[(i + 1)...].first { $0.cue.isEnabled }?.cue.slide
             let l = LiveSlide(document: doc.url, cueID: cue.id, slide: slide, groupName: seq[i].group.name, index: i, total: seq.count, next: next)
             if asAnnouncement { context.live.announcement = l } else { context.live.slide = l }

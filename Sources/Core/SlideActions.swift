@@ -68,6 +68,11 @@ public extension ProAction {
         get { raw.message(3).map { ProLabel($0.string(2) ?? "", color: $0.message(3).map(ProColor.init(raw:))) } }
         set { raw.set(3, message: newValue.map { l in var m = WireMessage(); m.set(2, string: l.text); m.set(3, message: l.color?.raw); return m }) }
     }
+    /// A stored transition counts when its effect is switched on. A cut is always stored as switched off, and counts too.
+    static func setsTransition(_ record: WireMessage?) -> Bool {
+        guard let effect = record?.message(3) else { return false }
+        return effect.bool(2) || effect.string(4)?.uppercased() == "AB29D07B-E9E2-4E0A-93BD-AD3EA58120FA"
+    }
     /// What a look, timer, prop, message, macro or clear group action points at.
     var reference: ProReference? {
         let path: [Int]? = switch kind { case .look: [37, 1]; case .timer: [25, 4]; case .prop: [28, 3]; case .message: [30, 1]; case .macro: [40, 1]; case .clearGroup: [41, 1]; default: nil }
