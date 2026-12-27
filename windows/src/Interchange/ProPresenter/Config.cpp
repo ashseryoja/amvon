@@ -258,7 +258,7 @@ static QList<Command> commands(const ProAction &a, const MediaOf &media)
     if (!a.isEnabled()) return {};
     const auto &r = a.raw;
     using T = Command::TimerCommand;
-    auto target = [&](int first, int second) { return known(part(r.message(first), second)); };
+    auto target = [&](int first, int second) { return known(r.at({first, second, 1})); };
     switch (a.typeCode()) {
     case 1: {
         QList<Command> l;
