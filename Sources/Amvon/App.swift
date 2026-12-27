@@ -28,6 +28,7 @@ import Interchange
 // Options for development and tests:
 //   AMVON_WORKSPACE=<folder>   use another workspace instead of the user's
 //   --mode <id>                start in this mode;  --window <id>  also open this window ("settings" for settings)
+//   --gallery                  sample content instead of the modules: the design reference
 //   --snapshot <file.png>      draw the front window to a picture and quit; nothing appears on outputs
 let arguments = CommandLine.arguments
 func option(_ n: String) -> String? { arguments.firstIndex(of: n).flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil } }
@@ -64,7 +65,7 @@ func option(_ n: String) -> String? { arguments.firstIndex(of: n).flatMap { argu
 
     func applicationDidFinishLaunching(_ n: Notification) {
         context.ui.openWindow = { [weak self] in self?.open($0) }
-        modules.forEach { $0.activate(context) }
+        if arguments.contains("--gallery") { Gallery.install(context.ui) } else { modules.forEach { $0.activate(context) } }
         if let m = option("--mode") { context.ui.mode = m }
         let w = make("main", "Amvon", CGSize(width: 1440, height: 860), Shell(context))
         w.setFrameAutosaveName(option("--snapshot") == nil ? "Main" : "")
@@ -81,8 +82,8 @@ func option(_ n: String) -> String? { arguments.firstIndex(of: n).flatMap { argu
         ws.playlists.save(); ws.media.save(); ws.timers.save(); ws.messages.save(); ws.props.save(); ws.macros.save(); ws.clearGroups.save(); ws.screens.save(); ws.looks.save(); ws.masks.save(); ws.stageLayouts.save(); ws.groupColors.save(); ws.slideLabels.save(); ws.externalLibraries.save()
     }
     func make<V: View>(_ id: String, _ title: String, _ size: CGSize, _ view: V) -> NSWindow {
-        let w = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-        w.title = title; w.isReleasedWhenClosed = false; w.appearance = NSAppearance(named: .darkAqua); w.contentView = NSHostingView(rootView: view); w.setContentSize(size); w.center()
+        let w = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+        w.title = title; w.titlebarAppearsTransparent = true; w.titleVisibility = .hidden; w.backgroundColor = .black; w.isMovableByWindowBackground = false; w.isReleasedWhenClosed = false; w.appearance = NSAppearance(named: .darkAqua); w.contentView = NSHostingView(rootView: view); w.setContentSize(size); w.center()
         windows[id] = w
         return w
     }
@@ -90,7 +91,7 @@ func option(_ n: String) -> String? { arguments.firstIndex(of: n).flatMap { argu
         if let w = windows[id] { w.makeKeyAndOrderFront(nil); return }
         if id == "settings" { make(id, "Settings", CGSize(width: 860, height: 600), SettingsRoot(context: context)).makeKeyAndOrderFront(nil); return }
         guard let e = context.ui.entries(.window).first(where: { $0.id == id }) else { return }
-        make(id, e.title, CGSize(width: 980, height: 660), e.view()).makeKeyAndOrderFront(nil)
+        make(id, e.title, CGSize(width: 1000, height: 680), WindowRoot(title: e.title, content: e.view())).makeKeyAndOrderFront(nil)
     }
     func snapshot(_ path: String) {
         let w = option("--window").flatMap { windows[$0] } ?? windows["main"]!

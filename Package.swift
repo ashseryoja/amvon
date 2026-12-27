@@ -15,7 +15,7 @@ let package = Package(
     targets: [
         .target(name: "ProFormat"),
         .target(name: "Core", dependencies: ["ProFormat"]),
-        .target(name: "Render", dependencies: ["Core"]),
+        .target(name: "Render", dependencies: ["Core"], resources: [.copy("Resources")]),
     ] + features.map { .target(name: $0, dependencies: ["Core", "Render", "ProFormat"]) } + [
         .executableTarget(name: "Amvon", dependencies: ["Core", "Render"] + features.map { .init(stringLiteral: $0) }),
         .testTarget(name: "ProFormatTests", dependencies: ["ProFormat"]),

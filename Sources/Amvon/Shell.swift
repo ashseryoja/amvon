@@ -2,58 +2,103 @@ import SwiftUI
 import Core
 import Render
 
-enum Palette {
-    static let window = Color(red: 0.075, green: 0.086, blue: 0.11), panel = Color(red: 0.105, green: 0.12, blue: 0.15), line = Color.white.opacity(0.07)
-    static let accent = Color(red: 0.13, green: 0.72, blue: 0.65), live = Color(red: 0.95, green: 0.33, blue: 0.31)
-}
-
 /// Lays out whatever the modules registered. It knows nothing about any single feature.
+/// Modules draw their content only: the shell gives each one its floating panel.
 struct Shell: View {
     let context: AppContext
     @ObservedObject var ui: UIRegistry
     @ObservedObject var live: LiveState
+    @AppStorage("sidebarWidth") private var sidebar = 248.0
+    @AppStorage("toolsWidth") private var tools = 328.0
+    @AppStorage("bottomHeight") private var bottom = 216.0
+    @Environment(\.accessibilityReduceMotion) private var still
     init(_ c: AppContext) { context = c; ui = c.ui; live = c.live }
+
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                Picker("", selection: $ui.mode) { ForEach(ui.entries(.mode)) { Label($0.title, systemImage: $0.symbol).tag($0.id) } }.pickerStyle(.segmented).labelsHidden().fixedSize()
-                ForEach(ui.entries(.toolbar)) { $0.view() }
-                Spacer()
-                ForEach(ui.entries(.window)) { w in Button { ui.openWindow(w.id) } label: { Label(w.title, systemImage: w.symbol) }.help(w.title) }.labelStyle(.iconOnly)
-                Air(title: "Audience", on: $live.audienceEnabled); Air(title: "Stage", on: $live.stageEnabled)
-            }.padding(.horizontal, 12).padding(.vertical, 8).background(Palette.panel)
-            Palette.line.frame(height: 1)
-            HSplitView {
-                if ui.mode == "show", !ui.entries(.sidebar).isEmpty { VSplitView { ForEach(ui.entries(.sidebar)) { $0.view().frame(minHeight: 120) } }.frame(minWidth: 200, idealWidth: 250, maxWidth: 380).background(Palette.panel) }
-                VSplitView {
-                    Group { if let m = ui.entries(.mode).first(where: { $0.id == ui.mode }) { m.view().id(m.id) } else { ContentUnavailableView("No modules loaded", systemImage: "square.dashed") } }
-                        .frame(minWidth: 480, maxWidth: .infinity, minHeight: 260, maxHeight: .infinity)
-                    if ui.mode == "show" { ForEach(ui.entries(.bottom)) { $0.view().frame(minHeight: 120, idealHeight: 220) } }
+            bar
+            HStack(spacing: 0) {
+                let show = ui.mode == "show"
+                if show, !ui.entries(.sidebar).isEmpty {
+                    VStack(spacing: 8) { ForEach(ui.entries(.sidebar)) { $0.view().frame(maxWidth: .infinity, maxHeight: .infinity).dsPanel() } }.frame(width: sidebar)
+                    ResizeGap($sidebar, in: 190...420)
                 }
-                if ui.mode == "show" {
-                    VStack(spacing: 0) {
-                        ForEach(ui.entries(.preview)) { $0.view() }
-                        ForEach(ui.entries(.transport)) { $0.view() }
-                        let tools = ui.entries(.tool)
-                        HStack(spacing: 2) { ForEach(tools) { t in
-                            Button { ui.tool = t.id } label: { Image(systemName: t.symbol).frame(maxWidth: .infinity, minHeight: 26).background((ui.tool ?? tools.first?.id) == t.id ? Palette.accent.opacity(0.25) : .clear, in: .rect(cornerRadius: 6)).contentShape(.rect) }.buttonStyle(.plain).help(t.title).accessibilityLabel(t.title)
-                        } }.padding(6)
-                        if let t = tools.first(where: { $0.id == ui.tool }) ?? tools.first { t.view().frame(maxHeight: .infinity) } else { Spacer() }
-                    }.frame(minWidth: 280, idealWidth: 330, maxWidth: 460).background(Palette.panel)
+                VStack(spacing: 0) {
+                    Group {
+                        if let m = ui.entries(.mode).first(where: { $0.id == ui.mode }) { m.view().id(m.id) } else { EmptyState("square.dashed", "Nothing here yet", hint: "No module provides this view.") }
+                    }.frame(maxWidth: .infinity, maxHeight: .infinity).dsPanel()
+                    if show, !ui.entries(.bottom).isEmpty {
+                        ResizeGap($bottom, in: 120...460, vertical: false, inverted: true)
+                        HStack(spacing: 8) { ForEach(ui.entries(.bottom)) { $0.view().frame(maxWidth: .infinity, maxHeight: .infinity).dsPanel() } }.frame(height: bottom)
+                    }
+                }.frame(minWidth: 420)
+                if show, !(ui.entries(.preview) + ui.entries(.transport) + ui.entries(.tool)).isEmpty {
+                    ResizeGap($tools, in: 280...520, inverted: true)
+                    VStack(spacing: 8) {
+                        ForEach(ui.entries(.preview)) { $0.view().frame(maxWidth: .infinity).dsPanel() }
+                        ForEach(ui.entries(.transport)) { $0.view().frame(maxWidth: .infinity).dsPanel() }
+                        toolPanel
+                    }.frame(width: tools)
                 }
-            }
-        }.background(Palette.window).tint(Palette.accent).preferredColorScheme(.dark)
+            }.padding([.horizontal, .bottom], 8)
+        }.background(Ground()).ignoresSafeArea().tint(.white).foregroundStyle(DS.ink).font(DS.body).preferredColorScheme(.dark)
+            .animation(still ? nil : DS.Motion.base, value: ui.mode)
+    }
+    private var bar: some View {
+        HStack(spacing: DS.Space.m) {
+            Color.clear.frame(width: 68, height: 1) // window buttons
+            if ui.entries(.mode).count > 1 { Segments($ui.mode, ui.entries(.mode).map { .init($0.id, $0.title, symbol: $0.symbol) }) }
+            ForEach(ui.entries(.toolbar)) { $0.view() }
+            Spacer(minLength: DS.Space.m)
+            ForEach(ui.entries(.window)) { w in IconButton(w.symbol, w.title) { ui.openWindow(w.id) } }
+            IconButton("gearshape", "Settings") { ui.openWindow("settings") }
+            Hairline(vertical: true).frame(height: 18)
+            Air(title: "Audience", on: $live.audienceEnabled); Air(title: "Stage", on: $live.stageEnabled)
+        }.padding(.trailing, DS.Space.l).frame(height: 48)
+    }
+    @ViewBuilder private var toolPanel: some View {
+        let all = ui.entries(.tool)
+        if let current = all.first(where: { $0.id == ui.tool }) ?? all.first {
+            VStack(spacing: 0) {
+                HStack(spacing: 2) { ForEach(all) { t in IconButton(t.symbol, t.title, active: t.id == current.id) { ui.tool = t.id }; if t.id != all.last?.id { Spacer(minLength: 0) } } }.padding(DS.Space.s)
+                Hairline()
+                current.view().id(current.id).frame(maxWidth: .infinity, maxHeight: .infinity)
+            }.dsPanel()
+        } else { Spacer(minLength: 0) }
     }
 }
+/// Output switch. Red means people can see it.
 struct Air: View {
     let title: String; @Binding var on: Bool
-    var body: some View { Toggle(isOn: $on) { Label(title, systemImage: on ? "dot.radiowaves.left.and.right" : "circle.slash") }.toggleStyle(.button).tint(Palette.live).help(on ? "Turn \(title) output off" : "Turn \(title) output on") }
+    var body: some View {
+        Button { on.toggle() } label: { HStack(spacing: 7) { Circle().fill(on ? .white : DS.ink4).frame(width: 7, height: 7); Text(title) } }
+            .buttonStyle(.ds(on ? .live : .outline)).help(on ? "\(title) output is on. Click to turn it off." : "Turn \(title) output on").accessibilityValue(on ? "On" : "Off")
+    }
 }
 struct SettingsRoot: View {
     let context: AppContext; @State private var selected: String?
     var body: some View {
-        let all = context.ui.entries(.settings)
-        NavigationSplitView { List(all, selection: $selected) { Label($0.title, systemImage: $0.symbol).tag($0.id) } } detail: { if let e = all.first(where: { $0.id == selected }) ?? all.first { ScrollView { e.view().padding(20).frame(maxWidth: .infinity, alignment: .leading) } } }
-            .frame(minWidth: 720, minHeight: 480).preferredColorScheme(.dark)
+        let all = context.ui.entries(.settings), current = all.first { $0.id == selected } ?? all.first
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Settings").font(DS.display(17)).padding(.horizontal, DS.Space.m).padding(.bottom, DS.Space.m)
+                ForEach(all) { e in Button { selected = e.id } label: { Label(e.title, systemImage: e.symbol).dsRow(selected: e.id == current?.id) }.buttonStyle(.plain) }
+                Spacer()
+            }.padding(DS.Space.m).frame(width: 210).dsPanel()
+            Group {
+                if let current { ScrollView { VStack(alignment: .leading, spacing: DS.Space.xl) { Text(current.title).font(DS.display(17)); current.view() }.padding(DS.Space.xxl).frame(maxWidth: 680, alignment: .leading).frame(maxWidth: .infinity) }.id(current.id) }
+                else { EmptyState("gearshape", "No settings", hint: "Modules add their pages here.") }
+            }.frame(maxWidth: .infinity, maxHeight: .infinity).dsPanel()
+        }.padding(8).padding(.top, 28).background(Ground()).ignoresSafeArea().tint(.white).foregroundStyle(DS.ink).font(DS.body).toggleStyle(.ds).preferredColorScheme(.dark)
+    }
+}
+/// Frame for windows opened by modules: black ground, title in serif, content in one panel.
+struct WindowRoot: View {
+    let title: String, content: AnyView
+    var body: some View {
+        VStack(spacing: 0) {
+            Text(title).font(DS.display(13)).frame(maxWidth: .infinity).frame(height: 40)
+            content.frame(maxWidth: .infinity, maxHeight: .infinity).dsPanel().padding([.horizontal, .bottom], 8)
+        }.background(Ground()).ignoresSafeArea().tint(.white).foregroundStyle(DS.ink).font(DS.body).preferredColorScheme(.dark)
     }
 }

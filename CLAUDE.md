@@ -15,7 +15,7 @@ Native Mac app for running slides, lyrics and media live. Same capabilities and 
 - Always use this script: it picks the SDK and lets two builds run at a time on this Mac.
 - Full Xcode is not installed: no xcodebuild, no Metal shader compiler (use Core Image / Core Animation), no XCTest (use Swift Testing).
 - Look at your interface without touching the user's screen:
-  `AMVON_WORKSPACE=<temp folder> .build-only/<Module>/debug/Amvon --mode show --window <id> --snapshot out.png`, then read the PNG. Never use the real workspace while developing. Video layers do not appear in snapshots.
+  `AMVON_WORKSPACE=<temp folder> .build-only/<Module>/debug/Amvon --mode show --window <id> --snapshot out.png`, then read the PNG. Shorter: `AMVON_ONLY=<Module> scripts/snap <temp folder> <name> --mode show`. Never use the real workspace while developing. Video layers do not appear in snapshots.
 
 ## Architecture
 - `ProFormat` file format · `Core` models, `Workspace` stores, `PresentationDocument`, `LiveState`, `CommandCenter`, `UIRegistry` · `Render` drawing, theming, `OutputView` · `Amvon` app shell.
@@ -42,4 +42,4 @@ Native Mac app for running slides, lyrics and media live. Same capabilities and 
 - Put temporary files outside the repo.
 
 ## Interface
-Dark, calm, dense enough for live use: `Palette` colours in the shell, teal accent, red only for what is on air. Every action reachable by keyboard or menu, tooltips and accessibility labels on icon buttons, empty states that say what to do next. English wording, sentence case.
+`docs/DESIGN.md` is binding for every view: black, minimal, glassy, white accent, red only for what is on air. Use the `DS` names and pieces from `Sources/Render/Design.swift`. Every action reachable by keyboard or menu, tooltips and accessibility labels on icon buttons, empty states that say what to do next. English wording, sentence case.
