@@ -135,3 +135,11 @@ import Core
         #expect(await c.thumbnail(b.item(bad)) == nil)
     }
 }
+
+@MainActor @Test func aFileTheAppMayNotReadIsNamedAsSuch() throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("amvon-closed-\(UUID().uuidString)"), file = dir.appendingPathComponent("a.png")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true); defer { try? FileManager.default.removeItem(at: dir) }
+    try Data([1, 2, 3]).write(to: file); #expect(!MediaCatalog.isForbidden(file))
+    try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file.path); #expect(MediaCatalog.isForbidden(file))
+    #expect(!MediaCatalog.isForbidden(dir.appendingPathComponent("none.png")))
+}

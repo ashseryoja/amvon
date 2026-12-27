@@ -88,7 +88,7 @@ struct AudioBin: View {
             }.frame(width: 20)
             Text(i.name).lineLimit(1).truncationMode(.middle).foregroundStyle(on ? DS.ink : DS.ink2)
             Spacer(minLength: 0)
-            if let p = info?.problem { Image(systemName: "exclamationmark.triangle").font(DS.caption).foregroundStyle(DS.bad).help(p == .missing ? "The file is missing" : "The file cannot be played") }
+            if let p = info?.problem { Image(systemName: "exclamationmark.triangle").font(DS.caption).foregroundStyle(DS.bad).help(p.text) }
             if i.playback != .next { Image(systemName: i.playback == .loop ? "repeat.1" : i.playback.symbol).font(DS.caption).foregroundStyle(DS.ink4).help(i.playback.title) }
             Text(clockText(info?.duration.map { i.playingTime(of: $0) })).font(DS.small.monospacedDigit()).foregroundStyle(DS.ink3)
         }.dsRow(selected: model.selection.contains(i.id) || on)

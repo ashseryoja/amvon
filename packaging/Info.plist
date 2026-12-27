@@ -17,6 +17,11 @@
   <key>NSCameraUsageDescription</key><string>Shows cameras and capture devices you choose on your screens and in recordings.</string>
   <key>NSMicrophoneUsageDescription</key><string>Adds the sound input you choose to recordings and reads timecode from it.</string>
   <key>NSLocalNetworkUsageDescription</key><string>Lets phones and other devices control Amvon when you turn on network control or OSC.</string>
+  <key>NSDocumentsFolderUsageDescription</key><string>Reads the pictures, videos and sounds that your presentations use from this folder.</string>
+  <key>NSDownloadsFolderUsageDescription</key><string>Reads the pictures, videos and sounds that your presentations use from this folder.</string>
+  <key>NSDesktopFolderUsageDescription</key><string>Reads the pictures, videos and sounds that your presentations use from this folder.</string>
+  <key>NSRemovableVolumesUsageDescription</key><string>Reads the pictures, videos and sounds that your presentations use from this disk.</string>
+  <key>NSNetworkVolumesUsageDescription</key><string>Reads the pictures, videos and sounds that your presentations use from this disk.</string>
   <key>CFBundleDocumentTypes</key><array><dict>
     <key>CFBundleTypeName</key><string>Presentation</string>
     <key>CFBundleTypeRole</key><string>Editor</string>

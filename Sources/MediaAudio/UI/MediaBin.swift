@@ -190,7 +190,7 @@ struct MediaCard: View {
                 if item.kind == .input, live, let s = engine.session(item.id) { SurfaceView(feed: s.feed) } else { Thumbnail(item: item, catalog: catalog) }
                 VStack {
                     HStack(spacing: 3) {
-                        if let p = info?.problem { Badge(symbol: p == .missing ? "questionmark.folder" : "exclamationmark.triangle", label: p == .missing ? "The file is missing" : "The file cannot be played", color: DS.bad) }
+                        if let p = info?.problem { Badge(symbol: p == .missing ? "questionmark.folder" : "exclamationmark.triangle", label: p.text, color: DS.bad) }
                         if item.isForeground { Badge(symbol: "square.3.layers.3d.top.filled", label: "Foreground: takes the words off screen") }
                         Spacer(minLength: 0)
                         if hovering { Button { engine.inspect(item.id) } label: { Badge(symbol: "slider.horizontal.3", label: "Edit “\(item.name)”") }.buttonStyle(.plain) }
@@ -214,7 +214,7 @@ struct MediaRow: View {
         HStack(spacing: DS.Space.l) {
             Thumbnail(item: item, catalog: catalog).frame(width: 44, height: 25).clipShape(.rect(cornerRadius: DS.Radius.s / 2))
             Text(item.name).lineLimit(1).truncationMode(.middle)
-            if let p = info?.problem { Text(p == .missing ? "Missing" : "Cannot be played").font(DS.caption).foregroundStyle(DS.bad) }
+            if let p = info?.problem { Text(p.short).font(DS.caption).foregroundStyle(DS.bad) }
             Spacer(minLength: 0)
             if live { Chip("On screen", color: DS.live) }
             if item.isForeground { Text("Foreground").font(DS.caption).foregroundStyle(DS.ink3) }

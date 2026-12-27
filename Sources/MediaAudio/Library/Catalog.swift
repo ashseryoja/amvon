@@ -8,7 +8,11 @@ enum StillImages { static func load(_ u: URL) -> CGImage? { ImageCache.shared.im
 
 /// What is known about the files in the bins: length, size, problems and thumbnails. Everything is read in the background.
 @MainActor final class MediaCatalog: ObservableObject {
-    enum Problem: Equatable { case missing, damaged }
+    enum Problem: Equatable { case missing, damaged, noAccess
+        var short: String { switch self { case .missing: "Missing"; case .damaged: "Cannot be played"; case .noAccess: "No permission" } }
+        var text: String { switch self { case .missing: "The file is missing"; case .damaged: "The file cannot be played"
+            case .noAccess: "Amvon may not read this folder. Allow it in System Settings, Privacy & Security, Files & Folders" } }
+    }
     struct Info: Equatable, Sendable { var duration: Double?; var size: CGSize?; var problem: Problem? }
     @Published private(set) var info: [String: Info] = [:]
     private let context: AppContext, cache = NSCache<NSString, CGImage>(), folder: URL
@@ -29,6 +33,8 @@ enum StillImages { static func load(_ u: URL) -> CGImage? { ImageCache.shared.im
     func read(_ i: MediaItem) async -> Info {
         guard let u = url(i) else { return Info(problem: .missing) }
         await Self.gate.enter(); defer { Self.gate.leave() }
+        // macOS asks the person once per folder and holds the reader until they answer, so this never happens on the main thread.
+        if await Task.detached(operation: { Self.isForbidden(u) }).value { return Info(problem: .noAccess) }
         switch i.kind {
         case .input: return Info()
         case .image:
@@ -43,17 +49,19 @@ enum StillImages { static func load(_ u: URL) -> CGImage? { ImageCache.shared.im
             return Info(duration: f.duration, size: s)
         }
     }
+    /// The file is there, but this app was not allowed into its folder.
+    nonisolated static func isForbidden(_ u: URL) -> Bool { let f = Darwin.open(u.path, O_RDONLY); if f >= 0 { close(f); return false }; return errno == EPERM || errno == EACCES }
     /// Files may come and go while the app is in the background.
     func refresh(_ items: [MediaItem]) {
         for i in items where i.kind != .input {
             let missing = url(i) == nil
-            if (info[i.path]?.problem == .missing) != missing || info[i.path] == nil { asked.remove(i.path); want(i) }
+            if (info[i.path]?.problem == .missing) != missing || info[i.path]?.problem == .noAccess || info[i.path] == nil { asked.remove(i.path); want(i) }
         }
     }
     func thumbnail(_ i: MediaItem) async -> CGImage? {
         guard i.kind == .image || i.kind == .video, let u = url(i) else { return nil }
-        let a = try? FileManager.default.attributesOfItem(atPath: u.path)
-        let time = i.inPoint, name = "\(u.path)|\((a?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0)|\(a?[.size] ?? 0)|\(time)"
+        let a = await Task.detached { () -> (changed: Double, size: Int64) in var s = stat(); return stat(u.path, &s) == 0 ? (Double(s.st_mtimespec.tv_sec), s.st_size) : (0, 0) }.value
+        let time = i.inPoint, name = "\(u.path)|\(a.changed)|\(a.size)|\(time)"
         let key = SHA256.hash(data: Data(name.utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()
         if let hit = cache.object(forKey: key as NSString) { return hit }
         await Self.gate.enter(); defer { Self.gate.leave() }
