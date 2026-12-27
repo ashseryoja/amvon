@@ -1,0 +1,13 @@
+import QtQuick
+import QtQuick.Layouts
+import Amvon.Design
+import Amvon.Screens
+
+/// The page “Screens” of the settings.
+ColumnLayout {
+    spacing: DS.space.m
+    Toggle { Layout.fillWidth: true; text: "Turn Audience on when Amvon opens"; checked: Setup.turnsOnAudience; onToggled: Setup.turnsOnAudience = checked }
+    Toggle { Layout.fillWidth: true; text: "Turn Stage on when Amvon opens"; checked: Setup.turnsOnStage; onToggled: Setup.turnsOnStage = checked }
+    Toggle { Layout.fillWidth: true; text: "Space and arrow keys change slides from an output window"; checked: Setup.controlsSlides; onToggled: Setup.controlsSlides = checked }
+    DSButton { Layout.topMargin: DS.space.l; kind: "outline"; text: "Screens, Looks and layouts…"; onClicked: Setup.open("screens") }
+}
