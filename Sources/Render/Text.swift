@@ -468,18 +468,40 @@ public enum Theming {
         var out = apply(theme, to: slide)
         let texts = out.elements.indices.filter { out.elements[$0].isTextBox }
         if texts.count > seen.count, let best = theme.elements.filter(\.isTextBox).max(by: { prominence($0, canvas) < prominence($1, canvas) }) {
-            let own = texts.map { out.elements[$0] }.compactMap { e in slide.elements.first { $0.id == e.id } }, f = best.frame, gap = min(f.width, f.height) * 0.04, n = Double(texts.count)
-            // Side by side when the slide has them so, otherwise one above the other with more room for the longer one.
-            let across = own.count == 2 && own[0].frame.x + own[0].frame.width <= own[1].frame.x
-            let long = texts.map { Double(max(1, RichText.plain(out.elements[$0]).count)) }, sum = long.reduce(0, +), share = long.map { max(0.14, $0 / sum) }, all = share.reduce(0, +)
-            var y = f.y
-            for (k, i) in texts.enumerated() {
-                let h = (f.height - gap * (n - 1)) * share[k] / all, w = (f.width - gap) / 2
-                out.elements[i].adoptStyle(of: best)
-                out.elements[i].frame = across ? ProRect(f.x + Double(k) * (w + gap), f.y, w, f.height) : ProRect(f.x, y, f.width, h); y += h + gap
-            }
+            let own = texts.map { out.elements[$0] }.compactMap { e in slide.elements.first { $0.id == e.id } }
+            share(best, among: texts, across: own.count == 2 && own[0].frame.x + own[0].frame.width <= own[1].frame.x, in: &out)
         }
+        shrink(texts, in: &out)
+        return out
+    }
+    /// Several texts in one place: side by side, or one above the other with more room for the longer one.
+    private static func share(_ best: ProElement, among texts: [Int], across: Bool, in out: inout ProSlide) {
+        let f = best.frame, gap = min(f.width, f.height) * 0.04, n = Double(texts.count)
+        let long = texts.map { Double(max(1, RichText.plain(out.elements[$0]).count)) }, sum = long.reduce(0, +), share = long.map { max(0.14, $0 / sum) }, all = share.reduce(0, +)
+        var y = f.y
+        for (k, i) in texts.enumerated() {
+            let h = (f.height - gap * (n - 1)) * share[k] / all, w = (f.width - gap) / 2
+            out.elements[i].adoptStyle(of: best)
+            out.elements[i].frame = n == 1 ? f : across ? ProRect(f.x + Double(k) * (w + gap), f.y, w, f.height) : ProRect(f.x, y, f.width, h); y += h + gap
+        }
+    }
+    private static func shrink(_ texts: [Int], in out: inout ProSlide) {
         for i in texts where out.elements[i].textScaling != .fontBoth { out.elements[i].textScaling = out.elements[i].textScaling == .fontUp ? .fontBoth : .fontDown }
+    }
+    /// The names of the boxes in a look for Bible verses.
+    public static let verse = "Verse", reference = "Reference"
+    /// Bible verses in a look of their own: the reference goes to its box, all other words share the box of the verse. Shapes and background come from the look.
+    public static func scripture(_ look: ProSlide, to slide: ProSlide) -> ProSlide {
+        guard let v = look.elements.first(where: { $0.isTextBox && $0.name == verse }) else { return fit(look, to: slide) }
+        var out = slide
+        out.size = look.size; out.background = look.background; out.drawsBackground = look.drawsBackground
+        out.elements = look.elements.filter { !$0.isTextBox } + slide.elements.filter { ($0.raw.int(4) ?? 0) & 3 != 1 || $0.isTextBox }
+        let place = look.elements.first { $0.isTextBox && $0.name == reference }, texts = out.elements.indices.filter { out.elements[$0].isTextBox }, named = place == nil ? nil : texts.first { out.elements[$0].name == reference }
+        let words = texts.filter { $0 != named }
+        if let place, let named { out.elements[named].adoptStyle(of: place) }
+        let own = words.compactMap { i in slide.elements.first { $0.id == out.elements[i].id } }
+        share(v, among: words, across: own.count == 2 && own[0].frame.x + own[0].frame.width <= own[1].frame.x, in: &out)
+        shrink(texts, in: &out)
         return out
     }
     static func words(_ e: ProElement, like t: ProElement, in r: inout ProElement) {

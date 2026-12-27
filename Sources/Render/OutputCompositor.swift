@@ -93,7 +93,7 @@ import ProFormat
             // The style of a screen is meant for the words of the main slides. Announcements look the way they were made.
             let shown = on(layer) ? s : nil, theme = layer == .slide ? theme : nil, style = layer == .slide ? look.theme : nil
             slides(layer, shown.map { s in
-                [Item(id: [AnyHashable(s.stamp), AnyHashable(style)] as [AnyHashable], step: s.buildStep, transition: Core.Transition.own(s.slide) ?? live.slideTransition) { ThemeSource.shared.apply(theme, to: s.slide, fits: s.fits) }]
+                [Item(id: [AnyHashable(s.stamp), AnyHashable(style)] as [AnyHashable], step: s.buildStep, transition: Core.Transition.own(s.slide) ?? live.slideTransition) { ThemeSource.shared.apply(theme, to: s.slide, fits: s.fits, look: layer == .slide ? live.scriptureLook : nil) }]
             } ?? [], leaving: live.slideTransition, change, values, sync, animated)
         }
         let props = on(.props) ? live.props.compactMap { id in ws.props.items.first { $0.id == id } } : []
@@ -108,8 +108,8 @@ import ProFormat
         // The next slide is drawn ahead, so it appears the moment it is asked for.
         if !sync, on(.slide), let next = live.slide?.next, prepared != next.id + (look.theme?.slideID ?? "") + "\(size)" {
             prepared = next.id + (look.theme?.slideID ?? "") + "\(size)"
-            let (size, scale, fits) = (size, scale, live.slide?.fits ?? false)
-            LayerTransitions.later(0.15) { SlideNode.prepare(ThemeSource.shared.apply(theme, to: next, fits: fits), size: size, scale: scale, live: values) }
+            let (size, scale, fits, own) = (size, scale, live.slide?.fits ?? false, live.scriptureLook)
+            LayerTransitions.later(0.15) { SlideNode.prepare(ThemeSource.shared.apply(theme, to: next, fits: fits, look: own), size: size, scale: scale, live: values) }
         }
     }
 
@@ -179,7 +179,7 @@ import ProFormat
     static let shared = ThemeSource()
     private var themes: [String: (stamp: Date?, theme: ProTheme?)] = [:]
     private var decoded: [Data: ProSlide] = [:]
-    private struct Pair { let slide: ProSlide, theme: ProSlide, fits: Bool, result: ProSlide }
+    private struct Pair { let slide: ProSlide, theme: ProSlide, fits: Bool, isLook: Bool, result: ProSlide }
     private var applied: [Pair] = []
 
     func slide(_ ref: ThemeReference?, in ws: Workspace) -> ProSlide? {
@@ -189,16 +189,18 @@ import ProFormat
         if themes[url.path] == nil || themes[url.path]?.stamp != stamp { themes[url.path] = (stamp, ws.theme(ref.theme)) }
         return themes[url.path]?.theme?.slides.first { $0.id == ref.slideID }?.slide
     }
-    func apply(_ theme: ProSlide?, to slide: ProSlide, fits: Bool = false) -> ProSlide {
-        guard let theme else { return slide }
-        if let hit = applied.last(where: { $0.slide.raw == slide.raw && $0.theme.raw == theme.raw && $0.fits == fits }) { return hit.result }
-        var r = fits ? Theming.fit(theme, to: slide) : Theming.apply(theme, to: slide)
+    /// `look`: what verses wear instead of the style of the screen.
+    func apply(_ theme: ProSlide?, to slide: ProSlide, fits: Bool = false, look: ProSlide? = nil) -> ProSlide {
+        let isLook = fits && look != nil
+        guard let theme = isLook ? look : theme else { return slide }
+        if let hit = applied.last(where: { $0.slide.raw == slide.raw && $0.theme.raw == theme.raw && $0.fits == fits && $0.isLook == isLook }) { return hit.result }
+        var r = isLook ? Theming.scripture(theme, to: slide) : fits ? Theming.fit(theme, to: slide) : Theming.apply(theme, to: slide)
         // The style changes how a slide looks, not how many clicks it takes: its own builds stay.
         let own = Dictionary(slide.elements.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         if r.elements.contains(where: { e in own[e.id].map { $0.raw.values(2) != e.raw.values(2) || $0.raw.values(3) != e.raw.values(3) } ?? false }) {
             r.elements = r.elements.map { e in guard let o = own[e.id] else { return e }; var e = e; e.raw.set(2, o.raw.values(2).last); e.raw.set(3, o.raw.values(3).last); return e }
         }
-        applied.append(Pair(slide: slide, theme: theme, fits: fits, result: r))
+        applied.append(Pair(slide: slide, theme: theme, fits: fits, isLook: isLook, result: r))
         if applied.count > 24 { applied.removeFirst(8) }
         return r
     }

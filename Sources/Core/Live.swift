@@ -25,6 +25,8 @@ public struct LiveMedia: Equatable { public var item: MediaItem; public var stam
     @Published public var videoInput: UUID?
     @Published public var props: [UUID] = []
     @Published public var shownTimer: LiveTimer?
+    /// How Bible verses look on every screen: boxes “Verse” and “Reference”. Nil: they follow the style of each screen.
+    @Published public var scriptureLook: ProSlide?
     @Published public var lookID: UUID?
     /// The live Look with changes that were not saved to its preset. Counts only while `lookID` points at that preset.
     @Published public var editedLook: LookSpec?
