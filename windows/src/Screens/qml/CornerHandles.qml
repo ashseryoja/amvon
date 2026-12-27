@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Shapes
 import Amvon.Design
 import Amvon.Screens
 
@@ -9,9 +8,16 @@ Item {
     readonly property var corners: Setup.screens.target.corners || []
     readonly property var names: ["Top left", "Top right", "Bottom right", "Bottom left"]
     function at(i) { const c = corners[i]; return c ? Qt.point(c.x * width, c.y * height) : Qt.point(0, 0) }
-    Shape {
-        anchors.fill: parent; preferredRendererType: Shape.CurveRenderer
-        ShapePath { strokeColor: DS.line3; strokeWidth: 1; fillColor: "transparent"; startX: root.at(3).x; startY: root.at(3).y; PathPolyline { path: [root.at(3), root.at(0), root.at(1), root.at(2), root.at(3)] } }
+    Repeater {
+        model: 4
+        Rectangle {
+            required property int index
+            readonly property point from: root.at(index)
+            readonly property point to: root.at((index + 1) % 4)
+            x: from.x; y: from.y - 0.5; width: Math.hypot(to.x - from.x, to.y - from.y); height: 1
+            transformOrigin: Item.Left; rotation: Math.atan2(to.y - from.y, to.x - from.x) * 180 / Math.PI
+            color: DS.line3; antialiasing: true
+        }
     }
     Repeater {
         model: 4

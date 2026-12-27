@@ -137,6 +137,34 @@ private slots:
         QVERIFY(d.click("Reset"));
         QCOMPARE(d.r.screen(0).outputs[0].corners, OutputTarget().corners);
     }
+    void picturesShowWhatLeavesTheOutput()
+    {
+        // Two projectors beside each other, all white: the pictures tell what each of them really gets.
+        Desk d("screens", [](Room &r) { r.pick("arrangement", "Edge blend"); r.model.screens()->put("overlap", 0.4); r.outputs.setPattern(TestPattern::White, r.screen(0).id); });
+        auto *first = d.find("Output 1, No output"), *second = d.find("Output 2, No output");
+        QVERIFY(first && second);
+        const auto light = [&](QQuickItem *i, double x, double y) { const auto p = i->mapToScene(QPointF(i->width() * x, i->height() * y)); const auto g = d.draw(); const double k = g.width() / 984.0; return g.pixelColor(int(p.x() * k), int(p.y() * k)).lightnessF(); };
+        QTRY_VERIFY_WITH_TIMEOUT(light(first, 0.3, 0.4) > 0.95, 3000);
+        QVERIFY(light(first, 0.95, 0.4) < light(first, 0.7, 0.4)); // fades where the other one begins
+        QVERIFY(light(second, 0.9, 0.4) > 0.95);
+        QVERIFY(light(second, 0.997, 0.005) < 0.3); // round corners
+        d.r.model.screens()->put("cornersEnabled", true);
+        d.r.model.screens()->moveCorner(0, 0.3, 0.3);
+        d.settle();
+        QVERIFY(light(first, 0.05, 0.1) < 0.1); // the corner has moved inwards
+        QVERIFY(light(first, 0.45, 0.6) > 0.95);
+        d.r.model.screens()->resetCorners();
+        d.r.model.screens()->put("red", -1);
+        d.settle();
+        const auto p = first->mapToScene(QPointF(first->width() * 0.3, first->height() * 0.4));
+        const auto g = d.draw();
+        const auto c = g.pixelColor((p * (g.width() / 984.0)).toPoint());
+        QVERIFY(c.red() < c.green() - 60);
+        d.r.outputs.setPattern(std::nullopt, d.r.screen(0).id);
+        d.settle();
+        QVERIFY(light(first, 0.3, 0.4) < 0.1);
+        QCOMPARE(d.warnings, QStringList());
+    }
     void looksAreSwitchedCellByCell()
     {
         Desk d("looks");

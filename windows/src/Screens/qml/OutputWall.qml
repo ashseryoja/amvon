@@ -27,7 +27,7 @@ Item {
             Keys.onSpacePressed: root.page.chooseOutput(index)
             Keys.onReturnPressed: root.page.chooseOutput(index)
             Rectangle { anchors.fill: parent; radius: DS.radius.s; color: DS.bg }
-            Loader { anchors.fill: parent; anchors.margins: 1; active: boxes.count <= 4; sourceComponent: OutputPicture { screen: root.screen.id || ""; output: box.index; part: box.row.part } }
+            Loader { anchors.fill: parent; anchors.margins: 1; active: boxes.count <= 4; sourceComponent: OutputPicture { screen: root.screen.id || ""; output: box.index } }
             TapHandler { onTapped: { root.page.chooseOutput(box.index); if (!box.alone) box.forceActiveFocus() } }
             Rectangle {
                 x: DS.space.s; y: parent.height - height - DS.space.s; width: Math.min(name.implicitWidth + 2 * DS.space.m, parent.width - 2 * DS.space.s); height: DS.height.chip; radius: height / 2; color: Qt.rgba(0, 0, 0, 0.6)
