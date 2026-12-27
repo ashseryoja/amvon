@@ -99,7 +99,13 @@ void Browser::connectPage()
         if (open_) problem_ = QStringLiteral("The browser stopped by itself.");
         emit loadingChanged(); emit changed();
     });
-    connect(p, &WebPage::broke, this, [this] { page_.release()->deleteLater(); missing = true; loading = false; emit loadingChanged(); emit changed(); });
+    connect(p, &WebPage::broke, this, [this](const QString &why) {
+        if (air_ != Air::Off) takeOff();
+        page_.release()->deleteLater();
+        loading = false; back_ = forward_ = false;
+        if (open_) problem_ = why;
+        emit loadingChanged(); emit changed();
+    });
     p->onKey = [this](QKeyEvent &e) { return key(e) || passOn(e); };
 }
 QString Browser::shortAddress() const

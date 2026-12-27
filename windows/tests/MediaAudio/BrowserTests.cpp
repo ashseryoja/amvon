@@ -1,5 +1,6 @@
 #include "Pages.h"
 #include "MediaAudio/Browser/Browser.h"
+#include "MediaAudio/Browser/WebPage.h"
 #include <QTcpServer>
 
 using namespace amvon;
@@ -37,17 +38,27 @@ class BrowserTests : public QObject {
     bool isBlue(double x, double y) { const auto c = at(x, y); return c.blueF() > 0.7 && c.redF() < 0.35; }
     bool wait(const std::function<bool()> &f, double s = 8) { return soon([&] { p->draw(); return f(); }, s); }
     void pause(int ms) { QElapsedTimer t; t.start(); while (t.elapsed() < ms) p->settle(10); }
-    bool opened(const QUrl &u) { web->open(u); return wait([&] { return web->hasVideo() && web->video() && !web->video()->isPaused; }); }
+    /// The engine takes its time when it starts for the first time on a computer.
+    bool opened(const QUrl &u)
+    {
+        web->open(u);
+        if (wait([&] { return web->hasVideo() && web->video() && !web->video()->isPaused; }, 30)) return true;
+        const QImage i = web->picture->shown();
+        qWarning() << "no video:" << web->problem() << web->title() << "loading" << web->isLoading() << "picture" << i.size() << (i.isNull() ? QColor() : i.pixelColor(i.width() / 2, 10));
+        return false;
+    }
     bool onAir() { web->show(); return wait([&] { return web->air() == Air::On; }); }
     bool isOn() { return b().live.videoInput() == std::optional(MediaEngine::browserID); }
 private slots:
     void init()
     {
+        static const QByteArrayList without{"whatIsTyped", "theStart"};
+        if (!without.contains(QByteArray(QTest::currentTestFunction())) && !WebPage::isInstalled()) QSKIP("This computer has no WebView2 Runtime");
         p = std::make_unique<Pages>();
         web = b().engine->browser.get();
         p->open("BrowserPage", {900, 500});
     }
-    void cleanup() { const auto l = p->warnings; p.reset(); QCOMPARE(l.join(u'\n'), QString()); }
+    void cleanup() { if (!p) return; const auto l = p->warnings; p.reset(); QCOMPARE(l.join(u'\n'), QString()); }
 
     void whatIsTyped()
     {
@@ -154,7 +165,7 @@ private slots:
         int port = 0;
         { QTcpServer s; QVERIFY(s.listen(QHostAddress::LocalHost)); port = s.serverPort(); }
         web->open(QUrl(QStringLiteral("http://localhost:%1/").arg(port)));
-        QVERIFY(wait([&] { return !web->problem().isEmpty(); }, 15));
+        QVERIFY(wait([&] { return !web->problem().isEmpty(); }, 30));
         p->settle(20);
         p->shot("browser-problem");
         QVERIFY(p->says("The page did not open"));
@@ -173,7 +184,7 @@ private slots:
         put(b().file("form.html"), "<title>Form</title><body style='margin:0;background:#0000ff'><button style='position:absolute;left:0;top:0;width:200px;height:100px' onclick=\"document.body.style.background='#ff0000';document.title='Pressed'\">Press</button><a href='two.html' style='position:absolute;left:0;top:150px;width:200px;height:60px;display:block'>Two</a></body>");
         put(b().file("two.html"), "<title>Two</title><body style='background:#0000ff'><script>addEventListener('click',()=>{document.title=confirm('Really?')?'Yes':'No'})</script></body>");
         web->open(QUrl::fromLocalFile(b().file("form.html")));
-        QVERIFY(wait([&] { return web->title() == "Form" && !web->isLoading(); }));
+        QVERIFY(wait([&] { return web->title() == "Form" && !web->isLoading(); }, 30));
         const auto panel = [&] { PagePanel *r = nullptr; Pages::walk(p->window.contentItem(), [&](QQuickItem *i) { if (auto *x = qobject_cast<PagePanel *>(i)) r = x; }); return r; };
         QVERIFY(wait([&] { return panel() != nullptr; }));
         pause(300);
@@ -188,6 +199,7 @@ private slots:
         // The page asks, and waits for the answer.
         press(100, 180);
         QVERIFY(wait([&] { return p->says("Really?"); }));
+        p->fade();
         p->shot("browser-question");
         p->click("OK");
         QVERIFY(wait([&] { return web->title() == "Yes"; }));

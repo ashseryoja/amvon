@@ -120,6 +120,7 @@ private:
     double ratio = 1;
     bool isDrawing = false;
 };
+bool WebPage::isInstalled() { return true; }
 std::unique_ptr<WebPage> WebPage::make(const Options &o) { return std::make_unique<MacPage>(o); }
 
 } // namespace amvon

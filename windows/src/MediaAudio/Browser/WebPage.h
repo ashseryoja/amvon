@@ -30,8 +30,9 @@ public:
         /// No sound at all, whatever happens.
         bool isSilent = false;
     };
-    /// Nothing when this computer has no web engine. It may also turn out later: `broke` then.
+    /// Nothing when this computer has no web engine. One that does not start says so later with `broke`.
     static std::unique_ptr<WebPage> make(const Options &o);
+    static bool isInstalled();
 
     virtual void load(const QUrl &u) = 0;
     virtual void back() = 0;
@@ -78,8 +79,8 @@ signals:
     void cursorChanged(const QCursor &c);
     /// The engine itself failed: the page is gone. A new `WebPage` is needed when `isOver`.
     void crashed(bool isOver);
-    /// There is no engine after all.
-    void broke();
+    /// The engine is there but does not start.
+    void broke(const QString &why);
     /// Clicked: it has the keys now.
     void focused();
     /// A new picture, on any thread.
