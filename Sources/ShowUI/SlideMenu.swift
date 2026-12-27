@@ -23,7 +23,14 @@ struct SlideMenu: View {
             Button(many ? "Delete slides" : "Delete slide", role: .destructive) { model.delete(ids) }
             Button(infos.contains(where: \.isEnabled) ? "Disable" : "Enable") { model.toggleEnabled(ids) }
             Divider()
-            Menu("Group") { GroupChoice(model: model, ids: ids); Divider(); GroupMenu(model: model, group: entry.group) }
+            Menu("Group") {
+                if many { Section("These \(ids.count) slides") { GroupChoice(model: model) { model.assign(ids, to: $0) } } }
+                else {
+                    Section(model.arrangementID == nil ? "This slide and all after it" : "From this slide to the end of its group") { GroupChoice(model: model) { model.assign(from: id, to: $0) } }
+                    Menu("Only this slide") { GroupChoice(model: model) { model.assign(ids, to: $0) } }
+                }
+                Divider(); GroupMenu(model: model, group: entry.group)
+            }
             Menu("Label") {
                 Button("None") { model.setLabel(nil, ids) }
                 ForEach(model.context.workspace.slideLabels.items, id: \.self) { l in Button { model.setLabel(ProLabel(l.name, color: l.color), ids) } label: { Label { Text(l.name) } icon: { swatch(l.color) } } }
@@ -54,10 +61,10 @@ struct SlideMenu: View {
 }
 /// The workspace's list of group names, plus one of your own.
 struct GroupChoice: View {
-    let model: ShowModel, ids: Set<String>
+    let model: ShowModel, choose: (NamedColor) -> Void
     var body: some View {
-        ForEach(model.context.workspace.groupColors.items, id: \.self) { g in Button { model.assign(ids, to: g) } label: { Label { Text(g.name) } icon: { swatch(g.color) } } }
-        Button("Other…") { model.present(.name(NameRequest(title: "New group", text: "", button: "Create") { model.assign(ids, to: NamedColor($0, ProColor(0.42, 0.45, 0.50))) })) }
+        ForEach(model.context.workspace.groupColors.items, id: \.self) { g in Button { choose(g) } label: { Label { Text(g.name) } icon: { swatch(g.color) } } }
+        Button("Other…") { model.present(.name(NameRequest(title: "New group", text: "", button: "Create") { choose(NamedColor($0, ProColor(0.42, 0.45, 0.50))) })) }
     }
 }
 struct GroupMenu: View {

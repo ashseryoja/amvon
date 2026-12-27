@@ -49,8 +49,15 @@ import Testing
     @Test func groupingWholeGroupsRenamesAndNeighboursMerge() {
         var p = sample(); let g = p.groups.map(\.id), a = p.addArrangement("A")
         p.assign([p.id("d"), p.id("e")], to: NamedColor("Refrain", .white)); #expect(p.outline == "Verse:a,b,c Refrain:d,e Bridge:f"); #expect(p.groups[1].id == g[1])
-        p.assign([p.id("d")], to: NamedColor("Verse", .white)); #expect(p.outline == "Verse:a,b,c,d Refrain:e Bridge:f"); #expect(p.words(a) == ["a", "b", "c", "d", "e", "f"])
+        p.assign([p.id("d")], to: NamedColor("Verse", ProColor(0.4, 0.4, 0.45))); #expect(p.outline == "Verse:a,b,c,d Refrain:e Bridge:f"); #expect(p.words(a) == ["a", "b", "c", "d", "e", "f"])
         p.assign([p.id("d"), p.id("e"), p.id("f")], to: NamedColor("End", .white)); #expect(p.outline == "Verse:a,b,c End:d,e,f"); #expect(p.words(a) == ["a", "b", "c", "d", "e", "f"])
+    }
+    /// Slides take the chosen colour even behind a group that only has the same name.
+    @Test func anotherColourIsAnotherGroup() throws {
+        var p = sample(), green = NamedColor("Verse", ProColor(0.1, 0.7, 0.3))
+        p.assign([p.id("d"), p.id("e")], to: green); #expect(p.outline == "Verse:a,b,c Verse:d,e Bridge:f"); #expect(p.groups.map { $0.color!.isNear(green.color) } == [false, true, false])
+        // A colour that went through a file is still the same colour.
+        p = try p.reread(); p.assign([p.id("f")], to: green); #expect(p.outline == "Verse:a,b,c Verse:d,e,f")
     }
     @Test func groupsMoveCopyAndGo() {
         var p = sample(); let g = p.groups.map(\.id), a = p.addArrangement("A", groupIDs: [g[1], g[0], g[1]])

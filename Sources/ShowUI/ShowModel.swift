@@ -341,6 +341,16 @@ import SwiftUI
     func setHotKey(_ k: Int?, _ ids: Set<String>) { edit("Change hot key") { $0.change(ids) { $0.hotKey = k } } }
     func setTransition(_ t: Core.Transition?, _ ids: Set<String>) { edit("Change transition") { $0.change(ids) { c in guard var s = c.slide else { return }; s.transition = t; c.slide = s } } }
     func assign(_ ids: Set<String>, to kind: NamedColor) { let list = document?.content.ordered(ids) ?? []; edit("Change group") { $0.assign(ids, to: kind) }; selectCues(list) }
+    /// The slide and all that follow it: a song is grouped from the top down, each choice reaching to the end until the next one. In an arrangement only to the end of the slide's group, because the groups behind it may play earlier as well.
+    func following(_ id: String) -> Set<String> {
+        guard let e = entry(id) else { return [] }
+        return Set(entries[e.position...].filter { arrangementID == nil || $0.group.occurrence == e.group.occurrence }.map(\.cueID))
+    }
+    /// Only the first slide stays selected, so that the next click on a slide further down starts anew.
+    func assign(from id: String, to kind: NamedColor) {
+        guard let cue = entry(id)?.cueID else { return }
+        let ids = following(id); edit("Change group") { $0.assign(ids, to: kind) }; selectCues([cue])
+    }
     /// Seconds on each slide, for some slides or for all; with `loop` the last slide leads back to the first.
     func setAdvance(_ seconds: Double?, _ ids: Set<String>?, loop: Bool) {
         let last = entries.last { $0.info.isEnabled }?.cueID

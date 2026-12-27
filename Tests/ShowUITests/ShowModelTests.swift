@@ -176,6 +176,26 @@ import Testing
         model.selectGroup(entry("c")); #expect(model.selection.count == 3)
         model.assign(model.targets(), to: NamedColor("Tag", .white)); #expect(d.content.outline == "Verse:b Tag:c,d,a Verse:e")
     }
+    /// The way a song without groups gets them: from the top down.
+    @Test func aGroupReachesToTheEnd() throws {
+        let green = NamedColor("Verse 2", ProColor(0.1, 0.7, 0.3)), red = NamedColor("Chorus 2", ProColor(0.8, 0.1, 0.2)), before = d.content.groups.map(\.name)
+        model.assign(from: entry("b").id, to: green); #expect(d.content.outline == "Verse:a Verse 2:b,c,d,e"); #expect(model.entries.map(\.group.color).dropFirst().allSatisfy { $0!.isNear(green.color) })
+        // One slide stays selected, so the next one further down is a new beginning and not part of a selection.
+        #expect(model.targets() == [d.content.id("b")] && model.targets(entry("d").id) == [d.content.id("d")])
+        model.assign(from: entry("d").id, to: red); #expect(d.content.outline == "Verse:a Verse 2:b,c Chorus 2:d,e")
+        model.assign(from: entry("e").id, to: green); #expect(d.content.outline == "Verse:a Verse 2:b,c Chorus 2:d Verse 2:e")
+        model.assign(from: entry("a").id, to: red); #expect(d.content.outline == "Chorus 2:a,b,c,d,e"); #expect(d.content.cues.count == 5 && before.count == 3)
+        // Only the slides that were chosen, when there are several, or the one that was asked for.
+        model.assign([d.content.id("c")], to: green); #expect(d.content.outline == "Chorus 2:a,b Verse 2:c Chorus 2:d,e")
+    }
+    @Test func groupingIsOneStepBack() {
+        let was = d.content.outline; model.assign(from: entry("b").id, to: NamedColor("Tag", .white)); d.undo.undo(); model.rebuild(); #expect(d.content.outline == was)
+    }
+    /// Groups behind the slide may play before it as well, so an arrangement keeps its order.
+    @Test func inAnArrangementAGroupEndsWithItsGroup() {
+        let g = d.content.groups.map(\.id); model.newArrangement("A"); model.editArrangement("x") { $0 = [g[0], g[1], g[0], g[2]] }; model.rebuild(); let words = model.entries.map(\.words)
+        model.assign(from: entry("d").id, to: NamedColor("Tag", .white)); #expect(d.content.outline == "Verse:a,b Chorus:c Tag:d Verse:e"); #expect(model.entries.map(\.words) == words)
+    }
     @Test func mediaGoesToFollowingSlidesAndReplacesTheOldBackground() throws {
         let urls = try (1...3).map { try Sample.gradient(c.workspace.mediaURL.appendingPathComponent("\($0).png")) }, items = urls.compactMap(MediaFiles.item)
         #expect(MediaFiles.size(items[0]) == ProSize(1600, 900)); #expect(MediaFiles.item(URL(fileURLWithPath: "/a/b.txt")) == nil)

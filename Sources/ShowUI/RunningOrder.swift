@@ -100,7 +100,7 @@ extension ProPresentation {
             var parts: [String] = [], identityUsed = false
             for run in runs {
                 if run.on {
-                    if let last = out.last, last.name == kind.name { out[out.count - 1].cueIDs += run.ids; if !parts.contains(last.id) { parts.append(last.id) }; continue }
+                    if let last = out.last, last.name == kind.name, last.color?.isNear(kind.color) == true { out[out.count - 1].cueIDs += run.ids; if !parts.contains(last.id) { parts.append(last.id) }; continue }
                     var n = runs.count == 1 ? g : ProGroup(name: kind.name, color: kind.color)
                     if runs.count == 1 { identityUsed = true }
                     n.restyle(kind); n.cueIDs = run.ids
@@ -177,6 +177,10 @@ extension ProGroup {
     }
 }
 
+extension ProColor {
+    /// The same colour, give or take what is lost when a file stores it.
+    func isNear(_ c: ProColor) -> Bool { [r - c.r, g - c.g, b - c.b, a - c.a].allSatisfy { abs($0) < 0.004 } }
+}
 extension ProCue {
     /// Adds an action. Kinds that make sense once per slide replace the earlier one.
     mutating func add(_ a: ProAction) {
