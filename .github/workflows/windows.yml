@@ -57,12 +57,15 @@ jobs:
       - name: Pictures of the program
         if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         run: powershell -NoProfile -File scripts\pictures.ps1
+      - run: if exist build\Testing\Temporary\LastTest.log (if not exist pictures mkdir pictures) & copy build\Testing\Temporary\LastTest.log pictures\Tests.txt
+        if: always()
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: Pictures
           path: windows/pictures
       - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         with:
           name: Amvon for Windows
           path: windows/dist
