@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleName</key><string>Amvon</string>
+  <key>CFBundleDisplayName</key><string>Amvon</string>
+  <key>CFBundleIdentifier</key><string>local.amvon.app</string>
+  <key>CFBundleExecutable</key><string>Amvon</string>
+  <key>CFBundleIconFile</key><string>Amvon</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+  <key>CFBundleShortVersionString</key><string>1.0</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.video</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSPrincipalClass</key><string>NSApplication</string>
+  <key>NSCameraUsageDescription</key><string>Shows cameras and capture devices you choose on your screens and in recordings.</string>
+  <key>NSMicrophoneUsageDescription</key><string>Adds the sound input you choose to recordings and reads timecode from it.</string>
+  <key>NSLocalNetworkUsageDescription</key><string>Lets phones and other devices control Amvon when you turn on network control or OSC.</string>
+  <key>CFBundleDocumentTypes</key><array><dict>
+    <key>CFBundleTypeName</key><string>Presentation</string>
+    <key>CFBundleTypeRole</key><string>Editor</string>
+    <key>LSHandlerRank</key><string>Alternate</string>
+    <key>CFBundleTypeExtensions</key><array><string>pro</string></array>
+  </dict></array>
+</dict></plist>

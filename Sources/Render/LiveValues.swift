@@ -148,7 +148,9 @@ import ProFormat
         if text.contains("{timer:") { for (id, v) in context.live.timerText { text = text.replacingOccurrences(of: "{timer:\(id.uuidString)}", with: v) } }
         if text.contains("{clock}") { text = text.replacingOccurrences(of: "{clock}", with: Self.clock.string(from: Date())) }
         let theme = ThemeSource.shared.slide(spec.themeSlide, in: context.workspace)
-        return MessageSlides.shared.slide(m.id, text, theme)
+        // Messages without a theme share one place at the bottom, so later ones stand above earlier ones.
+        let plain = theme != nil ? [] : context.live.messages.filter { l in context.workspace.messages.items.contains { $0.id == l.id && ThemeSource.shared.slide($0.themeSlide, in: context.workspace) == nil } }
+        return MessageSlides.shared.slide(m.id, text, theme, row: min(plain.firstIndex { $0.id == m.id } ?? 0, 7))
     }
     static let clock: DateFormatter = { let f = DateFormatter(); f.timeStyle = .short; return f }()
     private static var clocks: [String: DateFormatter] = [:]
@@ -173,17 +175,17 @@ import ProFormat
 /// Message slides are asked for on every change on air, so each one is rebuilt only when its words change.
 @MainActor private final class MessageSlides {
     static let shared = MessageSlides()
-    private var made: [UUID: (text: String, theme: ProSlide?, slide: ProSlide)] = [:]
-    func slide(_ id: UUID, _ text: String, _ theme: ProSlide?) -> ProSlide {
-        if let m = made[id], m.text == text, m.theme?.raw == theme?.raw { return m.slide }
+    private var made: [UUID: (text: String, theme: ProSlide?, row: Int, slide: ProSlide)] = [:]
+    func slide(_ id: UUID, _ text: String, _ theme: ProSlide?, row: Int) -> ProSlide {
+        if let m = made[id], m.text == text, m.row == row, m.theme?.raw == theme?.raw { return m.slide }
         var slide = ProSlide(size: ProSize(1920, 1080))
         let rtf = NSAttributedString(string: text, attributes: RichText.attributes(font: "Helvetica Neue Medium", size: 54, color: .white)).rtfData
-        var e = ProElement(name: "Message", frame: ProRect(0, 940, 1920, 110), rtf: rtf)
+        var e = ProElement(name: "Message", frame: ProRect(0, 940 - 122 * Double(row), 1920, 110), rtf: rtf)
         e.id = id.uuidString
         e.fillEnabled = true; e.fillColor = ProColor(0.07, 0.09, 0.13, 0.88); e.textScaling = .fontDown
         slide.elements = [e]; slide.id = id.uuidString
         let r = Theming.apply(theme, to: slide)
-        made[id] = (text, theme, r)
+        made[id] = (text, theme, row, r)
         return r
     }
 }
