@@ -110,6 +110,20 @@ private func link(_ n: Int, _ f: (inout WireMessage) -> Void = { _ in }) -> Wire
         let b = try Bench(c, stage: true); b.picture.refresh(animated: false); #expect(try b.pixels().ink(ProRect(0, 0, 1920, 400)) > 0.005); #expect(try b.pixels().ink(ProRect(0, 860, 1920, 200)) == 0)
         c.live.stageMessage = "Two minutes left"; b.picture.refresh(animated: false); #expect(try b.pixels().ink(ProRect(0, 920, 1920, 150)) > 0.5)
     }
+    @Test func timerColoursAndFlashesAreDrawnAtOnce() throws {
+        let c = temporaryContext(), t = TimerSpec(name: "T", kind: .countdown(seconds: 60)); c.workspace.timers.items = [t]; c.live.timerText[t.id] = "88:88"
+        /// Lit pixels in the upper part, and how many of them are red.
+        func lit(_ p: Pixels) -> (all: Int, red: Int) { var n = (all: 0, red: 0); for y in stride(from: 5.0, to: 500, by: 10) { for x in stride(from: 5.0, to: 1920, by: 10) { let k = p.at(x, y); if k.r > 0.6 { n.all += 1; if k.g < 0.2 { n.red += 1 } } } }; return n }
+        var l = StageLayoutSpec(name: "A"); l.boxes = [.init(.timer(t.id), frame: ProRect(0, 0, 1920, 500)), .init(.stageMessage, frame: ProRect(0, 600, 1920, 400))]; for i in l.boxes.indices { l.boxes[i].size = 300 }; c.workspace.stageLayouts.items = [l]
+        var e = textBox("T", words("0:00", "Helvetica-Bold", 300), ProRect(0, 0, 1920, 500)); e.textLink = link(3) { $0.set(2, string: "T") }
+        for stage in [true, false] {
+            let b = try Bench(c, stage: stage); if stage { b.picture.refresh(animated: true) } else { b.put(makeSlide([e]), .init(.dissolve, duration: 2)); _ = try b.pixels(after: 2.5) }
+            c.live.timerColor[t.id] = nil; b.picture.refresh(animated: true); let own = lit(try b.pixels(after: stage ? 0 : 3)); #expect(own.all > 100 && own.red == 0, "its own colour, stage \(stage)")
+            c.live.timerColor[t.id] = red; b.picture.refresh(animated: true); let asked = lit(try b.pixels(after: stage ? 0 : 3)); #expect(asked.all > 100 && asked.red > asked.all * 9 / 10, "the colour asked for, stage \(stage)")
+        }
+        let b = try Bench(c, stage: true); b.picture.refresh(animated: true)
+        for (text, shown) in [("Now", true), ("", false), ("Now", true)] { c.live.stageMessage = text; b.picture.refresh(animated: true); #expect((try b.pixels().ink(ProRect(0, 600, 1920, 400)) > 0.02) == shown, "no transition in between") }
+    }
     @Test func assigningALayout() throws {
         let c = temporaryContext(); c.workspace.stageLayouts.items = StageLayoutSpec.startingLayouts; let s = c.workspace.screens.items[1].id, l = c.workspace.stageLayouts.items[2]
         #expect(StageCompositor.layout(for: s, in: c.workspace).name == "Now and next"); c.commands.run(.stageLayout(screen: s, layout: l.id)); #expect(StageCompositor.layout(for: s, in: c.workspace) == l)
