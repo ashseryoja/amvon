@@ -26,6 +26,8 @@ public struct LiveMedia: Equatable { public var item: MediaItem; public var stam
     @Published public var mediaTransition = Transition(.dissolve, duration: 1)
     /// Display strings published by their owners: timer id → text, plus countdowns and timecode.
     @Published public var timerText: [UUID: String] = [:]
+    /// Colour a timer asks for near its end or past it. No entry means the text keeps its own colour.
+    @Published public var timerColor: [UUID: ProColor] = [:]
     @Published public var videoRemaining: Double?
     @Published public var audioRemaining: Double?
     @Published public var timecode = ""
