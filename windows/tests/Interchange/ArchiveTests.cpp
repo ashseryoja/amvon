@@ -52,9 +52,14 @@ private slots:
     {
         const Scratch s;
         const QString path = zipped(s, {{u"one.txt"_s, "1"}, {u"dir/два.txt"_s, QByteArray(100000, 'A')}}, u"ours.zip"_s);
+        // Both records of a file say that its name is in UTF-8.
+        const auto d = content(path);
+        for (const auto &[mark, flags] : {std::pair{"PK\x03\x04"_ba, 6}, std::pair{"PK\x01\x02"_ba, 8}}) for (auto i = d.indexOf(mark); i >= 0; i = d.indexOf(mark, i + 4)) QCOMPARE(d[i + flags + 1] & 0x08, 0x08);
 #ifdef Q_OS_WIN
-        QDir().mkpath(s(u"out"_s));
-        QCOMPARE(QProcess::execute(u"C:/Windows/System32/tar.exe"_s, {u"-xf"_s, path, u"-C"_s, s(u"out"_s)}), 0);
+        // Windows itself: its tar.exe knows only the letters of one code page.
+        const QString unpack = u"$ErrorActionPreference = 'Stop'; Add-Type -AssemblyName System.IO.Compression.FileSystem; [IO.Compression.ZipFile]::ExtractToDirectory('"_s + QDir::toNativeSeparators(path) + u"', '"_s + QDir::toNativeSeparators(s(u"out"_s)) + u"')"_s;
+        QCOMPARE(QProcess::execute(u"C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"_s, {u"-NoProfile"_s, u"-NonInteractive"_s, u"-Command"_s, unpack}), 0);
+        QCOMPARE(content(s(u"out/one.txt"_s)), QByteArray("1"));
         QCOMPARE(content(s(u"out/dir/два.txt"_s)), QByteArray(100000, 'A'));
 #else
         QProcess p;
@@ -98,7 +103,7 @@ private slots:
         const Scratch s;
         QByteArray d = made(s, {{u"link"_s, "/etc/passwd"}});
         const auto c = directory(d);
-        d[c + 5] = 3; d[c + 40] = char(0xFF); d[c + 41] = char(0xA1); // made on Unix, mode of a symbolic link
+        d[c + 5] = 3; d[c + 40] = '\xFF'; d[c + 41] = '\xA1'; // made on Unix, mode of a symbolic link
         const ZipReader r(d);
         QVERIFY(r.entries()[0].isLink);
         QCOMPARE(failure([&] { r.checkPaths(); }), Failure(Kind::UnsafePath, u"link"_s));
@@ -162,8 +167,8 @@ private slots:
         // Sizes and offset move from the record into an extra field behind the name.
         const QByteArray packed = d.mid(c + 20, 4), size = d.mid(c + 24, 4), offset = d.mid(c + 42, 4), zero(4, 0);
         const QByteArray extra = QByteArray("\x01\0\x18\0", 4) + size + zero + packed + zero + offset + zero;
-        d.replace(c + 20, 8, QByteArray(8, char(0xFF)));
-        d.replace(c + 42, 4, QByteArray(4, char(0xFF)));
+        d.replace(c + 20, 8, QByteArray(8, '\xFF'));
+        d.replace(c + 42, 4, QByteArray(4, '\xFF'));
         d[c + 30] = char(extra.size());
         d.insert(c + 46 + 4, extra);
         const auto e = d.lastIndexOf(QByteArray("PK\x05\x06", 4));

@@ -300,7 +300,7 @@ private slots:
         QVERIFY(f->pixels == ProSize(1920, 1080));
         // Damaged ones say nothing, and never crash.
         const QByteArray whole = content(s(u"a.mp4"_s));
-        for (int i = 0; i < whole.size(); i += 3) { mediafacts::film(s.write(u"c.mp4"_s, whole.left(i))); QByteArray d = whole; d[i] = char(0xFF); mediafacts::film(s.write(u"c.mp4"_s, d)); }
+        for (int i = 0; i < whole.size(); i += 3) { mediafacts::film(s.write(u"c.mp4"_s, whole.left(i))); QByteArray d = whole; d[i] = '\xFF'; mediafacts::film(s.write(u"c.mp4"_s, d)); }
         QVERIFY(!mediafacts::film(s.write(u"d.mp4"_s, u"text")));
     }
 };

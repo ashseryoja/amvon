@@ -43,6 +43,8 @@ struct Result { Outcome outcome = Outcome::Copied; QString path; bool operator==
 Result copy(const QString &source, const QString &folder, const QString &name, ConflictPolicy policy, const QString &backups);
 /// Puts a dated copy of a file into Backups.
 void keep(const QString &path, const QString &backups);
+/// Moves a file or a folder to a free place on the same disk. A virus scanner may hold it for a moment, so it is tried for a second.
+bool move(const QString &from, const QString &to);
 QString stamp(const QDateTime &d = QDateTime::currentDateTime());
 bool sameContent(const QString &a, const QString &b);
 }

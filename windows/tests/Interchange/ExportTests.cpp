@@ -319,9 +319,8 @@ private slots:
         s.write(u"in/broken.pdf"_s, "nothing"_ba);
         s.write(u"in/clip.mp4"_s, "x"_ba);
         s.write(u"in/old.ppt"_s, "x"_ba);
-#ifndef Q_OS_WIN
         s.write(u"in/.hidden.txt"_s, "x"_ba);
-#endif
+        s.write(u"in/.folder/inside.txt"_s, "x"_ba);
         s.write(u"in/x.usfm"_s, "\\id JHN - Garden\n\\c 1\n\\v 1 River"_ba);
         const auto all = fileimport::expand({s(u"in"_s)});
         QCOMPARE(names(all), (QStringList{u"a.png"_s, u"b.png"_s, u"broken.pdf"_s, u"old.ppt"_s, u"ready.pro"_s, u"song.txt"_s, u"x.usfm"_s}));

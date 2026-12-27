@@ -4,6 +4,7 @@
 #include "Interchange/Media/MediaLink.h"
 #include "Interchange/ProPresenter/Config.h"
 #include "Interchange/Zip.h"
+#include "Interchange/Report.h"
 #include <QDir>
 #include <QFileInfo>
 #include <QHash>
@@ -212,7 +213,7 @@ static void importTheme(const QString &name, const ZipReader &zip, const Workspa
             if (policy != ConflictPolicy::Replace) { report.add(Level::Skipped, title + u" differs in Amvon"_s); return; }
             const QString old = ws.backupsPath() + u"/Themes"_s;
             QDir().mkpath(old);
-            if (!QDir().rename(folder, files::freePath(old, QFileInfo(folder).fileName() + u' ' + safecopy::stamp(), QString()))) throw Failure(Failure::Kind::Disk, u"The theme in Amvon is in use."_s);
+            if (!safecopy::move(folder, files::freePath(old, QFileInfo(folder).fileName() + u' ' + safecopy::stamp(), QString()))) throw Failure(Failure::Kind::Disk, u"The theme in Amvon is in use."_s);
         }
         for (const auto &e : zip.entries()) if (e.name.startsWith(prefix) && !e.isDirectory()) zip.extract(e, ZipReader::place(folder, e.name.mid(prefix.size())), sign);
         report.add(Level::Done, title + u" added"_s);

@@ -1,6 +1,7 @@
 #include "Documents.h"
 #include "Core/Workspace.h"
 #include "Interchange/Media/MediaLink.h"
+#include "Interchange/Report.h"
 #include "Interchange/Xml.h"
 #include <QBuffer>
 #include <QDir>
@@ -16,7 +17,8 @@ namespace amvon {
 void filesBelow(const QString &folder, const std::function<bool(const QFileInfo &)> &goOn)
 {
     using F = QDirListing::IteratorFlag;
-    for (const auto &f : QDirListing(folder, F::Recursive | F::FilesOnly)) if (!f.fileName().startsWith(u'.') && !goOn(f.fileInfo())) return;
+    // A point in front hides a file on the Mac only, but means the same in a folder copied from there.
+    for (const auto &f : QDirListing(folder, F::Recursive | F::FilesOnly)) if (!(u'/' + f.filePath().mid(folder.size())).contains(u"/.") && !goOn(f.fileInfo())) return;
 }
 void writeFile(const QString &path, const QByteArray &data) { QString error; if (!files::write(path, data, &error)) throw Failure(Failure::Kind::Disk, error); }
 
@@ -169,8 +171,7 @@ Staged::~Staged() { if (!done) QDir(folder).removeRecursively(); }
 void Staged::finish()
 {
     if (QDir(folder).isEmpty()) { QDir().rmdir(folder); done = true; return; }
-    // A virus scanner may still be looking at the last file.
-    for (int n = 0; n < 20; ++n) { if (QDir().rename(folder, target)) { done = true; return; } QThread::msleep(50); }
+    if (safecopy::move(folder, target)) { done = true; return; }
     throw Failure(Failure::Kind::Disk, u"“"_s + QFileInfo(target).fileName() + u"” could not be written."_s);
 }
 

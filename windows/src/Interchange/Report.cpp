@@ -6,6 +6,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QLocale>
+#include <QThread>
 #include <QUuid>
 
 using namespace Qt::StringLiterals;
@@ -51,14 +52,22 @@ void place(const QString &source, const QString &target)
     if (QFileInfo::exists(target)) {
         // The old file stays until the new one is in its place.
         const QString old = part + u".old"_s;
-        if (!QFile::rename(target, old)) throw Failure(Failure::Kind::Disk, u"“"_s + QFileInfo(target).fileName() + u"” is in use."_s);
-        if (!QFile::rename(part, target)) { QFile::rename(old, target); throw Failure(Failure::Kind::Disk, u"“"_s + QFileInfo(target).fileName() + u"” could not be replaced."_s); }
+        if (!safecopy::move(target, old)) throw Failure(Failure::Kind::Disk, u"“"_s + QFileInfo(target).fileName() + u"” is in use."_s);
+        if (!safecopy::move(part, target)) { safecopy::move(old, target); throw Failure(Failure::Kind::Disk, u"“"_s + QFileInfo(target).fileName() + u"” could not be replaced."_s); }
         QFile::remove(old);
-    } else if (!QFile::rename(part, target)) throw Failure(Failure::Kind::Disk, u"“"_s + QFileInfo(target).fileName() + u"” could not be written."_s);
+    } else if (!safecopy::move(part, target)) throw Failure(Failure::Kind::Disk, u"“"_s + QFileInfo(target).fileName() + u"” could not be written."_s);
     clean.p.clear();
 }
 }
 
+bool safecopy::move(const QString &from, const QString &to)
+{
+    for (int n = 0; n < 20 && QFileInfo::exists(from) && !QFileInfo::exists(to); ++n) {
+        if (QFile::rename(from, to)) return true;
+        QThread::msleep(50);
+    }
+    return false;
+}
 bool safecopy::sameContent(const QString &a, const QString &b)
 {
     QFile x(a), y(b);

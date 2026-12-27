@@ -2,6 +2,7 @@
 #include "Core/Documents.h"
 #include "Interchange/Files/Documents.h"
 #include "Interchange/Media/MediaLink.h"
+#include "Interchange/Report.h"
 #include <QCollator>
 #include <QDir>
 #include <QFileInfo>
@@ -247,9 +248,9 @@ struct Importer {
         if (exists && options.policy == ConflictPolicy::Replace) { // the old theme goes to Backups
             const QString old = ws.backupsPath() + u"/Themes"_s;
             QDir().mkpath(old);
-            if (!QDir().rename(to, files::freePath(old, QFileInfo(to).fileName() + u' ' + safecopy::stamp(), QString()))) throw Failure(Failure::Kind::Disk, u"The theme in Amvon is in use."_s);
+            if (!safecopy::move(to, files::freePath(old, QFileInfo(to).fileName() + u' ' + safecopy::stamp(), QString()))) throw Failure(Failure::Kind::Disk, u"The theme in Amvon is in use."_s);
         }
-        if (!QDir().rename(part.path, to)) throw Failure(Failure::Kind::Disk, u"The theme could not be moved into its place."_s);
+        if (!safecopy::move(part.path, to)) throw Failure(Failure::Kind::Disk, u"The theme could not be moved into its place."_s);
         return Theme::Copied;
     }
     void copyThemes(const QStringList &l)

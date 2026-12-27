@@ -16,7 +16,7 @@ QString text(const QString &path);
 QString docx(const ZipReader &zip, const QString &name);
 }
 
-/// The pages of a PDF, drawn by the system. Each stays in the thread that opened it.
+/// The pages of a PDF, drawn by the system.
 class PdfPages {
 public:
     virtual ~PdfPages() = default;
