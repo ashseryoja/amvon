@@ -76,8 +76,10 @@ import Render
         let size = CGSize(width: 192, height: 108), out = OutputCompositor(context: b.context, screenID: b.context.workspace.screens.items[0].id); out.resize(to: size, scale: 1)
         let frames = try #require(FrameRenderer(out.root, size: size))
         func seen() throws -> Make.Look { out.refresh(animated: true); return colour(try #require(frames.image(at: CACurrentMediaTime()))) }
-        _ = await start(bg); #expect(await soon { ((try? seen())?.r ?? 0) > 0.7 }, "background"); _ = await start(clip); #expect(await soon { ((try? seen())?.b ?? 0) > 0.7 }, "video")
-        var darkest = 1.0; #expect(await soon { let c = try? seen(); darkest = min(darkest, max(c?.r ?? 0, c?.b ?? 0)); return (c?.r ?? 0) > 0.7 && (c?.b ?? 1) < 0.2 }, "background again"); #expect(darkest > 0.3, "\(darkest)")
+        // Ten looks a second are enough, and leave the Mac to the tests that measure time.
+        func until(_ ok: (Make.Look) -> Bool) async throws -> Bool { for _ in 0..<50 { if ok(try seen()) { return true }; await pause(0.1) }; return false }
+        _ = await start(bg); #expect(try await until { $0.r > 0.7 }, "background"); _ = await start(clip); #expect(try await until { $0.b > 0.7 }, "video")
+        var darkest = 1.0; #expect(try await until { darkest = min(darkest, max($0.r, $0.b)); return $0.r > 0.7 && $0.b < 0.2 }, "background again"); #expect(darkest > 0.3, "\(darkest)")
         #expect(now == "loop"); await pause(0.5); let c = try seen(); #expect(c.r > 0.7 && c.b < 0.2)
     }
 }
