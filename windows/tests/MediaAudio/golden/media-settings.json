@@ -1,0 +1,40 @@
+[
+  {
+    "audioPlayback" : "next",
+    "crossfade" : 2,
+    "djKeys" : {
+      "next" : {
+        "keyCode" : 45,
+        "modifiers" : 262144
+      },
+      "stop" : {
+        "keyCode" : 29,
+        "modifiers" : 262144
+      }
+    },
+    "fadeIn" : 0,
+    "fadeOut" : 1.5,
+    "hidesLists" : true,
+    "importForeground" : false,
+    "importPlayback" : "loop",
+    "importScaling" : "fill",
+    "jump" : 15,
+    "masterVolume" : 1,
+    "recording" : {
+      "audioKilobits" : 192,
+      "codec" : "h264",
+      "container" : "mov",
+      "frameRate" : 30,
+      "height" : 0,
+      "includesAudio" : true,
+      "megabits" : 0
+    },
+    "showsList" : false,
+    "thumbnailWidth" : 132,
+    "transition" : {
+      "duration" : 1,
+      "kind" : "dissolve"
+    },
+    "webSearch" : "youtube"
+  }
+]
