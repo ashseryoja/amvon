@@ -36,6 +36,10 @@ public:
     /// Writes the file at once, when the app is about to quit.
     virtual void saveNow() {}
     virtual bool canAddSlides() const { return true; }
+    /// Slides can be given names and another order here.
+    virtual bool canArrange() const { return false; }
+    virtual void rename(const QString &id, const QString &name) { Q_UNUSED(id) Q_UNUSED(name) }
+    virtual void move(const QString &id, int by) { Q_UNUSED(id) Q_UNUSED(by) }
     /// Slides of a presentation have notes, a transition and actions; others do not.
     virtual PresentationDocument *document() const { return nullptr; }
 signals:
