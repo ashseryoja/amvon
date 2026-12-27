@@ -1,6 +1,7 @@
 #pragma once
 #include "Interchange/Bible/Bible.h"
 #include "Interchange/Bible/BibleBooks.h"
+#include "Interchange/Bible/BibleSite.h"
 #include "Interchange/DeckBuilder.h"
 #include "Interchange/Work.h"
 #include "Interchange/Zip.h"
@@ -8,6 +9,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QUrlQuery>
 
 // Neutral text in place of songs and translations: nothing here is taken from a real one.
 
@@ -79,6 +81,48 @@ struct FakeBible {
         for (const auto &v : verses) c.append({int(c.size()) + 1, v});
         b.books.append({QStringLiteral("GEN"), QStringLiteral("G"), {c}});
         return b;
+    }
+};
+
+/// A website held in memory.
+struct FakeSite {
+    QHash<QString, QByteArray> files;
+    static QString database() { return QStringLiteral("firestore.googleapis.com/v1/projects/garden-project/databases/(default)/documents/"); }
+    explicit FakeSite(const QString &address = QStringLiteral("garden.example/"))
+    {
+        files[address] = "<html><title>Garden Text</title><script>window.AB = { config: { firebase: { app: { apiKey: 'x', projectId: 'garden-project' } } } };</script>";
+        QByteArray index = "window.AB=window.AB||{};AB.index={\"version\":\"a}\\\"b\",\"books\":[";
+        for (int i = 1; i <= 66; ++i) {
+            const QList<int> v = i == 19 ? QList<int>{2, 3} : QList<int>{2};
+            const QByteArray n = QByteArray::number(i);
+            index += QByteArray(i > 1 ? "," : "") + "{\"i\":" + n + ",\"hy\":\"Book " + n + "\",\"ru\":\"\xD0\x9A\",\"ab\":\"K\",\"ot\":1,\"vs\":[" + (i == 19 ? "2,3" : "2") + "]}";
+            QByteArray text = "[";
+            for (int c = 0; c < v.size(); ++c) { text += c ? ",[" : "["; for (int k = 1; k <= v[c]; ++k) text += QByteArray(k > 1 ? "," : "") + "\"Book " + n + " chapter " + QByteArray::number(c + 1) + " line " + QByteArray::number(k) + "\""; text += "]"; }
+            files[address + QStringLiteral("data/json/b%1.json").arg(i, 2, 10, QLatin1Char('0'))] = text + "]";
+        }
+        files[address + QStringLiteral("data/index.js")] = index + "],\"notes\":{}};\n";
+        files[database() + QStringLiteral("chapters")] = "{}";
+    }
+    static QString record(const QString &id, const std::optional<QStringList> &v)
+    {
+        QStringList l;
+        for (const auto &x : v.value_or(QStringList())) l.append(QStringLiteral("{\"stringValue\":\"") + x + QStringLiteral("\"}"));
+        return QStringLiteral("{\"name\":\"projects/garden-project/databases/(default)/documents/chapters/") + id + QStringLiteral("\",\"fields\":{\"v\":") + (v ? QStringLiteral("{\"arrayValue\":{\"values\":[") + l.join(u',') + QStringLiteral("]}}") : QStringLiteral("{\"nullValue\":null}")) + QStringLiteral("}}");
+    }
+    void correct(const QStringList &records, const QString &page = {}, const QString &next = {}) { files[database() + QStringLiteral("chapters") + page] = ("{\"documents\":[" + records.join(u',') + ']' + (next.isEmpty() ? QString() : QStringLiteral(",\"nextPageToken\":\"") + next + '"') + '}').toUtf8(); }
+    BibleSite::Get get() const
+    {
+        return [files = files](const QUrl &u, qint64 limit, const StopSign &sign) -> BibleSite::Answer {
+            sign.check();
+            const QUrlQuery q(u);
+            if (u.scheme() != u"https") qFatal("not secure");
+            if (u.host() == u"firestore.googleapis.com" && !q.hasQueryItem(QStringLiteral("mask.fieldPaths"))) qFatal("names of readers are never asked for");
+            const QString token = q.queryItemValue(QStringLiteral("pageToken"), QUrl::FullyDecoded), key = u.host() + u.path() + (token.isEmpty() ? QString() : u'#' + token);
+            const auto d = files.contains(key) ? files.value(key) : files.value(key + u'/');
+            if (d.isEmpty() && !files.contains(key)) return {404, {}};
+            if (d.size() > limit) throw Failure(Failure::Kind::SiteTooLarge);
+            return {200, d};
+        };
     }
 };
 
