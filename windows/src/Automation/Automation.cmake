@@ -1,6 +1,6 @@
 target_link_libraries(AmvonAutomation PUBLIC Qt6::Network Qt6::Multimedia)
 if(WIN32)
-  target_link_libraries(AmvonAutomation PRIVATE winmm ws2_32 iphlpapi ole32 oleaut32 shell32)
+  target_link_libraries(AmvonAutomation PRIVATE winmm cfgmgr32 ws2_32 iphlpapi ole32 oleaut32 shell32)
 elseif(APPLE)
   target_link_libraries(AmvonAutomation PRIVATE "-framework CoreMIDI" "-framework CoreFoundation")
 endif()

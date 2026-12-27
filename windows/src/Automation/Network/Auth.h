@@ -1,5 +1,5 @@
 #pragma once
-#include "Automation/Moment.h"
+#include "Automation/WallTime.h"
 #include <QHash>
 #include <QList>
 #include <QMutex>
@@ -36,7 +36,7 @@ struct PairedDevice {
     QString name;
     Role role = Role::View;
     QByteArray keyHash;
-    Moment created, lastSeen;
+    WallTime created, lastSeen;
     template<class V, class S> static void fields(V &v, S &s) { v("id", s.id); v("name", s.name); v("role", s.role); v("keyHash", s.keyHash); v("created", s.created); v("lastSeen", s.lastSeen); }
     bool operator==(const PairedDevice &) const = default;
 };

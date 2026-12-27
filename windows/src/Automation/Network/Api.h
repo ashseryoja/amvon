@@ -9,10 +9,10 @@
 namespace amvon {
 
 /// Small slide pictures over their background media, drawn on threads of their own. Safe on every thread.
-class Thumbnails {
+class WebThumbnails {
 public:
-    Thumbnails();
-    ~Thumbnails();
+    WebThumbnails();
+    ~WebThumbnails();
     /// The same after a restart, another as soon as the slide or its media changes.
     static QString version(const ProCue &cue, const ProSlide &slide);
     /// `done` gets nothing when it could not be drawn. It may run on another thread.
@@ -52,7 +52,7 @@ private:
     void schedule();
     void send(const char *topic, const QJsonObject &value);
     AppContext *context;
-    Thumbnails thumbnails;
+    WebThumbnails thumbnails;
     QTimer soon, moving;
     QHash<QByteArray, QByteArray> last;
     int revision = 0;

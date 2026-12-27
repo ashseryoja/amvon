@@ -40,14 +40,14 @@ QJsonObject refusal(QJsonObject reply, int status, const QString &message)
 
 // MARK: Pictures
 
-Thumbnails::Thumbnails()
+WebThumbnails::WebThumbnails()
 {
     pool.setMaxThreadCount(2);
     pool.setThreadPriority(QThread::LowPriority);
 }
-Thumbnails::~Thumbnails() { pool.clear(); pool.waitForDone(); }
+WebThumbnails::~WebThumbnails() { pool.clear(); pool.waitForDone(); }
 
-QString Thumbnails::version(const ProCue &cue, const ProSlide &slide)
+QString WebThumbnails::version(const ProCue &cue, const ProSlide &slide)
 {
     // FNV-1a: the same number after a restart and on every system.
     quint64 h = 0xcbf29ce484222325ull;
@@ -56,7 +56,7 @@ QString Thumbnails::version(const ProCue &cue, const ProSlide &slide)
     for (const auto &a : cue.actions()) if (a.isEnabled()) if (const auto m = a.media()) if (const auto u = m->url()) add(u->toEncoded());
     return QString::number(h, 36);
 }
-void Thumbnails::jpeg(const ProSlide &slide, const std::optional<MediaItem> &background, int width, const QString &key, std::function<void(const QByteArray &)> done)
+void WebThumbnails::jpeg(const ProSlide &slide, const std::optional<MediaItem> &background, int width, const QString &key, std::function<void(const QByteArray &)> done)
 {
     {
         const QMutexLocker l(&lock);
@@ -68,7 +68,7 @@ void Thumbnails::jpeg(const ProSlide &slide, const std::optional<MediaItem> &bac
         done(d);
     });
 }
-QByteArray Thumbnails::draw(const ProSlide &slide, const std::optional<MediaItem> &background, int width)
+QByteArray WebThumbnails::draw(const ProSlide &slide, const std::optional<MediaItem> &background, int width)
 {
     const auto size = slide.size();
     const QSize pixels(width, std::max(1, int(std::lround(width * size.height / std::max(1.0, size.width)))));
@@ -299,7 +299,7 @@ QJsonObject RemoteApi::presentation(PresentationDocument *d, const QString &id) 
         const auto slide = cue.slide();
         const auto actions = cue.actions();
         slides.append(QJsonObject{{QStringLiteral("slide"), cue.id()}, {QStringLiteral("position"), qint64(i)}, {QStringLiteral("label"), cue.name()}, {QStringLiteral("group"), group.name()}, {QStringLiteral("color"), hex(group.color())},
-                                  {QStringLiteral("text"), slide ? text(*slide) : QString()}, {QStringLiteral("enabled"), cue.isEnabled()}, {QStringLiteral("version"), slide ? Thumbnails::version(cue, *slide) : QString()},
+                                  {QStringLiteral("text"), slide ? text(*slide) : QString()}, {QStringLiteral("enabled"), cue.isEnabled()}, {QStringLiteral("version"), slide ? WebThumbnails::version(cue, *slide) : QString()},
                                   {QStringLiteral("media"), std::any_of(actions.begin(), actions.end(), [](const auto &a) { return a.isEnabled() && a.media().has_value(); })}});
     }
     for (const auto &c : d->content().cues) if (const auto s = c.slide()) { size = s->size(); break; }
@@ -328,7 +328,7 @@ void RemoteApi::thumbnail(PresentationDocument *d, const QString &id, const Http
     if (!slide) throw ActionError{404, QStringLiteral("There is no such slide")};
     bool ok = false;
     const int asked = r.query.value(QStringLiteral("width")).toInt(&ok), width = ok ? qBound(80, asked, 1280) : 320;
-    const QByteArray tag = '"' + Thumbnails::version(*cue, *slide).toLatin1() + '-' + QByteArray::number(width) + '"';
+    const QByteArray tag = '"' + WebThumbnails::version(*cue, *slide).toLatin1() + '-' + QByteArray::number(width) + '"';
     HttpResponse x;
     x.with("ETag", tag).with("Cache-Control", "private, max-age=86400");
     if (r.header("if-none-match") == tag) { x.status = 304; return done(x); }
