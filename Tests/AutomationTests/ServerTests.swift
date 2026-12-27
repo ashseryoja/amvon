@@ -69,6 +69,7 @@ func message(_ t: URLSessionWebSocketTask, _ topic: String, where ok: ([String: 
         #expect(try await r.call("/api/v1/command", post: ["action": "next"]).status == 401); #expect(try await r.call("/api/v1/status", key: "wrong").status == 401)
         #expect(try await r.call("/api/v1/hello").json["role"] is NSNull)
         for p in ["/", "/stage", "/remote.js", "/stage.js", "/style.css", "/icon.svg"] { let x = try await r.call(p); #expect(x.status == 200); #expect(x.headers["X-Frame-Options"] as? String == "DENY"); #expect((x.headers["Content-Security-Policy"] as? String)?.hasPrefix("default-src 'none'") == true) }
+        let font = try await r.call("/unbounded.ttf"); #expect(font.status == 200); #expect(font.headers["Content-Type"] as? String == "font/ttf"); #expect(font.data.starts(with: [0, 1, 0, 0]))
         #expect(try await r.call("/etc/passwd").status == 401)
     }
     @Test func signsInAndOut() async throws {

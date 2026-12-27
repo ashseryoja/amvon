@@ -145,6 +145,6 @@ import Combine
         let all: [Command] = [.clear(.videoInput), .clearAll, .clearGroup(UUID()), .look(c.workspace.looks.items[0].id), .stageLayout(screen: UUID(), layout: UUID()), .macro(id: "x", name: ""), .timer(timer.id, .start), .message(UUID(), tokens: [:]), .hideMessage(UUID()), .prop(UUID(), on: true), .media(MediaItem(name: "A", path: "/a", kind: .image)), .audio(MediaItem(name: "A", path: "/a", kind: .audio)), .videoInput(UUID()), .slide(presentation: d.url.path, cue: d.content.sequence()[1].cue.id), .nextSlide, .previousSlide, .timeline(presentation: d.url.path, play: true), .record(true), .midi([0x90, 60, 100]), .stageMessage("Hi")]
         for x in all { let s = t.title(x); #expect(!s.isEmpty); #expect(!s.contains("(") || s.contains("C4 (60)"), "\(s)"); #expect(s.range(of: "[0-9A-F]{8}-", options: .regularExpression) == nil, "\(s)"); #expect(s.first?.isUppercase == true) }
         #expect(t.title(.timer(timer.id, .start)) == "Start timer “Break”"); #expect(t.title(all[13]) == "Show “Sample”, slide 2"); #expect(t.sections().allSatisfy { !$0.commands.isEmpty })
-        #expect(CommandText.tokens(in: "Car {plate} {clock} {timer:1} {plate} {x") == ["plate"])
+        #expect(CommandText.tokens(in: "Car {plate} {clock} {clock:seconds} {clock:date} {timer:1} {plate} {x") == ["plate"])
     }
 }

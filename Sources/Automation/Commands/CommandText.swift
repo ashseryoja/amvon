@@ -74,7 +74,7 @@ import ProFormat
         var out: [String] = [], rest = template[...]
         while let a = rest.firstIndex(of: "{"), let b = rest[a...].firstIndex(of: "}") {
             let t = String(rest[rest.index(after: a)..<b]); rest = rest[rest.index(after: b)...]
-            if !t.isEmpty, t != "clock", !t.hasPrefix("timer:"), !t.contains("{"), !out.contains(t) { out.append(t) }
+            if !t.isEmpty, t != "clock", !t.hasPrefix("clock:"), !t.hasPrefix("timer:"), !t.contains("{"), !out.contains(t) { out.append(t) }
         }
         return out
     }

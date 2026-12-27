@@ -135,7 +135,7 @@ final class NetworkServer: @unchecked Sendable {
         ("X-Content-Type-Options", "nosniff"), ("X-Frame-Options", "DENY"), ("Referrer-Policy", "no-referrer"), ("Cross-Origin-Resource-Policy", "same-origin"), ("Cross-Origin-Opener-Policy", "same-origin"),
     ]
     /// Older Safari does not count a WebSocket to the same address as `'self'`, so it is named.
-    static func policy(_ host: String) -> String { "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self' ws://\(host); base-uri 'none'; form-action 'none'; frame-ancestors 'none'" }
+    static func policy(_ host: String) -> String { "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self' ws://\(host); base-uri 'none'; form-action 'none'; frame-ancestors 'none'" }
     static func cookie(_ key: String) -> String { "amvon=\(key); Path=/; HttpOnly; SameSite=Strict; Max-Age=\(key.isEmpty ? 0 : Int(Auth.lifetime))" }
     static func hello(_ d: PairedDevice?) -> HTTPResponse { .json(["app": "Amvon", "api": 1, "role": d?.role.rawValue as Any? ?? NSNull()]) }
 }
