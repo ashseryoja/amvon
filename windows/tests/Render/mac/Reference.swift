@@ -7,6 +7,7 @@ import Render
 //   read <file.rtf>…         what the Mac app reads in RTF, as JSON beside each file
 //   check <file.rtf>…        the same, printed
 //   samples <folder>         RTF with every style, written by the Mac itself
+//   layouts <file.json>      where the words of objects end up
 //   themes <file.json>       slides in the look of others, and sizes that fill a box
 //   styles <file.json>       objects with styles RTF cannot hold: what is read, shown and written again
 
@@ -43,6 +44,49 @@ func json(_ v: Any) -> String { String(data: try! JSONSerialization.data(withJSO
 /// A list with one line for each thing in it.
 func lines(_ v: [Any]) -> String { "[\n" + v.map { String(data: try! JSONSerialization.data(withJSONObject: $0, options: [.sortedKeys, .withoutEscapingSlashes]), encoding: .utf8)! }.joined(separator: ",\n") + "\n]\n" }
 func bytes(_ path: String) -> Data { FileManager.default.contents(atPath: path) ?? Data() }
+
+// Where letters are really drawn: written as a PDF and read back.
+final class Scan { var ctm = CGAffineTransform.identity, stack: [CGAffineTransform] = [], tm = CGAffineTransform.identity, tlm = CGAffineTransform.identity, size = 1.0, out: [(x: Double, y: Double, n: Int, s: Double)] = [] }
+func drawn(_ s: NSAttributedString, _ w: Double, _ height: Double = 4000, wide: Double = 5000) -> [(x: Double, y: Double, n: Int, s: Double)] {
+    let data = NSMutableData(); var box = CGRect(x: 0, y: 0, width: wide, height: height)
+    let ctx = CGContext(consumer: CGDataConsumer(data: data)!, mediaBox: &box, nil)!
+    ctx.beginPDFPage(nil); ctx.translateBy(x: 0, y: height); ctx.scaleBy(x: 1, y: -1)
+    NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: true)
+    s.draw(with: CGRect(x: 0, y: 0, width: w, height: height), options: [.usesLineFragmentOrigin, .usesFontLeading])
+    NSGraphicsContext.current = nil; ctx.endPDFPage(); ctx.closePDF()
+    let page = CGPDFDocument(CGDataProvider(data: data)!)!.page(at: 1)!, t = CGPDFOperatorTableCreate()!, c = Scan()
+    func num(_ s: CGPDFScannerRef) -> Double { var v: CGPDFReal = 0; CGPDFScannerPopNumber(s, &v); return Double(v) }
+    CGPDFOperatorTableSetCallback(t, "q") { _, i in let c = Unmanaged<Scan>.fromOpaque(i!).takeUnretainedValue(); c.stack.append(c.ctm) }
+    CGPDFOperatorTableSetCallback(t, "Q") { _, i in let c = Unmanaged<Scan>.fromOpaque(i!).takeUnretainedValue(); c.ctm = c.stack.popLast() ?? .identity }
+    CGPDFOperatorTableSetCallback(t, "cm") { s, i in let c = Unmanaged<Scan>.fromOpaque(i!).takeUnretainedValue(); var v = [CGPDFReal](repeating: 0, count: 6); for k in (0..<6).reversed() { CGPDFScannerPopNumber(s, &v[k]) }; c.ctm = CGAffineTransform(a: v[0], b: v[1], c: v[2], d: v[3], tx: v[4], ty: v[5]).concatenating(c.ctm) }
+    CGPDFOperatorTableSetCallback(t, "BT") { _, i in let c = Unmanaged<Scan>.fromOpaque(i!).takeUnretainedValue(); c.tm = .identity; c.tlm = .identity }
+    CGPDFOperatorTableSetCallback(t, "Tm") { s, i in let c = Unmanaged<Scan>.fromOpaque(i!).takeUnretainedValue(); var v = [CGPDFReal](repeating: 0, count: 6); for k in (0..<6).reversed() { CGPDFScannerPopNumber(s, &v[k]) }; c.tm = CGAffineTransform(a: v[0], b: v[1], c: v[2], d: v[3], tx: v[4], ty: v[5]); c.tlm = c.tm }
+    CGPDFOperatorTableSetCallback(t, "Td") { s, i in let c = Unmanaged<Scan>.fromOpaque(i!).takeUnretainedValue(); var y: CGPDFReal = 0, x: CGPDFReal = 0; CGPDFScannerPopNumber(s, &y); CGPDFScannerPopNumber(s, &x); c.tlm = CGAffineTransform(translationX: x, y: y).concatenating(c.tlm); c.tm = c.tlm }
+    CGPDFOperatorTableSetCallback(t, "Tf") { s, i in let c = Unmanaged<Scan>.fromOpaque(i!).takeUnretainedValue(); var z: CGPDFReal = 0; CGPDFScannerPopNumber(s, &z); c.size = z }
+    func show(_ c: Scan, _ n: Int) { let m = c.tm.concatenating(c.ctm); c.out.append((m.tx, m.ty, n, c.size * hypot(m.a, m.b))) }
+    CGPDFOperatorTableSetCallback(t, "Tj") { s, i in let c = Unmanaged<Scan>.fromOpaque(i!).takeUnretainedValue(); var p: CGPDFStringRef?; CGPDFScannerPopString(s, &p); let m = c.tm.concatenating(c.ctm); c.out.append((m.tx, m.ty, p.map(CGPDFStringGetLength) ?? 0, c.size * hypot(m.a, m.b))) }
+    CGPDFOperatorTableSetCallback(t, "TJ") { s, i in let c = Unmanaged<Scan>.fromOpaque(i!).takeUnretainedValue(); var a: CGPDFArrayRef?; CGPDFScannerPopArray(s, &a); var n = 0; if let a { for k in 0..<CGPDFArrayGetCount(a) { var p: CGPDFStringRef?; if CGPDFArrayGetString(a, k, &p), let p { n += CGPDFStringGetLength(p) } } }; let m = c.tm.concatenating(c.ctm); c.out.append((m.tx, m.ty, n, c.size * hypot(m.a, m.b))) }
+    let scanner = CGPDFScannerCreate(CGPDFContentStreamCreateWithPage(page), t, Unmanaged.passUnretained(c).toOpaque())
+    CGPDFScannerScan(scanner)
+    return c.out.map { ($0.x, height - $0.y, $0.n, $0.s) }
+}
+
+/// What the Mac makes of an object's words: `lines` by NSLayoutManager, which `TextLayout.lines` uses, `drawn` as the renderer puts them down: x, baseline and number of glyphs of every piece, from the corner of the text.
+func layout(_ e: ProElement) -> [String: Any] {
+    let l = TextLayout(e), storage = NSTextStorage(attributedString: l.text), m = NSLayoutManager(), box = NSTextContainer(size: CGSize(width: l.area.width, height: 1e6))
+    box.lineFragmentPadding = 0; m.usesFontLeading = true; m.addTextContainer(box); storage.addLayoutManager(m)
+    var lines: [[Any]] = []
+    m.enumerateLineFragments(forGlyphRange: m.glyphRange(for: box)) { r, used, _, g, _ in let c = m.characterRange(forGlyphRange: g, actualGlyphRange: nil); lines.append([c.location, c.length] + [used.minX, used.minY, used.width, used.height].map(number)) }
+    func r(_ f: CGRect) -> [Any] { [f.minX, f.minY, f.width, f.height].map(number) }
+    // Letters another font lends, and which one: not every computer has the same ones.
+    var lent: [String: String] = [:]
+    l.text.enumerateAttribute(.font, in: l.text.fullRange) { v, r, _ in
+        guard let f = v as? NSFont else { return }
+        for c in (l.text.string as NSString).substring(with: r) where !c.isWhitespace { let s = String(c), name = CTFontCopyPostScriptName(CTFontCreateForString(f, s as CFString, CFRange(location: 0, length: s.utf16.count))) as String; if name != f.fontName { lent[s] = name } }
+    }
+    return ["lent": lent, "raw": e.raw.encoded().base64EncodedString(), "text": l.text.string, "scale": number(l.scale * 1000), "height": number(l.height), "top": number(l.top), "frame": r(l.frame), "area": r(l.area), "lines": lines,
+            "drawn": drawn(l.text, l.area.width, max(4000, l.height + 100)).filter { $0.n > 0 }.map { [number($0.x), number($0.y), $0.n] as [Any] }]
+}
 
 let arguments = Array(CommandLine.arguments.dropFirst()), files = arguments.dropFirst()
 switch arguments.first {
@@ -102,6 +146,47 @@ case "styles":
     add("empty", object(NSAttributedString())); add("empty with everything", object(NSAttributedString()) { e in var o = ProElement(name: "", frame: ProRect(0, 0, 1, 1)); RichText.store(rich, in: &o); e.raw.edit([1, 13, 3]) { $0 = o.raw.at(1, 13, 3)!; $0.set(13, messages: []) } })
     var bare = ProElement(name: "bare", frame: ProRect(0, 0, 10, 10)); bare.raw.edit([1, 13]) { $0.set(9, int: 1) }; add("bare", bare)
     let missing = text("missing"); missing.addAttribute(.proMissingFont, value: "Nobody-BoldItalic", range: missing.fullRange); add("missing font", object(missing))
+    try! lines(cases).write(toFile: files.first!, atomically: true, encoding: .utf8)
+case "layouts":
+    var cases: [[String: Any]] = []
+    CTFontManagerRegisterFontsForURL(URL(fileURLWithPath: files.last!) as CFURL, .process, nil)
+    func text(_ s: String, _ font: String = "ArialMT", _ size: Double = 80, _ al: ProElement.Alignment = .center, _ d: [NSAttributedString.Key: Any] = [:]) -> NSMutableAttributedString { NSMutableAttributedString(string: s, attributes: RichText.attributes(font: font, size: size, color: .white, alignment: al).merging(d) { $1 }) }
+    func add(_ name: String, _ s: NSAttributedString, _ w: Double = 900, _ height: Double = 600, _ change: (inout ProElement) -> Void = { _ in }) {
+        var e = ProElement(name: name, frame: ProRect(100, 50, w, height), rtf: Data()); RichText.store(s, in: &e); e.id = "00000000-0000-4000-8000-000000000000"; change(&e)
+        var o = layout(e); o["name"] = name; cases.append(o)
+    }
+    func para(_ m: NSMutableAttributedString, _ f: (NSMutableParagraphStyle) -> Void) -> NSMutableAttributedString { let p = NSMutableParagraphStyle(); p.alignment = .left; f(p); m.addAttribute(.paragraphStyle, value: p, range: m.fullRange); return m }
+    let latin = "The quick brown fox jumps over the lazy dog, and keeps running AVATAR To Wa. (Yes!)", russian = "Съешь же ещё этих мягких французских булок, да выпей чаю", armenian = "Բարի լույս, ինչպես ես այսօր եղբայր, գնանք միասին տուն"
+    let fonts = ["ArialMT", "Georgia", "Georgia-BoldItalic", "TimesNewRomanPSMT", "Verdana", "CourierNewPSMT", "TrebuchetMS", "Impact", "ComicSansMS", "HelveticaNeue", "Helvetica", "Helvetica-Bold", "Times-Roman", "Courier", "AvenirNext-DemiBold", "Futura-Medium", "GillSans", "UnboundedVariable-Regular", "UnboundedVariable-Bold"]
+    for f in fonts { for (n, w) in [(80.0, 900.0), (33.3, 420)] { add("latin \(f) \(n)", text(latin, f, n), w) } }
+    for f in ["ArialMT", "Georgia", "TimesNewRomanPSMT", "Verdana", "UnboundedVariable-Regular"] { add("russian \(f)", text(russian, f), 900) }
+    for (n, w) in [(12.0, 200.0), (300, 1800), (7.5, 90), (61.7, 700)] { add("size \(n)", text(latin, "ArialMT", n), w) }
+    for f in ["ArialMT", "Georgia"] { add("armenian \(f)", text(armenian, f)); add("languages \(f)", text("Hello привет բարեւ 你好 こんにちは 안녕 שלום →✓ 😀 end", f)) }
+    for (n, t) in [("armenian", armenian), ("armenian again", "Ամեն ինչ սկսվում է փոքրից, և մեծանում է օրեցօր. ո՞վ գիտի"), ("greek", "Καλημέρα σε όλους, ο ήλιος ανατέλλει ξανά"), ("chinese", "春天来了，花园里开满了美丽的花朵。孩子们在草地上奔跑（真的）。"), ("japanese", "ゆっくりとコーヒーを飲みながら、「日曜日」の新聞を読みます。"), ("korean", "오늘은 날씨가 아주 좋아서 산책을 갑니다."), ("hebrew", "בוקר טוב לכולם, היום יום יפה מאוד (באמת)")] { for w in [440.0, 640] { add("\(n) in one font \(w)", text(t, "ArialUnicodeMS", 60, .left), w) } }
+    for w in [200.0, 330, 480, 1200] { add("width \(w)", text(latin, "Georgia", 60), w) }
+    for al in ProElement.Alignment.allCases { add("alignment \(al.rawValue)", text("  Spaces  at both   ends and  \nin the   middle \n\nand an empty line\n", "ArialMT", 70, al), 700) }
+    add("long word", text("Donaudampfschifffahrtsgesellschaftskapitaen", "ArialMT", 90), 500); add("long word after others", text("The Donaudampfschifffahrtsgesellschaftskapitaen sings", "ArialMT", 90), 500); add("narrower than a letter", text("Wide", "ArialMT", 90), 30)
+    add("where lines may break", text("well-known half—dash two–three and/or a.b.c (some) [others] “quotes” one,two e-mail@home.net 1,234.56 50% $30 no\u{a0}break\u{a0}here soft\u{ad}hyphen", "ArialMT", 60, .left), 260)
+    for w in [180.0, 260, 340, 420] { add("breaks at \(w)", text("«Привет», — сказал он; well-known—dash, half–way and/or http://a.b/c?d=e&f=g 12/25/2026 A/B x=y+z i.e. (note) end… ok!? #tag @me 5°C 3×4 №5", "ArialMT", 50, .left), w) }
+    add("line separator", text("one\u{2028}two three\u{2028}\u{2028}four\nfive\u{2028}", "ArialMT", 60), 700)
+    add("chinese", text("春天来了，花园里开满了美丽的花朵。孩子们在草地上奔跑（真的）。", "ArialMT", 60, .left), 440); add("japanese", text("ゆっくりとコーヒーを飲みながら、「日曜日」の新聞を読みます。", "ArialMT", 60, .left), 440)
+    let P: [(String, (NSMutableParagraphStyle) -> Void)] = [("multiple 0.8", { $0.lineHeightMultiple = 0.8 }), ("multiple 1.5", { $0.lineHeightMultiple = 1.5 }), ("least", { $0.minimumLineHeight = 130 }), ("most", { $0.maximumLineHeight = 60 }), ("exact", { $0.minimumLineHeight = 70; $0.maximumLineHeight = 70 }), ("spacing", { $0.lineSpacing = 15 }), ("spacing -10", { $0.lineSpacing = -10 }), ("spacing -1", { $0.lineSpacing = -1 }), ("paragraphs", { $0.paragraphSpacing = 25; $0.paragraphSpacingBefore = 10 }), ("everything", { $0.lineHeightMultiple = 0.9; $0.lineSpacing = 5; $0.paragraphSpacing = 25; $0.paragraphSpacingBefore = 10 }),
+        ("indents", { $0.firstLineHeadIndent = 60; $0.headIndent = 20; $0.tailIndent = -40 }), ("tail 400", { $0.tailIndent = 400; $0.alignment = .right }), ("centred indents", { $0.firstLineHeadIndent = 100; $0.alignment = .center }), ("right", { $0.headIndent = 50; $0.alignment = .right })]
+    for (n, f) in P { let m = para(text("Several words that take two lines\nand another paragraph of them", "ArialMT", 60, .left), f); m.addAttribute(.font, value: NSFont(name: "Georgia", size: 90)!, range: NSRange(location: 8, length: 5)); add("paragraph " + n, para(text("Several words that take two lines\nand another paragraph of them", "ArialMT", 60, .left), f), 600); add("mixed " + n, m, 600) }
+    add("tabs", para(text("a\tb\tc\td\te\tf\tg", "ArialMT", 40, .left)) { _ in }, 900); add("tabs that wrap", para(text("some\twords\twith\ttabs\tbetween", "ArialMT", 60, .left)) { _ in }, 400)
+    add("tab stops", para(text("a\tright\tmiddle\t12.5\tz\tend\tend", "ArialMT", 40, .left)) { $0.tabStops = [NSTextTab(textAlignment: .right, location: 200), NSTextTab(textAlignment: .center, location: 400), NSTextTab(type: .decimalTabStopType, location: 600), NSTextTab(textAlignment: .left, location: 700)] }, 900)
+    add("tab interval", para(text("a\tb\tc\td", "ArialMT", 40, .left)) { $0.tabStops = []; $0.defaultTabInterval = 150 }, 900); add("tabs centred", para(text("a\tb\tc", "ArialMT", 40, .left)) { $0.alignment = .center }, 900)
+    for size in [30.0, 80] { for (n, f) in [("disc", "{disc}"), ("numbers", "{decimal}.")] { let l = NSTextList(markerFormat: .init(f), options: 0); add("list \(n) \(size)", para(text("first of them\nsecond, longer than the first one, on two lines\nthird", "ArialMT", size, .left)) { $0.textLists = [l] }, 900); add("list indented \(n) \(size)", para(text("first of them\nsecond, longer than the first one, on two lines\nthird", "ArialMT", size, .left)) { $0.textLists = [l]; $0.headIndent = 100; $0.alignment = n == "disc" ? .center : .left }, 900) } }
+    for k in [5.0, -4, 0.5] { add("kerned \(k)", text("AVATAR office affluent fi", "Georgia", 80, .center, [.kern: k]), 500); add("kerned right \(k)", text("AVATAR office affluent fi", "ArialMT", 80, .right, [.kern: k]), 500) }
+    let colours = text("AVATAR office", "ArialMT", 100); for (i, c) in [NSColor.red, .green, .blue, .white, .red, .green].enumerated() { colours.addAttribute(.foregroundColor, value: c.usingColorSpace(.sRGB)!, range: NSRange(location: i, length: 1)) }; colours.addAttribute(.foregroundColor, value: NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1), range: NSRange(location: 9, length: 1)); add("letters of other colours", colours)
+    let sizes = text("big small Big", "ArialMT", 100, .left); sizes.addAttribute(.font, value: NSFont(name: "ArialMT", size: 30)!, range: NSRange(location: 4, length: 5)); sizes.append(text("\nsmall again and some more words", "ArialMT", 30, .left)); add("sizes", sizes, 400)
+    for (n, d) in [("up", [.baselineOffset: 20.0]), ("down", [.baselineOffset: -20.0]), ("super", [.superscript: 1]), ("sub", [.superscript: -1]), ("super 2", [.superscript: 2]), ("expansion", [.expansion: 0.3]), ("no ligatures", [.ligature: 0])] as [(String, [NSAttributedString.Key: Any])] { for f in ["ArialMT", "Georgia"] { let m = text("office H", f, 90, .left); m.append(text("2fi", f, 60, .left, d)); m.append(text("O\nnext", f, 90, .left)); add("\(n) \(f)", m) } }
+    // Boxes
+    let lyric = "Several words of a song\nthat stand in a box\nof some size"
+    for m in ProElement.Scaling.allCases { for v in ProElement.VerticalAlignment.allCases { add("box \(m.rawValue) \(v.rawValue)", text(lyric, "Georgia", 100), 1000, 260) { $0.textScaling = m; $0.verticalAlignment = v; $0.margins = ProInsets(left: 10, right: 30, top: 20, bottom: 5) } } ; add("small in a big box \(m.rawValue)", text("Hi there", "Georgia", 20), 700, 500) { $0.textScaling = m } }
+    add("no smaller than", text(lyric, "Georgia", 100), 1000, 200) { $0.textScaling = .fontDown; $0.smallestText = 60 }; add("one long word that shrinks", text("Donaudampfschifffahrtsgesellschaft and", "ArialMT", 90), 500, 900) { $0.textScaling = .fontDown }
+    add("ticker", text("Words that run along the edge of the screen and never end", "ArialMT", 80, .left), 600, 120) { var s = ProScroller(); s.isEnabled = true; $0.scroller = s }
+    add("backwards", text("שלום עולם abc 123 טוב", "ArialMT", 80, .natural), 500); add("backwards in the middle", text("Peace שלום עולם of all", "ArialMT", 80, .left), 500)
     try! lines(cases).write(toFile: files.first!, atomically: true, encoding: .utf8)
 case "themes":
     var cases: [[String: Any]] = []

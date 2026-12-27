@@ -67,7 +67,7 @@ QString nameOf(const QByteArray &t, int wanted)
 }
 
 // MARK: Installed fonts
-struct Installed { QString name, full, family, style; QStringList others; int weight = 400; bool isItalic = false, isNarrow = false; };
+struct Installed { QString name, full, family, style; QStringList others; int weight = 400; bool isItalic = false, isNarrow = false; QList<double> coordinates; };
 QFont named(const QString &family, const QString &style, int weight, bool italic)
 {
     QFont f(family);
@@ -89,12 +89,15 @@ Installed measured(const QString &family, const QString &style)
     // One file with all weights: the names of its faces stand in a table of their own.
     const QString own = o.name, prefix = nameOf(names, 25), wanted = key(style);
     const int first = u16(axes, 4), axisCount = u16(axes, 8), axisSize = u16(axes, 10), count = u16(axes, 12), size = u16(axes, 14);
+    const auto fixed = [&](qsizetype at) { return double(qint32(quint32(u16(axes, at)) << 16 | quint32(u16(axes, at + 2)))) / 65536; };
+    for (int a = 0; a < axisCount; ++a) o.coordinates.append(fixed(first + a * axisSize + 8));
     bool found = false;
     for (int n = 0; n < count && !found; ++n) {
         const qsizetype at = first + axisCount * axisSize + n * size;
         const QString title = nameOf(names, u16(axes, at));
         if (key(title) != wanted && !(wanted == u"regular" && title.isEmpty())) continue;
         found = true;
+        for (int a = 0; a < axisCount; ++a) o.coordinates[a] = fixed(at + 4 + a * 4);
         const QString last = QString(title).remove(u' ');
         if (size >= 4 + axisCount * 4 + 2) if (const auto s = nameOf(names, u16(axes, at + 4 + axisCount * 4)); !s.isEmpty()) { if (o.name != s) o.others.append(own + u'_' + last); o.name = s; }
         if (o.name == own && wanted != u"regular" && !own.endsWith(u'-' + last)) { o.name = (prefix.isEmpty() ? own.section(u'-', 0, 0) : prefix) + u'-' + last; o.others.append(own + u'_' + last); }
@@ -232,7 +235,7 @@ void measure(Drawn &d, const QRawFont &r)
     if (post.size() >= 12) { d.underline = s16(post, 8) / em; d.underlineHeight = s16(post, 10) / em; }
     if (os2.size() >= 30) { d.strikeHeight = s16(os2, 26) / em; d.strike = s16(os2, 28) / em; }
 }
-Drawn from(const Installed &f) { Drawn d; d.family = f.family; d.style = f.style; d.name = f.name; d.weight = f.weight; d.isItalic = f.isItalic; return d; }
+Drawn from(const Installed &f) { Drawn d; d.family = f.family; d.style = f.style; d.name = f.name; d.weight = f.weight; d.isItalic = f.isItalic; d.coordinates = f.coordinates; return d; }
 
 Drawn Book::work(const QString &name)
 {

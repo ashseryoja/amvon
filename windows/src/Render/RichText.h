@@ -3,6 +3,7 @@
 #include "ElementStyle.h"
 #include <QFont>
 #include <QMap>
+#include <memory>
 
 // Text with styles, as it is kept in a slide: RTF for what RTF can hold, and fields beside it for the rest.
 // The same rules as `RichText` in Sources/Render/Text.swift; positions and lengths are in UTF-16 units there and here.
@@ -156,10 +157,16 @@ public:
     double scale = 1;
 
     struct Line { int from = 0, length = 0; QRectF rect; double baseline = 0; };
-    /// All lines, with the space their words take, in slide coordinates.
+    /// All lines, with the space their words take, in slide coordinates, empty ones too.
     QList<Line> lines() const;
+    /// Around the words of all lines.
+    QRectF wordsRect() const;
     /// Draws letters, underlines and backgrounds in slide coordinates. `white` draws a stencil of the letters.
     void draw(QPainter *p, bool white = false) const;
+    /// Letters with a fill of their own, in white, as a stencil for it.
+    void drawStencil(QPainter *p, const TextFill &fill) const;
+    /// Everything but what the stencils show: other letters, and the outlines and backgrounds of all.
+    void drawRest(QPainter *p) const;
     // For typing in place
     int positionAt(const QPointF &p) const;
     QRectF cursorAt(int position) const;
@@ -171,9 +178,10 @@ public:
     /// True when the text does not fit its box and will be cut off.
     static bool overflows(const ProElement &e);
 private:
-    struct Paragraph;
-    QList<std::shared_ptr<Paragraph>> paragraphs;
-    void build(double width);
+    struct Laid;
+    enum class Pass { All, White, Stencil, Rest };
+    std::shared_ptr<const Laid> laid;
+    void paint(QPainter *p, Pass pass, const TextFill *only) const;
 };
 
 /// How big the words of a box are: one size, or as big as the box allows, between two limits that may both be left open.
