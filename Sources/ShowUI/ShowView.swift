@@ -1,0 +1,163 @@
+import AppKit
+import Core
+import ProFormat
+import Render
+import SwiftUI
+
+/// The main view: slides of the open presentation, ready to be shown.
+struct ShowView: View {
+    static let gap = 14.0
+    @ObservedObject var model: ShowModel
+    @ObservedObject var advance: AutoAdvance
+    var body: some View {
+        VStack(spacing: 0) {
+            if let d = model.document {
+                ShowHeader(model: model, title: d.url.deletingPathExtension().lastPathComponent)
+                if let e = model.problem { ProblemBar(model: model, error: e) }
+                if model.showsArrangements { Hairline(); ArrangementEditor(model: model) }
+                Hairline()
+                if model.entries.isEmpty { nothing } else { SlideBoard(model: model) }
+                Hairline()
+                ShowFooter(model: model, advance: advance)
+            } else {
+                EmptyState("rectangle.on.rectangle", "Nothing open", hint: "Choose a presentation on the left, or start a new one.") {
+                    Button("New presentation") { model.library.newPresentation() }.buttonStyle(.ds(.primary))
+                    Button("Search") { model.library.focusSearch.send() }.buttonStyle(.ds(.outline))
+                }
+            }
+        }
+        .background(ResponderHost(model: model))
+        .sheet(item: $model.sheet) { SheetView(sheet: $0, model: model) }
+    }
+    private var nothing: some View {
+        EmptyState("rectangle.dashed", "No slides", hint: model.arrangementID == nil ? "Add the first slide." : "This arrangement has no groups yet.") {
+            if model.arrangementID == nil { Button("Add slide") { model.addSlide() }.buttonStyle(.ds(.primary)) } else { Button("Edit arrangement") { model.showsArrangements = true }.buttonStyle(.ds(.primary)) }
+        }
+    }
+}
+private struct ResponderHost: NSViewRepresentable {
+    let model: ShowModel
+    func makeNSView(context: Context) -> SlideResponder { let v = SlideResponder(); v.model = model; return v }
+    func updateNSView(_ v: SlideResponder, context: Context) {}
+}
+
+/// Name, arrangement, ways to look at the slides.
+struct ShowHeader: View {
+    @ObservedObject var model: ShowModel
+    let title: String
+    var body: some View {
+        PanelHeader(title, detail: "\(model.entries.count)") {
+            if let u = model.liveElsewhere {
+                Button { if let d = try? model.context.documents.document(u) { model.context.documents.current = d } } label: { HStack(spacing: DS.Space.s) { Circle().fill(DS.live).frame(width: 7, height: 7); Text(u.deletingPathExtension().lastPathComponent).lineLimit(1) } }
+                    .buttonStyle(.ds(.outline)).help("On air now. Click to go there.").frame(maxWidth: 200)
+            }
+            ArrangementMenu(model: model)
+            Segments(model.binding(\.style), [.init(.grid, "Grid", symbol: "square.grid.2x2"), .init(.list, "List", symbol: "list.bullet"), .init(.text, "Text only", symbol: "text.alignleft")], iconsOnly: true)
+            SlimSlider("Slide size", value: model.binding(\.size), in: 120...520).frame(width: 84).help("Slide size")
+            Menu {
+                Toggle("Draw slides in the theme of the current look", isOn: model.binding(\.usesTheme))
+                Toggle("Show background pictures", isOn: model.binding(\.showsMedia))
+                Divider()
+                Toggle("Click shows the slide", isOn: model.binding(\.clickShows))
+                Toggle("Go on with the next playlist entry", isOn: model.binding(\.continuesPlaylist))
+            } label: { Image(systemName: "ellipsis").font(DS.body).foregroundStyle(DS.ink2).frame(width: DS.Height.control, height: DS.Height.control).contentShape(.circle) }
+                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help("View options").accessibilityLabel("View options")
+        }
+    }
+}
+struct ProblemBar: View {
+    let model: ShowModel, error: Error
+    var body: some View {
+        HStack(spacing: DS.Space.m) {
+            Image(systemName: "exclamationmark.triangle").foregroundStyle(DS.warn)
+            Text(error.localizedDescription).font(DS.small).foregroundStyle(DS.ink).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: DS.Space.m)
+            Button("Reload") { model.reloadFromDisk() }.buttonStyle(.ds()).help("Open the version on disk and drop the changes made here")
+            Button("Save a copy") { model.saveCopy() }.buttonStyle(.ds(.outline)).help("Keep the changes made here in a new presentation")
+        }.padding(.horizontal, DS.Space.l).padding(.vertical, DS.Space.m).background(DS.warn.opacity(0.10))
+    }
+}
+
+/// The slides themselves.
+struct SlideBoard: View {
+    @ObservedObject var model: ShowModel
+    var body: some View {
+        let o = model.options, theme = model.theme
+        ScrollViewReader { proxy in
+            ScrollView {
+                Group {
+                    if o.style == .list {
+                        LazyVStack(spacing: 2) { ForEach(model.entries) { e in item(e, vertical: true) { SlideRow(entry: e, facts: model.facts[e.cueID.key], state: state(e), theme: theme, options: o, find: model.findMedia).equatable() } } }.padding(DS.Space.m)
+                    } else {
+                        let width = o.style == .text ? max(o.size, 200) : o.size
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: width, maximum: width * 1.6), spacing: ShowView.gap, alignment: .top)], spacing: DS.Space.l) {
+                            ForEach(model.entries) { e in item(e, vertical: false) { SlideCell(entry: e, facts: model.facts[e.cueID.key], state: state(e), theme: theme, options: o, find: model.findMedia).equatable() } }
+                        }.padding(DS.Space.xl)
+                    }
+                }.frame(maxWidth: .infinity).background { Color.clear.contentShape(.rect).onTapGesture { model.selection = []; model.window?.makeFirstResponder(model.responder) } }
+            }
+            .onReceive(model.reveal) { id in withAnimation(DS.Motion.base) { proxy.scrollTo(id) } }
+            .onAppear { if let id = model.liveID ?? model.selection.first { proxy.scrollTo(id, anchor: .center) } }
+            .contextMenu { Button("Add slide") { model.addSlide() }; Button("Paste") { model.paste() }.disabled(!model.canPaste()); Button("Select all") { model.selectAll() } }
+            // Nothing reaches a slide's drop area below the last row, so the board takes it to the end.
+            .onDrop(of: [DropTypes.slides], isTargeted: nil) { _ in
+                guard let last = model.entries.last, !model.dragged.isEmpty else { return false }
+                model.drop(model.dragged, at: .after(last.id), copying: false); model.dragged = []; return true
+            }
+        }
+    }
+    private func state(_ e: SlideEntry) -> CellState {
+        let mark: ShowModel.Mark? = switch model.mark { case .before(e.id), .after(e.id), .onto(e.id): model.mark; default: nil }
+        return CellState(selected: model.selection.contains(e.id), live: model.liveID == e.id, announced: model.announcedID == e.id, typed: !model.typed.isEmpty && model.typed == "\(e.position + 1)", mark: mark)
+    }
+    private func item<V: View>(_ e: SlideEntry, vertical: Bool, @ViewBuilder _ content: () -> V) -> some View {
+        content()
+            .onTapGesture { model.click(e.id, NSEvent.modifierFlags, count: NSApp.currentEvent?.clickCount ?? 1) }
+            .accessibilityAction { model.select(e.id); model.show(e) }
+            .contextMenu { SlideMenu(model: model, id: e.id) }
+            .onDrag {
+                let ids = model.selection.contains(e.id) ? model.selection : [e.id]
+                model.dragged = ids
+                let p = NSItemProvider(); p.suggestedName = "Slides"
+                let data = model.document.flatMap { SlideClip(model.targets(e.id), from: $0.content) }.flatMap { try? JSONEncoder().encode($0) } ?? Data()
+                p.registerDataRepresentation(forTypeIdentifier: DragKind.slides, visibility: .ownProcess) { $0(data, nil); return nil }
+                return p
+            }
+            .background { GeometryReader { g in Color.clear.onDrop(of: DropTypes.slideTargets, delegate: SlideDrop(model: model, id: e.id, length: vertical ? g.size.height : g.size.width, vertical: vertical)) } }
+            .id(e.id)
+    }
+}
+
+/// Adding, transition, auto-advance, and what is being typed.
+struct ShowFooter: View {
+    @ObservedObject var model: ShowModel
+    @ObservedObject var advance: AutoAdvance
+    var body: some View {
+        HStack(spacing: DS.Space.m) {
+            IconButton("plus", "Add slide") { model.addSlide() }
+            DropMenu(model.options.transition.text, symbol: "square.on.square.dashed") { TransitionChoice(current: model.options.transition, inherited: nil) { if let t = $0 { model.options.transition = t } } }.help("Transition between slides")
+            DropMenu(summary, symbol: "forward.end") {
+                Button("Set auto-advance…") { model.present(.advance(model.targets())) }
+                Button("Turn off for all slides") { model.setAdvance(nil, nil, loop: false) }.disabled(summary == "Manual")
+            }.help("Auto-advance")
+            if let run = advance.slide ?? advance.announcement { AdvanceClock(run: run); IconButton("pause", "Pause auto-advance") { advance.isPaused = true } }
+            else if advance.isPaused { Button("Resume auto-advance") { advance.isPaused = false }.buttonStyle(.ds(.outline)) }
+            Spacer(minLength: DS.Space.m)
+            if !model.typed.isEmpty { HStack(spacing: DS.Space.s) { Text("Slide").foregroundStyle(DS.ink3); Text(model.typed).font(DS.digits(18)); Image(systemName: "return").foregroundStyle(DS.ink3) }.font(DS.small) }
+            else if model.selection.count > 1 { Text("\(model.selection.count) selected").font(DS.small).foregroundStyle(DS.ink3) }
+        }.padding(.horizontal, DS.Space.m).frame(height: 42)
+    }
+    private var summary: String {
+        let all = Set(model.entries.map { $0.info.advance?.seconds ?? 0 })
+        if all.subtracting([0]).isEmpty { return "Manual" }
+        return all.count == 1 ? "Every \(all.first!.formatted(.number.precision(.fractionLength(0...1)))) s" : "Some slides"
+    }
+}
+private struct AdvanceClock: View {
+    let run: AutoAdvance.Run
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.2)) { t in
+            Text("\(max(0, run.due.timeIntervalSince(t.date)).rounded(.up).formatted(.number.precision(.fractionLength(0)))) s").font(DS.small.monospacedDigit()).foregroundStyle(DS.ink2)
+        }.accessibilityLabel("Next slide in")
+    }
+}

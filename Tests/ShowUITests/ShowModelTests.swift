@@ -1,0 +1,179 @@
+import AppKit
+import ProFormat
+import Testing
+@testable import Core
+@testable import Render
+@testable import ShowUI
+
+@MainActor @Suite struct Showing {
+    let c = temporaryContext(), model: ShowModel, d: PresentationDocument
+    init() throws {
+        c.workspace.groupColors.items = [NamedColor("Verse", .white, key: "V"), NamedColor("Chorus", .white, key: "C")]
+        model = ShowModel(c)
+        d = try open(song("S", [("Verse", ["a", "b"]), ("Chorus", ["c", "d"]), ("Verse", ["e"])]), in: c)
+    }
+    var live: String? { c.live.slide.flatMap { $0.slide.elements.first.map(RichText.plain) } }
+    func entry(_ w: String) -> SlideEntry { model.entries.first { $0.words.contains(w) }! }
+
+    @Test func clicksShowAndSelect() async {
+        #expect(model.entries.count == 5)
+        model.click(model.entries[1].id, []); #expect(live == "b"); #expect(model.selection == [model.entries[1].id])
+        await settle(); #expect(model.liveID == model.entries[1].id); #expect(c.documents.selectedCues == [d.content.id("b")])
+        model.click(model.entries[3].id, .shift); #expect(model.selection.count == 3); #expect(live == "b")
+        model.click(model.entries[2].id, .command); #expect(model.targets() == [d.content.id("b"), d.content.id("d")])
+        model.options.clickShows = false; model.click(model.entries[0].id, []); #expect(live == "b"); model.click(model.entries[0].id, [], count: 2); #expect(live == "a")
+    }
+    @Test func spaceAndArrowsWalkAndSkipDisabled() {
+        model.setEnabled(false, [d.content.id("b")]); model.rebuild()
+        model.step(1); #expect(live == "a"); model.step(1); #expect(live == "c"); model.step(-1); #expect(live == "a")
+        model.show(entry("e")); model.step(1); #expect(live == "e")
+        #expect(!model.show(entry("b"))); #expect(live == "e")
+    }
+    @Test func aNewlyOpenedPresentationStartsFromTheSelectedSlide() async throws {
+        model.step(1); #expect(live == "a")
+        _ = try open(song("T", [("Verse", ["x", "y", "z"])]), in: c); #expect(model.liveID == nil)
+        await settle(); #expect(model.liveElsewhere == d.url)
+        model.step(-1); #expect(live == "a") // back does not jump into the new one
+        model.select(model.entries[1].id); model.step(1); #expect(live == "y"); model.step(1); #expect(live == "z")
+    }
+    @Test func groupKeysGoThroughRepeats() async {
+        #expect(model.press("C")); #expect(live == "c"); await settle()
+        #expect(model.press("V")); #expect(live == "e"); await settle()
+        #expect(model.press("V")); #expect(live == "a"); #expect(!model.press("Z"))
+        model.setHotKey(ProKey.code("V"), [d.content.id("d")]); model.rebuild(); #expect(model.press("V")); #expect(live == "d")
+    }
+    @Test func numbersAndKeysOfTheKeyboard() {
+        let keys = ShowKeys(model)
+        #expect(keys.press(21)); #expect(model.typed == "4"); #expect(keys.press(36)); #expect(live == "d"); #expect(model.typed == "")
+        #expect(keys.press(18)); #expect(keys.press(51)); #expect(model.typed == "")                       // 1, delete
+        #expect(keys.press(23)); #expect(keys.press(53)); #expect(model.typed == ""); #expect(live == "d") // 5, Escape
+        #expect(keys.press(8)); #expect(live == "c")                                                      // C by position, whatever the layout
+        #expect(keys.press(49)); #expect(live == "d"); #expect(keys.press(123)); #expect(live == "c"); #expect(keys.press(115)); #expect(live == "a")
+        #expect(!keys.press(9, shift: true)); #expect(!keys.press(96))
+        model.setHotKey(ProKey.code("5"), [d.content.id("b")]); model.rebuild(); #expect(keys.press(23)); #expect(live == "b")
+        model.selection = []; #expect(!keys.press(51)); #expect(d.content.cues.count == 5)
+    }
+    @Test func keysStayOutOfTextFieldsAndOtherModes() {
+        let keys = ShowKeys(model), w = NSWindow(contentRect: .init(x: 0, y: 0, width: 300, height: 200), styleMask: [.titled], backing: .buffered, defer: false); w.isReleasedWhenClosed = false
+        let field = NSTextField(frame: .init(x: 0, y: 0, width: 100, height: 24)), stand = SlideResponder(); stand.model = model; w.contentView?.addSubview(field); w.contentView?.addSubview(stand)
+        func space(_ m: NSEvent.ModifierFlags = []) -> NSEvent { NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: m, timestamp: 0, windowNumber: w.windowNumber, context: nil, characters: " ", charactersIgnoringModifiers: " ", isARepeat: false, keyCode: 49)! }
+        w.makeFirstResponder(stand); #expect(model.window === w); #expect(keys.take(space())); #expect(live == "a")
+        #expect(!keys.take(space(.command)))
+        w.makeFirstResponder(field); #expect(!keys.take(space())); #expect(live == "a")
+        w.makeFirstResponder(stand); c.ui.mode = "edit"; #expect(!keys.take(space())); #expect(live == "a")
+    }
+    @Test func announcementsLeaveTheMainSlideAlone() async {
+        model.show(entry("a")); model.show(entry("c"), asAnnouncement: true)
+        #expect(live == "a"); #expect(c.live.announcement?.cueID == d.content.id("c")); await settle(); #expect(model.announcedID == entry("c").id); #expect(model.liveID == entry("a").id)
+    }
+    @Test func repeatedGroupsAreSeparatePlaces() async {
+        let g = d.content.groups.map(\.id); model.newArrangement("A"); model.editArrangement("Change") { $0 = [g[1], g[0], g[1]] }; model.rebuild()
+        #expect(model.entries.map { $0.words } == ["c", "d", "a", "b", "c", "d"])
+        model.show(model.entries[4]); await settle(); #expect(model.liveID == model.entries[4].id); #expect(c.live.slide?.index == 4)
+        model.step(1); #expect(c.live.slide?.index == 5); #expect(model.targets(model.entries[4].id) == [d.content.id("c")])
+        model.removeFromArrangement(0); model.rebuild(); #expect(model.entries.map { $0.words } == ["a", "b", "c", "d"])
+        await settle(); #expect(c.live.slide?.index == 3)
+        model.deleteArrangement(); #expect(model.entries.count == 5); #expect(d.content.arrangements.isEmpty)
+    }
+    @Test func editingWhatIsOnAirFollows() async {
+        model.show(entry("c")); await settle(); let stamp = c.live.slide!.stamp
+        model.duplicate([d.content.id("a")]); await settle()
+        #expect(c.live.slide?.index == 3); #expect(c.live.slide?.total == 6); #expect(c.live.slide?.stamp == stamp)
+        func write(_ s: String) { d.edit("Type") { p in p.change([p.id("c")]) { var x = $0.slide!; x.elements[0].rtf = rtf(s); $0.slide = x } } }
+        let old = d.content; write("new words"); await settle(); #expect(live == "new words"); #expect(c.live.slide?.stamp != stamp); #expect(c.live.slide?.slide.transition?.kind == .cut)
+        d.edit("Back") { $0 = old }; await settle(); #expect(live == "c")
+        model.options.updatesLive = false; write("later"); await settle(); #expect(live == "c")
+        model.options.updatesLive = true; model.delete([d.content.id("later")]); await settle(); #expect(live == "c") // deleting does not black out the screen
+    }
+    @Test func editsUndoAsOneStep() {
+        let before = d.content
+        model.delete([d.content.id("a"), d.content.id("d")]); #expect(d.content.outline == "Verse:b Chorus:c Verse:e"); #expect(model.selection.count == 1)
+        d.undo.undo(); #expect(d.content == before); d.undo.redo(); #expect(d.content.cues.count == 3)
+    }
+    @Test func dropsMoveSlidesAndGroups() {
+        let e = model.entries
+        model.drop([e[0].id], at: .after(e[2].id), copying: false); #expect(d.content.outline == "Verse:b Chorus:c,a,d Verse:e"); #expect(model.selection.count == 1)
+        d.undo.undo(); model.rebuild()
+        model.drop([e[2].id, e[3].id], at: .before(e[0].id), copying: false); #expect(d.content.outline == "Chorus:c,d Verse:a,b Verse:e")
+        d.undo.undo(); model.rebuild()
+        model.drop([e[0].id], at: .before(e[4].id), copying: true); #expect(d.content.outline == "Verse:a,b Chorus:c,d Verse:a,e")
+        d.undo.undo(); model.rebuild()
+        model.drop([e[0].id, e[1].id], at: .before(e[1].id), copying: false); #expect(d.content.outline == "Verse:a,b Chorus:c,d Verse:e")
+    }
+    @Test func wholeGroupsMoveInsideAnArrangement() {
+        let g = d.content.groups.map(\.id); model.newArrangement("A"); model.editArrangement("x") { $0 = [g[0], "gone", g[1], g[2]] }; model.rebuild()
+        let e = model.entries; model.drop([e[4].id], at: .before(e[0].id), copying: false); model.rebuild()
+        #expect(model.entries.map { $0.words } == ["e", "a", "b", "c", "d"]); #expect(d.content.groups.map(\.id) == g) // the file's own order stays
+    }
+    @Test func addCutPasteAndGroup() {
+        let board = NSPasteboard(name: .init("amvon-test-\(UUID())")); defer { board.releaseGlobally() }
+        model.select(entry("c").id); model.addSlide(); #expect(d.content.groups[1].cueIDs.count == 3); #expect(model.targets() == [d.content.groups[1].cueIDs[1]])
+        model.delete(model.targets()); model.select(entry("a").id)
+        model.cut(model.targets(), to: board); #expect(d.content.outline == "Verse:b Chorus:c,d Verse:e"); #expect(model.canPaste(board))
+        model.paste(after: entry("d").id, from: board); #expect(d.content.outline == "Verse:b Chorus:c,d,a Verse:e")
+        model.selectGroup(entry("c")); #expect(model.selection.count == 3)
+        model.assign(model.targets(), to: NamedColor("Tag", .white)); #expect(d.content.outline == "Verse:b Tag:c,d,a Verse:e")
+    }
+    @Test func mediaGoesToFollowingSlidesAndReplacesTheOldBackground() throws {
+        let urls = try (1...3).map { try Sample.gradient(c.workspace.mediaURL.appendingPathComponent("\($0).png")) }, items = urls.compactMap(MediaFiles.item)
+        #expect(MediaFiles.size(items[0]) == ProSize(1600, 900)); #expect(MediaFiles.item(URL(fileURLWithPath: "/a/b.txt")) == nil)
+        #expect(model.attach(Array(items[0...1]), to: entry("b").id)); model.rebuild()
+        #expect(entry("b").words == "b"); #expect(d.content.cues[1].actions.count == 2); #expect(d.content.cues[2].actions.count == 2); #expect(d.content.cues[0].actions.count == 1)
+        model.attach([items[2]], to: entry("b").id); #expect(d.content.cues[1].actions.count == 2)
+        c.commands.show(cue: d.content.cues[1].id, in: d); #expect(c.live.media?.item.path == urls[2].path)
+    }
+    @Test func outsideChangesAndTroubleAreHandled() async throws {
+        model.setEnabled(false, [d.content.id("a")]); #expect(d.hasUnsavedChanges)
+        var other = d.content; other.name = "Changed elsewhere"; other.raw.set(950, string: "keep"); try other.encoded().write(to: d.url)
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(5)], ofItemAtPath: d.url.path)
+        d.saveNow(); await settle(); #expect(model.problem != nil); #expect(d.hasUnsavedChanges)
+        model.saveCopy(); await settle()
+        let copy = try #require(c.documents.current); #expect(copy !== d); #expect(copy.url.lastPathComponent == "S copy.pro"); #expect(copy.content.cues[0].isEnabled == false); #expect(copy.content.name == "S copy"); #expect(copy.content.id != d.content.id)
+        #expect(d.content.name == "Changed elsewhere"); #expect(d.lastError == nil); #expect(try ProPresentation(data: Data(contentsOf: d.url)).raw.string(950) == "keep"); #expect(model.problem == nil)
+    }
+    @Test func reloadTakesTheVersionOnDisk() async throws {
+        model.setEnabled(false, [d.content.id("a")]); var other = d.content; other.name = "Theirs"; other.cues[0].isEnabled = true; try other.encoded().write(to: d.url)
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(5)], ofItemAtPath: d.url.path); d.saveNow(); #expect(d.lastError != nil)
+        model.reloadFromDisk(); await settle(); #expect(model.problem == nil); #expect(d.content.name == "Theirs"); #expect(model.entries[0].info.isEnabled)
+    }
+}
+
+@MainActor @Suite struct Advancing {
+    let c = temporaryContext(), model: ShowModel, advance: AutoAdvance, d: PresentationDocument
+    init() throws { model = ShowModel(c); advance = AutoAdvance(c); d = try open(song("S", [("V", ["a", "b", "c"])]), in: c) }
+    var at: Int? { c.live.slide?.index }
+
+    @Test func runsThroughAndLoops() async {
+        model.setAdvance(0.15, nil, loop: true); model.rebuild()
+        #expect(d.content.cues.map { $0.advance?.target } == [.next, .next, .first])
+        model.show(model.entries[0]); #expect(advance.slide?.seconds == 0.15)
+        #expect(await wait { at == 1 }); #expect(await wait { at == 2 }); #expect(await wait { at == 0 })
+        c.live.clear(.slide); #expect(advance.slide == nil)
+    }
+    @Test func stopsAtTheEndAndWhilePaused() async {
+        model.setAdvance(0.1, nil, loop: false); model.rebuild(); advance.isPaused = true
+        model.show(model.entries[1]); await settle(0.25); #expect(at == 1); #expect(advance.slide == nil)
+        advance.isPaused = false; #expect(await wait { at == 2 }); await settle(0.25); #expect(at == 2)
+    }
+    @Test func goingBySlideRestartsTheClockAndOneSlideCanWait() async {
+        model.setAdvance(0.3, [d.content.id("a")], loop: false); model.rebuild(); model.show(model.entries[0]); await settle(0.1)
+        model.show(model.entries[2]); #expect(advance.slide == nil); await settle(0.35); #expect(at == 2)
+        model.setAdvance(nil, nil, loop: false); #expect(d.content.cues.allSatisfy { $0.advance == nil })
+    }
+    @Test func announcementsAdvanceBesideTheMainSlide() async {
+        model.setAdvance(0.1, [d.content.id("a"), d.content.id("b")], loop: false); model.rebuild(); model.show(model.entries[2]); model.show(model.entries[0], asAnnouncement: true)
+        #expect(await wait { c.live.announcement?.index == 2 }); #expect(at == 2)
+    }
+}
+
+@MainActor @Suite struct Speed {
+    @Test func threeHundredSlides() async throws {
+        let c = temporaryContext(), model = ShowModel(c), clock = ContinuousClock()
+        let d = try open(song("Long", (1...30).map { g in ("Verse \(g)", (1...10).map { "Slide \(g) \($0)\nsecond line of words" }) }), in: c)
+        #expect(model.entries.count == 300); #expect(await wait(20) { model.facts.count == 300 })
+        let edit = clock.measure { for _ in 0..<10 { model.toggleEnabled([d.content.cues[5].id]); model.rebuild() } } / 10
+        let show = clock.measure { for i in 0..<20 { model.show(model.entries[i]) } } / 20
+        print("edit \(edit), show \(show)")
+        #expect(edit < .milliseconds(120)); #expect(show < .milliseconds(60))
+    }
+}

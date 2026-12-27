@@ -1,0 +1,258 @@
+import AppKit
+import Core
+import ProFormat
+import Render
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// Search on top, then libraries and playlists, then what is in the chosen one.
+struct Sidebar: View {
+    @ObservedObject var library: LibraryModel
+    let show: ShowModel
+    @FocusState private var searching: Bool
+    @State private var height: Double
+    init(library: LibraryModel, show: ShowModel) { self.library = library; self.show = show; _height = State(initialValue: show.options.sourcesHeight) }
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: DS.Space.s) {
+                Image(systemName: "magnifyingglass").font(DS.small).foregroundStyle(DS.ink3)
+                TextField("Search songs and words", text: $library.query).textFieldStyle(.plain).font(DS.body).focused($searching)
+                    .onSubmit { if let h = library.hits.first { library.open(h); library.query = ""; searching = false } }.onExitCommand { library.query = ""; searching = false }
+                if !library.query.isEmpty { IconButton("xmark", "Clear search", size: 20) { library.query = "" } }
+            }.padding(.horizontal, DS.Space.l).frame(height: 44)
+            Hairline()
+            if library.query.isEmpty {
+                ScrollView { SourceList(library: library).padding(DS.Space.s) }.frame(height: height)
+                Hairline().overlay { ResizeGap($height, in: 90...520, vertical: false).offset(y: 0) }.zIndex(1)
+                ContentList(library: library, show: show).frame(maxHeight: .infinity)
+            } else { SearchResults(library: library) }
+        }
+        .onReceive(library.focusSearch) { searching = true }
+        .onChange(of: height) { show.options.sourcesHeight = $1 }
+    }
+}
+
+private struct SourceList: View {
+    @ObservedObject var library: LibraryModel
+    @State private var target: String?
+    var body: some View {
+        LazyVStack(alignment: .leading, spacing: 2) {
+            head("Libraries") { Button("New library…") { library.newLibrary() }; Button("Add folder…") { library.addFolder() } }
+            ForEach(library.libraries) { l in
+                row(l.name, l.isExternal ? "externaldrive" : "folder", .library(l.url), count: nil)
+                    .onDrop(of: [.fileURL], isTargeted: aim(l.url.path)) { p in take(p) { urls in library.move(urls.filter { $0.pathExtension.lowercased() == "pro" }, to: l) } }
+                    .contextMenu {
+                        Button("New presentation…") { library.source = .library(l.url); library.newPresentation() }
+                        Button("Show in Finder") { library.reveal([l.url]) }
+                        if !l.isExternal { Button("Rename…") { library.rename(l) } }
+                        Divider()
+                        Button(l.isExternal ? "Remove from list…" : "Move to Trash…", role: .destructive) { library.remove(l) }
+                    }
+            }
+            head("Playlists") { Button("New playlist…") { library.newPlaylist() } }.padding(.top, DS.Space.m)
+            if library.playlists.isEmpty { Text("Plan a service: songs, clips and headings in order.").font(DS.small).foregroundStyle(DS.ink3).padding(.horizontal, DS.Space.m).fixedSize(horizontal: false, vertical: true) }
+            ForEach(library.playlists.filter { $0.folder == nil }) { playlist($0) }
+            ForEach(library.folders, id: \.self) { f in
+                let closed = library.closedFolders.contains(f)
+                Button { if closed { library.closedFolders.remove(f) } else { library.closedFolders.insert(f) } } label: {
+                    HStack(spacing: DS.Space.s) { Image(systemName: closed ? "chevron.right" : "chevron.down").font(.system(size: 9, weight: .medium)).frame(width: 14); Text(f).lineLimit(1) }.dsRow()
+                }.buttonStyle(.plain)
+                    .onDrop(of: [.text], isTargeted: aim("folder " + f)) { p in takeID(p) { library.movePlaylist($0, before: nil, folder: f) } }
+                    .contextMenu { Button("New playlist here…") { library.newPlaylist(in: f) }; Button("Rename folder…") { library.renameFolder(f) }; Button("Remove folder, keep playlists") { library.dissolveFolder(f) } }
+                if !closed { ForEach(library.playlists.filter { $0.folder == f }) { playlist($0).padding(.leading, DS.Space.l) } }
+            }
+        }
+    }
+    private func head<M: View>(_ t: String, @ViewBuilder _ menu: () -> M) -> some View {
+        HStack { SectionLabel(t); PlusMenu("Add to \(t.lowercased())", content: menu) }.padding(.leading, DS.Space.m).padding(.trailing, DS.Space.xs)
+    }
+    private func playlist(_ p: Playlist) -> some View {
+        row(p.name, "list.bullet.rectangle", .playlist(p.id), count: p.items.count)
+            .onDrag { NSItemProvider(object: p.id.uuidString as NSString) }
+            .onDrop(of: [.fileURL, .text], isTargeted: aim(p.id.uuidString)) { providers in
+                if providers.contains(where: { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }) { return take(providers) { library.insert($0, in: p.id) } }
+                return takeID(providers) { library.movePlaylist($0, before: p.id, folder: p.folder) }
+            }
+            .contextMenu {
+                Button("Rename…") { library.renamePlaylist(p) }; Button("Duplicate") { library.duplicatePlaylist(p) }
+                Menu("Move to folder") {
+                    if p.folder != nil { Button("No folder") { library.update(p.id) { $0.folder = nil } } }
+                    ForEach(library.folders.filter { $0 != p.folder }, id: \.self) { f in Button(f) { library.update(p.id) { $0.folder = f } } }
+                    Divider(); Button("New folder…") { library.newFolder(for: p) }
+                }
+                Divider(); Button("Delete…", role: .destructive) { library.deletePlaylist(p) }
+            }
+    }
+    private func row(_ name: String, _ symbol: String, _ s: LibraryModel.Source, count: Int?) -> some View {
+        Button { library.source = s } label: {
+            HStack(spacing: DS.Space.m) { Image(systemName: symbol).font(DS.small).foregroundStyle(DS.ink3).frame(width: 16); Text(name).lineLimit(1); Spacer(minLength: 0); if let count { Text("\(count)").font(DS.caption.monospacedDigit()).foregroundStyle(DS.ink3) } }.dsRow(selected: library.source == s)
+                .overlay { if target == key(s) { RoundedRectangle(cornerRadius: DS.Radius.s, style: .continuous).strokeBorder(DS.line3) } }
+        }.buttonStyle(.plain).accessibilityAddTraits(library.source == s ? .isSelected : [])
+    }
+    private func key(_ s: LibraryModel.Source) -> String { switch s { case .library(let u): u.path; case .playlist(let i): i.uuidString } }
+    private func aim(_ k: String) -> Binding<Bool> { Binding { target == k } set: { target = $0 ? k : target == k ? nil : target } }
+    private func take(_ p: [NSItemProvider], _ f: @escaping ([URL]) -> Void) -> Bool { DropTypes.load(p) { u, _, _ in if !u.isEmpty { f(u) } }; return true }
+    private func takeID(_ p: [NSItemProvider], _ f: @escaping (UUID) -> Void) -> Bool {
+        guard let first = p.first else { return false }
+        _ = first.loadObject(ofClass: String.self) { s, _ in if let id = s.flatMap(UUID.init) { DispatchQueue.main.async { f(id) } } }
+        return true
+    }
+}
+struct PlusMenu<Content: View>: View {
+    let label: String, content: Content
+    init(_ label: String, @ViewBuilder content: () -> Content) { self.label = label; self.content = content() }
+    var body: some View {
+        Menu { content } label: { Image(systemName: "plus").font(DS.small).foregroundStyle(DS.ink2).frame(width: 28, height: 28).contentShape(.circle) }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help(label).accessibilityLabel(label)
+    }
+}
+
+private struct ContentList: View {
+    @ObservedObject var library: LibraryModel
+    @ObservedObject var show: ShowModel
+    var body: some View {
+        VStack(spacing: 0) {
+            if let p = library.currentPlaylist {
+                HStack(spacing: 0) { SectionLabel("\(p.name) · \(p.items.count)").lineLimit(1); PlusMenu("Add to playlist") { AddToPlaylist(library: library, list: p.id, before: nil) } }.padding(.leading, DS.Space.l).padding(.trailing, DS.Space.s).padding(.top, DS.Space.xs)
+                if p.items.isEmpty {
+                    EmptyState("text.badge.plus", "Empty plan", hint: "Drag presentations and media here.") { Button("Add presentations") { show.present(.pick(playlist: p.id, before: nil)) }.buttonStyle(.ds(.primary)) }
+                        .contentShape(.rect).onDrop(of: [.fileURL], isTargeted: nil) { pr in DropTypes.load(pr) { u, _, _ in library.insert(u, in: p.id) }; return true }
+                } else { PlaylistRows(library: library, show: show, list: p) }
+            } else if let l = library.library {
+                HStack(spacing: 0) { SectionLabel("\(l.name) · \(library.presentations.count)").lineLimit(1); IconButton("plus", "New presentation", size: 28) { library.newPresentation() } }.padding(.leading, DS.Space.l).padding(.trailing, DS.Space.s).padding(.top, DS.Space.xs)
+                if library.presentations.isEmpty { EmptyState("music.note.list", "Empty library", hint: "Create a presentation, or put .pro files into this folder.") { Button("New presentation") { library.newPresentation() }.buttonStyle(.ds(.primary)) } }
+                else { PresentationRows(library: library, show: show) }
+            } else { EmptyState("folder", "No library", hint: "Create a library first.") { Button("New library") { library.newLibrary() }.buttonStyle(.ds(.primary)) } }
+        }
+    }
+}
+private struct PresentationRows: View {
+    @ObservedObject var library: LibraryModel
+    @ObservedObject var show: ShowModel
+    var body: some View {
+        let order = library.presentations.map(\.path), live = show.liveElsewhere ?? (show.liveID == nil ? nil : show.document?.url)
+        ScrollViewReader { proxy in
+            ScrollView { LazyVStack(spacing: 2) { ForEach(library.presentations, id: \.path) { u in
+                Button { if library.pick(u.path, in: order, NSEvent.modifierFlags) { library.open(u) } } label: { row(u, live: live) }.buttonStyle(.plain)
+                    .onDrag { NSItemProvider(object: u as NSURL) }
+                    .contextMenu { PresentationMenu(library: library, urls: library.picked.contains(u.path) ? library.presentations.filter { library.picked.contains($0.path) } : [u]) }.id(u.path)
+            } }.padding(DS.Space.s) }
+                .onChange(of: library.picked) { if $1.count == 1, let p = $1.first { proxy.scrollTo(p) } }
+        }
+    }
+    private func row(_ u: URL, live: URL?) -> some View {
+        HStack(spacing: DS.Space.s) {
+            Text(u.deletingPathExtension().lastPathComponent).lineLimit(1).truncationMode(.middle); Spacer(minLength: 0)
+            if live?.standardizedFileURL == u.standardizedFileURL { Circle().fill(DS.live).frame(width: 7, height: 7).help("On air").accessibilityLabel("On air") }
+        }.dsRow(selected: library.picked.contains(u.path) || (library.picked.isEmpty && show.document?.url.standardizedFileURL == u.standardizedFileURL))
+    }
+}
+struct PresentationMenu: View {
+    let library: LibraryModel, urls: [URL]
+    var body: some View {
+        if urls.count == 1 { Button("Open") { library.open(urls[0]) }; Button("Rename…") { library.rename(urls[0]) } }
+        Button("Duplicate") { library.duplicate(urls) }
+        Menu("Move to library") { ForEach(library.libraries.filter { l in !urls.allSatisfy { $0.deletingLastPathComponent().standardizedFileURL == l.url.standardizedFileURL } }) { l in Button(l.name) { library.move(urls, to: l) } } }
+        Menu("Add to playlist") { if library.playlists.isEmpty { Text("No playlists yet") }; ForEach(library.playlists) { p in Button(p.name) { library.insert(urls, in: p.id) } } }
+        Button("Show in Finder") { library.reveal(urls) }
+        Divider()
+        Button("Move to Trash…", role: .destructive) { library.trash(urls) }
+    }
+}
+struct AddToPlaylist: View {
+    let library: LibraryModel, list: UUID, before: UUID?
+    var body: some View {
+        Button("Presentations…") { library.show.present(.pick(playlist: list, before: before)) }
+        Button("Media…") { library.addMedia(to: list) }
+        Button("Heading…") { library.addHeader(to: list, before: before) }
+        Button("Placeholder…") { library.addPlaceholder(to: list, before: before) }
+    }
+}
+private struct PlaylistRows: View {
+    @ObservedObject var library: LibraryModel
+    @ObservedObject var show: ShowModel
+    let list: Playlist
+    @State private var target: UUID?
+    @State private var atEnd = false
+    var body: some View {
+        let order = list.items.map(\.id.uuidString)
+        ScrollView { LazyVStack(spacing: 2) {
+            ForEach(list.items) { i in
+                Button { if library.pick(i.id.uuidString, in: order, NSEvent.modifierFlags) { library.open(i, in: list.id) } } label: { PlaylistRow(item: i, selected: library.picked.contains(i.id.uuidString), open: library.openPlace?.item == i.id && library.openPlace?.playlist == list.id, shown: library.shownPlace?.item == i.id && (show.context.live.slide != nil || library.isBetweenPresentations), isMissing: isMissing(i)) }.buttonStyle(.plain)
+                    .overlay(alignment: .top) { if target == i.id { Capsule().fill(.white).frame(height: 2).offset(y: -2) } }
+                    .onDrag { NSItemProvider(object: i.id.uuidString as NSString) }
+                    .onDrop(of: [.fileURL, .text], isTargeted: Binding { target == i.id } set: { target = $0 ? i.id : target == i.id ? nil : target }) { take($0, before: i.id) }
+                    .contextMenu { menu(i) }
+            }
+            Color.clear.frame(height: 36).overlay(alignment: .top) { if atEnd { Capsule().fill(.white).frame(height: 2) } }.contentShape(.rect).onDrop(of: [.fileURL, .text], isTargeted: $atEnd) { take($0, before: nil) }
+        }.padding(DS.Space.s) }
+    }
+    private func isMissing(_ i: PlaylistItem) -> Bool {
+        switch i.content { case .presentation(let p, _): !FileManager.default.fileExists(atPath: p); case .media(let p): show.findMedia(URL(fileURLWithPath: p)) == nil; default: false }
+    }
+    private func take(_ p: [NSItemProvider], before: UUID?) -> Bool {
+        if p.contains(where: { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) || $0.hasItemConformingToTypeIdentifier(DragKind.mediaItem) }) {
+            DropTypes.load(p) { u, m, _ in library.insert(u + m.map { URL(fileURLWithPath: $0.path) }, in: list.id, before: before, filling: true) }; return true
+        }
+        guard let first = p.first else { return false }
+        _ = first.loadObject(ofClass: String.self) { s, _ in
+            guard let id = s.flatMap(UUID.init) else { return }
+            DispatchQueue.main.async { library.moveItems(library.picked.contains(id.uuidString) ? Set(library.picked.compactMap(UUID.init)) : [id], in: list.id, before: before) }
+        }
+        return true
+    }
+    @ViewBuilder private func menu(_ i: PlaylistItem) -> some View {
+        let ids: Set<UUID> = library.picked.contains(i.id.uuidString) ? Set(library.picked.compactMap(UUID.init)) : [i.id]
+        Button("Rename…") { library.renameItem(i, in: list.id) }
+        if case .presentation(let path, _) = i.content { Button("Show in Finder") { library.reveal([URL(fileURLWithPath: path)]) } }
+        if case .header(let c) = i.content { Menu("Colour") { ForEach(show.context.workspace.groupColors.items, id: \.self) { g in Button { library.update(list.id) { p in if let k = p.items.firstIndex(where: { $0.id == i.id }) { p.items[k].content = .header(g.color) } } } label: { Label { Text(g.name) } icon: { if g.color == c { Image(systemName: "checkmark") } else { swatch(g.color) } } } } } }
+        Menu("Insert before") { AddToPlaylist(library: library, list: list.id, before: i.id) }
+        Divider()
+        Button(ids.count > 1 ? "Remove \(ids.count) entries" : "Remove from playlist", role: .destructive) { library.removeItems(ids, in: list.id) }
+    }
+}
+private struct PlaylistRow: View {
+    let item: PlaylistItem, selected: Bool, open: Bool, shown: Bool, isMissing: Bool
+    var body: some View {
+        if case .header(let c) = item.content {
+            HStack(spacing: DS.Space.s) { RoundedRectangle(cornerRadius: 1.5).fill(c.ui).frame(width: 3, height: 14); Text(item.name).font(DS.caption.weight(.medium)).foregroundStyle(DS.ink2).lineLimit(1); Spacer(minLength: 0) }
+                .padding(.horizontal, DS.Space.m).frame(minHeight: 28).background(selected ? DS.selected : .clear, in: .rect(cornerRadius: DS.Radius.s, style: .continuous)).contentShape(.rect)
+        } else {
+            HStack(spacing: DS.Space.m) {
+                Image(systemName: symbol).font(DS.small).foregroundStyle(isMissing ? DS.warn : DS.ink3).frame(width: 16)
+                Text(item.name).foregroundStyle(isPlaceholder || isMissing ? DS.ink3 : selected || open ? DS.ink : DS.ink2).italic(isPlaceholder).lineLimit(1)
+                Spacer(minLength: 0)
+                if isMissing { Text("Missing").font(DS.caption).foregroundStyle(DS.warn) }
+                if shown { Circle().fill(DS.live).frame(width: 7, height: 7).help("On air").accessibilityLabel("On air") }
+            }.dsRow(selected: selected || open)
+        }
+    }
+    private var isPlaceholder: Bool { item.content == .placeholder }
+    private var symbol: String {
+        if isMissing { return "questionmark.folder" }
+        switch item.content {
+        case .header, .placeholder: return "circle.dashed"; case .presentation: return "rectangle.on.rectangle"
+        case .media(let p): return switch MediaFiles.kind(URL(fileURLWithPath: p)) { case .audio: "speaker.wave.2"; case .video: "film"; default: "photo" }
+        }
+    }
+}
+private struct SearchResults: View {
+    @ObservedObject var library: LibraryModel
+    var body: some View {
+        if library.hits.isEmpty {
+            EmptyState("magnifyingglass", library.isIndexing ? "Reading songs" : "Nothing found", hint: library.isIndexing ? "Results appear as soon as the words are read." : "Try fewer words.")
+        } else {
+            ScrollView { LazyVStack(spacing: 2) {
+                SectionLabel("\(library.hits.count) found").padding(DS.Space.s)
+                ForEach(library.hits) { h in
+                    Button { library.open(h) } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack { Text(h.name).foregroundStyle(DS.ink).lineLimit(1); Spacer(minLength: 0); if let s = h.slide { Text("Slide \(s)").font(DS.caption).foregroundStyle(DS.ink3) } }
+                            if let s = h.snippet { Text(s).font(DS.small).foregroundStyle(DS.ink3).lineLimit(1) }
+                        }.padding(.vertical, 5).dsRow(selected: library.show.document?.url == h.url.standardizedFileURL)
+                    }.buttonStyle(.plain).onDrag { NSItemProvider(object: h.url as NSURL) }.contextMenu { PresentationMenu(library: library, urls: [h.url]) }
+                }
+            }.padding(DS.Space.s) }
+        }
+    }
+}

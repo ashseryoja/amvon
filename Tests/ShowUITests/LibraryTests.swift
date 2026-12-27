@@ -1,0 +1,150 @@
+import AppKit
+import ProFormat
+import Testing
+@testable import Core
+@testable import Render
+@testable import ShowUI
+
+@MainActor @Suite struct Files {
+    let c = temporaryContext(), model: ShowModel
+    var lib: LibraryModel { model.library }
+    var files: LibraryFiles { lib.files }
+    var main: Library { c.workspace.libraries[0] }
+    init() throws { model = ShowModel(c); _ = model.library }
+
+    @Test func newPresentationOpensAndNeverOverwrites() throws {
+        lib.create("Song: one/two", in: main, size: ProSize(1280, 720))
+        let d = try #require(model.document); #expect(d.url.lastPathComponent == "Song- one-two.pro"); #expect(d.content.cues[0].slide?.size == ProSize(1280, 720)); #expect(model.selection.count == 1)
+        lib.create("Song: one/two", in: main, size: ProSize(1280, 720)); #expect(model.document?.url.lastPathComponent == "Song- one-two 2.pro"); #expect(lib.presentations.count == 2)
+        #expect(throws: LibraryError.self) { try LibraryFiles.clean(" / ".replacingOccurrences(of: "/", with: "")) }; #expect(try LibraryFiles.clean("..hidden") == "hidden")
+    }
+    @Test func renamedFilesAreFollowedEverywhere() async throws {
+        let d = try open(song("Old", [("V", ["a", "b"])]), in: c); var list = Playlist(name: "P")
+        list.items = [LibraryModel.item(d.url)!, PlaylistItem(name: "My title", content: .presentation(path: d.url.path, arrangement: "X"))]; c.workspace.playlists.items = [list]
+        c.commands.show(cue: d.content.cues[0].id, in: d); d.edit("Unsaved") { $0.cues[1].isEnabled = false }
+        let to = try files.rename(d.url, to: "New"); await settle()
+        #expect(!FileManager.default.fileExists(atPath: d.url.path)); #expect(c.documents.current?.url.lastPathComponent == "New.pro"); #expect(c.documents.current?.content.name == "New"); #expect(c.documents.current?.content.cues[1].isEnabled == false)
+        #expect(c.live.slide?.document == c.documents.current?.url); #expect(model.liveID == model.entries[0].id)
+        let items = c.workspace.playlists.items[0].items; #expect(items.map(\.name) == ["New", "My title"]); #expect(items[1].content == .presentation(path: to.standardizedFileURL.path, arrangement: "X"))
+        #expect(c.commands.run(.nextSlide) == false) // the only other slide is off
+        _ = try open(song("Taken", [("V", ["a"])]), in: c); #expect(throws: LibraryError.self) { try files.rename(to, to: "Taken") }
+        #expect(try files.rename(to, to: "NEW").lastPathComponent == "NEW.pro")
+    }
+    @Test func moveDuplicateAndLibraries() throws {
+        let other = try files.createLibrary("Second"); #expect(throws: LibraryError.self) { try files.createLibrary("Second") }
+        let d = try open(song("S", [("V", ["a"])]), in: c), to = try files.move(d.url, to: other); #expect(to.deletingLastPathComponent().lastPathComponent == "Second"); #expect(c.documents.current?.url.standardizedFileURL == to.standardizedFileURL)
+        let copy = try files.duplicate(to); #expect(copy.lastPathComponent == "S copy.pro")
+        let a = try ProPresentation(data: Data(contentsOf: to)), b = try ProPresentation(data: Data(contentsOf: copy)); #expect(a.id != b.id); #expect(b.name == "S copy"); #expect(a.cues == b.cues)
+        let renamed = try files.renameLibrary(other, to: "Third"); #expect(c.workspace.presentations(in: renamed).count == 2); #expect(c.documents.current?.url.path.contains("/Third/") == true); #expect(c.workspace.libraries.map(\.name).contains("Third"))
+    }
+    @Test func externalFoldersAreOnlyLinked() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("amvon-ext-\(UUID())"); try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try song("Outside", [("V", ["a"])]).encoded().write(to: folder.appendingPathComponent("Outside.pro"))
+        files.addExternal(folder); files.addExternal(folder); #expect(c.workspace.libraries.filter(\.isExternal).count == 1)
+        let l = c.workspace.libraries.first(where: \.isExternal)!; #expect(c.workspace.presentations(in: l).count == 1)
+        files.removeExternal(l); #expect(c.workspace.libraries.allSatisfy { !$0.isExternal }); #expect(FileManager.default.fileExists(atPath: folder.appendingPathComponent("Outside.pro").path))
+    }
+    @Test func trashAsksFirstAndKeepsTheFile() async throws {
+        let d = try open(song("amvon test \(UUID())", [("V", ["a"])]), in: c); d.edit("Unsaved") { $0.name = "Last words" }
+        lib.trash([d.url]); #expect(FileManager.default.fileExists(atPath: d.url.path)); #expect(await wait { model.sheet != nil })
+        let gone = try files.trash([d.url]); #expect(!FileManager.default.fileExists(atPath: d.url.path)); #expect(c.documents.current == nil)
+        let there = try #require(gone.first); defer { try? FileManager.default.removeItem(at: there) }
+        #expect(try ProPresentation(data: Data(contentsOf: there)).name == "Last words"); await settle(1.2); #expect(!FileManager.default.fileExists(atPath: d.url.path)) // not written again
+    }
+    @Test func filesAddedByOthersAppear() async throws {
+        #expect(lib.presentations.isEmpty); await settle(0.5)
+        try song("Arrived", [("V", ["fresh words"])]).encoded().write(to: main.url.appendingPathComponent("Arrived.pro"))
+        #expect(await wait { lib.presentations.count == 1 }); lib.query = "fresh"; #expect(await wait { lib.hits.count == 1 })
+    }
+    @Test func openPresentationTakesOutsideChanges() async throws {
+        let d = try open(song("S", [("V", ["a"])]), in: c); var other = d.content; other.cues[0].isEnabled = false; await settle(1.1); try other.encoded().write(to: d.url)
+        #expect(await wait { d.content.cues[0].isEnabled == false }); #expect(d.lastError == nil)
+    }
+}
+
+@MainActor @Suite struct Playlists {
+    let c = temporaryContext(), model: ShowModel, one: PresentationDocument, two: PresentationDocument, list: UUID
+    var lib: LibraryModel { model.library }
+    var items: [PlaylistItem] { lib.playlist(list)!.items }
+    var live: String? { c.live.slide?.slide.elements.first.map(RichText.plain) }
+    init() throws {
+        model = ShowModel(c); let l = model.library
+        one = try open(song("One", [("V", ["a", "b"])]), in: c)
+        var p = song("Two", [("V", ["c"]), ("C", ["d"])]); p.addArrangement("Back", groupIDs: [p.groups[1].id, p.groups[0].id]); two = try open(p, in: c)
+        list = l.addPlaylist("Plan").id
+        l.insert([PlaylistItem(name: "Start", content: .header(.white)), LibraryModel.item(one.url)!, PlaylistItem(name: "Later", content: .placeholder),
+                  PlaylistItem(name: "Two", content: .presentation(path: two.url.path, arrangement: p.arrangements[0].id)), PlaylistItem(name: "Two", content: .presentation(path: two.url.path, arrangement: nil))], in: list)
+    }
+    @Test func goesOnToTheNextEntryAndBack() {
+        lib.open(items[1], in: list); model.step(1); #expect(live == "a"); model.step(1); #expect(live == "b")
+        model.step(1); #expect(live == "d"); #expect(c.documents.current === two); #expect(lib.openPlace?.item == items[3].id)
+        model.step(1); #expect(live == "c"); model.step(1); #expect(live == "c"); #expect(lib.openPlace?.item == items[4].id) // the same file again, in its own order
+        model.step(1); #expect(live == "d"); model.step(1); #expect(live == "d")                                              // the end of the plan
+        model.step(-1); #expect(live == "c"); model.step(-1); #expect(live == "c"); #expect(lib.openPlace?.item == items[3].id)
+        model.step(-1); model.step(-1); #expect(live == "b")
+    }
+    @Test func staysWhenSwitchedOffOrOpenedByItself() {
+        lib.open(one.url); model.step(1); model.step(1); model.step(1); #expect(live == "b")
+        model.options.continuesPlaylist = false; lib.open(items[1], in: list); model.show(model.entries[1]); model.step(1); #expect(live == "b")
+    }
+    @Test func mediaBetweenPresentations() throws {
+        let url = try Sample.gradient(c.workspace.mediaURL.appendingPathComponent("m.png")); lib.insert([url], in: list, before: items[2].id)
+        lib.open(items[1], in: list); model.show(model.entries[1]); model.step(1)
+        #expect(c.live.media?.item.path == url.path); #expect(c.live.media?.item.isForeground == true); #expect(c.live.slide == nil); #expect(lib.isBetweenPresentations)
+        model.step(1); #expect(live == "d"); #expect(!lib.isBetweenPresentations)
+        lib.open(items[2], in: list); model.step(-1); #expect(live == "b")
+    }
+    @Test func editingThePlan() {
+        let ids = items.map(\.id)
+        lib.moveItems([ids[0], ids[3]], in: list, before: ids[2]); #expect(items.map(\.id) == [ids[1], ids[0], ids[3], ids[2], ids[4]])
+        #expect(lib.insert([one.url], in: list, before: ids[2], filling: true)); #expect(items[3].id == ids[2]); #expect(items[3].name == "One"); #expect(items.count == 5)
+        #expect(!lib.insert([URL(fileURLWithPath: "/a.txt")], in: list)); lib.removeItems([ids[0], ids[4]], in: list); #expect(items.count == 3)
+        lib.duplicatePlaylist(lib.playlist(list)!); #expect(lib.playlists.count == 2); #expect(Set(lib.playlists.flatMap(\.items).map(\.id)).count == 6)
+    }
+    @Test func arrangementChosenInAPlanStaysInThePlan() {
+        lib.open(items[4], in: list); model.useArrangement(two.content.arrangements[0].id); #expect(two.content.selectedArrangementID == nil); #expect(two.content.words(two.arrangement) == ["d", "c"])
+        #expect(items[4].content == .presentation(path: two.url.path, arrangement: two.content.arrangements[0].id))
+        lib.open(two.url); #expect(two.arrangement == nil); model.useArrangement(two.content.arrangements[0].id); #expect(two.content.selectedArrangementID == two.content.arrangements[0].id)
+        model.useArrangement(nil); #expect(two.content.selectedArrangementID == nil)
+    }
+    @Test func foldersAndOrder() {
+        let b = lib.addPlaylist("B").id, x = lib.addPlaylist("X", folder: "F").id
+        #expect(lib.folders == ["F"]); lib.movePlaylist(b, before: x, folder: "F"); #expect(lib.playlists.filter { $0.folder == "F" }.map(\.id) == [b, x])
+        lib.movePlaylist(x, before: list, folder: nil); #expect(lib.playlists.map(\.id) == [x, list, b]); lib.dissolveFolder("F"); #expect(lib.folders.isEmpty)
+    }
+    @Test func savedWithTheWorkspace() throws {
+        c.workspace.playlists.save(); let again = Workspace(root: c.workspace.root); #expect(again.playlists.items == c.workspace.playlists.items)
+        model.options.size = 300; model.store.save(); #expect(ShowModel(AppContext(workspace: again)).options.size == 300)
+    }
+    @Test func pickingRows() {
+        #expect(lib.pick("b", in: ["a", "b", "c", "d"], [])); #expect(!lib.pick("d", in: ["a", "b", "c", "d"], .shift)); #expect(lib.picked == ["b", "c", "d"]); #expect(!lib.pick("c", in: ["a", "b", "c", "d"], .command)); #expect(lib.picked == ["b", "d"])
+    }
+}
+
+@MainActor @Suite struct Searching {
+    let c = temporaryContext(), index = SearchIndex()
+    func fill() async throws -> [URL] {
+        let l = c.workspace.libraries[0].url
+        let all = [song("Morning river", [("Verse", ["Light is walking\non the stones", "Every window"])]), song("Harbour", [("Verse", ["Ships in the morning light"])]), song("Утренний свет", [("Verse", ["Тихий свет, ещё один день"])]), song("Լույս", [("Verse", ["Առավոտ լուսո"])]), song("Café", [("V", ["Don’t stop"])])]
+        for p in all { try p.encoded().write(to: l.appendingPathComponent(p.name + ".pro")) }
+        let urls = c.workspace.presentations(in: c.workspace.libraries[0]); await index.update(urls); return urls
+    }
+    @Test func findsNamesAndWordsInAnyScript() async throws {
+        _ = try await fill()
+        func names(_ q: String) async -> [String] { await index.search(q).map(\.name) }
+        #expect(await names("morning") == ["Morning river", "Harbour"]); #expect(await names("walking stones") == ["Morning river"]); #expect(await names("еще ОДИН") == ["Утренний свет"])
+        #expect(await names("առավոտ") == ["Լույս"]); #expect(await names("cafe") == ["Café"]); #expect(await names("dont stop") == ["Café"]); #expect(await names("light window") == ["Morning river"]); #expect(await names("nothing here").isEmpty); #expect(await names(" ,").isEmpty)
+        let h = await index.search("on the stones").first; #expect(h?.slide == 1); #expect(h?.snippet == "on the stones"); #expect(h?.cueID != nil)
+    }
+    @Test func followsChangedAndDeletedFiles() async throws {
+        var urls = try await fill(); let u = urls.first { $0.lastPathComponent == "Harbour.pro" }!
+        try song("Harbour", [("V", ["Completely new sentence"])]).encoded().write(to: u); await index.update(c.workspace.presentations(in: c.workspace.libraries[0]))
+        #expect(await index.search("ships").isEmpty); #expect(await index.search("new sentence").count == 1)
+        urls.removeAll { $0 == u }; await index.update(urls); #expect(await index.search("sentence").isEmpty); #expect(await index.count == 4)
+    }
+    @Test func hitsOpenTheRightSlide() async throws {
+        _ = try await fill(); c.workspace.reloadLibraries(); let model = ShowModel(c); model.library.query = "every window"
+        #expect(await wait { model.library.hits.count == 1 }); model.library.open(model.library.hits[0])
+        #expect(model.document?.url.lastPathComponent == "Morning river.pro"); #expect(model.selection == [model.entries[1].id])
+    }
+}
