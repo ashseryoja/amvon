@@ -257,7 +257,9 @@ public struct ProShadow: Hashable, Sendable {
     }
 }
 
-public struct ProPathPoint: Hashable, Sendable { public var x, y, inX, inY, outX, outY: Double }
+public struct ProPathPoint: Hashable, Sendable { public var x, y, inX, inY, outX, outY: Double
+    public init(x: Double, y: Double, inX: Double, inY: Double, outX: Double, outY: Double) { (self.x, self.y, self.inX, self.inY, self.outX, self.outY) = (x, y, inX, inY, outX, outY) }
+}
 
 public struct ProElement: ProRecord, Identifiable {
     public enum VerticalAlignment: Int, Sendable, CaseIterable { case top = 0, middle = 1, bottom = 2 }
