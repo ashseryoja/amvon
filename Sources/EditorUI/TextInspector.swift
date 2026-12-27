@@ -15,12 +15,15 @@ struct TextInspector: View {
         let runs = editor.textAttributes
         VStack(alignment: .leading, spacing: DS.Space.xl) {
             letters(runs)
-            Hairline(); layout(runs)
-            Hairline(); fitting
+            Hairline(); alignment(runs)
             Hairline(); decoration(runs)
-            Hairline(); scrolling
-            Hairline(); ListControls(editor: editor, runs: runs)
-            Hairline(); LinkControls(editor: editor)
+            Hairline()
+            VStack(alignment: .leading, spacing: DS.Space.s) {
+                MoreGroup("Spacing and margins", spacingSummary(runs)) { VStack(alignment: .leading, spacing: DS.Space.xl) { spacing(runs); margins }.padding(.bottom, DS.Space.l) }
+                MoreGroup("Lines", lineSummary(runs)) { VStack(alignment: .leading, spacing: DS.Space.l) { lines; bar; ListControls(editor: editor, runs: runs) }.padding(.bottom, DS.Space.l) }
+                MoreGroup("Scrolling", editor.selected.contains(where: \.scroller.isEnabled) ? "On" : "Off") { scrolling.padding(.bottom, DS.Space.l) }
+                MoreGroup("Live text", LinkControls.summary(editor)) { LinkControls(editor: editor).padding(.bottom, DS.Space.l) }
+            }
         }
     }
 
@@ -63,7 +66,7 @@ struct TextInspector: View {
                     GradientEditor(gradient: g) { n in editor.style("Text gradient") { $0[.proFill] = ProTextFill.gradient(n, acrossSlide: all) } }
                     Toggle("Across the whole slide", isOn: Binding(get: { all }, set: { v in editor.style("Text gradient") { $0[.proFill] = ProTextFill.gradient(g, acrossSlide: v) } })).toggleStyle(.ds)
                 }
-            case .cutOut: Text("The letters are holes that show what is behind this object.").font(DS.small).foregroundStyle(DS.ink3)
+            case .cutOut: Text("Letters become holes.").font(DS.small).foregroundStyle(DS.ink3)
             case .other: Text("Filled with a picture or effect from another program. It is kept as it is.").font(DS.small).foregroundStyle(DS.ink3)
             }
         }
@@ -84,7 +87,15 @@ struct TextInspector: View {
     }
 
     // MARK: Place of the words
-    @ViewBuilder private func layout(_ runs: [Attributes]) -> some View {
+    private func spacingSummary(_ runs: [Attributes]) -> String {
+        let own = runs.contains { let p = TextStyle.paragraph($0); return ![0, 1].contains(p.lineHeightMultiple) || p.lineSpacing != 0 || p.paragraphSpacing != 0 || ($0[.kern] as? Double ?? 0) != 0 }
+        return own || editor.selected.contains { $0.margins != ProInsets() } ? "Changed" : "Standard"
+    }
+    private func lineSummary(_ runs: [Attributes]) -> String {
+        let s = editor.selected, list = [s.contains { $0.lineBackground.isEnabled } ? "Bar" : nil, runs.contains { !TextStyle.paragraph($0).textLists.isEmpty } ? "List" : nil, s.contains { $0.lineTransform != .none } ? "Own breaks" : nil].compactMap { $0 }
+        return list.isEmpty ? "As typed" : list.joined(separator: ", ")
+    }
+    @ViewBuilder private func alignment(_ runs: [Attributes]) -> some View {
         PropertyGroup("Alignment") {
             HStack(spacing: DS.Space.s) {
                 Segments(Binding(get: { shared(runs) { TextStyle.paragraph($0).alignment } ?? .natural }, set: { v in editor.style("Alignment", paragraphs: true) { TextStyle.paragraph(&$0) { $0.alignment = v } } }),
@@ -93,7 +104,11 @@ struct TextInspector: View {
                 Segments(Binding(get: { editor.common(\.verticalAlignment) }, set: { v in if let v { editor.applySelected("Vertical alignment") { $0.verticalAlignment = v } } }),
                          [.init(ProElement.VerticalAlignment.top, "Top", symbol: "align.vertical.top"), .init(.middle, "Middle", symbol: "align.vertical.center"), .init(.bottom, "Bottom", symbol: "align.vertical.bottom")], iconsOnly: true)
             }
+            Choice("When text does not fit", editor.common(\.textScaling), [(.none, "Keep size, cut off"), (.fontDown, "Make text smaller"), (.fontUp, "Make text bigger"), (.fontBoth, "Always fill the box"), (.container, "Grow the box")]) { v in editor.applySelected("Text fit") { $0.textScaling = v; SlideEditor.settle(&$0) } }
+            if editor.selected.contains(where: RichText.overflows) { Label("Text does not fit its box", systemImage: "exclamationmark.triangle").font(DS.small).foregroundStyle(DS.warn) }
         }
+    }
+    @ViewBuilder private func spacing(_ runs: [Attributes]) -> some View {
         PropertyGroup("Spacing") {
             let p = { (get: @escaping (NSParagraphStyle) -> Double) in shared(runs) { get(TextStyle.paragraph($0)) } }
             Grid(horizontalSpacing: DS.Space.s, verticalSpacing: DS.Space.s) {
@@ -108,13 +123,13 @@ struct TextInspector: View {
             }
         }
     }
-    @ViewBuilder private var fitting: some View {
-        PropertyGroup("Fit") {
-            Choice("When text does not fit", editor.common(\.textScaling), [(.none, "Keep size, cut off"), (.fontDown, "Make text smaller"), (.fontUp, "Make text bigger"), (.fontBoth, "Always fill the box"), (.container, "Grow the box")]) { v in editor.applySelected("Text fit") { $0.textScaling = v; SlideEditor.settle(&$0) } }
-            if editor.selected.contains(where: RichText.overflows) { Label("Text does not fit its box", systemImage: "exclamationmark.triangle").font(DS.small).foregroundStyle(DS.warn) }
+    @ViewBuilder private var lines: some View {
+        PropertyGroup("Line breaks") {
             Choice("Line breaks", editor.common(\.lineTransform), [(.none, "Lines as typed"), (.singleLine, "One line"), (.replaceReturns, "Join lines with…"), (.wordPerLine, "One word per line"), (.characterPerLine, "One letter per line")]) { v in editor.applySelected("Line breaks") { $0.lineTransform = v; if v == .replaceReturns, $0.raw.at(1, 13)?.has(11) != true { $0.lineDelimiter = "  •  " } } }
             if editor.common(\.lineTransform) == .replaceReturns { TypedField("Between lines", editor.common(\.lineDelimiter) ?? "") { v in editor.applySelected("Line separator") { $0.lineDelimiter = v } } }
         }
+    }
+    private var margins: some View {
         PropertyGroup("Margins") {
             Grid(horizontalSpacing: DS.Space.s, verticalSpacing: DS.Space.s) {
                 GridRow { margin("Left", \.left); margin("Right", \.right) }
@@ -137,6 +152,8 @@ struct TextInspector: View {
         SwitchGroup("Text shadow", editor.common(\.textShadowEnabled) ?? true) { on in editor.applySelected("Text shadow") { if on, $0.textShadow.opacity == 0 { $0.textShadow = ProShadow() }; $0.textShadowEnabled = on } } content: {
             ShadowEditor(shadow: editor.selected.first?.textShadow ?? ProShadow()) { s in editor.applySelected("Text shadow") { $0.textShadow = s } }
         }
+    }
+    @ViewBuilder private var bar: some View {
         let line = editor.selected.first?.lineBackground ?? ProLineBackground()
         SwitchGroup("Bar behind the lines", editor.common(\.lineBackground.isEnabled) ?? true) { on in editor.applySelected("Bar behind the lines") { $0.lineBackground.isEnabled = on; if on, !$0.fillEnabled { $0.fillEnabled = true; $0.fill(with: ProColor(0, 0, 0, 0.6)) } } } content: {
             HStack(spacing: DS.Space.s) {
@@ -205,6 +222,7 @@ struct ListControls: View {
 /// Words that come from somewhere else while the slide is on air.
 struct LinkControls: View {
     @ObservedObject var editor: SlideEditor
+    @MainActor static func summary(_ e: SlideEditor) -> String { let all = e.selected.map { $0.textLink == nil ? "Off" : LinkKind($0)?.title ?? "Unknown source" }; return Set(all).count > 1 ? "Several" : all.first ?? "Off" }
     private func link(_ k: LinkKind?, _ target: ProReference? = nil) {
         editor.applySelected("Live text") { e in
             let was = LinkKind(e)
@@ -218,7 +236,7 @@ struct LinkControls: View {
     private func change(_ f: @escaping (inout WireMessage) -> Void) { editor.applySelected("Live text") { if var l = $0.textLink { f(&l); $0.textLink = l } } }
     var body: some View {
         let raw = editor.common(\.textLink) ?? nil, kind = raw.flatMap(LinkKind.init)
-        PropertyGroup("Live text") {
+        VStack(alignment: .leading, spacing: DS.Space.m) {
             MenuField("Live source", raw == nil ? "None" : kind?.title ?? "Source this app does not know") {
                 Button { link(nil) } label: { if raw == nil { Label("None", systemImage: "checkmark") } else { Text("None") } }
                 ForEach(LinkKind.menu, id: \.0) { m in Section(m.0) { ForEach(m.1) { k in

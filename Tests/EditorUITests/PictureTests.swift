@@ -17,12 +17,16 @@ import Render
         }
         e.commit(); return e
     }
+    /// Opens or folds the rarer properties for a picture.
+    private func unfold(_ on: Bool) { for t in ["Spacing and margins", "Lines", "Scrolling", "Live text", "Shape", "Soft edge", "Visibility", "Size of all slides", "Default transition"] { UserDefaults.standard.set(on ? true : nil, forKey: MoreGroup<EmptyView>.key(t)) } }
     @Test func inspectors() async throws {
+        unfold(false); defer { unfold(false) }
         let d = try Desk(slides: 3), e = rich(d), main = e.elements.first { $0.name == "Main" }!, star = e.elements.first { $0.name == "Star" }!
         await photograph("i-slide", CGSize(width: 292, height: 900), ScrollView { SlideInspector(editor: e).padding(DS.Space.l) })
         e.selection = [main.id]
         await photograph("i-text", CGSize(width: 292, height: 1100), ScrollView { TextInspector(editor: e).padding(DS.Space.l) })
-        e.applySelected("Prepare") { $0.textShadowEnabled = true; $0.lineBackground.isEnabled = true; $0.scroller.isEnabled = true; $0.lineTransform = .replaceReturns }
+        e.selection = [star.id]; await photograph("i-shape-folded", CGSize(width: 292, height: 1000), ScrollView { ShapeInspector(editor: e).padding(DS.Space.l) }); e.selection = [main.id]
+        unfold(true); e.applySelected("Prepare") { $0.textShadowEnabled = true; $0.lineBackground.isEnabled = true; $0.scroller.isEnabled = true; $0.lineTransform = .replaceReturns }
         e.style("List", paragraphs: true) { TextStyle.setList(.decimal, start: 3, &$0) }; e.style("Outline") { $0[.strokeWidth] = -3.0; $0[.proFill] = ProTextFill.gradient(ProGradient(stops: [.init(.white, 0), .init(ProColor(0.3, 0.7, 1), 1)]), acrossSlide: false) }; e.commit()
         await photograph("i-text-all", CGSize(width: 292, height: 1950), ScrollView { TextInspector(editor: e).padding(DS.Space.l) })
         e.selection = [star.id]
@@ -31,6 +35,7 @@ import Render
         #expect(e.elements.count == 3)
     }
     @Test func pickersAndRareControls() async throws {
+        unfold(true); defer { unfold(false) }
         let d = try Desk(slides: 3), e = rich(d), main = e.elements.first { $0.name == "Main" }!, star = e.elements.first { $0.name == "Star" }!
         await photograph("p-colour", CGSize(width: 260, height: 420), ColorEditor(color: ProColor(0.2, 0.55, 0.9, 0.8), alpha: true) { _ in })
         await photograph("p-font", CGSize(width: 280, height: 420), FontMenu(current: "Helvetica Neue") { _ in })

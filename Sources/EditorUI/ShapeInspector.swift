@@ -21,8 +21,12 @@ struct ShapeInspector: View {
             place
             Hairline(); fill
             Hairline(); outline
-            Hairline(); edges
-            Hairline(); VisibilityControls(editor: editor)
+            Hairline()
+            VStack(alignment: .leading, spacing: DS.Space.s) {
+                MoreGroup("Shape", editor.common(\.shape).map(ShapeMenu.title) ?? "Several") { edges.padding(.bottom, DS.Space.l) }
+                MoreGroup("Soft edge", editor.selected.contains(where: \.feather.isEnabled) ? "On" : "Off") { softEdge.padding(.bottom, DS.Space.l) }
+                MoreGroup("Visibility", editor.selected.allSatisfy { $0.visibility == nil } ? "Always" : "With conditions") { VisibilityControls(editor: editor).padding(.bottom, DS.Space.l) }
+            }
         }
     }
 
@@ -108,7 +112,7 @@ struct ShapeInspector: View {
     }
     @ViewBuilder private var edges: some View {
         let shape = editor.common(\.shape)
-        PropertyGroup("Shape") {
+        VStack(alignment: .leading, spacing: DS.Space.m) {
             MenuField("Shape", shape.map(ShapeMenu.title) ?? "Several shapes") { ShapeMenu { s, _ in editor.applySelected("Shape") { $0.setShape(s) } } }
             switch shape {
             case .rounded(let r): Field("Corners") { SlimSlider("Corner radius", value: Binding(get: { r * 2 }, set: { v in editor.applySelected("Corner radius") { $0.setShape(.rounded((v * 50).rounded() / 100)) } })).frame(width: 150) }
@@ -124,10 +128,12 @@ struct ShapeInspector: View {
                     Button(on ? "Finish points" : "Edit points") { editor.tool = on ? .select : .points(e.id) }.buttonStyle(.ds(.outline))
                     if e.shape == .custom { Toggle("Closed", isOn: Binding(get: { e.isPathClosed }, set: { v in editor.applySelected("Close path") { $0.setPath($0.path, closed: v) } })).toggleStyle(.ds) }
                 }
-                if on { Text("Drag points. Double-click the outline to add one, a point to bend it. Delete removes it.").font(DS.caption).foregroundStyle(DS.ink3) }
+                if on { Text("Double-click the outline to add a point, a point to bend it.").font(DS.caption).foregroundStyle(DS.ink3) }
             }
         }
-        SwitchGroup("Soft edge", editor.common(\.feather.isEnabled) ?? true) { on in editor.applySelected("Soft edge") { $0.feather.isEnabled = on; if on, $0.feather.radius <= 0.05 { $0.feather.radius = 0.2 } } } content: {
+    }
+    private var softEdge: some View {
+        SwitchGroup("Blur the edge", editor.common(\.feather.isEnabled) ?? true) { on in editor.applySelected("Soft edge") { $0.feather.isEnabled = on; if on, $0.feather.radius <= 0.05 { $0.feather.radius = 0.2 } } } content: {
             Choice("Where", editor.common(\.feather.style), [(.inside, "Inside the edge"), (.center, "Across the edge"), (.outside, "Outside the edge")]) { v in editor.applySelected("Soft edge") { $0.feather.style = v } }
             Field("Strength") { SlimSlider("Strength", value: Binding(get: { editor.selected.first?.feather.radius ?? 0 }, set: { v in editor.applySelected("Soft edge") { $0.feather.radius = (v * 100).rounded() / 100 } })).frame(width: 150) }
         }
@@ -209,7 +215,7 @@ struct VisibilityControls: View {
                 Button("Object has text") { if let o = objects.first { add(.element(id: o.id, name: o.name, hasText: true)) } }.disabled(objects.isEmpty)
                 Button("Timer") { if let t = timers.first { add(.timer(id: t.id, name: t.name, .hasTimeLeft)) } }.disabled(timers.isEmpty)
                 Button("Video") { add(.video(.isRunning)) }; Button("Audio") { add(.audio(.isRunning)) }; Button("Recording") { add(.recording(true)) }; Button("Video input") { add(.videoInput(index: 0, true)) }
-            } label: { Image(systemName: "plus").font(.system(size: 12)).foregroundStyle(DS.ink2).frame(width: 28, height: 28).contentShape(.rect) }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).help("Add a condition").accessibilityLabel("Add a condition")
+            } label: { Image(systemName: "plus").font(DS.small).foregroundStyle(DS.ink2).frame(width: 28, height: 28).contentShape(.rect) }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).help("Add a condition").accessibilityLabel("Add a condition")
         }
     }
     private func add(_ c: ProVisibility.Condition) { change { $0.conditions.append(c) } }

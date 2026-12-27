@@ -186,7 +186,7 @@ private struct ReflowRow: View {
     }
     private var heading: some View {
         Menu { groups; if let first = model.rows.first, first.group.id != row.group.id { Divider(); Button("Join with the group above") { model.joinGroup(row.group.id) } } } label: {
-            HStack(spacing: DS.Space.s) { Circle().fill(row.group.color?.ui ?? DS.ink4).frame(width: 9, height: 9); Text(row.group.name.isEmpty ? "No group" : row.group.name).font(DS.display(13)).foregroundStyle(DS.ink); Image(systemName: "chevron.down").font(.system(size: 9)).foregroundStyle(DS.ink3) }.frame(minHeight: 28).contentShape(.rect)
+            HStack(spacing: DS.Space.s) { Circle().fill(row.group.color?.ui ?? DS.ink4).frame(width: 9, height: 9); Text(row.group.name.isEmpty ? "No group" : row.group.name).font(DS.display(13)).foregroundStyle(DS.ink); Image(systemName: "chevron.down").font(DS.caption).foregroundStyle(DS.ink3) }.frame(minHeight: 28).contentShape(.rect)
         }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).help("Change the group").accessibilityLabel("Group \(row.group.name)")
     }
     private var groups: some View { ForEach(model.context.workspace.groupColors.items, id: \.self) { g in Button(g.name) { model.startGroup(row.id, g) } } }

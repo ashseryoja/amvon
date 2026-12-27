@@ -97,7 +97,7 @@ struct CanvasSettings: View {
     @ObservedObject private var o = CanvasOptions.shared
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.m) {
-            Toggle("Snap into place", isOn: $o.snaps); Toggle("Rulers", isOn: $o.showsRulers); Toggle("Guides", isOn: $o.showsGuides); Toggle("Grid", isOn: $o.showsGrid)
+            Toggle("Snap into place", isOn: $o.snaps).help("Hold ⌘ while dragging to move freely"); Toggle("Rulers", isOn: $o.showsRulers); Toggle("Guides", isOn: $o.showsGuides); Toggle("Grid", isOn: $o.showsGrid)
             if o.showsGrid { NumberField("Grid step", o.gridStep, in: 2...500, digits: 0) { o.gridStep = $0 } }
             if o.showsGuides {
                 Hairline()
@@ -110,7 +110,7 @@ struct CanvasSettings: View {
                         if let d = editor.host.document, d.content.cues.count > 1 { Button("Use on all slides") { let g = editor.slide.guides; d.step("Guides on all slides") { SlideTools.eachSlide(&$0) { $0.guides = g } } }.buttonStyle(.ds()) }
                     }
                 }
-                Text("Drag from a ruler to add a guide. Hold ⌘ to move freely.").font(DS.caption).foregroundStyle(DS.ink3).fixedSize(horizontal: false, vertical: true)
+                Text("Drag from a ruler to add a guide.").font(DS.caption).foregroundStyle(DS.ink3).fixedSize(horizontal: false, vertical: true)
             }
         }.toggleStyle(.ds).padding(DS.Space.xl).frame(width: 268).preferredColorScheme(.dark).foregroundStyle(DS.ink)
     }

@@ -35,6 +35,27 @@ struct SwitchGroup<Content: View>: View {
     }
 }
 
+/// Rarer properties, folded away until needed and remembered. The summary tells what is set inside without opening it.
+struct MoreGroup<Content: View>: View {
+    let title: String, summary: String, content: () -> Content
+    @AppStorage private var isOpen: Bool
+    @Environment(\.accessibilityReduceMotion) private var still
+    init(_ title: String, _ summary: String = "", @ViewBuilder content: @escaping () -> Content) { self.title = title; self.summary = summary; self.content = content; _isOpen = AppStorage(wrappedValue: false, Self.key(title)) }
+    static func key(_ title: String) -> String { "editor.more." + title }
+    var body: some View {
+        VStack(alignment: .leading, spacing: DS.Space.l) {
+            Button { withAnimation(still ? nil : DS.Motion.quick) { isOpen.toggle() } } label: {
+                HStack(spacing: DS.Space.m) {
+                    Text(title).foregroundStyle(DS.ink); Spacer(minLength: DS.Space.m)
+                    if !isOpen { Text(summary).font(DS.small).foregroundStyle(DS.ink3).lineLimit(1).truncationMode(.middle) }
+                    Image(systemName: "chevron.right").font(DS.caption).foregroundStyle(DS.ink3).rotationEffect(.degrees(isOpen ? 90 : 0))
+                }.frame(minHeight: DS.Height.control).contentShape(.rect)
+            }.buttonStyle(.plain).accessibilityValue(isOpen ? "Open" : summary.isEmpty ? "Folded" : "Folded, \(summary)")
+            if isOpen { content() }
+        }
+    }
+}
+
 /// A number that can be typed, stepped with the arrow keys, or dragged by its caption. Shows a dash when objects differ.
 struct NumberField: View {
     let caption: String, label: String, value: Double?, unit: String, range: ClosedRange<Double>, step: Double, digits: Int, set: (Double) -> Void

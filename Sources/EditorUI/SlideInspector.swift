@@ -19,23 +19,29 @@ struct SlideInspector: View {
             if let doc, doc.content.cues.count > 1 {
                 Button("Use on all slides") { editor.flush(); let on = s.drawsBackground, c = s.background; doc.step("Background of all slides") { SlideTools.eachSlide(&$0) { $0.drawsBackground = on; $0.background = c } } }.buttonStyle(.ds(.outline)).padding(.top, -DS.Space.m)
             }
-            Hairline()
-            PropertyGroup(doc == nil ? "Slide size" : "Size of all slides") {
-                MenuField("Size presets", Self.sizes.first { $0.0 == s.size }?.1 ?? "Own size") { ForEach(Self.sizes, id: \.1) { z in Button("\(z.1)   \(Int(z.0.width)) × \(Int(z.0.height))") { resize(z.0) } } }
-                HStack(spacing: DS.Space.s) {
-                    NumberField("W", label: "Slide width", s.size.width, in: 16...16384, digits: 0) { resize(ProSize($0, s.size.height)) }
-                    NumberField("H", label: "Slide height", s.size.height, in: 16...16384, digits: 0) { resize(ProSize(s.size.width, $0)) }
-                }
-                Toggle("Scale objects with it", isOn: $scales).toggleStyle(.ds)
-            }
             if let doc {
                 Hairline()
-                PropertyGroup("Transition of this slide") { TransitionFields(s.transition ?? doc.content.transition ?? .init(.cut, duration: 0), inherits: "Same as presentation", isInherited: s.transition == nil) { t in editor.apply("Slide transition") { $0.transition = t } } }
-                PropertyGroup("Transition of the presentation") { TransitionFields(doc.content.transition ?? .init(.cut, duration: 0), inherits: "Same as output", isInherited: doc.content.transition == nil) { t in editor.flush(); doc.step("Presentation transition") { $0.transition = t } } }
-                Hairline()
-                PropertyGroup("Notes") { NotesEditor(editor: editor).id(editor.slideID) }
-                Hairline()
+                PropertyGroup("Transition") { TransitionFields(s.transition ?? doc.content.transition ?? .init(.cut, duration: 0), inherits: "Same as presentation", isInherited: s.transition == nil) { t in editor.apply("Slide transition") { $0.transition = t } } }
                 PropertyGroup("Theme") { ThemeButton(context: editor.context) { theme, all in editor.endTyping(); editor.flush(); Themes.apply(theme, to: doc, cues: all ? nil : editor.slideID.map { [$0] }) } }
+                PropertyGroup("Notes") { NotesEditor(editor: editor).id(editor.slideID) }
+            }
+            Hairline()
+            VStack(alignment: .leading, spacing: DS.Space.s) {
+                let preset = Self.sizes.first { $0.0 == s.size }?.1
+                MoreGroup(doc == nil ? "Slide size" : "Size of all slides", preset ?? "\(Int(s.size.width)) × \(Int(s.size.height))") {
+                    VStack(alignment: .leading, spacing: DS.Space.m) {
+                        MenuField("Size presets", preset ?? "Own size") { ForEach(Self.sizes, id: \.1) { z in Button("\(z.1)   \(Int(z.0.width)) × \(Int(z.0.height))") { resize(z.0) } } }
+                        HStack(spacing: DS.Space.s) {
+                            NumberField("W", label: "Slide width", s.size.width, in: 16...16384, digits: 0) { resize(ProSize($0, s.size.height)) }
+                            NumberField("H", label: "Slide height", s.size.height, in: 16...16384, digits: 0) { resize(ProSize(s.size.width, $0)) }
+                        }
+                        Toggle("Scale objects with it", isOn: $scales).toggleStyle(.ds)
+                    }.padding(.bottom, DS.Space.l)
+                }
+                if let doc {
+                    let own = doc.content.transition
+                    MoreGroup("Default transition", own?.kind.name ?? "Same as output") { TransitionFields(own ?? .init(.cut, duration: 0), inherits: "Same as output", isInherited: own == nil) { t in editor.flush(); doc.step("Presentation transition") { $0.transition = t } }.padding(.bottom, DS.Space.l) }
+                }
             }
         }
     }
