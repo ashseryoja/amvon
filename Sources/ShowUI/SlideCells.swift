@@ -71,7 +71,7 @@ struct SlideCell: View, Equatable {
             SlideCaption(entry: entry, facts: facts, state: state)
         }
         .overlay(alignment: state.mark == .after(entry.id) ? .trailing : .leading) {
-            if state.mark == .before(entry.id) || state.mark == .after(entry.id) { Capsule().fill(.white).frame(width: 3).padding(.bottom, 26).offset(x: state.mark == .after(entry.id) ? 8.5 : -8.5) }
+            if state.mark == .before(entry.id) || state.mark == .after(entry.id) { Capsule().fill(DS.ink).frame(width: 3).padding(.bottom, 26).offset(x: state.mark == .after(entry.id) ? 8.5 : -8.5) }
         }
         .contentShape(.rect)
         .slideAccessibility(entry, facts, state)
@@ -87,14 +87,15 @@ struct CornerTag: View {
     init(_ symbol: String, _ color: Color) { self.symbol = symbol; self.color = color }
     var body: some View {
         Image(systemName: symbol).font(DS.text(9, .bold)).foregroundStyle(DS.ink).frame(width: 20, height: 16)
-            .background(color, in: .rect(cornerRadius: 5, style: .continuous)).padding(DS.Space.s).accessibilityHidden(true)
+            .background(color, in: .capsule).padding(DS.Space.s).accessibilityHidden(true)
     }
 }
 struct GroupThread: View {
     let color: Color, opens: Bool, closes: Bool, endsRow: Bool
     var body: some View {
-        UnevenRoundedRectangle(topLeadingRadius: opens ? 1.5 : 0, bottomLeadingRadius: opens ? 1.5 : 0, bottomTrailingRadius: closes ? 1.5 : 0, topTrailingRadius: closes ? 1.5 : 0)
-            .fill(color).frame(height: 3).padding(.trailing, closes || endsRow ? 0 : -ShowView.gap)
+        let height = 3.0, start = opens ? height / 2 : 0, end = closes ? height / 2 : 0
+        UnevenRoundedRectangle(topLeadingRadius: start, bottomLeadingRadius: start, bottomTrailingRadius: end, topTrailingRadius: end)
+            .fill(color).frame(height: height).padding(.trailing, closes || endsRow ? 0 : -ShowView.gap)
     }
 }
 extension View {
@@ -112,7 +113,7 @@ struct SlideRow: View, Equatable {
         let i = entry.info, height = min(max(options.size * 0.3, 40), 110)
         HStack(spacing: DS.Space.l) {
             Text("\(entry.position + 1)").font(DS.caption.monospacedDigit()).foregroundStyle(state.live ? DS.live : DS.ink3).frame(width: 26, alignment: .trailing)
-            RoundedRectangle(cornerRadius: 1.5).fill(entry.group.color?.ui ?? DS.ink4).frame(width: 3).padding(.vertical, -1)
+            Capsule().fill(entry.group.color?.ui ?? DS.ink4).frame(width: 3).padding(.vertical, -1)
             Thumb(info: i, theme: theme, backdrop: options.showsMedia, width: height * 16 / 9, find: find).frame(height: height).clipShape(.rect(cornerRadius: DS.Radius.s, style: .continuous))
                 .overlay { RoundedRectangle(cornerRadius: DS.Radius.s, style: .continuous).strokeBorder(state.live ? DS.live : DS.line, lineWidth: state.live ? 2 : 1) }
             VStack(alignment: .leading, spacing: 3) {
@@ -125,7 +126,7 @@ struct SlideRow: View, Equatable {
         }
         .opacity(i.isEnabled ? 1 : 0.4).padding(.horizontal, DS.Space.l).padding(.vertical, 5)
         .background(state.mark == .onto(entry.id) ? DS.pressed : state.selected ? DS.selected : state.live ? DS.live.opacity(0.14) : .clear, in: .rect(cornerRadius: DS.Radius.m, style: .continuous))
-        .overlay(alignment: state.mark == .after(entry.id) ? .bottom : .top) { if state.mark == .before(entry.id) || state.mark == .after(entry.id) { Capsule().fill(.white).frame(height: 2) } }
+        .overlay(alignment: state.mark == .after(entry.id) ? .bottom : .top) { if state.mark == .before(entry.id) || state.mark == .after(entry.id) { Capsule().fill(DS.ink).frame(height: 2) } }
         .overlay(alignment: .trailing) { if !i.isEnabled { Image(systemName: "eye.slash").foregroundStyle(DS.ink3).padding(.trailing, 44) } }
         .contentShape(.rect).slideAccessibility(entry, facts, state)
     }

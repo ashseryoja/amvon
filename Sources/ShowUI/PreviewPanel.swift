@@ -46,7 +46,7 @@ struct ClearBar: View {
             }
             Button { context.commands.run(.clearAll) } label: {
                 VStack(spacing: 3) { Image(systemName: "xmark").font(DS.strong).frame(height: 16); Text("F1").font(DS.text(9, .medium)) }
-                    .foregroundStyle(any ? .black : DS.ink4).frame(maxWidth: .infinity, minHeight: 40).background(any ? .white : DS.raised, in: .rect(cornerRadius: DS.Radius.s, style: .continuous)).contentShape(.rect)
+                    .foregroundStyle(any ? DS.bg : DS.ink4).frame(maxWidth: .infinity, minHeight: 40).background(any ? DS.ink : DS.raised, in: .rect(cornerRadius: DS.Radius.s, style: .continuous)).contentShape(.rect)
             }.buttonStyle(.plain).help("Clear everything (F1)").accessibilityLabel("Clear everything")
         }
     }

@@ -18,7 +18,7 @@ struct Sidebar: View {
                 Image(systemName: "magnifyingglass").font(DS.small).foregroundStyle(DS.ink3)
                 TextField("Search songs and words", text: $library.query).textFieldStyle(.plain).font(DS.body).focused($searching)
                     .onSubmit { if let h = library.hits.first { library.open(h); library.query = ""; searching = false } }.onExitCommand { library.query = ""; searching = false }
-                if !library.query.isEmpty { IconButton("xmark", "Clear search", size: 20) { library.query = "" } }
+                if !library.query.isEmpty { IconButton("xmark", "Clear search", size: 28) { library.query = "" } }
             }.padding(.horizontal, DS.Space.l).frame(height: 44)
             Hairline()
             if library.query.isEmpty {
@@ -115,14 +115,14 @@ private struct ContentList: View {
             if let p = library.currentPlaylist {
                 HStack(spacing: 0) { SectionLabel("\(p.name) · \(p.items.count)").lineLimit(1); PlusMenu("Add to playlist") { AddToPlaylist(library: library, list: p.id, before: nil) } }.padding(.leading, DS.Space.l).padding(.trailing, DS.Space.s).padding(.top, DS.Space.xs)
                 if p.items.isEmpty {
-                    EmptyState("text.badge.plus", "Empty plan", hint: "Drag presentations and media here.") { Button("Add presentations") { show.present(.pick(playlist: p.id, before: nil)) }.buttonStyle(.ds(.primary)) }
+                    EmptyState("text.badge.plus", "Empty plan", hint: "Drag presentations and media here.") { Button("Add presentations") { show.present(.pick(playlist: p.id, before: nil)) }.buttonStyle(.ds(.outline)) }
                         .contentShape(.rect).onDrop(of: [.fileURL, DropTypes.media], isTargeted: nil) { pr in DropTypes.load(pr) { u, m, _ in library.insert(library.dropped(u) + m.map { URL(fileURLWithPath: $0.path) }, in: p.id) }; return true }
                 } else { PlaylistRows(library: library, show: show, list: p) }
             } else if let l = library.library {
                 HStack(spacing: 0) { SectionLabel("\(l.name) · \(library.presentations.count)").lineLimit(1); IconButton("plus", "New presentation", size: 28) { library.newPresentation() } }.padding(.leading, DS.Space.l).padding(.trailing, DS.Space.s).padding(.top, DS.Space.xs)
-                if library.presentations.isEmpty { EmptyState("music.note.list", "Empty library", hint: "Create a presentation, or put .pro files into this folder.") { Button("New presentation") { library.newPresentation() }.buttonStyle(.ds(.primary)) } }
+                if library.presentations.isEmpty { EmptyState("music.note.list", "Empty library", hint: "Create a presentation, or put .pro files into this folder.") { Button("New presentation") { library.newPresentation() }.buttonStyle(.ds(.outline)) } }
                 else { PresentationRows(library: library, show: show).onDrop(of: [.fileURL], isTargeted: nil) { p in DropTypes.load(p) { u, _, _ in if let l = library.library { library.bring(u, to: l) } }; return true } }
-            } else { EmptyState("folder", "No library", hint: "Create a library first.") { Button("New library") { library.newLibrary() }.buttonStyle(.ds(.primary)) } }
+            } else { EmptyState("folder", "No library", hint: "Create a library first.") { Button("New library") { library.newLibrary() }.buttonStyle(.ds(.outline)) } }
         }
     }
 }
@@ -179,12 +179,12 @@ private struct PlaylistRows: View {
         ScrollView { LazyVStack(spacing: 2) {
             ForEach(list.items) { i in
                 Button { if library.pick(i.id.uuidString, in: order, NSEvent.modifierFlags) { library.open(i, in: list.id) } } label: { PlaylistRow(item: i, selected: library.picked.contains(i.id.uuidString), open: library.openPlace?.item == i.id && library.openPlace?.playlist == list.id, shown: library.shownPlace?.item == i.id && (show.context.live.slide != nil || library.isBetweenPresentations), isMissing: isMissing(i)) }.buttonStyle(.plain)
-                    .overlay(alignment: .top) { if target == i.id { Capsule().fill(.white).frame(height: 2).offset(y: -2) } }
+                    .overlay(alignment: .top) { if target == i.id { Capsule().fill(DS.ink).frame(height: 2).offset(y: -2) } }
                     .onDrag { NSItemProvider(object: i.id.uuidString as NSString) }
                     .onDrop(of: [.fileURL, DropTypes.media, .text], isTargeted: Binding { target == i.id } set: { target = $0 ? i.id : target == i.id ? nil : target }) { take($0, before: i.id) }
                     .contextMenu { menu(i) }
             }
-            Color.clear.frame(height: 36).overlay(alignment: .top) { if atEnd { Capsule().fill(.white).frame(height: 2) } }.contentShape(.rect).onDrop(of: [.fileURL, DropTypes.media, .text], isTargeted: $atEnd) { take($0, before: nil) }
+            Color.clear.frame(height: 36).overlay(alignment: .top) { if atEnd { Capsule().fill(DS.ink).frame(height: 2) } }.contentShape(.rect).onDrop(of: [.fileURL, DropTypes.media, .text], isTargeted: $atEnd) { take($0, before: nil) }
         }.padding(DS.Space.s) }
     }
     private func isMissing(_ i: PlaylistItem) -> Bool {
@@ -215,7 +215,7 @@ private struct PlaylistRow: View {
     let item: PlaylistItem, selected: Bool, open: Bool, shown: Bool, isMissing: Bool
     var body: some View {
         if case .header(let c) = item.content {
-            HStack(spacing: DS.Space.s) { RoundedRectangle(cornerRadius: 1.5).fill(c.ui).frame(width: 3, height: 14); Text(item.name).font(DS.caption.weight(.medium)).foregroundStyle(DS.ink2).lineLimit(1); Spacer(minLength: 0) }
+            HStack(spacing: DS.Space.s) { Capsule().fill(c.ui).frame(width: 3, height: 14); Text(item.name).font(DS.caption.weight(.medium)).foregroundStyle(DS.ink2).lineLimit(1); Spacer(minLength: 0) }
                 .padding(.horizontal, DS.Space.m).frame(minHeight: 28).background(selected ? DS.selected : .clear, in: .rect(cornerRadius: DS.Radius.s, style: .continuous)).contentShape(.rect)
         } else {
             HStack(spacing: DS.Space.m) {

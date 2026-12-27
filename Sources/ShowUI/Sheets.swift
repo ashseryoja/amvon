@@ -30,7 +30,7 @@ struct SheetView: View {
             case .newPresentation: NewPresentationSheet(library: model.library, size: model.options.slideSize)
             case .pick(let list, let before): PickSheet(library: model.library, list: list, before: before)
             }
-        }.background(DS.panel).background(DS.bg).tint(.white).foregroundStyle(DS.ink).font(DS.body).toggleStyle(.ds).preferredColorScheme(.dark)
+        }.background(DS.panel).background(DS.bg).tint(DS.ink).foregroundStyle(DS.ink).font(DS.body).toggleStyle(.ds).preferredColorScheme(.dark)
     }
 }
 
@@ -226,7 +226,7 @@ struct DropMenu<Content: View>: View {
 /// A key as it is printed on the keyboard.
 struct KeyBadge: View {
     let key: String
-    var body: some View { Text(key).font(DS.caption.weight(.medium)).foregroundStyle(DS.ink2).frame(minWidth: 16, minHeight: 16).padding(.horizontal, 2).overlay { RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(DS.line2) }.accessibilityLabel("Key \(key)") }
+    var body: some View { Text(key).font(DS.caption.weight(.medium)).foregroundStyle(DS.ink2).frame(minWidth: 16, minHeight: 16).padding(.horizontal, 2).overlay { RoundedRectangle(cornerRadius: DS.Radius.s / 2, style: .continuous).strokeBorder(DS.line2) }.accessibilityLabel("Key \(key)") }
 }
 extension ProColor { var ui: Color { Color(.sRGB, red: r, green: g, blue: b, opacity: a) } }
 /// A round colour sample for menus, which draw no SwiftUI shapes.
