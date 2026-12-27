@@ -12,9 +12,9 @@ extension ClearGroupSpec {
 struct ClearPanel: View {
     let tools: LiveTools
     @ObservedObject private var store: Store<ClearGroupSpec>
-    @ObservedObject private var live: LiveState
+    @StateObject private var active: Part<Set<OutputLayer>>
     @ObservedObject private var settings: LiveToolsSettings
-    init(_ t: LiveTools) { tools = t; store = t.context.workspace.clearGroups; live = t.context.live; settings = t.settings }
+    init(_ t: LiveTools) { tools = t; store = t.context.workspace.clearGroups; settings = t.settings; _active = StateObject(wrappedValue: Part(t.context.live) { l in Set(OutputLayer.allCases.filter(l.isActive)) }) }
     var body: some View {
         VStack(spacing: 0) {
             PanelHeader("Clear groups") { IconButton("plus", "Add clear group") { tools.router.edit(.clear, tools.addClearGroup().uuidString) } }
@@ -23,7 +23,7 @@ struct ClearPanel: View {
         }
     }
     private func row(_ g: ClearGroupSpec) -> some View {
-        let active = g.layers.contains(where: live.isActive)
+        let active = g.layers.contains(where: active.value.contains)
         return Button { tools.context.commands.run(.clearGroup(g.id)) } label: {
             HStack(spacing: DS.Space.l) {
                 Image(systemName: Symbols.exists(g.symbol) ? g.symbol : "xmark.circle.fill").font(DS.text(18)).foregroundStyle(settings.config.clearColors[g.id.uuidString]?.ui ?? DS.ink).frame(width: 24)

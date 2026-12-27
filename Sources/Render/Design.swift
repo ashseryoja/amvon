@@ -25,6 +25,14 @@ public enum DS {
 
     /// Unbounded, for names of places: windows, panels, empty states. Never for controls.
     public static func display(_ size: Double = 20) -> Font { Font(DSFonts.display(size)) }
+    /// How wide a heading is, to choose a layout without trying several.
+    @MainActor public static func displayWidth(_ text: String, _ size: Double = 13) -> Double {
+        if let known = widths["\(size) \(text)"] { return known }
+        let w = (text as NSString).size(withAttributes: [.font: DSFonts.display(size)]).width
+        if widths.count > 200 { widths = [:] }
+        widths["\(size) \(text)"] = w; return w
+    }
+    @MainActor private static var widths: [String: Double] = [:]
     /// The font file behind `display`, for pages that are drawn elsewhere, such as the web remote.
     public static var displayFontFile: URL { DSFonts.resources.appendingPathComponent("Unbounded.ttf") }
     /// Interface text: Garet when it is installed on this Mac, otherwise the system font slightly widened.

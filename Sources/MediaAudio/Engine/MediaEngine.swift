@@ -12,10 +12,13 @@ struct Notice: Identifiable, Equatable {
 }
 
 /// What the transport shows for one layer.
+/// The running time of a lane, apart from everything else: it changes ten times a second.
+@MainActor final class LaneClock: ObservableObject { @Published var position = 0.0 }
 @MainActor final class TransportLane: ObservableObject {
+    let clock = LaneClock()
     let layer: OutputLayer
     @Published var item: MediaItem?
-    @Published var position = 0.0
+    var position: Double { get { clock.position } set { clock.position = newValue } }
     @Published var duration: Double?
     @Published var end = 0.0
     @Published var phase = MediaPlayback.Phase.paused

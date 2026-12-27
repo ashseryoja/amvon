@@ -33,16 +33,16 @@ struct NewPropMenu: View {
 struct PropsPanel: View {
     let tools: LiveTools
     @ObservedObject private var store: Store<PropSpec>
-    @ObservedObject private var live: LiveState
+    @StateObject private var shown: Part<[UUID]>
     @ObservedObject private var settings: LiveToolsSettings
     @State private var collection: String?
-    init(_ t: LiveTools) { tools = t; store = t.context.workspace.props; live = t.context.live; settings = t.settings }
+    init(_ t: LiveTools) { tools = t; store = t.context.workspace.props; settings = t.settings; _shown = StateObject(wrappedValue: Part(t.context.live) { $0.props }) }
     private var menu: NewPropMenu { NewPropMenu(tools: tools) }
     var body: some View {
         let names = Collections.names(store.items.map(\.collection), order: settings.config.propCollections), list = store.items.filter { collection == nil || $0.collection == collection }
         VStack(spacing: 0) {
             PanelHeader("Props") {
-                if !live.props.isEmpty { IconButton("xmark.circle", "Hide all props") { tools.context.commands.run(.clear(.props)) } }
+                if !shown.value.isEmpty { IconButton("xmark.circle", "Hide all props") { tools.context.commands.run(.clear(.props)) } }
                 IconMenu("ellipsis", "Prop options") { Tick("One prop at a time", settings.config.onePropAtATime) { settings.config.onePropAtATime.toggle() }; Divider(); Button("Edit props…") { tools.router.edit(.props, nil) } }
                 menu
             }
@@ -50,7 +50,7 @@ struct PropsPanel: View {
             else {
                 if names.count > 1 { Choice("Collection", current: collection ?? "All collections") { Tick("All collections", collection == nil) { collection = nil }; Divider(); ForEach(names, id: \.self) { n in Tick(n, n == collection) { collection = n } } }.padding(.horizontal, DS.Space.m) }
                 ScrollView { LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: DS.Space.m)], spacing: DS.Space.m) { ForEach(list) { p in
-                    PropTile(tools: tools, spec: p, isLive: live.props.contains(p.id)).reorderable("prop", p.id.uuidString) { id in UUID(uuidString: id).map { store.move($0, before: p.id) } }
+                    PropTile(tools: tools, spec: p, isLive: shown.value.contains(p.id)).reorderable("prop", p.id.uuidString) { id in UUID(uuidString: id).map { store.move($0, before: p.id) } }
                 } }.padding(DS.Space.m) }
             }
         }

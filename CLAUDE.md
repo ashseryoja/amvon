@@ -36,6 +36,11 @@ Native Mac app for running slides, lyrics and media live. Same capabilities and 
 
 - Stay inside your module, its tests, and what the table gives you. If you need something in `ProFormat`, `Core`, `Render` or the shell, first try an extension in your own module; otherwise make the smallest additive change and name it in your report. Never rename or change existing signatures there.
 
+## Keeping the main window smooth
+- `LiveState` changes on every slide, timer and second of video. A view that needs one value of it watches a `Part` (`Core/Part.swift`), not the whole object. Anything that changes several times a second goes into its own small observable, watched only by the view that shows it.
+- No `ViewThatFits` in the main window: it measures every variant on every change. Choose by width.
+- Measure: `AMVON_SILENT=1 AMVON_WORKSPACE=<copy> .build/release/Amvon --mode show --open <song> --bench` (release build). Scrolling must not hold the main thread longer than 16 ms, with a video or without.
+
 ## Several sessions share this folder
 - Edit only files your area owns. Before touching a shared file (`ProFormat`, `Core`, `Render`, `Amvon`, `Package.swift`, `CLAUDE.md`, `SPEC.md`) read it again right then: someone may have changed it. Make one small additive edit with the Edit tool, build at once, and commit it separately.
 - If a shared file breaks because of someone else's edit in progress, wait a minute and build again before fixing it yourself.

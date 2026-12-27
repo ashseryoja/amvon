@@ -45,7 +45,8 @@ import Testing
         #expect(model.entries[2].group.key == "C"); c.workspace.groupColors.items[1].key = "R"; await settle(); #expect(model.entries[2].group.key == "R"); #expect(model.press("R")); #expect(!model.press("C"))
     }
     @Test func thumbnailsFollowTheLook() async throws {
-        #expect(model.theme == nil)
+        // Slides are shown as they are in the file until the operator asks for the theme of the Look.
+        #expect(model.theme == nil); #expect(!model.options.usesTheme)
         // A theme with one narrow strip for the words, so that long words do not fit any more.
         var t = ProTheme(), s = ProSlide(size: ProSize(1920, 1080)); s.elements = [ProElement(name: "Words", frame: ProRect(100, 900, 400, 60), rtf: rtf("Words", size: 60))]
         var part = ProTheme.Slide(raw: s.raw); part.name = "Strip"; t.slides = [part]
@@ -53,8 +54,15 @@ import Testing
         d.edit("Type") { p in p.change([p.cues[0].id]) { var x = $0.slide!; x.elements[0].rtf = rtf("Many words that will never fit into one narrow strip"); $0.slide = x } }; model.rebuild()
         let id = model.entries[0].cueID.key; #expect(await wait { model.facts[id]?.overflows == false })
         c.workspace.looks.items[0].screens[model.previewScreen!, default: .init()].theme = ThemeReference(theme: "Narrow", slideID: t.slides[0].id); c.live.lookID = c.workspace.looks.items[0].id
+        await settle(); #expect(model.theme == nil)
+        model.options.usesTheme = true
         #expect(await wait { model.theme != nil }); #expect(await wait { model.facts[id]?.overflows == true })
         model.options.usesTheme = false; #expect(model.theme == nil); #expect(await wait { model.facts[id]?.overflows == false })
+    }
+    /// Earlier versions wrote this option on every quit, chosen or not.
+    @Test func oldThemeOptionIsNotRead() throws {
+        let old = try JSONDecoder().decode(ShowOptions.self, from: Data(#"{"usesTheme":true,"size":300}"#.utf8)); #expect(!old.usesTheme); #expect(old.size == 300)
+        var o = ShowOptions(); o.usesTheme = true; #expect(try JSONDecoder().decode(ShowOptions.self, from: JSONEncoder().encode(o)) == o)
     }
     @Test func numbersAndKeysOfTheKeyboard() {
         let keys = ShowKeys(model)

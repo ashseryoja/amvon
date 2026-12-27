@@ -53,7 +53,13 @@ struct ShowHeader: View {
     let title: String
     /// What there is room for: first the size slider goes, then the name of the arrangement.
     enum Room { case full, medium, small }
-    var body: some View { ViewThatFits(in: .horizontal) { header(.full); header(.medium); header(.small) } }
+    @State private var width = 0.0
+    // Chosen from the width: trying out all three forms would measure each of them on every change in the window.
+    var body: some View {
+        let long = DS.displayWidth(title), name = DS.displayWidth(model.arrangementName), rest = 290 + (model.liveElsewhere == nil ? 0 : 200.0)
+        header(width >= rest + long + name + 100 ? .full : width >= rest + long + name ? .medium : .small)
+            .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
+    }
     private func header(_ room: Room) -> some View {
         PanelHeader(title, detail: "\(model.entries.count)") {
             if let u = model.liveElsewhere {

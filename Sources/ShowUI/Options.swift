@@ -7,8 +7,8 @@ struct ShowOptions: Codable, Equatable {
     enum Style: String, Codable, CaseIterable { case grid, list, text }
     var style = Style.grid
     var size = 210.0
-    /// Draw thumbnails in the theme the current Look gives the previewed screen.
-    var usesTheme = true
+    /// Draw thumbnails in the theme the current Look gives the previewed screen. Off: slides are shown as they are in the file, like in ProPresenter.
+    var usesTheme = false
     var showsMedia = true
     /// False: a click only selects, a double-click shows.
     var clickShows = true
@@ -21,11 +21,13 @@ struct ShowOptions: Codable, Equatable {
     var previewScreen: UUID?
     var sourcesHeight = 270.0
 
+    /// `themedGrid` was `usesTheme` while it was on by default; that stored value was nobody's choice, so it is not read.
+    enum CodingKeys: String, CodingKey { case style, size, usesTheme = "themedGrid", showsMedia, clickShows, continuesPlaylist, updatesLive, slideSize, transition, previewScreen, sourcesHeight }
     init() {}
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self), n = ShowOptions()
         func v<T: Decodable>(_ k: CodingKeys, _ or: T) -> T { (try? c.decodeIfPresent(T.self, forKey: k)) ?? or }
-        style = v(.style, n.style); size = min(max(v(.size, n.size), 120), 520); usesTheme = v(.usesTheme, true); showsMedia = v(.showsMedia, true)
+        style = v(.style, n.style); size = min(max(v(.size, n.size), 120), 520); usesTheme = v(.usesTheme, false); showsMedia = v(.showsMedia, true)
         clickShows = v(.clickShows, true); continuesPlaylist = v(.continuesPlaylist, true); updatesLive = v(.updatesLive, true)
         slideSize = v(.slideSize, n.slideSize); transition = v(.transition, n.transition); previewScreen = v(.previewScreen, nil as UUID?); sourcesHeight = v(.sourcesHeight, n.sourcesHeight)
     }

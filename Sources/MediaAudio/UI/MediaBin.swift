@@ -29,13 +29,15 @@ struct MediaBin: View {
     @ObservedObject var store: Store<MediaPlaylist>
     @ObservedObject var settings: SettingsBox
     @ObservedObject var catalog: MediaCatalog
-    @ObservedObject var live: LiveState
+    private let live: LiveState
+    private struct OnAir: Equatable { var media: UUID?, input: UUID?, transition: Core.Transition }
+    @StateObject private var onAir: Part<OnAir>
     @ObservedObject var model: BinModel
     @State private var renaming: UUID?
     @State private var removing: MediaPlaylist?
     @State private var target: UUID?
     @FocusState private var focused: Bool
-    init(_ e: MediaEngine, _ m: BinModel) { engine = e; store = e.context.workspace.media; settings = e.settings; catalog = e.catalog; live = e.context.live; model = m }
+    init(_ e: MediaEngine, _ m: BinModel) { engine = e; store = e.context.workspace.media; settings = e.settings; catalog = e.catalog; live = e.context.live; model = m; _onAir = StateObject(wrappedValue: Part(e.context.live) { OnAir(media: $0.media?.item.id, input: $0.videoInput, transition: $0.mediaTransition) }) }
 
     private var lists: [MediaPlaylist] { engine.library.playlists(audio: false) }
     private var showsInputs: Bool { model.playlist == MediaPlaylist.inputsID }
@@ -110,8 +112,8 @@ struct MediaBin: View {
                 TextField("Search", text: $model.search).textFieldStyle(.plain).font(DS.small)
                 if !model.search.isEmpty { Button { model.search = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(DS.ink3) }.buttonStyle(.plain).help("Clear search").accessibilityLabel("Clear search") }
             }.padding(.horizontal, 9).frame(minWidth: 70, idealWidth: 150, maxWidth: 170).frame(height: 28).background(DS.well, in: .capsule).overlay { Capsule(style: .circular).strokeBorder(DS.line) }
-            Choice("Transition between media", $live.mediaTransition.kind, Core.Transition.Kind.allCases.map { ($0, $0.title) })
-            if live.mediaTransition.kind != .cut { NumberField("Transition length in seconds", value: Binding { live.mediaTransition.duration } set: { live.mediaTransition.duration = min(30, max(0, $0)) }, digits: 1, suffix: " s", width: 48) }
+            Choice("Transition between media", Binding { onAir.value.transition.kind } set: { live.mediaTransition.kind = $0 }, Core.Transition.Kind.allCases.map { ($0, $0.title) })
+            if onAir.value.transition.kind != .cut { NumberField("Transition length in seconds", value: Binding { onAir.value.transition.duration } set: { live.mediaTransition.duration = min(30, max(0, $0)) }, digits: 1, suffix: " s", width: 48) }
             if !settings.value.showsList { SlimSlider("Thumbnail size", value: $settings.value.thumbnailWidth, in: 84...260).frame(width: 64).help("Thumbnail size") }
             IconButton(settings.value.showsList ? "square.grid.2x2" : "list.bullet", settings.value.showsList ? "Show as grid" : "Show as list") { settings.value.showsList.toggle() }
             if showsInputs { InputMenu(engine: engine, devices: engine.devices) } else { IconButton("plus", "Add files") { pick() } }
@@ -147,7 +149,7 @@ struct MediaBin: View {
             .onDeleteCommand { remove(model.selection) }
         }
     }
-    private func isLive(_ i: MediaItem) -> Bool { i.kind == .input ? live.videoInput == i.id : live.media?.item.id == i.id }
+    private func isLive(_ i: MediaItem) -> Bool { i.kind == .input ? onAir.value.input == i.id : onAir.value.media == i.id }
     private func remove(_ ids: Set<UUID>) {
         guard !ids.isEmpty else { return }
         let before = store.items

@@ -28,6 +28,7 @@ struct LaneView: View {
     let engine: MediaEngine
     @ObservedObject var lane: TransportLane
     @ObservedObject var settings: SettingsBox
+    @State private var width = 0.0
     init(engine: MediaEngine, lane: TransportLane) { self.engine = engine; self.lane = lane; settings = engine.settings }
     var body: some View {
         if let item = lane.item {
@@ -44,17 +45,19 @@ struct LaneView: View {
                 if case .failed(let why) = lane.phase {
                     Text(why).font(DS.small).foregroundStyle(DS.bad).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true).padding(.bottom, DS.Space.s)
                 } else if runs {
-                    Scrubber(label: "Position", position: lane.position, duration: lane.duration ?? 0, from: item.inPoint, to: lane.end, markers: item.settings.markers) { engine.perform(.seek($0), on: layer) }
+                    LaneScrubber(clock: lane.clock, lane: lane, item: item) { engine.perform(.seek($0), on: layer) }
                     // In a narrow column the rarer jumps give way; they stay in the Media menu.
-                    ViewThatFits(in: .horizontal) { buttons(item, jump, all: true); buttons(item, jump, all: false) }
+                    buttons(item, jump, all: width >= room(item)).onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
                 }
             }.padding(.leading, DS.Space.l).padding(.trailing, DS.Space.m).padding(.vertical, DS.Space.s)
         }
     }
+    /// Width of both times and every button: known in advance, so nothing has to be tried out while the time runs.
+    private func room(_ item: MediaItem) -> Double { 34 + 28 * Double((lane.layer == .audio ? 5 : 3) + (item.settings.markers.isEmpty ? 0 : 1)) + ((lane.duration ?? 0) >= 3600 ? 130 : 105) }
     private func buttons(_ item: MediaItem, _ jump: Double, all: Bool) -> some View {
-        let layer = lane.layer, font = DS.digits((lane.duration ?? 0) >= 3600 ? 12 : 15), elapsed = elapsedText(lane.position - item.inPoint)
+        let layer = lane.layer
         return HStack(spacing: 0) {
-            Text(elapsed).font(font).foregroundStyle(DS.ink2).fixedSize().frame(minWidth: 44, alignment: .leading).accessibilityLabel("Elapsed").accessibilityValue(elapsed)
+            LaneTime(clock: lane.clock, lane: lane, item: item, counts: .up)
             Spacer(minLength: 2)
             if layer == .audio, all { IconButton("backward.end", "Previous track", size: 28) { engine.step(-1, on: layer) } }
             IconButton("gobackward.\(jumpSymbol(jump))", "Back \(Int(jump)) seconds", size: 28) { engine.perform(.skip(-jump), on: layer) }
@@ -62,9 +65,9 @@ struct LaneView: View {
             IconButton("goforward.\(jumpSymbol(jump))", "Forward \(Int(jump)) seconds", size: 28) { engine.perform(.skip(jump), on: layer) }
             if layer == .audio { IconButton("forward.end", "Next track", size: 28) { engine.step(1, on: layer) } }
             if all { IconButton("forward.end.alt", "Go to the last 30 seconds", size: 28) { engine.jumpToLast(30, on: layer) } }
-            if !item.settings.markers.isEmpty { IconButton("bookmark", lane.nextMarker.map { "Next marker: \($0.name.isEmpty ? clockText($0.time) : $0.name)" } ?? "No more markers", size: 28) { engine.jumpToNextMarker(on: layer) }.disabled(lane.nextMarker == nil) }
+            if !item.settings.markers.isEmpty { MarkerButton(clock: lane.clock, lane: lane) { engine.jumpToNextMarker(on: layer) } }
             Spacer(minLength: 2)
-            Text("−" + clockText(lane.remaining)).font(font).foregroundStyle(DS.ink2).fixedSize().frame(minWidth: 44, alignment: .trailing).accessibilityLabel("Remaining").accessibilityValue(clockText(lane.remaining))
+            LaneTime(clock: lane.clock, lane: lane, item: item, counts: .down)
         }
     }
     /// Symbols exist for a few lengths only; the tooltip always gives the exact one.
@@ -84,5 +87,33 @@ struct RecordControl: View {
             // Recording counts as on air, so it is red as long as it runs.
             Button { engine.context.commands.run(.record(!on)) } label: { HStack(spacing: DS.Space.s) { Image(systemName: on ? "stop.fill" : "record.circle"); Text(on ? "Stop" : "Record") } }.buttonStyle(.ds(on ? .live : .outline)).disabled(recorder.phase == .finishing).help(on ? "Stop recording \(recorder.screenName)" : "Record the audience screen")
         }
+    }
+}
+
+// These watch the running clock, so that ten times a second only they are drawn again and nothing around them is laid out.
+private struct LaneScrubber: View {
+    @ObservedObject var clock: LaneClock
+    let lane: TransportLane, item: MediaItem, seek: (Double) -> Void
+    var body: some View { Scrubber(label: "Position", position: clock.position, duration: lane.duration ?? 0, from: item.inPoint, to: lane.end, markers: item.settings.markers, seek: seek) }
+}
+private struct LaneTime: View {
+    enum Direction { case up, down }
+    @ObservedObject var clock: LaneClock
+    let lane: TransportLane, item: MediaItem, counts: Direction
+    var body: some View {
+        let total = lane.duration ?? 0, text = counts == .up ? elapsedText(clock.position - item.inPoint) : clockText(lane.remaining), sign = counts == .down ? "−" : ""
+        // The longest time gives the size, the running one is laid over it.
+        Text(sign + String(clockText(total).map { $0.isNumber ? "0" : $0 })).hidden().fixedSize().frame(minWidth: 44)
+            .overlay(alignment: counts == .up ? .leading : .trailing) { Text(sign + text).fixedSize() }
+            .font(DS.digits(total >= 3600 ? 12 : 15)).foregroundStyle(DS.ink2)
+            .accessibilityElement().accessibilityLabel(counts == .up ? "Elapsed" : "Remaining").accessibilityValue(text)
+    }
+}
+private struct MarkerButton: View {
+    @ObservedObject var clock: LaneClock
+    let lane: TransportLane, action: () -> Void
+    var body: some View {
+        let next = lane.nextMarker
+        IconButton("bookmark", next.map { "Next marker: \($0.name.isEmpty ? clockText($0.time) : $0.name)" } ?? "No more markers", size: 28, action: action).disabled(next == nil)
     }
 }

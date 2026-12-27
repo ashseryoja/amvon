@@ -10,8 +10,7 @@ struct ArrangementMenu: View {
     @ObservedObject var model: ShowModel
     var isShort = false
     var body: some View {
-        let all = model.document?.content.arrangements ?? [], current = model.arrangementID
-        let name = all.first { $0.id == current }?.name ?? "Group order"
+        let all = model.document?.content.arrangements ?? [], current = model.arrangementID, name = model.arrangementName
         DropMenu(isShort ? "" : name, symbol: "arrow.triangle.swap") {
             choice("Group order", current == nil) { model.useArrangement(nil) }
             ForEach(all) { a in choice(a.name, a.id == current) { model.useArrangement(a.id) } }
@@ -23,6 +22,7 @@ struct ArrangementMenu: View {
     private func choice(_ t: String, _ on: Bool, _ f: @escaping () -> Void) -> some View { Button(action: f) { if on { Label(t, systemImage: "checkmark") } else { Text(t) } } }
 }
 extension ShowModel {
+    var arrangementName: String { document?.content.arrangements.first { $0.id == arrangementID }?.name ?? "Group order" }
     func askForArrangement() {
         guard let d = document else { return }
         present(.name(NameRequest(title: "New arrangement", text: d.content.arrangements.isEmpty ? "Standard" : "Arrangement \(d.content.arrangements.count + 1)", button: "Create") { self.newArrangement($0); self.showsArrangements = true }))

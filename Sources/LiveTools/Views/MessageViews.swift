@@ -7,18 +7,18 @@ import ProFormat
 struct MessagesPanel: View {
     let tools: LiveTools
     @ObservedObject private var store: Store<MessageSpec>
-    @ObservedObject private var live: LiveState
-    init(_ t: LiveTools) { tools = t; store = t.context.workspace.messages; live = t.context.live }
+    @StateObject private var shown: Part<Int>
+    init(_ t: LiveTools) { tools = t; store = t.context.workspace.messages; _shown = StateObject(wrappedValue: Part(t.context.live) { $0.messages.count }) }
     var body: some View {
         VStack(spacing: 0) {
             PanelHeader("Messages") {
-                if live.messages.count > 1 { IconButton("xmark.circle", "Hide all messages") { tools.context.commands.run(.clear(.messages)) } }
+                if shown.value > 1 { IconButton("xmark.circle", "Hide all messages") { tools.context.commands.run(.clear(.messages)) } }
                 IconButton("plus", "Add message") { tools.router.edit(.messages, tools.addMessage().uuidString) }
             }
             if store.items.isEmpty { EmptyState("text.bubble", "No messages yet", hint: "Short notes over the slides, for example a car that blocks the exit.") { Button("Add message") { tools.router.edit(.messages, tools.addMessage().uuidString) }.buttonStyle(.ds(.primary)) } }
             else {
                 ScrollView { LazyVStack(spacing: DS.Space.m) { ForEach(store.items) { m in
-                    MessageCard(tools: tools, settings: tools.settings, live: live, engine: tools.engine, spec: m).reorderable("message", m.id.uuidString) { id in UUID(uuidString: id).map { store.move($0, before: m.id) } }
+                    MessageCard(tools: tools, settings: tools.settings, live: tools.context.live, engine: tools.engine, spec: m).reorderable("message", m.id.uuidString) { id in UUID(uuidString: id).map { store.move($0, before: m.id) } }
                 } }.padding(DS.Space.m) }
             }
         }

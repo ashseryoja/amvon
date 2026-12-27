@@ -27,18 +27,20 @@ struct PreviewPanel: View {
     }
 }
 private struct AirState: View {
-    @ObservedObject var live: LiveState
-    var body: some View { HStack(spacing: DS.Space.s) { Circle().fill(live.audienceEnabled ? DS.live : DS.ink4).frame(width: 7, height: 7); Text(live.audienceEnabled ? "Live" : "Output off").font(DS.small).foregroundStyle(live.audienceEnabled ? DS.ink : DS.ink3) }.accessibilityElement(children: .combine) }
+    @StateObject private var on: Part<Bool>
+    init(live: LiveState) { _on = StateObject(wrappedValue: Part(live) { $0.audienceEnabled }) }
+    var body: some View { HStack(spacing: DS.Space.s) { Circle().fill(on.value ? DS.live : DS.ink4).frame(width: 7, height: 7); Text(on.value ? "Live" : "Output off").font(DS.small).foregroundStyle(on.value ? DS.ink : DS.ink3) }.accessibilityElement(children: .combine) }
 }
 /// One button per layer: bright when something is on it, faint when it is empty.
 struct ClearBar: View {
     let context: AppContext
-    @ObservedObject var live: LiveState
+    @StateObject private var active: Part<Set<OutputLayer>>
+    init(context: AppContext, live: LiveState) { self.context = context; _active = StateObject(wrappedValue: Part(live) { l in Set(ClearTarget.all.map(\.layer).filter(l.isActive)) }) }
     var body: some View {
-        let any = ClearTarget.all.contains { live.isActive($0.layer) }
+        let any = !active.value.isEmpty
         HStack(spacing: DS.Space.xs) {
             ForEach(ClearTarget.all, id: \.layer) { t in
-                let on = live.isActive(t.layer)
+                let on = active.value.contains(t.layer)
                 Button { context.commands.run(.clear(t.layer)) } label: {
                     VStack(spacing: 3) { Image(systemName: t.symbol).font(DS.body).frame(height: 16); Text(t.key.map { "F\($0)" } ?? " ").font(DS.text(9, .medium)).foregroundStyle(on ? DS.ink2 : DS.ink4) }
                         .foregroundStyle(on ? DS.ink : DS.ink4).frame(maxWidth: .infinity, minHeight: 40).background(on ? DS.pressed : .clear, in: .rect(cornerRadius: DS.Radius.s, style: .continuous)).contentShape(.rect)

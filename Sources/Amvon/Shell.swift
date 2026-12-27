@@ -7,12 +7,11 @@ import Render
 struct Shell: View {
     let context: AppContext
     @ObservedObject var ui: UIRegistry
-    @ObservedObject var live: LiveState
     @AppStorage("sidebarWidth") private var sidebar = 248.0
     @AppStorage("toolsWidth") private var tools = 328.0
     @AppStorage("bottomHeight") private var bottom = 216.0
     @Environment(\.accessibilityReduceMotion) private var still
-    init(_ c: AppContext) { context = c; ui = c.ui; live = c.live }
+    init(_ c: AppContext) { context = c; ui = c.ui }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -43,6 +42,7 @@ struct Shell: View {
             }.padding([.horizontal, .bottom], 8)
         }.background(Ground()).ignoresSafeArea().tint(.white).foregroundStyle(DS.ink).font(DS.body).preferredColorScheme(.dark)
             .animation(still ? nil : DS.Motion.base, value: ui.mode)
+            .background(SmallestSize(width: ui.mode == "show" ? sidebar + tools + 452 : 960, height: max(560, bottom + 300)))
     }
     private var bar: some View {
         HStack(spacing: DS.Space.m) {
@@ -58,7 +58,7 @@ struct Shell: View {
             }
             IconButton("gearshape", "Settings") { ui.openWindow("settings") }
             Hairline(vertical: true).frame(height: 18)
-            Air(title: "Audience", on: $live.audienceEnabled); Air(title: "Stage", on: $live.stageEnabled)
+            Air(title: "Audience", context.live, \.audienceEnabled); Air(title: "Stage", context.live, \.stageEnabled)
         }.padding(.trailing, DS.Space.l).frame(height: 48)
     }
     @ViewBuilder private var toolPanel: some View {
@@ -72,11 +72,33 @@ struct Shell: View {
         } else { Spacer(minLength: 0) }
     }
 }
+/// Keeps the window large enough for its panels.
+private struct SmallestSize: NSViewRepresentable {
+    let width: Double, height: Double
+    final class Host: NSView {
+        var size = CGSize.zero { didSet { if size != oldValue { apply() } } }
+        override func viewDidMoveToWindow() { apply() }
+        private func apply() {
+            // Resizing the window from inside a layout pass is not allowed.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let w = self.window, w.contentMinSize != self.size else { return }
+                w.contentMinSize = self.size
+                let whole = w.contentView?.frame.size ?? self.size
+                if whole.width < self.size.width || whole.height < self.size.height, !w.styleMask.contains(.fullScreen) { w.setContentSize(CGSize(width: max(whole.width, self.size.width), height: max(whole.height, self.size.height))) }
+            }
+        }
+    }
+    func makeNSView(context: Context) -> Host { let v = Host(); v.size = CGSize(width: width, height: height); return v }
+    func updateNSView(_ v: Host, context: Context) { v.size = CGSize(width: width, height: height) }
+}
 /// Output switch. Red means people can see it.
 struct Air: View {
-    let title: String; @Binding var on: Bool
+    let title: String, live: LiveState, path: ReferenceWritableKeyPath<LiveState, Bool>
+    @StateObject private var part: Part<Bool>
+    init(title: String, _ live: LiveState, _ path: ReferenceWritableKeyPath<LiveState, Bool>) { self.title = title; self.live = live; self.path = path; _part = StateObject(wrappedValue: Part(live) { $0[keyPath: path] }) }
     var body: some View {
-        Button { on.toggle() } label: { HStack(spacing: 7) { Circle().fill(on ? .white : DS.ink4).frame(width: 7, height: 7); Text(title) } }
+        let on = part.value
+        Button { live[keyPath: path].toggle() } label: { HStack(spacing: 7) { Circle().fill(on ? .white : DS.ink4).frame(width: 7, height: 7); Text(title) } }
             .buttonStyle(.ds(on ? .live : .outline)).help(on ? "\(title) output is on. Click to turn it off." : "Turn \(title) output on").accessibilityValue(on ? "On" : "Off")
     }
 }

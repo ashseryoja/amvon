@@ -34,6 +34,7 @@ import Interchange
 //   --menus                    print the menus and any shortcut used twice, then quit
 //   --gallery                  sample content instead of the modules: the design reference
 //   --snapshot <file.png>      draw the front window to a picture and quit; nothing appears on outputs
+//   --bench                    measure how smoothly the open presentation scrolls and steps, then quit; see Bench.swift
 let arguments = CommandLine.arguments
 func option(_ n: String) -> String? { arguments.firstIndex(of: n).flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil } }
 
@@ -72,8 +73,8 @@ func option(_ n: String) -> String? { arguments.firstIndex(of: n).flatMap { argu
         if arguments.contains("--gallery") { Gallery.install(context.ui) } else { modules.forEach { $0.activate(context) } }
         if let m = option("--mode") { context.ui.mode = m }
         let w = make("main", "Amvon", CGSize(width: 1440, height: 860), Shell(context))
-        w.setFrameAutosaveName(option("--snapshot") == nil ? "Main" : "")
-        w.makeKeyAndOrderFront(nil)
+        w.setFrameAutosaveName(option("--snapshot") == nil && !arguments.contains("--bench") ? "Main" : "")
+        if !arguments.contains("--bench") { w.makeKeyAndOrderFront(nil) }
         context.ui.$menuItems.receive(on: DispatchQueue.main).sink { [weak self] _ in self?.buildMenu() }.store(in: &bag)
         if let t = option("--tool") { context.ui.tool = t }
         if let text = option("--open") { openForDevelopment(text) }
@@ -85,6 +86,7 @@ func option(_ n: String) -> String? { arguments.firstIndex(of: n).flatMap { argu
         isReady = true; open(files: waiting); waiting = []
         if let id = option("--window") { open(id) }
         if arguments.contains("--menus") { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.printMenus(); exit(0) } }
+        if arguments.contains("--bench") { let b = Bench(context, w); bench = b; w.orderBack(nil); Task { await b.run() }; return }
         if let path = option("--snapshot") { DispatchQueue.main.asyncAfter(deadline: .now() + (option("--wait").flatMap(Double.init) ?? 2)) { self.snapshot(path) } } else { NSApp.activate() }
     }
     private var isReady = false, waiting: [URL] = []
@@ -105,7 +107,10 @@ func option(_ n: String) -> String? { arguments.firstIndex(of: n).flatMap { argu
     }
     func make<V: View>(_ id: String, _ title: String, _ size: CGSize, _ view: V) -> NSWindow {
         let w = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
-        w.title = title; w.titlebarAppearsTransparent = true; w.titleVisibility = .hidden; w.backgroundColor = .black; w.isMovableByWindowBackground = false; w.isReleasedWhenClosed = false; w.appearance = NSAppearance(named: .darkAqua); w.contentView = NSHostingView(rootView: view); w.setContentSize(size); w.center()
+        w.title = title; w.titlebarAppearsTransparent = true; w.titleVisibility = .hidden; w.backgroundColor = .black; w.isMovableByWindowBackground = false; w.isReleasedWhenClosed = false; w.appearance = NSAppearance(named: .darkAqua); 
+        // Left to itself the hosting view measures the whole interface for its smallest size after every change, however small.
+        // The main window sets its own: see `Shell`.
+        let v = NSHostingView(rootView: view); if id == "main" { v.sizingOptions = [] }; w.contentView = v; w.setContentSize(size); w.center()
         windows[id] = w
         return w
     }
@@ -115,7 +120,7 @@ func option(_ n: String) -> String? { arguments.firstIndex(of: n).flatMap { argu
         guard let e = context.ui.entries(.window).first(where: { $0.id == id }) else { return }
         make(id, e.title, CGSize(width: 1000, height: 680), WindowRoot(title: e.title, content: e.view())).makeKeyAndOrderFront(nil)
     }
-    private var edited: NSWindow?
+    private var edited: NSWindow?, bench: Bench?
     func snapshot(_ path: String) {
         let w = edited ?? option("--window").flatMap { windows[$0] } ?? windows["main"]!
         w.displayIfNeeded()
@@ -185,7 +190,7 @@ func option(_ n: String) -> String? { arguments.firstIndex(of: n).flatMap { argu
     @MainActor static func main() {
         let app = NSApplication.shared, delegate = AppDelegate()
         app.delegate = delegate
-        app.setActivationPolicy(option("--snapshot") == nil ? .regular : .accessory)
+        app.setActivationPolicy(option("--snapshot") == nil && !arguments.contains("--bench") ? .regular : .accessory)
         withExtendedLifetime(delegate) { app.run() }
     }
 }

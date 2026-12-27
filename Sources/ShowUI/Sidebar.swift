@@ -128,23 +128,30 @@ private struct ContentList: View {
 }
 private struct PresentationRows: View {
     @ObservedObject var library: LibraryModel
-    @ObservedObject var show: ShowModel
+    /// Which presentation is open and which is on air: all that a row shows of the slides.
+    private struct Marks: Equatable { var open: URL?, live: URL? }
+    @StateObject private var marks: Part<Marks>
+    init(library: LibraryModel, show: ShowModel) {
+        self.library = library
+        _marks = StateObject(wrappedValue: Part(show) { s in Marks(open: s.document?.url.standardizedFileURL, live: (s.liveElsewhere ?? (s.liveID == nil ? nil : s.document?.url))?.standardizedFileURL) })
+    }
     var body: some View {
-        let order = library.presentations.map(\.path), live = show.liveElsewhere ?? (show.liveID == nil ? nil : show.document?.url)
+        let order = library.presentations.map(\.path)
         ScrollViewReader { proxy in
             ScrollView { LazyVStack(spacing: 2) { ForEach(library.presentations, id: \.path) { u in
-                Button { if library.pick(u.path, in: order, NSEvent.modifierFlags) { library.open(u) } } label: { row(u, live: live) }.buttonStyle(.plain)
+                Button { if library.pick(u.path, in: order, NSEvent.modifierFlags) { library.open(u) } } label: { row(u) }.buttonStyle(.plain)
                     .onDrag { NSItemProvider(object: u as NSURL) }
                     .contextMenu { PresentationMenu(library: library, urls: library.picked.contains(u.path) ? library.presentations.filter { library.picked.contains($0.path) } : [u]) }.id(u.path)
             } }.padding(DS.Space.s) }
                 .onChange(of: library.picked) { if $1.count == 1, let p = $1.first { proxy.scrollTo(p) } }
         }
     }
-    private func row(_ u: URL, live: URL?) -> some View {
-        HStack(spacing: DS.Space.s) {
+    private func row(_ u: URL) -> some View {
+        let here = u.standardizedFileURL
+        return HStack(spacing: DS.Space.s) {
             Text(u.deletingPathExtension().lastPathComponent).lineLimit(1).truncationMode(.middle); Spacer(minLength: 0)
-            if live?.standardizedFileURL == u.standardizedFileURL { Circle().fill(DS.live).frame(width: 7, height: 7).help("On air").accessibilityLabel("On air") }
-        }.dsRow(selected: library.picked.contains(u.path) || (library.picked.isEmpty && show.document?.url.standardizedFileURL == u.standardizedFileURL))
+            if marks.value.live == here { Circle().fill(DS.live).frame(width: 7, height: 7).help("On air").accessibilityLabel("On air") }
+        }.dsRow(selected: library.picked.contains(u.path) || (library.picked.isEmpty && marks.value.open == here))
     }
 }
 struct PresentationMenu: View {
