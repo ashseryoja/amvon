@@ -87,6 +87,8 @@ func option(_ n: String) -> String? { arguments.firstIndex(of: n).flatMap { argu
         if let id = option("--window") { open(id) }
         if arguments.contains("--menus") { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.printMenus(); exit(0) } }
         if arguments.contains("--bench") { let b = Bench(context, w); bench = b; w.orderBack(nil); Task { await b.run() }; return }
+        // Runs a menu item by its title once everything is open, to look at what it does.
+        if let title = option("--do") { DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self.context.ui.menuItems.first { $0.title == title }?.action() } }
         if let path = option("--snapshot") { DispatchQueue.main.asyncAfter(deadline: .now() + (option("--wait").flatMap(Double.init) ?? 2)) { self.snapshot(path) } } else { NSApp.activate() }
     }
     private var isReady = false, waiting: [URL] = []
@@ -125,7 +127,16 @@ func option(_ n: String) -> String? { arguments.firstIndex(of: n).flatMap { argu
         let front = edited ?? option("--window").flatMap { windows[$0] } ?? windows["main"]!, w = front.attachedSheet ?? front
         w.preventsApplicationTerminationWhenModal = false
         w.displayIfNeeded()
-        if let v = w.contentView, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) { v.cacheDisplay(in: v.bounds, to: rep); try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path)) }
+        func picture(_ w: NSWindow) -> NSBitmapImageRep? { w.contentView.flatMap { v in v.bitmapImageRepForCachingDisplay(in: v.bounds).map { v.cacheDisplay(in: v.bounds, to: $0); return $0 } } }
+        if let rep = picture(w) {
+            // Small windows that hang on this one lie over it.
+            if let g = NSGraphicsContext(bitmapImageRep: rep) {
+                NSGraphicsContext.saveGraphicsState(); NSGraphicsContext.current = g
+                for c in w.childWindows ?? [] { picture(c)?.draw(in: c.frame.offsetBy(dx: -w.frame.minX, dy: -w.frame.minY), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: false, hints: nil) }
+                NSGraphicsContext.restoreGraphicsState()
+            }
+            try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+        }
         NSApp.terminate(nil)
     }
 

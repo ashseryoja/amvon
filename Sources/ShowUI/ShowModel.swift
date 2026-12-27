@@ -31,6 +31,10 @@ import SwiftUI
     /// A slide number on its way: typed digits, shown until Return.
     @Published var typed = ""
     @Published var mark: Mark?
+    /// The slide whose words are about to be fixed in the small window. It says where it is, and that ends it.
+    @Published var quick: Quick?
+    /// Every request is one of its own, also when it follows the last one for the same slide at once.
+    struct Quick: Equatable { let id: String; let turn = UUID() }
     @Published var sheet: Sheet?
     @Published var showsArrangements = false
     let reveal = PassthroughSubject<String, Never>()
@@ -76,7 +80,7 @@ import SwiftUI
     // MARK: Following the document
     private func open(_ d: PresentationDocument?) {
         guard d !== document else { return }
-        docBag = []; document = d; infos = [:]; facts = [:]; factKeys = [:]; selection = []; anchor = nil; typed = ""; mark = nil; problem = nil
+        docBag = []; document = d; infos = [:]; facts = [:]; factKeys = [:]; selection = []; anchor = nil; typed = ""; mark = nil; quick = nil; problem = nil
         guard let d else { entries = []; followLive(); return }
         // Published values arrive before they are stored, so read the document on the next turn.
         Publishers.Merge(d.$content.dropFirst().map { _ in () }, d.$arrangement.dropFirst().map { _ in () }).receive(on: RunLoop.main).sink { [weak self] in self?.rebuild() }.store(in: &docBag)
@@ -245,7 +249,18 @@ import SwiftUI
     /// Gives the keyboard back to the slides, for example after a search.
     func takeKeys() { if let r = responder, let w = r.window, w === window { w.makeFirstResponder(r) } }
     /// False while text is being typed or another mode is in front.
-    var hasFocus: Bool { context.ui.mode == "show" && !(window?.firstResponder is NSText) }
+    var hasFocus: Bool { context.ui.mode == "show" && !(window?.firstResponder is NSText) && !(NSApp?.keyWindow?.firstResponder is NSText) }
+    /// Opens the small window over a slide in which its words are fixed: the given slide, the first selected one or the one on air. Nothing is shown on a screen by this.
+    func quickEdit(_ id: String? = nil) {
+        guard context.ui.mode == "show", context.quickEdit != nil, let e = id.flatMap(entry) ?? entries.first(where: { selection.contains($0.id) }) ?? currentID.flatMap(entry), canQuickEdit(e) else { NSSound.beep(); return }
+        select(e.id); quick = Quick(id: e.id)
+    }
+    func canQuickEdit(_ e: SlideEntry) -> Bool { context.quickEdit != nil && e.info.slide?.wordBoxes.isEmpty == false }
+    /// The slide stands still at `place` on the screen.
+    func openQuickEdit(_ e: SlideEntry, at place: CGRect, within room: CGRect, in w: NSWindow) {
+        guard quick?.id == e.id, let d = document else { return }
+        quick = nil; context.quickEdit?(e.cueID, d, place, room, w)
+    }
     /// Slides a menu or command acts on: the selection when it holds the clicked slide, otherwise only that slide.
     func targets(_ id: String? = nil) -> Set<String> {
         let ids: Set<String> = id.map { selection.contains($0) ? selection : [$0] } ?? selection

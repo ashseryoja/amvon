@@ -45,6 +45,7 @@ import SwiftUI
         ui.addMenu("Presentation", "Show Selected Slide", key: "\r") { if model.hasFocus { model.showSelected() } else { NSSound.beep() } }
         ui.addMenu("Presentation", "Show Selected Slide as Announcement", key: "\r", modifiers: [.command, .shift]) { if model.hasFocus { model.showSelected(asAnnouncement: true) } else { NSSound.beep() } }
         ui.addMenu("Presentation", "Switch Between Main Slides and Announcements", key: "a", modifiers: [.command, .control]) { if let d = model.document { library.setAnnouncement(!model.announces, [d.url]) } else { NSSound.beep() } }
+        ui.addMenu("Presentation", "Quick Edit", key: "e") { model.quickEdit() }
         ui.addMenu("Presentation", "Add Slide", key: "a", modifiers: [.command, .option]) { model.addSlide() }
         ui.addMenu("Presentation", "Duplicate Slides", key: "d", action: slides(model.duplicate))
         ui.addMenu("Presentation", "Enable or Disable Slides", key: "e", modifiers: [.command, .control], action: slides(model.toggleEnabled))

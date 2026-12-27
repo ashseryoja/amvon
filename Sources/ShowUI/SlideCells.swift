@@ -113,8 +113,11 @@ extension View {
 struct SlideRow: View, Equatable {
     let entry: SlideEntry, facts: SlideFacts?, state: CellState, theme: ThemeLook?, options: ShowOptions, find: MediaFinder
     static func == (a: Self, b: Self) -> Bool { a.entry == b.entry && a.facts == b.facts && a.state == b.state && a.theme?.hash == b.theme?.hash && a.options.showsMedia == b.options.showsMedia && a.options.size == b.options.size }
+    static func height(_ o: ShowOptions) -> Double { min(max(o.size * 0.3, 40), 110) }
+    /// Where the picture starts: after the margin, the number and the colour of the group.
+    static let lead = DS.Space.l * 3 + 26 + 3
     var body: some View {
-        let i = entry.info, height = min(max(options.size * 0.3, 40), 110)
+        let i = entry.info, height = Self.height(options)
         HStack(spacing: DS.Space.l) {
             Text("\(entry.position + 1)").font(DS.caption.monospacedDigit()).foregroundStyle(state.onAir ? DS.live : DS.ink3).frame(width: 26, alignment: .trailing)
             Capsule().fill(entry.group.color?.ui ?? DS.ink4).frame(width: 3).padding(.vertical, -1)

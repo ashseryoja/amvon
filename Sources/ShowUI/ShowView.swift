@@ -152,6 +152,11 @@ struct SlideBoard: View {
         let mark: ShowModel.Mark? = switch model.mark { case .before(e.id), .after(e.id), .onto(e.id): model.mark; default: nil }
         return CellState(selected: model.selection.contains(e.id), live: model.liveID == e.id, announced: model.announcedID == e.id, typed: !model.typed.isEmpty && model.typed == "\(e.position + 1)", mark: mark)
     }
+    /// The picture of a slide inside its cell or row.
+    private func picture(_ r: CGRect, _ e: SlideEntry, row: Bool) -> CGRect {
+        let size = e.info.slide?.size ?? ProSize(16, 9), w = row ? SlideRow.height(model.options) * 16 / 9 : r.width, h = w * size.height / max(1, size.width)
+        return CGRect(x: r.minX + (row ? SlideRow.lead : 0), y: r.maxY - h, width: w, height: h)
+    }
     private func item<V: View>(_ e: SlideEntry, vertical: Bool, @ViewBuilder _ content: () -> V) -> some View {
         content()
             .onTapGesture { model.click(e.id, NSEvent.modifierFlags, count: NSApp.currentEvent?.clickCount ?? 1) }
@@ -166,8 +171,29 @@ struct SlideBoard: View {
                 return p
             }
             .background { GeometryReader { g in Color.clear.onDrop(of: DropTypes.slideTargets, delegate: SlideDrop(model: model, id: e.id, length: vertical ? g.size.height : g.size.width, vertical: vertical)) } }
+            .background { if let q = model.quick, q.id == e.id { SlidePlace { model.openQuickEdit(e, at: picture($0, e, row: vertical), within: $1, in: $2) }.id(q.turn) } }
             .id(e.id)
     }
+}
+
+/// Lies behind a slide and says where on the screen it is, once it stands still: the list may be scrolling to it.
+private struct SlidePlace: NSViewRepresentable {
+    /// Its place, the place of the whole list, and their window.
+    let found: (CGRect, CGRect, NSWindow) -> Void
+    final class Spot: NSView {
+        var found: (CGRect, CGRect, NSWindow) -> Void = { _, _, _ in }
+        override func hitTest(_ p: NSPoint) -> NSView? { nil }
+        override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); if window != nil { look(nil, 20) } }
+        private func look(_ last: CGRect?, _ tries: Int) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) { [weak self] in
+                guard let self, let w = self.window else { return }
+                let now = self.convert(self.bounds, to: nil)
+                if now == last || tries == 0 { self.found(w.convertToScreen(now), w.convertToScreen(self.enclosingScrollView.map { $0.convert($0.bounds, to: nil) } ?? now), w) } else { self.look(now, tries - 1) }
+            }
+        }
+    }
+    func makeNSView(context: Context) -> Spot { let s = Spot(); s.found = found; return s }
+    func updateNSView(_ v: Spot, context: Context) { v.found = found }
 }
 
 /// Adding, transition, auto-advance, and what is being typed.

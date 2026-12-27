@@ -91,27 +91,7 @@ final class CanvasView: NSView {
     // MARK: Typing in place
     private func layoutTyping() {
         guard let t = editor.typing, let e = editor.slide.element(t.id) else { typingHost.removeFromSuperview(); return }
-        let session = t, stored = session.text
-        // The words are laid out by the same rules as the drawing, from what is typed so far.
-        var plain = e; plain.lineTransform = .none
-        if stored.length > 0 { RichText.store(stored, in: &plain) } else { RichText.store(NSAttributedString(string: "x", attributes: RichText.baseAttributes(e)), in: &plain) }
-        let l = TextLayout(plain), k = l.scale, view = t.view
-        if typingHost.superview !== self {
-            addSubview(typingHost); typingHost.addSubview(view)
-            t.onChange = { [weak self] in self?.layoutTyping(); self?.needsDisplay = true }
-            DispatchQueue.main.async { [weak self] in guard let self, self.editor.typing === t else { return }; self.window?.makeFirstResponder(view) }
-        } else if view.superview !== typingHost { typingHost.subviews.forEach { $0.removeFromSuperview() }; typingHost.addSubview(view); t.onChange = { [weak self] in self?.layoutTyping(); self?.needsDisplay = true }; window?.makeFirstResponder(view) }
-        let area = CGRect(x: l.area.minX, y: l.top, width: l.area.width, height: max(l.height, 1)), inner = CGSize(width: area.width / k, height: area.height / k)
-        let a = toView(CGPoint(x: area.minX, y: area.minY))
-        typingHost.frameCenterRotation = 0
-        typingHost.frame = CGRect(x: a.x, y: a.y, width: area.width * scale, height: area.height * scale)
-        typingHost.setBoundsSize(inner)
-        view.textContainer?.size = CGSize(width: inner.width, height: 1e7); view.frame = CGRect(origin: .zero, size: inner)
-        if e.rotation != 0 {
-            // Turn around the middle of the box, not of the words.
-            let c = CGPoint(x: area.midX, y: area.midY), m = CGPoint(x: e.rect.midX, y: e.rect.midY), to = toView((c - m).turned(e.rotation) + m)
-            typingHost.setFrameOrigin(CGPoint(x: to.x - typingHost.frame.width / 2, y: to.y - typingHost.frame.height / 2)); typingHost.frameCenterRotation = e.rotation
-        }
+        typingHost.show(t, of: e, in: self, scale: scale, at: toView) { [weak self] in self?.layoutTyping(); self?.needsDisplay = true }
     }
 
     // MARK: Drawing
@@ -122,9 +102,7 @@ final class CanvasView: NSView {
         let px = busy && slowest > 0.02 ? 1.0 : window?.backingScaleFactor ?? 2, r = slideRect, started = CACurrentMediaTime()
         guard let ctx = CGContext(data: nil, width: max(1, Int((region.width * px).rounded())), height: max(1, Int((region.height * px).rounded())), bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         ctx.translateBy(x: -(region.minX - r.minX) * px, y: -(r.maxY - region.maxY) * px)
-        var draw = SlideRenderer(); draw.hidesText = { $0.id == id }
-        let context = editor.context; draw.image = { m in context.resolve(m.url).flatMap { ImageCache.shared.image($0) } ?? m.url.flatMap { MissingFile.picture($0.lastPathComponent) } }
-        draw.draw(LiveValues(context).withTimers(s), in: ctx, size: CGSize(width: size.width * px, height: size.height * px))
+        drawSlide(s, without: id, ctx, CGSize(width: size.width * px, height: size.height * px), editor.context)
         slowest = max(CACurrentMediaTime() - started, slowest * 0.9)
         guard let img = ctx.makeImage() else { return nil }
         if px > 1 || !busy { picture = (s, region, size, id, img) }
@@ -149,24 +127,10 @@ final class CanvasView: NSView {
         if options.showsRulers { rulers(ctx) }
         if let t = readout { chip(t, at: pointer, ctx) }
     }
-    /// White over a dark edge, so it reads on any slide.
-    private func outline(_ p: CGPath, _ ctx: CGContext, dash: Bool = false, width: Double = 1) {
-        ctx.saveGState(); ctx.setLineJoin(.round)
-        ctx.addPath(p); ctx.setStrokeColor(NSColor.black.withAlphaComponent(0.55).cgColor); ctx.setLineWidth(width + 2); ctx.strokePath()
-        if dash { ctx.setLineDash(phase: 0, lengths: [4, 3]) }
-        ctx.addPath(p); ctx.setStrokeColor(NSColor(DS.ink).cgColor); ctx.setLineWidth(width); ctx.strokePath()
-        ctx.restoreGState()
-    }
     private func line(_ vertical: Bool, at v: Double, _ ctx: CGContext, dash: Bool = false) {
         let p = toView(CGPoint(x: v, y: v)), m = CGMutablePath()
         if vertical { m.move(to: CGPoint(x: p.x.rounded() + 0.5, y: 0)); m.addLine(to: CGPoint(x: p.x.rounded() + 0.5, y: bounds.maxY)) } else { m.move(to: CGPoint(x: 0, y: p.y.rounded() + 0.5)); m.addLine(to: CGPoint(x: bounds.maxX, y: p.y.rounded() + 0.5)) }
         if dash { ctx.saveGState(); ctx.setAlpha(0.6) }; outline(m, ctx, dash: dash); if dash { ctx.restoreGState() }
-    }
-    private func checker(_ r: CGRect, _ ctx: CGContext) {
-        ctx.setFillColor(NSColor(DS.bg).cgColor); ctx.fill(r); ctx.setFillColor(NSColor(DS.raised).cgColor)
-        let s = 10.0; var cells: [CGRect] = []
-        for j in 0..<Int((r.height / s).rounded(.up)) { for i in 0..<Int((r.width / s).rounded(.up)) where (i + j) % 2 == 0 { cells.append(CGRect(x: r.minX + Double(i) * s, y: r.minY + Double(j) * s, width: s, height: s).intersection(r)) } }
-        ctx.fill(cells)
     }
     private func grid(_ ctx: CGContext, _ seen: CGRect) {
         var step = options.gridStep; while step * scale < 6 { step *= 2 }
@@ -558,7 +522,56 @@ final class CanvasView: NSView {
     }
 }
 /// Holds the text view being typed in: its own coordinates are the text's, whatever the zoom.
-private final class TypingHost: NSView { override var isFlipped: Bool { true } }
+final class TypingHost: NSView {
+    override var isFlipped: Bool { true }
+    override var mouseDownCanMoveWindow: Bool { false }
+    /// Puts the words of `t` over `canvas`, exactly where the slide draws `e`. `changed` runs after every key.
+    func show(_ t: TypingSession, of e: ProElement, in canvas: NSView, scale: Double, at toView: (CGPoint) -> CGPoint, changed: @escaping () -> Void) {
+        let stored = t.text
+        // The words are laid out by the same rules as the drawing, from what is typed so far.
+        var plain = e; plain.lineTransform = .none
+        if stored.length > 0 { RichText.store(stored, in: &plain) } else { RichText.store(NSAttributedString(string: "x", attributes: RichText.baseAttributes(e)), in: &plain) }
+        let l = TextLayout(plain), k = l.scale, view = t.view
+        if superview !== canvas {
+            canvas.addSubview(self); subviews.forEach { $0.removeFromSuperview() }; addSubview(view); t.onChange = changed
+            DispatchQueue.main.async { [weak self, weak canvas] in guard let self, self.superview === canvas, view.superview === self else { return }; canvas?.window?.makeFirstResponder(view) }
+        } else if view.superview !== self { subviews.forEach { $0.removeFromSuperview() }; addSubview(view); t.onChange = changed; canvas.window?.makeFirstResponder(view) }
+        let area = CGRect(x: l.area.minX, y: l.top, width: l.area.width, height: max(l.height, 1)), inner = CGSize(width: area.width / k, height: area.height / k)
+        let a = toView(CGPoint(x: area.minX, y: area.minY))
+        frameCenterRotation = 0
+        frame = CGRect(x: a.x, y: a.y, width: area.width * scale, height: area.height * scale)
+        setBoundsSize(inner)
+        view.textContainer?.size = CGSize(width: inner.width, height: 1e7); view.frame = CGRect(origin: .zero, size: inner)
+        if e.rotation != 0 {
+            // Turn around the middle of the box, not of the words.
+            let c = CGPoint(x: area.midX, y: area.midY), m = CGPoint(x: e.rect.midX, y: e.rect.midY), to = toView((c - m).turned(e.rotation) + m)
+            setFrameOrigin(CGPoint(x: to.x - frame.width / 2, y: to.y - frame.height / 2)); frameCenterRotation = e.rotation
+        }
+    }
+}
+
+// MARK: Drawing shared by every place where a slide is edited
+/// The slide as the audience gets it, but without the words of the object being typed in.
+@MainActor func drawSlide(_ s: ProSlide, without id: String?, _ ctx: CGContext, _ size: CGSize, _ context: AppContext) {
+    var draw = SlideRenderer(); draw.hidesText = { $0.id == id }
+    draw.image = { m in context.resolve(m.url).flatMap { ImageCache.shared.image($0) } ?? m.url.flatMap { MissingFile.picture($0.lastPathComponent) } }
+    draw.draw(LiveValues(context).withTimers(s), in: ctx, size: size)
+}
+/// White over a dark edge, so it reads on any slide.
+@MainActor func outline(_ p: CGPath, _ ctx: CGContext, dash: Bool = false, width: Double = 1) {
+    ctx.saveGState(); ctx.setLineJoin(.round)
+    ctx.addPath(p); ctx.setStrokeColor(NSColor.black.withAlphaComponent(0.55).cgColor); ctx.setLineWidth(width + 2); ctx.strokePath()
+    if dash { ctx.setLineDash(phase: 0, lengths: [4, 3]) }
+    ctx.addPath(p); ctx.setStrokeColor(NSColor(DS.ink).cgColor); ctx.setLineWidth(width); ctx.strokePath()
+    ctx.restoreGState()
+}
+/// Shows through where the slide has no background.
+@MainActor func checker(_ r: CGRect, _ ctx: CGContext) {
+    ctx.setFillColor(NSColor(DS.bg).cgColor); ctx.fill(r); ctx.setFillColor(NSColor(DS.raised).cgColor)
+    let s = 10.0; var cells: [CGRect] = []
+    for j in 0..<Int((r.height / s).rounded(.up)) { for i in 0..<Int((r.width / s).rounded(.up)) where (i + j) % 2 == 0 { cells.append(CGRect(x: r.minX + Double(i) * s, y: r.minY + Double(j) * s, width: s, height: s).intersection(r)) } }
+    ctx.fill(cells)
+}
 
 struct CanvasHost: NSViewRepresentable {
     let editor: SlideEditor

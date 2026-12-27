@@ -19,6 +19,8 @@ extension NSAttributedString.Key {
     private var saved: NSAttributedString, pause: Timer?
     /// The canvas lays the view out again after every change.
     var onChange: (() -> Void)?
+    /// Keys that mean something else where the words are typed, such as Tab. True when the command was used up.
+    var onCommand: ((Selector) -> Bool)?
 
     init(_ editor: SlideEditor, _ e: ProElement, selectAll: Bool) {
         self.editor = editor; id = e.id
@@ -114,6 +116,7 @@ extension NSAttributedString.Key {
     func textViewDidChangeSelection(_ n: Notification) { revision += 1 }
     func undoManager(for v: NSTextView) -> UndoManager? { undo }
     func textView(_ v: NSTextView, doCommandBy s: Selector) -> Bool {
+        if onCommand?(s) == true { return true }
         if s == #selector(NSResponder.cancelOperation(_:)) { editor?.endTyping(); return true }
         return false
     }
@@ -130,6 +133,9 @@ final class TypingView: NSTextView {
         v.setAccessibilityLabel("Text on the slide")
         return v
     }
+    /// One click is enough, also in a window that is not in front.
+    override func acceptsFirstMouse(for e: NSEvent?) -> Bool { true }
+    override var mouseDownCanMoveWindow: Bool { false }
     /// Text from elsewhere takes the look of the place it is pasted into.
     override func paste(_ sender: Any?) { pasteAsPlainText(sender) }
     override func drawBackground(in r: NSRect) {

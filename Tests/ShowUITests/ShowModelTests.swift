@@ -1,5 +1,6 @@
 import AppKit
 import ProFormat
+import SwiftUI
 import Testing
 @testable import Core
 @testable import Render
@@ -257,5 +258,27 @@ import Testing
         let show = clock.measure { for i in 0..<20 { model.show(model.entries[i]) } } / 20
         print("edit \(edit), show \(show)")
         #expect(edit < .milliseconds(120)); #expect(show < .milliseconds(60))
+    }
+}
+
+/// The small window for fixing words belongs to another module; here is what asks for it.
+@MainActor @Suite struct AsksForQuickEdit {
+    @Test(arguments: ShowOptions.Style.allCases) func theSlideSaysWhereItIs(_ style: ShowOptions.Style) async throws {
+        let c = temporaryContext(), model = ShowModel(c); model.options.style = style; model.options.size = 220
+        let d = try open(song("S", [("V", (1...40).map { "line \($0)" })]), in: c); var asked: [(cue: String, place: CGRect, window: NSWindow)] = [], rooms: [CGRect] = []
+        let e = model.entries[2]; model.quickEdit(e.id); #expect(model.quick == nil); #expect(!model.canQuickEdit(e))
+        c.quickEdit = { cue, doc, place, room, w in #expect(doc === d); asked.append((cue, place, w)); rooms.append(room) }
+        let w = NSWindow(contentRect: CGRect(x: -6000, y: -6000, width: 900, height: 600), styleMask: [.borderless], backing: .buffered, defer: false); w.isReleasedWhenClosed = false
+        w.contentView = NSHostingView(rootView: SlideBoard(model: model).frame(width: 900, height: 600)); w.orderBack(nil); w.layoutIfNeeded(); defer { w.contentView = nil; w.close() }
+        model.quickEdit(e.id); try #require(await wait { asked.count == 1 }); #expect(model.quick == nil && model.selection == [e.id]); #expect(asked[0].cue == e.cueID && asked[0].window === w)
+        #expect(w.frame.contains(asked[0].place)); #expect(abs(asked[0].place.width / asked[0].place.height - 16 / 9) < 0.01)
+        // A slide far below comes into sight first. Again and again works too, and nothing was shown.
+        let far = model.entries[37]; model.quickEdit(far.id); try #require(await wait { asked.count == 2 }); #expect(asked[1].cue == far.cueID && w.frame.insetBy(dx: 0, dy: -2).contains(asked[1].place))
+        model.quickEdit(); try #require(await wait { asked.count == 3 }); #expect(asked[2].cue == far.cueID && asked[2].place == asked[1].place); #expect(c.live.slide == nil); #expect(rooms.allSatisfy { w.frame.contains($0) && $0.width > 800 })
+    }
+    @Test func onlySlidesWithWordsInTheSlidesMode() async throws {
+        let c = temporaryContext(), model = ShowModel(c); c.quickEdit = { _, _, _, _, _ in }; let d = try open(song("S", [("V", ["a", "b"])]), in: c); d.edit("Empty") { $0.cues[1].slide!.elements = [] }
+        #expect(await wait { model.entries.count == 2 && !model.canQuickEdit(model.entries[1]) }); #expect(model.canQuickEdit(model.entries[0])); model.quickEdit(model.entries[1].id); #expect(model.quick == nil)
+        c.ui.mode = "bible"; model.quickEdit(model.entries[0].id); #expect(model.quick == nil); c.ui.mode = "show"; model.quickEdit(model.entries[0].id); #expect(model.quick?.id == model.entries[0].id)
     }
 }

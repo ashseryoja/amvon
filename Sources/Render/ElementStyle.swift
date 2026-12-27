@@ -394,3 +394,8 @@ public extension ProMedia {
         set { edit { d in d.set(13, bool: newValue != nil); if let n = newValue { d.edit([14]) { $0.setNonZero(1, n.left); $0.setNonZero(2, n.right); $0.setNonZero(3, n.top); $0.setNonZero(4, n.bottom) } } } }
     }
 }
+
+public extension ProSlide {
+    /// Boxes whose words can be typed over in place, from top to bottom. Words that come from elsewhere, such as a clock, are left out.
+    var wordBoxes: [ProElement] { elements.filter { $0.isTextBox && !$0.isHidden && !$0.isLocked && $0.textLink == nil }.sorted { ($0.frame.y, $0.frame.x) < ($1.frame.y, $1.frame.x) } }
+}

@@ -22,6 +22,8 @@ public extension MediaSurfaceProvider { func isInFront(input id: UUID) -> Bool {
     public weak var playback: PlaybackController?
     /// Opens the full slide editor on a slide kept outside presentations, such as a prop or a mask. `save` runs after every change. Set by EditorUI.
     public var editSlide: ((_ title: String, _ slide: ProSlide, _ save: @escaping (ProSlide) -> Void) -> Void)?
+    /// Opens the small window in which the words of one slide are fixed, over the place where that slide lies on this Mac's screen. It keeps to `room`, the slides, so that nothing beside them is covered. Set by EditorUI.
+    public var quickEdit: ((_ cue: String, _ document: PresentationDocument, _ place: CGRect, _ room: CGRect, _ window: NSWindow) -> Void)?
     public let didShow = PassthroughSubject<(PresentationDocument, ProCue), Never>()
     /// Sent when next/previous runs past a presentation; the value is the direction. Playlists use it to continue.
     public let reachedEnd = PassthroughSubject<Int, Never>()

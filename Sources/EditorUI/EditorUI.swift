@@ -7,6 +7,7 @@ import SwiftUI
 @MainActor public final class EditorUIModule: FeatureModule {
     public static let title = "EditorUI"
     private var windows: [NSWindow] = []
+    let quick = QuickEdit()
     public init() {}
     public func activate(_ context: AppContext) {
         let ui = context.ui
@@ -15,6 +16,7 @@ import SwiftUI
         ui.add(.window, id: "themes", title: "Themes", symbol: "paintpalette", order: 30) { ThemeWindow(context) }
         ui.addMenu("Window", "Themes") { [weak ui] in ui?.openWindow("themes") }
         context.editSlide = { [weak self, weak context] title, slide, save in if let context { self?.open(title, slide, context, save) } }
+        context.quickEdit = { [quick, weak context] cue, doc, place, room, window in if let context { quick.open(cue, doc, over: place, within: room, in: window, context) } }
         // The menu lists what can be done to objects only while there are objects to do it to.
         EditorFocus.shared.changed = { [weak ui] e in
             DispatchQueue.main.async { ui?.setMenu("Object", owner: "editor", e == nil ? [] : EditorCommand.menu.map { i in (title: i.title, key: i.key, modifiers: i.mods, action: { EditorCommand.perform(i) }) }) }

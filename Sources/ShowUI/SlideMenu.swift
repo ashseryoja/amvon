@@ -14,6 +14,7 @@ struct SlideMenu: View {
             Button("Show now") { model.show(entry) }.disabled(!entry.info.isEnabled)
             Button(model.announces ? "Show as main slide" : "Show as announcement") { model.show(entry, asAnnouncement: !model.announces) }.disabled(!entry.info.isEnabled)
             Divider()
+            Button("Quick edit") { model.quickEdit(id) }.disabled(!model.canQuickEdit(entry))
             Button("Edit slide") { model.selection = [id]; model.context.ui.mode = "edit" }.disabled(!model.context.ui.entries(.mode).contains { $0.id == "edit" })
             Button("Add slide after") { model.addSlide(after: id) }
             Button("Cut") { model.cut(ids) }
