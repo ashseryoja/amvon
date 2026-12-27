@@ -288,6 +288,7 @@ void StageBox::show(const StageLayoutSpec::Box &b, const StageValues &values, do
         screen->setScreen(v.screen);
         screen->setSize(QSizeF(own.width * k, own.height * k));
         screen->setPosition(QPointF((width() - screen->width()) / 2, (height() - screen->height()) / 2));
+        if (now) screen->refresh();
     } else if (screen) { delete screen; screen = nullptr; }
     if (state == next && !(now && isDrawing)) return;
     state = next; isDrawing = true;

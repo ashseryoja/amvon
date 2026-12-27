@@ -1,0 +1,124 @@
+[
+  {
+    "arrangement" : {
+      "single" : {
+
+      }
+    },
+    "background" : {
+      "a" : 1,
+      "b" : 0.3,
+      "g" : 0,
+      "r" : 0
+    },
+    "id" : "258477C5-CAC8-444D-981B-0B61C209B35C",
+    "isStage" : false,
+    "name" : "Hall",
+    "outputs" : [
+      {
+        "alphaKey" : false,
+        "black" : 0,
+        "blue" : 0,
+        "corners" : [
+          {
+            "height" : 0,
+            "width" : 0
+          },
+          {
+            "height" : 0,
+            "width" : 0
+          },
+          {
+            "height" : 0,
+            "width" : 0
+          },
+          {
+            "height" : 0,
+            "width" : 0
+          }
+        ],
+        "cornersEnabled" : false,
+        "delayFrames" : 0,
+        "frame" : {
+          "height" : 1,
+          "width" : 1,
+          "x" : 0,
+          "y" : 0
+        },
+        "gamma" : 0,
+        "green" : 0,
+        "kind" : {
+          "none" : {
+
+          }
+        },
+        "red" : 0
+      }
+    ],
+    "size" : {
+      "height" : 1080,
+      "width" : 1920
+    }
+  },
+  {
+    "arrangement" : {
+      "single" : {
+
+      }
+    },
+    "background" : {
+      "a" : 1,
+      "b" : 0,
+      "g" : 0,
+      "r" : 0
+    },
+    "id" : "5A88F847-4EFE-4705-8D15-D64D06CFA995",
+    "isStage" : true,
+    "name" : "Band",
+    "outputs" : [
+      {
+        "alphaKey" : false,
+        "black" : 0,
+        "blue" : 0,
+        "corners" : [
+          {
+            "height" : 0,
+            "width" : 0
+          },
+          {
+            "height" : 0,
+            "width" : 0
+          },
+          {
+            "height" : 0,
+            "width" : 0
+          },
+          {
+            "height" : 0,
+            "width" : 0
+          }
+        ],
+        "cornersEnabled" : false,
+        "delayFrames" : 0,
+        "frame" : {
+          "height" : 1,
+          "width" : 1,
+          "x" : 0,
+          "y" : 0
+        },
+        "gamma" : 0,
+        "green" : 0,
+        "kind" : {
+          "none" : {
+
+          }
+        },
+        "red" : 0
+      }
+    ],
+    "size" : {
+      "height" : 1080,
+      "width" : 1920
+    }
+  }
+]

@@ -1,0 +1,17 @@
+[
+  {
+    "id" : "F53230A2-9F64-4130-9183-C06609E32A72",
+    "layers" : [
+      "announcements",
+      "audio",
+      "props",
+      "videoInput",
+      "slide",
+      "messages",
+      "media"
+    ],
+    "name" : "All",
+    "stopsTimelines" : true,
+    "symbol" : "xmark.circle.fill"
+  }
+]

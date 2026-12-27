@@ -1,0 +1,678 @@
+[
+  {
+    "background" : {
+      "a" : 1,
+      "b" : 0.1,
+      "g" : 0.05,
+      "r" : 0.05
+    },
+    "boxes" : [
+      {
+        "alignment" : 0,
+        "color" : {
+          "a" : 1,
+          "b" : 1,
+          "g" : 1,
+          "r" : 1
+        },
+        "content" : {
+          "currentSlideText" : {
+
+          }
+        },
+        "fitsText" : true,
+        "font" : "Arial-BoldMT",
+        "frame" : {
+          "height" : 320,
+          "width" : 440,
+          "x" : 20,
+          "y" : 20
+        },
+        "growsText" : false,
+        "id" : "A57B4F9D-101A-40F2-BFDE-DBBCDC14A55F",
+        "size" : 70
+      },
+      {
+        "alignment" : 1,
+        "color" : {
+          "a" : 1,
+          "b" : 0.3,
+          "g" : 0.8,
+          "r" : 1
+        },
+        "content" : {
+          "nextSlideText" : {
+
+          }
+        },
+        "fitsText" : true,
+        "font" : "Arial-BoldMT",
+        "frame" : {
+          "height" : 320,
+          "width" : 440,
+          "x" : 500,
+          "y" : 20
+        },
+        "growsText" : false,
+        "id" : "222EABE0-C502-4FA1-8AC7-8773C14876BA",
+        "size" : 70
+      },
+      {
+        "alignment" : 2,
+        "color" : {
+          "a" : 1,
+          "b" : 1,
+          "g" : 1,
+          "r" : 1
+        },
+        "content" : {
+          "currentSlideImage" : {
+
+          }
+        },
+        "fitsText" : true,
+        "font" : "Arial-BoldMT",
+        "frame" : {
+          "height" : 320,
+          "width" : 440,
+          "x" : 980,
+          "y" : 20
+        },
+        "growsText" : false,
+        "id" : "674E7774-67DC-4F2B-BE85-01CCF2031BCF",
+        "size" : 70
+      },
+      {
+        "alignment" : 0,
+        "color" : {
+          "a" : 1,
+          "b" : 0.3,
+          "g" : 0.8,
+          "r" : 1
+        },
+        "content" : {
+          "nextSlideImage" : {
+
+          }
+        },
+        "fitsText" : true,
+        "font" : "Arial-BoldMT",
+        "frame" : {
+          "height" : 320,
+          "width" : 440,
+          "x" : 1460,
+          "y" : 20
+        },
+        "growsText" : false,
+        "id" : "5280CD69-E96C-4C06-9C0A-A5A6C2F6F3D1",
+        "size" : 70
+      },
+      {
+        "alignment" : 1,
+        "color" : {
+          "a" : 1,
+          "b" : 1,
+          "g" : 1,
+          "r" : 1
+        },
+        "content" : {
+          "text" : {
+            "_0" : "Fixed words"
+          }
+        },
+        "fitsText" : true,
+        "font" : "Arial-BoldMT",
+        "frame" : {
+          "height" : 320,
+          "width" : 440,
+          "x" : 20,
+          "y" : 380
+        },
+        "growsText" : true,
+        "id" : "B7E6D946-85D9-49F3-B3F9-D2A4CEAB58A7",
+        "size" : 70
+      },
+      {
+        "alignment" : 2,
+        "color" : {
+          "a" : 1,
+          "b" : 0.3,
+          "g" : 0.8,
+          "r" : 1
+        },
+        "content" : {
+          "timer" : {
+            "_0" : "9B81DB91-E181-4D7F-BC09-367A4DC2F68C"
+          }
+        },
+        "fitsText" : true,
+        "font" : "Arial-BoldMT",
+        "frame" : {
+          "height" : 320,
+          "width" : 440,
+          "x" : 500,
+          "y" : 380
+        },
+        "growsText" : false,
+        "id" : "6C7A98A7-22C0-4E55-9AD4-010B73CACDB2",
+        "size" : 70
+      },
+      {
+        "alignment" : 0,
+        "color" : {
+          "a" : 1,
+          "b" : 1,
+          "g" : 1,
+          "r" : 1
+        },
+        "content" : {
+          "groupName" : {
+
+          }
+        },
+        "fitsText" : true,
+        "font" : "Arial-BoldMT",
+        "frame" : {
+          "height" : 320,
+          "width" : 440,
+          "x" : 980,
+          "y" : 380
+        },
+        "growsText" : false,
+        "id" : "41C0AB6B-7FA7-4065-9A91-8FC8D7AF40D9",
+        "size" : 70
+      },
+      {
+        "alignment" : 1,
+        "color" : {
+          "a" : 1,
+          "b" : 0.3,
+          "g" : 0.8,
+          "r" : 1
+        },
+        "content" : {
+          "slideCount" : {
+
+          }
+        },
+        "fitsText" : true,
+        "font" : "Arial-BoldMT",
+        "frame" : {
+          "height" : 320,
+          "width" : 440,
+          "x" : 1460,
+          "y" : 380
+        },
+        "growsText" : false,
+        "id" : "CEAF53E4-AE0D-46DE-8C39-FC7FFCD113EF",
+        "size" : 70
+      },
+      {
+        "alignment" : 2,
+        "color" : {
+          "a" : 1,
+          "b" : 1,
+          "g" : 1,
+          "r" : 1
+        },
+        "content" : {
+          "screenPreview" : {
+            "_0" : "258477C5-CAC8-444D-981B-0B61C209B35C"
+          }
+        },
+        "fitsText" : true,
+        "font" : "Arial-BoldMT",
+        "frame" : {
+          "height" : 320,
+          "width" : 440,
+          "x" : 20,
+          "y" : 740
+        },
+        "growsText" : false,
+        "id" : "3DA523D9-35EA-488B-B5CC-2405EB87591E",
+        "size" : 70
+      },
+      {
+        "alignment" : 0,
+        "color" : {
+          "a" : 1,
+          "b" : 0.3,
+          "g" : 0.8,
+          "r" : 1
+        },
+        "content" : {
+          "videoCountdown" : {
+
+          }
+        },
+        "fitsText" : true,
+        "font" : "Arial-BoldMT",
+        "frame" : {
+          "height" : 320,
+          "width" : 440,
+          "x" : 500,
+          "y" : 740
+        },
+        "growsText" : false,
+        "id" : "F90C8664-1DFE-4EC8-884B-DF690FA88016",
+        "size" : 70
+      },
+      {
+        "alignment" : 1,
+        "color" : {
+          "a" : 1,
+          "b" : 1,
+          "g" : 1,
+          "r" : 1
+        },
+        "content" : {
+          "timecode" : {
+
+          }
+        },
+        "fitsText" : true,
+        "font" : "Arial-BoldMT",
+        "frame" : {
+          "height" : 320,
+          "width" : 440,
+          "x" : 980,
+          "y" : 740
+        },
+        "growsText" : false,
+        "id" : "A178456E-CD81-4F02-942E-03E348A088A8",
+        "size" : 70
+      },
+      {
+        "alignment" : 2,
+        "color" : {
+          "a" : 1,
+          "b" : 0.3,
+          "g" : 0.8,
+          "r" : 1
+        },
+        "content" : {
+          "currentSlideText" : {
+
+          }
+        },
+        "fitsText" : false,
+        "font" : "Arial-BoldMT",
+        "frame" : {
+          "height" : 320,
+          "width" : 440,
+          "x" : 1460,
+          "y" : 740
+        },
+        "growsText" : false,
+        "id" : "C3E6E015-F4EA-4AC7-80AD-D7508B7CC334",
+        "size" : 70
+      }
+    ],
+    "id" : "D28F0342-3C64-433B-A686-C9971E27E607",
+    "name" : "All kinds",
+    "size" : {
+      "height" : 1080,
+      "width" : 1920
+    }
+  },
+  {
+    "background" : {
+      "a" : 1,
+      "b" : 0,
+      "g" : 0,
+      "r" : 0
+    },
+    "boxes" : [
+      {
+        "alignment" : 0,
+        "color" : {
+          "a" : 1,
+          "b" : 0.6,
+          "g" : 0.62,
+          "r" : 0.62
+        },
+        "content" : {
+          "groupName" : {
+
+          }
+        },
+        "fitsText" : true,
+        "font" : "Arial-BoldMT",
+        "frame" : {
+          "height" : 84,
+          "width" : 700,
+          "x" : 60,
+          "y" : 36
+        },
+        "id" : "48DE4DF0-B452-4F58-96AC-ABD54978AF8A",
+        "size" : 54
+      },
+      {
+        "alignment" : 2,
+        "color" : {
+          "a" : 1,
+          "b" : 0.6,
+          "g" : 0.62,
+          "r" : 0.62
+        },
+        "content" : {
+          "slideCount" : {
+
+          }
+        },
+        "fitsText" : true,
+        "font" : "Arial-BoldMT",
+        "frame" : {
+          "height" : 84,
+          "width" : 400,
+          "x" : 760,
+          "y" : 36
+        },
+        "id" : "62A08E84-79D2-4D1D-990F-D607236982EB",
+        "size" : 54
+      },
+      {
+        "alignment" : 1,
+        "color" : {
+          "a" : 1,
+          "b" : 0.62,
+          "g" : 0.86,
+          "r" : 0.55
+        },
+        "content" : {
+          "clock" : {
+
+          }
+        },
+        "fitsText" : true,
+        "font" : "Arial-BoldMT",
+        "frame" : {
+          "height" : 84,
+          "width" : 700,
+          "x" : 1160,
+          "y" : 36
+        },
+        "id" : "2271F2C7-AA06-4047-B387-B91D0D566DE1",
+        "size" : 54
+      },
+      {
+        "alignment" : 2,
+        "color" : {
+          "a" : 1,
+          "b" : 1,
+          "g" : 1,
+          "r" : 1
+        },
+        "content" : {
+          "currentSlideText" : {
+
+          }
+        },
+        "fitsText" : true,
+        "font" : "Arial-BoldMT",
+        "frame" : {
+          "height" : 540,
+          "width" : 1800,
+          "x" : 60,
+          "y" : 140
+        },
+        "id" : "40DE9FD7-2DD3-45BF-8B1A-5A199C111132",
+        "size" : 130
+      },
+      {
+        "alignment" : 2,
+        "color" : {
+          "a" : 1,
+          "b" : 0.42,
+          "g" : 0.78,
+          "r" : 0.96
+        },
+        "content" : {
+          "nextSlideText" : {
+
+          }
+        },
+        "fitsText" : true,
+        "font" : "Arial-BoldMT",
+        "frame" : {
+          "height" : 230,
+          "width" : 1800,
+          "x" : 60,
+          "y" : 710
+        },
+        "id" : "15D74FE8-E9E0-47AB-8DEC-32EB0AF335A4",
+        "size" : 74
+      }
+    ],
+    "id" : "834358F5-CB92-458E-91D8-FCE50BD073DD",
+    "name" : "Now and next",
+    "size" : {
+      "height" : 1080,
+      "width" : 1920
+    }
+  },
+  {
+    "background" : {
+      "a" : 1,
+      "b" : 0,
+      "g" : 0,
+      "r" : 0
+    },
+    "boxes" : [
+      {
+        "alignment" : 2,
+        "color" : {
+          "a" : 1,
+          "b" : 1,
+          "g" : 1,
+          "r" : 1
+        },
+        "content" : {
+          "currentSlideText" : {
+
+          }
+        },
+        "fitsText" : true,
+        "font" : "Arial-BoldMT",
+        "frame" : {
+          "height" : 800,
+          "width" : 1840,
+          "x" : 40,
+          "y" : 30
+        },
+        "id" : "62157460-B4A5-4F1F-99B7-003EAC008CD4",
+        "size" : 220
+      },
+      {
+        "alignment" : 2,
+        "color" : {
+          "a" : 1,
+          "b" : 0.42,
+          "g" : 0.78,
+          "r" : 0.96
+        },
+        "content" : {
+          "nextSlideText" : {
+
+          }
+        },
+        "fitsText" : true,
+        "font" : "Arial-BoldMT",
+        "frame" : {
+          "height" : 200,
+          "width" : 1840,
+          "x" : 40,
+          "y" : 850
+        },
+        "id" : "666023E6-1EAE-4480-8725-2017A189A0DE",
+        "size" : 70
+      }
+    ],
+    "id" : "ADE88E0D-0EE4-48C2-B880-C9E5544862A7",
+    "name" : "Large words",
+    "size" : {
+      "height" : 1080,
+      "width" : 1920
+    }
+  },
+  {
+    "background" : {
+      "a" : 1,
+      "b" : 0,
+      "g" : 0,
+      "r" : 0
+    },
+    "boxes" : [
+      {
+        "alignment" : 0,
+        "color" : {
+          "a" : 1,
+          "b" : 0.62,
+          "g" : 0.86,
+          "r" : 0.55
+        },
+        "content" : {
+          "clock" : {
+
+          }
+        },
+        "fitsText" : true,
+        "font" : "Arial-BoldMT",
+        "frame" : {
+          "height" : 170,
+          "width" : 560,
+          "x" : 60,
+          "y" : 40
+        },
+        "id" : "365AB368-5597-4F66-92AC-71251CDBC79B",
+        "size" : 140
+      },
+      {
+        "alignment" : 2,
+        "color" : {
+          "a" : 1,
+          "b" : 0.42,
+          "g" : 0.78,
+          "r" : 0.96
+        },
+        "content" : {
+          "videoCountdown" : {
+
+          }
+        },
+        "fitsText" : true,
+        "font" : "Arial-BoldMT",
+        "frame" : {
+          "height" : 170,
+          "width" : 560,
+          "x" : 680,
+          "y" : 40
+        },
+        "id" : "C6201D8C-75C7-42E0-B342-724E3C0AD6FF",
+        "size" : 120
+      },
+      {
+        "alignment" : 1,
+        "color" : {
+          "a" : 1,
+          "b" : 0.6,
+          "g" : 0.62,
+          "r" : 0.62
+        },
+        "content" : {
+          "slideCount" : {
+
+          }
+        },
+        "fitsText" : true,
+        "font" : "Arial-BoldMT",
+        "frame" : {
+          "height" : 170,
+          "width" : 560,
+          "x" : 1300,
+          "y" : 40
+        },
+        "id" : "888874CE-2122-4F91-9D14-D3E527EB4FDF",
+        "size" : 90
+      },
+      {
+        "alignment" : 0,
+        "color" : {
+          "a" : 1,
+          "b" : 1,
+          "g" : 1,
+          "r" : 1
+        },
+        "content" : {
+          "currentNotes" : {
+
+          }
+        },
+        "fitsText" : true,
+        "font" : "Arial-BoldMT",
+        "frame" : {
+          "height" : 680,
+          "width" : 1160,
+          "x" : 60,
+          "y" : 240
+        },
+        "id" : "E3B24A80-CD76-436D-8CD2-4C477FC81DE9",
+        "size" : 64
+      },
+      {
+        "alignment" : 2,
+        "color" : {
+          "a" : 1,
+          "b" : 1,
+          "g" : 1,
+          "r" : 1
+        },
+        "content" : {
+          "currentSlideImage" : {
+
+          }
+        },
+        "fitsText" : true,
+        "font" : "Arial-BoldMT",
+        "frame" : {
+          "height" : 326,
+          "width" : 580,
+          "x" : 1280,
+          "y" : 240
+        },
+        "id" : "4AF78BCB-4CF6-487D-8DB7-9615D71ABE2F",
+        "size" : 40
+      },
+      {
+        "alignment" : 2,
+        "color" : {
+          "a" : 1,
+          "b" : 1,
+          "g" : 1,
+          "r" : 1
+        },
+        "content" : {
+          "nextSlideImage" : {
+
+          }
+        },
+        "fitsText" : true,
+        "font" : "Arial-BoldMT",
+        "frame" : {
+          "height" : 326,
+          "width" : 580,
+          "x" : 1280,
+          "y" : 594
+        },
+        "id" : "6984A5F7-11C3-47D6-A069-BE1C73909496",
+        "size" : 40
+      }
+    ],
+    "id" : "F2C24EE4-E330-4A0F-B721-1A43FACC39F4",
+    "name" : "Speaker",
+    "size" : {
+      "height" : 1080,
+      "width" : 1920
+    }
+  }
+]

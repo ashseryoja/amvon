@@ -1,0 +1,52 @@
+[
+  {
+    "id" : "2E1CBF30-D109-4137-A89E-92EA94C57B36",
+    "name" : "All",
+    "screens" : [
+
+    ],
+    "transition" : {
+      "duration" : 1,
+      "kind" : "dissolve"
+    }
+  },
+  {
+    "id" : "A4F03755-50F2-4D56-947C-7E197833DEF0",
+    "name" : "Masked",
+    "screens" : [
+      "258477C5-CAC8-444D-981B-0B61C209B35C",
+      {
+        "layers" : [
+          "videoInput",
+          "slide",
+          "media",
+          "audio",
+          "announcements",
+          "props",
+          "messages"
+        ],
+        "mask" : "E8C72D62-9086-4D5E-B3DC-1BFE735D0AAD"
+      }
+    ],
+    "transition" : {
+      "duration" : 1,
+      "kind" : "dissolve"
+    }
+  },
+  {
+    "id" : "83B262C1-E836-4E80-BCCB-E46ECEE7BF7F",
+    "name" : "Slide only",
+    "screens" : [
+      "258477C5-CAC8-444D-981B-0B61C209B35C",
+      {
+        "layers" : [
+          "slide"
+        ]
+      }
+    ],
+    "transition" : {
+      "duration" : 1,
+      "kind" : "dissolve"
+    }
+  }
+]

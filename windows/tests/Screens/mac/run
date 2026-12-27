@@ -1,0 +1,10 @@
+#!/bin/zsh
+# Builds and runs Outputs.swift against the modules of the Mac app, which has to be built already in the main checkout (or in $AMVON_MAC):
+#   tests/Screens/mac/run tests/Screens/golden
+here=${0:A:h}; mac=${AMVON_MAC:-${here:h:h:h:h:h:h:h}/.build/debug}; out=${TMPDIR:-/tmp}/amvon-outputs; mkdir -p $out
+sdk=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk; [ -d $sdk ] && export SDKROOT=$sdk
+if [[ ! -x $out/Outputs || $here/Outputs.swift -nt $out/Outputs || $mac/Render.o -nt $out/Outputs ]]; then
+  cp $here/Outputs.swift $out/main.swift
+  nice -n 15 swiftc -I $mac $out/main.swift $mac/{Render,Core,ProFormat,NDIBridge}.o -o $out/Outputs 2>&1 | grep -E "error" && exit 1
+fi
+exec $out/Outputs "$@"
