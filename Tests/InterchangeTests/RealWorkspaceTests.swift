@@ -9,8 +9,9 @@ import ProFormat
     @Test func importsEverything() async throws {
         let source = ProPresenterSource(root: URL(fileURLWithPath: ProcessInfo.processInfo.environment["AMVON_PP_SOURCE"]!))
         let before = try Tree.fingerprint(source.root)
-        let c = AppContext(workspace: Workspace(root: FileManager.default.temporaryDirectory.appendingPathComponent("amvon-real-\(UUID())")))
-        defer { try? FileManager.default.removeItem(at: c.workspace.root) }
+        let kept = ProcessInfo.processInfo.environment["AMVON_PP_TARGET"] // a folder to keep the result in, for looking at the app with it
+        let c = AppContext(workspace: Workspace(root: kept.map { URL(fileURLWithPath: $0) } ?? FileManager.default.temporaryDirectory.appendingPathComponent("amvon-real-\(UUID())")))
+        defer { if kept == nil { try? FileManager.default.removeItem(at: c.workspace.root) } }
         let t = Date(), inv = await Task.detached { source.inventory() }.value
         print("REAL inventory \(String(format: "%.1f", Date().timeIntervalSince(t))) s:", inv.libraries.map { "\($0.presentations.count)+\($0.others.count)" }, "themes", inv.themes.count, inv.counts.map { "\($0.key.rawValue)=\($0.value)" }.sorted(), "missing macros", inv.missingMacros.map { "\($0.id.prefix(8)) \($0.uses)" }, "media", inv.mediaFiles.count, "MB", inv.mediaBytes >> 20, "missing", inv.missingMedia, "damaged", inv.damaged.count, inv.problems)
         let t2 = Date(), importer = ProPresenterImporter(source, options: ProPresenterOptions(), workspace: c.workspace, documents: c.documents)
