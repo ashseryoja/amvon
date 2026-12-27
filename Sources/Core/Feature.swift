@@ -23,7 +23,7 @@ import ProFormat
     /// Sent when next/previous runs past a presentation; the value is the direction. Playlists use it to continue.
     public let reachedEnd = PassthroughSubject<Int, Never>()
     public init(workspace: Workspace) { self.workspace = workspace; documents = DocumentStore(backups: workspace.backupsURL); live.lookID = workspace.looks.items.first?.id }
-    public var look: LookSpec { workspace.looks.items.first { $0.id == live.lookID } ?? workspace.looks.items.first ?? LookSpec(name: "Default") }
+    public var look: LookSpec { live.editedLook.flatMap { $0.id == live.lookID ? $0 : nil } ?? workspace.looks.items.first { $0.id == live.lookID } ?? workspace.looks.items.first ?? LookSpec(name: "Default") }
 
     /// Finds the file behind a media reference: its stored path first, then the workspace media folder by name.
     public func resolve(_ url: URL?) -> URL? {

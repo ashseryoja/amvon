@@ -3,6 +3,8 @@ import Combine
 import ProFormat
 
 public struct LiveSlide: Equatable { public var document: URL?; public var cueID: String; public var slide: ProSlide; public var groupName: String; public var index: Int; public var total: Int; public var next: ProSlide?; public var stamp = UUID()
+    /// On-click builds that have already run. Changing it does not make a new slide.
+    public var buildStep = 0
     public init(document: URL?, cueID: String, slide: ProSlide, groupName: String = "", index: Int = 0, total: Int = 1, next: ProSlide? = nil) {
         self.document = document; self.cueID = cueID; self.slide = slide; self.groupName = groupName; self.index = index; self.total = total; self.next = next } }
 public struct LiveMessage: Equatable, Identifiable { public var id: UUID; public var tokens: [String: String]
@@ -20,6 +22,8 @@ public struct LiveMedia: Equatable { public var item: MediaItem; public var stam
     @Published public var messages: [LiveMessage] = []
     @Published public var stageMessage = ""
     @Published public var lookID: UUID?
+    /// The live Look with changes that were not saved to its preset. Counts only while `lookID` points at that preset.
+    @Published public var editedLook: LookSpec?
     @Published public var audienceEnabled = false
     @Published public var stageEnabled = false
     @Published public var slideTransition = Transition()
