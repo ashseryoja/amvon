@@ -150,6 +150,8 @@ signals:
     void copiedStyleChanged();
     void zoomed();
     void zoomRequested(double k);
+    /// "Add image or video…": the view asks for the files.
+    void picturesWanted();
 private:
     void setSlide(const ProSlide &s);
     /// The selected objects whose words a style is about: text boxes, or shapes when only shapes are selected.

@@ -1,0 +1,267 @@
+#include "Desk.h"
+#include <cmath>
+
+class CanvasTests : public QObject {
+    Q_OBJECT
+    static void only(Desk &d, SlideEditor *e, const ProElement &x) { d.doc->edit("x", [&](ProPresentation &p) { auto s = *p.cues[0].slide(); s.setElements({x}); p.cues[0].setSlide(s); }); e->reload(); }
+private slots:
+    void movingIsOneUndoStep()
+    {
+        Desk d;
+        auto *e = d.editor(); auto *c = d.canvas(e);
+        const QString id = d.slide().elements()[0].id();
+        const auto before = d.doc->content();
+        pull(c, {900, 400}, {1000, 450});
+        const auto f = element(d.slide(), id)->frame();
+        QCOMPARE(f.x, 260); QCOMPARE(f.y, 390); QCOMPARE(f.width, 1600);
+        QCOMPARE(e->selection(), QSet{id});
+        QCOMPARE(d.doc->undoName(), "Move"); QCOMPARE(d.changes(), 1);
+        d.doc->undo();
+        QVERIFY(d.doc->content() == before);
+        QCOMPARE(e->element(id)->frame().x, 160);
+    }
+    void snapsToTheMiddle()
+    {
+        Desk d;
+        auto *e = d.editor(); auto *c = d.canvas(e);
+        only(d, e, solidShape({100, 100, 300, 200}));
+        // The middle of the slide is 960; stop a little short of it.
+        pull(c, {250, 200}, {957, 300}, {});
+        QCOMPARE(d.slide().elements()[0].frame().x + 150, 960);
+        pull(c, {960, 300}, {950, 300});
+        QCOMPARE(d.slide().elements()[0].frame().x + 150, 950);
+    }
+    void resizesWithTheOppositeCornerFixed()
+    {
+        Desk d;
+        auto *e = d.editor(); auto *c = d.canvas(e);
+        only(d, e, solidShape({400, 300, 400, 200}));
+        e->select({e->elements()[0].id()});
+        pull(c, {800, 500}, {1000, 560});
+        auto f = e->elements()[0].frame();
+        QCOMPARE(f.x, 400); QCOMPARE(f.y, 300); NEAR(f.width, 600, 1.5); NEAR(f.height, 260, 1.5);
+        // Shift keeps the proportions, a turned object keeps its far corner in place.
+        e->applySelected("t", [](ProElement &x) { x.setRotation(90); x.setFrame({400, 300, 400, 200}); }); e->commit();
+        const auto at = [&](int x, int y) { const auto o = e->elements()[0]; return placed(o).map(Handle{x, y}.in(rectOf(o))); };
+        const QPointF fixed = at(-1, -1), pulled = at(1, 1);
+        pull(c, pulled, pulled + QPointF(-100, 200), Qt::ControlModifier | Qt::ShiftModifier);
+        f = e->elements()[0].frame();
+        NEAR(f.width / f.height, 2, 0.01); QVERIFY(f.width > 500);
+        NEAR(distance(at(-1, -1), fixed), 0, 0.01);
+    }
+    void severalObjectsResizeTogether()
+    {
+        Desk d;
+        auto *e = d.editor(); auto *c = d.canvas(e);
+        d.doc->edit("x", [&](ProPresentation &p) { auto s = *p.cues[0].slide(); s.setElements({solidShape({200, 200, 200, 200}), solidShape({600, 400, 200, 200})}); p.cues[0].setSlide(s); });
+        e->selectAll();
+        QCOMPARE(c->handles().size(), 4); QVERIFY(!c->rotationKnob());
+        pull(c, {800, 600}, {1400, 1000});
+        const auto l = d.slide().elements();
+        NEAR(l[0].frame().width, 400, 2); NEAR(l[1].frame().x, 1000, 3); NEAR(l[1].frame().y, 600, 3); QCOMPARE(d.changes(), 2);
+    }
+    void rotatesByTheKnob()
+    {
+        Desk d;
+        auto *e = d.editor(); auto *c = d.canvas(e);
+        e->select({e->elements()[0].id()});
+        const QPointF m = rectOf(e->elements()[0]).center();
+        pull(c, c->toSlide(*c->rotationKnob()), m + QPointF(300, 0), {});
+        QCOMPARE(d.slide().elements()[0].rotation(), 90);
+        pull(c, c->toSlide(*c->rotationKnob()), m + QPointF(0, -300), {});
+        QCOMPARE(d.slide().elements()[0].rotation(), 0);
+        QVERIFY(!d.slide().elements()[0].raw.message(1)->has(4));
+    }
+    void frameShiftAndBehind()
+    {
+        Desk d;
+        auto *e = d.editor(); auto *c = d.canvas(e);
+        QStringList ids; for (const auto &x : e->elements()) ids.append(x.id());
+        pull(c, {100, 300}, {1900, 1000}, {});
+        QCOMPARE(e->selection(), QSet<QString>(ids.cbegin(), ids.cend()));
+        click(c, {900, 750}, 1, Qt::ShiftModifier); QCOMPARE(e->selection(), QSet{ids[0]});
+        // Where nothing lies behind, Ctrl adds and takes away as well.
+        click(c, {900, 750}, 1, Qt::ControlModifier); QCOMPARE(e->selectedCount(), 2);
+        click(c, {900, 750}, 1, Qt::ControlModifier); QCOMPARE(e->selection(), QSet{ids[0]});
+        click(c, {20, 20}); QVERIFY(e->selection().isEmpty());
+        e->insert({solidShape({160, 340, 1600, 300})}, "add"); e->select({});
+        click(c, {900, 400}); QCOMPARE(e->selection(), QSet{e->elements()[2].id()});
+        click(c, {900, 400}, 1, Qt::ControlModifier); QCOMPARE(e->selection(), QSet{ids[0]});
+        QCOMPARE(d.changes(), 1);
+    }
+    void lockedAndHiddenObjectsStay()
+    {
+        Desk d;
+        auto *e = d.editor(); auto *c = d.canvas(e);
+        e->select({e->elements()[0].id()});
+        QVERIFY(commands::run(QStringLiteral("Lock or unlock"), e));
+        QCOMPARE(d.doc->undoName(), "Lock");
+        const auto f = d.slide().elements()[0].frame();
+        pull(c, {900, 400}, {1100, 500});
+        QVERIFY(d.slide().elements()[0].frame() == f);
+        e->select({d.slide().elements()[0].id()});
+        QVERIFY(c->handles().isEmpty());
+        e->remove(); QCOMPARE(d.slide().elements().size(), 2);
+        QVERIFY(commands::run(QStringLiteral("Lock or unlock"), e)); QVERIFY(!d.slide().elements()[0].isLocked());
+        QVERIFY(commands::run(QStringLiteral("Hide or show"), e)); QVERIFY(d.slide().elements()[0].isHidden());
+        QVERIFY(!c->hit(c->toView({900, 400})));
+    }
+    void keysNudgeDeleteAndWalk()
+    {
+        Desk d;
+        auto *e = d.editor(); auto *c = d.canvas(e);
+        key(c, Qt::Key_Tab); QCOMPARE(e->selection(), QSet{e->elements()[0].id()});
+        key(c, Qt::Key_Right); key(c, Qt::Key_Down, Qt::ShiftModifier);
+        const auto f = d.slide().elements()[0].frame(); QCOMPARE(f.x, 161); QCOMPARE(f.y, 350);
+        key(c, Qt::Key_Delete); QCOMPARE(d.slide().elements().size(), 1);
+        key(c, Qt::Key_Z, Qt::ControlModifier); QCOMPARE(d.slide().elements().size(), 2);
+        key(c, Qt::Key_Escape); key(c, Qt::Key_PageDown); QCOMPARE(e->slideID(), d.doc->content().cues[1].id());
+        key(c, Qt::Key_Up); QCOMPARE(e->slideID(), d.doc->content().cues[0].id());
+    }
+    void escapeTakesTheGestureBack()
+    {
+        Desk d;
+        auto *e = d.editor(); auto *c = d.canvas(e);
+        c->down(c->toView({900, 400})); c->moved(c->toView({1000, 600}), Qt::ControlModifier);
+        QVERIFY(e->elements()[0].frame().x != 160);
+        key(c, Qt::Key_Escape); c->up(c->toView({1000, 600}));
+        QCOMPARE(e->elements()[0].frame().x, 160); QCOMPARE(d.changes(), 0);
+    }
+    void altDragLeavesACopy()
+    {
+        Desk d;
+        auto *e = d.editor(); auto *c = d.canvas(e);
+        pull(c, {900, 400}, {900, 600}, Qt::ControlModifier | Qt::AltModifier);
+        const auto l = d.slide().elements();
+        QCOMPARE(l.size(), 3); QCOMPARE(l[0].frame().y, 340); QCOMPARE(l[2].frame().y, 540);
+        QCOMPARE((QSet{l[0].id(), l[1].id(), l[2].id()}).size(), 3); QCOMPARE(l[2].raw.string(66), "future element");
+    }
+    void guidesComeFromTheRulers()
+    {
+        Desk d;
+        auto *e = d.editor(); auto *c = d.canvas(e);
+        c->down({5, 300}); c->moved(c->toView({480, 500}), Qt::ControlModifier); c->up(c->toView({480, 500}));
+        QCOMPARE(guides(d.slide()).size(), 1); QVERIFY(guides(d.slide())[0].isVertical); QCOMPARE(guides(d.slide())[0].position, 480); QCOMPARE(d.changes(), 1);
+        const auto at = c->toView({480, 900});
+        c->down({at.x(), 5}); c->moved({5, 5}, Qt::ControlModifier); c->up({5, 200});
+        QVERIFY(guides(d.slide()).isEmpty());
+    }
+    void drawsPathsAndLines()
+    {
+        Desk d;
+        auto *e = d.editor(); auto *c = d.canvas(e);
+        e->setToolName("pen");
+        for (const QPointF &p : {QPointF(200, 200), QPointF(600, 200), QPointF(400, 500)}) click(c, p);
+        c->down(c->toView({200, 200}));
+        auto s = d.slide().elements().last();
+        QVERIFY(isPathClosed(s)); QCOMPARE(s.path().size(), 3); QVERIFY(s.frame() == ProRect(200, 200, 400, 300)); QCOMPARE(e->toolName(), "select");
+        e->setToolName("freehand");
+        c->down(c->toView({100, 800}));
+        for (int i = 1; i <= 40; ++i) c->moved(c->toView({100 + i * 20.0, 800 + std::sin(i / 5.0) * 100}));
+        c->up({});
+        s = d.slide().elements().last();
+        QVERIFY(!isPathClosed(s)); QVERIFY(s.path().size() > 3 && s.path().size() < 30); NEAR(s.frame().width, 800, 5);
+        e->insertLine(); e->commit();
+        const auto end = onSlide(e->elements().last(), 1, 0.5);
+        pull(c, end, {1500, 900});
+        s = d.slide().elements().last();
+        QVERIFY(isLine(s)); NEAR(distance(onSlide(s, s.path()[1].x, s.path()[1].y), {1500, 900}), 0, 1.5);
+    }
+    void editsPoints()
+    {
+        Desk d;
+        auto *e = d.editor(); auto *c = d.canvas(e);
+        e->insert({solidShape({400, 200, 400, 300})}, "a"); e->commit();
+        const QString id = e->elements().last().id();
+        e->setTool(SlideEditor::Tool::Points, id);
+        pull(c, {800, 200}, {1000, 100});
+        auto s = *element(d.slide(), id);
+        QCOMPARE(shape(s).kind, ProShape::Kind::Custom); QVERIFY(s.frame() == ProRect(400, 100, 600, 400)); NEAR(distance(onSlide(s, s.path()[0].x, s.path()[0].y), {400, 200}), 0, 0.5);
+        c->down(c->toView({400, 350}), 2); QCOMPARE(element(d.slide(), id)->path().size(), 5);
+        key(c, Qt::Key_Delete); QCOMPARE(element(d.slide(), id)->path().size(), 4);
+        c->down(c->toView({400, 500}), 2);
+        int curved = 0; for (const auto &p : element(d.slide(), id)->path()) curved += p.isCurved();
+        QCOMPARE(curved, 1);
+    }
+    void zoomKeepsThePointUnderThePointer()
+    {
+        Desk d;
+        auto *e = d.editor(); auto *c = d.canvas(e);
+        const QPointF v(700, 300), before = c->toSlide(v);
+        c->zoom(2, v); NEAR(distance(c->toSlide(v), before), 0, 0.01); QCOMPARE(e->zoom(), 2);
+        QVERIFY(commands::run(KeyShortcut("Ctrl+0"), e)); QVERIFY(c->fits()); QVERIFY(c->boundingRect().contains(c->slideRect()));
+        QVERIFY(commands::run(KeyShortcut("Ctrl+="), e)); QVERIFY(!c->fits());
+    }
+    void alignsDistributesAndOrders()
+    {
+        Desk d;
+        auto *e = d.editor();
+        d.doc->edit("x", [&](ProPresentation &p) { auto s = *p.cues[0].slide(); s.setElements({solidShape({0, 0, 100, 100}), solidShape({150, 300, 100, 100}), solidShape({900, 50, 100, 100})}); p.cues[0].setSlide(s); });
+        QStringList ids; for (const auto &x : e->elements()) ids.append(x.id());
+        e->selectAll(); e->distribute(true); e->commit(); QCOMPARE(e->elements()[1].frame().x, 450);
+        e->align(SlideEditor::Side::Bottom); e->commit(); for (const auto &x : e->elements()) QCOMPARE(x.frame().y, 300);
+        e->select({ids[0]}); e->align(SlideEditor::Side::CenterX); e->commit(); QCOMPARE(e->elements()[0].frame().x, 910);
+        const auto order = [&] { QStringList l; for (const auto &x : d.slide().elements()) l.append(x.id()); return l; };
+        e->arrange(SlideEditor::Order::Forward); QCOMPARE(order(), (QStringList{ids[1], ids[0], ids[2]}));
+        e->arrange(SlideEditor::Order::Front); QCOMPARE(order(), (QStringList{ids[1], ids[2], ids[0]}));
+        e->arrange(SlideEditor::Order::Back); QCOMPARE(order(), ids);
+        e->move(ids[0], ids[1]); QCOMPARE(order(), (QStringList{ids[1], ids[0], ids[2]}));
+        e->fillSlide(); QVERIFY(element(d.slide(), ids[0])->frame() == ProRect(0, 0, 1920, 1080));
+    }
+    void copiesObjectsBetweenSlides()
+    {
+        Desk d;
+        auto *e = d.editor();
+        e->select({e->elements()[0].id()});
+        QVERIFY(e->copy()); QCOMPARE(d.board->text(), "Morning light\nover the hills");
+        e->paste(); e->commit();
+        QCOMPARE(d.slide().elements().size(), 3); QCOMPARE(d.slide().elements()[2].frame().x, 180); QCOMPARE(d.slide().elements()[2].raw.string(66), "future element");
+        e->step(1); e->paste(); e->commit();
+        QCOMPARE(d.slide(1).elements()[2].frame().x, 160); QVERIFY(d.slide(1).elements()[2].id() != d.slide(0).elements()[2].id());
+        d.board.reset(new QMimeData); d.board->setText("From elsewhere\r\nsecond\r\n");
+        e->paste(); e->commit(); QCOMPARE(RichText::plain(d.slide(1).elements().last()), "From elsewhere\nsecond");
+        QImage i(300, 200, QImage::Format_RGB32); i.fill(Qt::red);
+        d.board.reset(new QMimeData); d.board->setImageData(i);
+        e->paste(); e->commit();
+        const auto m = d.slide(1).elements().last().fillMedia();
+        QVERIFY(m); QVERIFY(QFile::exists(m->url()->toLocalFile())); QCOMPARE(d.slide(1).elements().last().frame().width, 300);
+    }
+    void droppedPicturesComeToThePointer()
+    {
+        Desk d;
+        auto *e = d.editor(); auto *c = d.canvas(e);
+        const QString file = d.dir.filePath("picture.png");
+        QImage i(4000, 2000, QImage::Format_RGB32); i.fill(Qt::blue); QVERIFY(i.save(file));
+        QMimeData m; m.setUrls({QUrl::fromLocalFile(file)});
+        QVERIFY(c->drop(&m, c->toView({600, 500})));
+        const auto x = d.slide().elements().last();
+        QCOMPARE(x.name(), "picture"); QVERIFY(isAspectLocked(x)); NEAR(x.frame().width / x.frame().height, 2, 0.01); NEAR(x.frame().x + x.frame().width / 2, 600, 1); QCOMPARE(d.changes(), 1);
+        QSignalSpy notice(d.context.ui(), &UIRegistry::notice);
+        QVERIFY(files::write(d.dir.filePath("words.txt"), "x"));
+        m.setUrls({QUrl::fromLocalFile(d.dir.filePath("words.txt"))}); c->drop(&m, {500, 300});
+        QCOMPARE(d.changes(), 1); QCOMPARE(notice.size(), 1);
+    }
+    void slidesAreAddedCopiedAndDeleted()
+    {
+        Desk d;
+        auto *e = d.editor();
+        e->addSlide(); QCOMPARE(d.doc->content().cues.size(), 3);
+        QCOMPARE(e->slides()[1].id, e->slideID()); QCOMPARE(RichText::plain(e->elements()[0]), ""); QCOMPARE(e->elements().size(), 2); QCOMPARE(RichText::baseStyle(e->elements()[0]).character.size, 96);
+        e->show(d.doc->content().cues[0].id()); e->addSlide(true); QCOMPARE(RichText::plain(e->elements()[0]), "Morning light\nover the hills");
+        e->deleteSlide(); e->deleteSlide(); QCOMPARE(d.doc->content().cues.size(), 2);
+        d.doc->undo(); QCOMPARE(e->slides().size(), 3);
+        e->copySlide(e->slides()[0].id); e->pasteSlides(); QCOMPARE(e->slides().size(), 4); QCOMPARE(d.doc->content().cues.last().raw.string(88), "future cue");
+    }
+    void drawsWhatTheOutputShows()
+    {
+        Desk d;
+        auto *e = d.editor(); auto *c = d.canvas(e);
+        e->insertShape({ProShape::Kind::Star}, "Star"); e->commit();
+        const auto i = c->snapshot(1);
+        // The background of the slide, and the black around it.
+        QCOMPARE(QColor(i.pixel(c->toView({60, 60}).toPoint())).name(), ProColor(0.05, 0.10, 0.16).color().name());
+        QCOMPARE(QColor(i.pixel(30, 600)).lightness(), 0);
+    }
+};
+AMVON_TEST(CanvasTests)
+#include "CanvasTests.moc"

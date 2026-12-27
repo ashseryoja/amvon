@@ -13,7 +13,7 @@ struct TypingLayout {
     /// The object as it is drawn meanwhile: with its lines as they are typed.
     static ProElement open(const ProElement &e);
     /// Capitals the way the screen shows them, letter for letter, and room for list markers.
-    static RichText prepared(const RichText &t, ProElement::Capitalization all);
+    static RichText prepared(const RichText &t);
 };
 
 /// The words of one object being typed in place: text, caret, selection, history. The canvas draws them; keys and clicks come from `TypingItem`.
@@ -83,7 +83,7 @@ public:
     /// True when the stored words changed behind this session's back, for example by undo.
     bool isStale(const ProElement &e) const;
     /// Counts what the host was told by others, so that a step back can take its own last step away again.
-    void hostChanged() { ++news; }
+    void hostChanged() { if (!isSaving) ++news; }
 
     const TypingLayout &layout() const;
     /// The object as the slide has it now, for its place and size.

@@ -10,36 +10,49 @@ ProElement TypingLayout::open(const ProElement &e)
 {
     ProElement o = e;
     if (o.lineTransform() != ProElement::LineTransform::None) o.setLineTransform(ProElement::LineTransform::None);
+    // Capitals and fills are in the letters by now. Those of the whole object count for replaced words only.
+    auto a = o.raw.at({1, 13, 3});
+    if (a) for (const int n : {2, 14, 16, 17, 18}) if (a->has(n)) { a->remove(n); o.raw.edit({1, 13, 3}, [&](WireMessage &m) { m = *a; }); }
     return o;
 }
-RichText TypingLayout::prepared(const RichText &t, ProElement::Capitalization all)
+/// Capitals letter for letter: the caret has to find its place, so nothing gets longer here.
+static void capitalize(RichText &t, int from, int to, ProElement::Capitalization c)
 {
     using C = ProElement::Capitalization;
-    static const QSet<QString> minor{QStringLiteral("a"), QStringLiteral("an"), QStringLiteral("and"), QStringLiteral("as"), QStringLiteral("at"), QStringLiteral("but"), QStringLiteral("by"), QStringLiteral("for"), QStringLiteral("in"), QStringLiteral("nor"), QStringLiteral("of"), QStringLiteral("on"), QStringLiteral("or"), QStringLiteral("the"), QStringLiteral("to"), QStringLiteral("up")};
-    RichText out = t;
-    t.each(0, t.length(), [&](int from, int n, const TextStyle &s) {
-        const C c = all != C::None ? all : s.character.caps;
-        if (c == C::None) return;
-        bool isFirst = true;
-        for (int i = from; i < from + n; ++i) {
-            const QChar ch = t.text[i];
-            const auto isLetter = [&](int k) { return k >= from && k < t.length() && (t.text[k].isLetterOrNumber() || t.text[k].isMark() || t.text[k] == u'\'' || t.text[k] == u'’'); };
-            if (c == C::AllCaps || c == C::SmallCaps) {
-                const QChar up = ch.toUpper();
-                if (up == ch) continue;
-                out.text[i] = up;
-                if (c == C::SmallCaps) out.apply(i, 1, [](TextStyle &x) { x.character.size *= 0.78; });
-            } else if (isLetter(i) && !isLetter(i - 1)) {
-                int end = i;
-                while (isLetter(end)) ++end;
-                if (c == C::Start || isFirst || !minor.contains(t.text.mid(i, end - i).toLower())) out.text[i] = ch.toUpper();
-                isFirst = false;
-            }
+    if (c == C::AllCaps || c == C::SmallCaps) {
+        for (int i = from; i < to; ++i) if (const QChar up = t.text[i].toUpper(); up != t.text[i]) {
+            t.text[i] = up;
+            if (c == C::SmallCaps) t.apply(i, 1, [](TextStyle &x) { x.character.size *= 0.78; });
         }
-    });
-    // Markers of lists are drawn beside the words, not typed.
+        return;
+    }
+    static const QSet<QString> minor = [] { const auto w = QStringLiteral("a an and as at but by for in nor of on or the to up и а но в во на с со к о об от по за из у և ու").split(u' '); return QSet<QString>(w.begin(), w.end()); }();
+    const QString part = t.text.mid(from, to - from);
+    QTextBoundaryFinder f(QTextBoundaryFinder::Word, part);
+    bool isFirst = true;
+    for (qsizetype i = 0; i < part.size();) {
+        const bool isWord = f.boundaryReasons() & QTextBoundaryFinder::StartOfItem;
+        const auto next = f.toNextBoundary(), end = next < 0 ? part.size() : next;
+        if (isWord) { if (c == C::Start || isFirst || !minor.contains(part.mid(i, end - i).toLower())) t.text[from + i] = part[i].toTitleCase(); isFirst = false; }
+        if (next < 0) break;
+        i = next;
+    }
+}
+RichText TypingLayout::prepared(const RichText &t)
+{
+    using C = ProElement::Capitalization;
+    RichText out = t;
+    // Neighbours with the same capitals belong together: a word may have two colours.
+    int from = 0;
+    C now = C::None;
+    const auto end = [&](int to) { if (now != C::None && to > from) capitalize(out, from, to, now); from = to; };
+    t.each(0, t.length(), [&](int at, int, const TextStyle &s) { if (s.character.caps != now) { end(at); now = s.character.caps; } });
+    end(t.length());
     out.apply(0, out.length(), [](TextStyle &s) {
         s.character.caps = C::None;
+        // Gradients and cut-outs cannot be typed in, so the words show in a plain colour that can be read.
+        if (s.character.fill) { const auto &f = *s.character.fill; s.character.color = f.kind == TextFill::Kind::Gradient && !f.gradient.stops.isEmpty() ? f.gradient.stops.first().color : ProColor::white(); s.character.fill = std::nullopt; }
+        // Markers of lists are drawn beside the words, not typed.
         if (s.paragraph.list) { s.paragraph.list = std::nullopt; s.paragraph.firstIndent = s.paragraph.headIndent; }
     });
     return out;
@@ -52,8 +65,7 @@ static TextLayout laidOut(const ProElement &e, const RichText &t, const TextStyl
     const auto mode = o.textScaling();
     const bool fits = mode != ProElement::Scaling::None && mode != ProElement::Scaling::Container;
     const double k = fits ? TextLayout(o, &words).scale : 1;
-    const RichText p = TypingLayout::prepared(words, o.capitalization()).scaled(k);
-    if (o.capitalization() != ProElement::Capitalization::None) o.setCapitalization(ProElement::Capitalization::None);
+    const RichText p = TypingLayout::prepared(words).scaled(k);
     if (fits) o.setTextScaling(ProElement::Scaling::None);
     TextLayout l(o, &p);
     l.scale = k;
