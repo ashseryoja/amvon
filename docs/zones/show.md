@@ -1,0 +1,19 @@
+# Amvon: показ и библиотека
+
+## Background
+Amvon is the user's own native Mac app (Swift, SwiftUI/AppKit) with the capabilities of ProPresenter, reading and writing its `.pro` files. The foundation is on `main`; seven sessions each build one module at the same time in this one shared folder, and a coordinating session puts everything together. `CLAUDE.md` holds the binding rules, build commands and architecture; `SPEC.md` (Russian) is the full specification. The user speaks Russian: write to them in Russian. Name, look, icons and wording are our own; only capabilities and behaviour are reproduced. You may look at how things work in ProPresenter (bundle `com.renewedvision.propresenter`, installed here) with the background computer-use tools `app_*`: request access yourself, work in the background only, hold the app briefly and call `app_release` right after, because other sessions need it too. It is the user's real production program: observe only. Never switch Audience or Stage on, never trigger slides or media, never edit, create, move or delete their content or settings. If access is refused or busy, carry on from `SPEC.md`.
+
+## Task
+Build the `ShowUI` module in `Sources/ShowUI` with tests in `Tests/ShowUITests`. Read `CLAUDE.md`, then `SPEC.md` sections 1, 3, 4, 6 and 10, then `Sources/Core` and `Sources/Render`.
+
+Deliver, fully working:
+- Mode `show`: slide grid, list and text-only views of `documents.current`, with size control, group colour bands and names, slide labels, hot key badges, disabled slides, icons for a slide's media/macro/stage actions, the on-air slide outlined in red, and a warning on slides whose text overflows (`RichText.overflows`). Thumbnails optionally in the current Look's theme. Must stay smooth with 300 slides.
+- Triggering by click, Space/arrows, group hot keys, and type-a-number; next/previous across the playlist through `context.reachedEnd`. Use `CommandCenter.show(cue:in:position:)` so repeated groups in arrangements work. Trigger as announcement.
+- Editing the running order: multi-select, reorder by drag, copy/cut/paste/duplicate/delete, add slide, enable/disable, change group, label, hot key, per-slide transition, attach media by drop, add and remove actions (macro, clear, look, timer, prop, message, stage layout, stored in the `.pro` action fields of `SPEC.md` 10a so ProPresenter reads them), auto-advance per slide or for all with an optional loop. Check that `CommandCenter.show` really runs each action kind you can add; extend it additively where it does not.
+- Arrangements editor: create, rename, duplicate, delete, reorder and repeat groups.
+- Sidebar: libraries (own and external folders, live refresh when files change), playlists with folders, headers, presentations, media, placeholders, drag and drop and reordering; search over names and slide text (index in the background, Cmd-F); new/rename/duplicate/move/delete presentation, deletions go to the macOS Trash after confirmation.
+- `preview` slot: live output preview with `OutputPreview`, screen picker, and clear buttons per layer plus clear all with shortcuts F1 to F7.
+- General settings page: default slide size, group colours and keys, slide labels, thumbnail options. File and Presentation menus.
+- Show a clear message with Reload and Save a copy when `PresentationDocument.lastError` is set.
+
+Done means: `AMVON_ONLY=ShowUI scripts/sw build` and `AMVON_ONLY=ShowUI scripts/sw test` pass, tests cover running order, arrangements, clipboard, search and action round trips through encoded files, you looked at snapshots of every view with a neutral sample workspace and fixed what looked wrong, and your files are committed on `main` the way `CLAUDE.md` describes for a shared folder. Finish with a short report: what works, what does not, any changes outside your module.

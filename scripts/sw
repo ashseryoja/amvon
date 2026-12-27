@@ -2,10 +2,13 @@
 # Swift with this project's settings:  scripts/sw build | scripts/sw test --filter CoreTests | scripts/sw run Amvon …
 # - Uses the macOS 26.5 SDK: the 27.0 one needs macro plugins that ship only with full Xcode.
 # - At most two builds run at once on this Mac, whichever worktree they belong to; others wait.
-# - Prints short, colourless diagnostics. Full output: .build/last.log
+# - AMVON_ONLY=<Module> builds the app with one feature module, in its own folder: .build-only/<Module>
+# - Prints short, colourless diagnostics. Full output: last.log in the build folder
 sdk=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk
 [ -d $sdk ] && export SDKROOT=$sdk
-cd ${0:A:h:h} && mkdir -p .build
+cd ${0:A:h:h}
+out=.build; [ -n "$AMVON_ONLY" ] && out=.build-only/${AMVON_ONLY//,/+}
+mkdir -p $out
 if [ -z "$AMVON_SLOT" ]; then
   slots=${TMPDIR:-/tmp}/amvon-build; mkdir -p $slots
   while true; do for n in 1 2; do
@@ -14,6 +17,6 @@ if [ -z "$AMVON_SLOT" ]; then
   done; sleep 1; done
 fi
 cmd=$1; shift
-swift $cmd -j 4 -Xswiftc -plugin-path -Xswiftc /Library/Developer/CommandLineTools/usr/lib/swift/host/plugins/testing "$@" > .build/last.log 2>&1; r=$?
-sed 's/\x1b\[[0-9;]*m//g' .build/last.log | grep -E "^/.*(error|warning):|^macro expansion .*error|^error: |Build complete|✘|✔ Test run|Fatal|crash" | grep -v "ld: warning: search path" | sort -u | head -${AMVON_LINES:-40}
+swift $cmd -j 4 --scratch-path $out -Xswiftc -plugin-path -Xswiftc /Library/Developer/CommandLineTools/usr/lib/swift/host/plugins/testing "$@" > $out/last.log 2>&1; r=$?
+sed 's/\x1b\[[0-9;]*m//g' $out/last.log | grep -E "^/.*(error|warning):|^macro expansion .*error|^error: |Build complete|✘|✔ Test run|Fatal|crash" | grep -v "ld: warning: search path" | sort -u | head -${AMVON_LINES:-40}
 exit $r

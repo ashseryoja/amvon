@@ -10,10 +10,12 @@ Native Mac app for running slides, lyrics and media live. Same capabilities and 
 - No network calls the user did not start. No accounts, telemetry or keys.
 
 ## Building
-- `scripts/sw build`, `scripts/sw test --filter <Module>Tests`, `scripts/sw run Amvon`. Always use this script: it picks the SDK and limits parallel builds across worktrees. Full log: `.build/last.log`.
+- Working on one module, always set `AMVON_ONLY`: `AMVON_ONLY=ShowUI scripts/sw build`, `AMVON_ONLY=ShowUI scripts/sw test --filter ShowUITests`. It builds the app with your module alone in `.build-only/ShowUI`, so other sessions' unfinished work cannot break yours. The app is then `.build-only/ShowUI/debug/Amvon`, the full log `.build-only/ShowUI/last.log`.
+- Without `AMVON_ONLY` the script builds everything in `.build`: only the coordinating session does this.
+- Always use this script: it picks the SDK and lets two builds run at a time on this Mac.
 - Full Xcode is not installed: no xcodebuild, no Metal shader compiler (use Core Image / Core Animation), no XCTest (use Swift Testing).
 - Look at your interface without touching the user's screen:
-  `AMVON_WORKSPACE=<temp folder> .build/debug/Amvon --mode show --window <id> --snapshot out.png`, then read the PNG. Never use the real workspace while developing. Video layers do not appear in snapshots.
+  `AMVON_WORKSPACE=<temp folder> .build-only/<Module>/debug/Amvon --mode show --window <id> --snapshot out.png`, then read the PNG. Never use the real workspace while developing. Video layers do not appear in snapshots.
 
 ## Architecture
 - `ProFormat` file format · `Core` models, `Workspace` stores, `PresentationDocument`, `LiveState`, `CommandCenter`, `UIRegistry` · `Render` drawing, theming, `OutputView` · `Amvon` app shell.
@@ -32,6 +34,12 @@ Native Mac app for running slides, lyrics and media live. Same capabilities and 
 | Interchange | import/export, ProPresenter library import, Bible, media relink, backups |
 
 - Stay inside your module, its tests, and what the table gives you. If you need something in `ProFormat`, `Core`, `Render` or the shell, first try an extension in your own module; otherwise make the smallest additive change and name it in your report. Never rename or change existing signatures there.
+
+## Several sessions share this folder
+- Edit only files your area owns. Before touching a shared file (`ProFormat`, `Core`, `Render`, `Amvon`, `Package.swift`, `CLAUDE.md`, `SPEC.md`) read it again right then: someone may have changed it. Make one small additive edit with the Edit tool, build at once, and commit it separately.
+- If a shared file breaks because of someone else's edit in progress, wait a minute and build again before fixing it yourself.
+- Commit often, naming your own paths: `git add <paths> && git commit -m "…" -- <paths>`. Never `git add -A`, `stash`, `checkout`, `reset`, `restore`, `clean`, `rebase`, `push` or switch branches: these would touch other sessions' work. If the index is locked, retry.
+- Put temporary files outside the repo.
 
 ## Interface
 Dark, calm, dense enough for live use: `Palette` colours in the shell, teal accent, red only for what is on air. Every action reachable by keyboard or menu, tooltips and accessibility labels on icon buttons, empty states that say what to do next. English wording, sentence case.

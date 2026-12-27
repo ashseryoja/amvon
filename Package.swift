@@ -1,8 +1,12 @@
 // swift-tools-version:6.0
+import Foundation
 import PackageDescription
 
 // One module per area of responsibility. Feature modules depend on Core and Render, never on each other.
-let features = ["ShowUI", "EditorUI", "Screens", "MediaAudio", "LiveTools", "Automation", "Interchange"]
+let all = ["ShowUI", "EditorUI", "Screens", "MediaAudio", "LiveTools", "Automation", "Interchange"]
+// AMVON_ONLY=ShowUI builds the app with that module alone, so unfinished work elsewhere cannot break it.
+let only = ProcessInfo.processInfo.environment["AMVON_ONLY"]?.split(separator: ",").map(String.init)
+let features = all.filter { only?.contains($0) ?? true }
 
 let package = Package(
     name: "Amvon",

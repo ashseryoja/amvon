@@ -3,13 +3,27 @@ import SwiftUI
 import Combine
 import Core
 import Render
+#if canImport(ShowUI)
 import ShowUI
+#endif
+#if canImport(EditorUI)
 import EditorUI
+#endif
+#if canImport(Screens)
 import Screens
+#endif
+#if canImport(MediaAudio)
 import MediaAudio
+#endif
+#if canImport(LiveTools)
 import LiveTools
+#endif
+#if canImport(Automation)
 import Automation
+#endif
+#if canImport(Interchange)
 import Interchange
+#endif
 
 // Options for development and tests:
 //   AMVON_WORKSPACE=<folder>   use another workspace instead of the user's
@@ -20,7 +34,31 @@ func option(_ n: String) -> String? { arguments.firstIndex(of: n).flatMap { argu
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
     let context = AppContext(workspace: ProcessInfo.processInfo.environment["AMVON_WORKSPACE"].map { Workspace(root: URL(fileURLWithPath: $0)) } ?? Workspace())
-    let modules: [any FeatureModule] = [ShowUIModule(), EditorUIModule(), ScreensModule(), MediaAudioModule(), LiveToolsModule(), AutomationModule(), InterchangeModule()]
+    let modules: [any FeatureModule] = {
+        var m: [any FeatureModule] = []
+        #if canImport(ShowUI)
+        m.append(ShowUIModule())
+        #endif
+        #if canImport(EditorUI)
+        m.append(EditorUIModule())
+        #endif
+        #if canImport(Screens)
+        m.append(ScreensModule())
+        #endif
+        #if canImport(MediaAudio)
+        m.append(MediaAudioModule())
+        #endif
+        #if canImport(LiveTools)
+        m.append(LiveToolsModule())
+        #endif
+        #if canImport(Automation)
+        m.append(AutomationModule())
+        #endif
+        #if canImport(Interchange)
+        m.append(InterchangeModule())
+        #endif
+        return m
+    }()
     var windows: [String: NSWindow] = [:]
     var bag: Set<AnyCancellable> = []
 
