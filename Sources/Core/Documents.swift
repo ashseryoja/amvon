@@ -29,6 +29,18 @@ public enum DocumentError: LocalizedError {
         diskData = try Data(contentsOf: url)
         content = try ProPresentation(data: diskData)
     }
+    /// Arrangement to follow instead of the one saved in the file, for example the one a playlist item asks for. An empty string means group order.
+    @Published public var arrangement: String?
+    /// Slides in the running order in use. `live.slide.index` and `CommandCenter.show(position:)` count in this list.
+    public func sequence() -> [(group: ProGroup, cue: ProCue)] { content.sequence(arrangement: arrangement) }
+    /// True while an edit waits to be saved or could not be saved.
+    public var hasUnsavedChanges: Bool { pending != nil || lastError != nil }
+    /// Takes over a change made by another program. With unsaved edits it does nothing: saving then reports the conflict.
+    public func pickUpOutsideChange() throws {
+        guard !hasUnsavedChanges, let now = try? Data(contentsOf: url), now != diskData else { return }
+        try reloadFromDisk()
+    }
+    fileprivate func discard() { pending?.cancel(); pending = nil }
     /// The only way to change a document: records undo and schedules a save.
     public func edit(_ name: String, _ change: (inout ProPresentation) -> Void) {
         var next = content
@@ -64,6 +76,7 @@ public enum DocumentError: LocalizedError {
     }
     public func reloadFromDisk() throws {
         let data = try Data(contentsOf: url)
+        pending?.cancel(); pending = nil
         content = try ProPresentation(data: data); diskData = data; undo.removeAllActions(); lastError = nil
     }
 }
@@ -89,5 +102,13 @@ public enum DocumentError: LocalizedError {
         try ProPresentation(name: url.deletingPathExtension().lastPathComponent).encoded().write(to: url, options: .withoutOverwriting)
         return try document(url)
     }
+    /// Forgets a presentation whose file was moved or deleted. Unsaved edits are dropped, so save first if they matter.
+    public func close(_ url: URL) {
+        guard let d = open.removeValue(forKey: url.standardizedFileURL) else { return }
+        d.discard()
+        if current === d { current = nil }
+    }
+    /// The presentation if it is open already, without opening it.
+    public func opened(_ url: URL) -> PresentationDocument? { open[url.standardizedFileURL] }
     public func saveAll() { open.values.forEach { $0.saveNow() } }
 }

@@ -89,23 +89,17 @@ public struct LiveMedia: Equatable { public var item: MediaItem; public var stam
     }
     /// Puts a slide on air and runs its other actions. `position` picks one occurrence when an arrangement repeats a group.
     @discardableResult public func show(cue id: String, in doc: PresentationDocument, position: Int? = nil, asAnnouncement: Bool = false) -> Bool {
-        let seq = doc.content.sequence()
+        let seq = doc.sequence()
         guard let i = position.flatMap({ seq.indices.contains($0) && seq[$0].cue.id == id ? $0 : nil }) ?? seq.firstIndex(where: { $0.cue.id == id }) else { return false }
         let cue = seq[i].cue
         guard cue.isEnabled else { return false }
-        // Macros first, so a slide's own action of the same kind wins.
-        for a in cue.actions where a.isEnabled { if let m = a.macro, a.kind == .macro { run(.macro(id: m.id, name: m.name)) } }
-        for a in cue.actions where a.isEnabled {
-            if let m = a.media, let item = context.mediaItem(m) { run(item.kind == .audio ? .audio(item) : .media(item)) }
-            if a.kind == .stage {
-                for s in a.stageAssignments {
-                    if let screen = context.workspace.screens.items.first(where: { $0.isStage && $0.name == s.screenName }), let layout = context.workspace.stageLayouts.items.first(where: { $0.name == s.layoutName }) {
-                        run(.stageLayout(screen: screen.id, layout: layout.id))
-                    }
-                }
-            }
-        }
-        if let slide = cue.slide {
+        // Macros first, so a slide's own action of the same kind wins. Clears next, so they do not undo what the slide starts.
+        let actions = cue.actions.filter(\.isEnabled)
+        func rank(_ a: ProAction) -> Int { switch a.kind { case .macro: 0; case .clear, .clearGroup: 1; default: 2 } }
+        for r in 0...2 { for a in actions where rank(a) == r { a.commands(in: context).forEach { run($0) } } }
+        if var slide = cue.slide {
+            // A slide without its own transition uses the presentation's.
+            if slide.raw.at(5, 3)?.bool(2) != true, let t = doc.content.raw.message(18), t.message(3)?.bool(2) == true { slide.raw.set(5, message: t) }
             let next = seq[(i + 1)...].first { $0.cue.isEnabled }?.cue.slide
             let l = LiveSlide(document: doc.url, cueID: cue.id, slide: slide, groupName: seq[i].group.name, index: i, total: seq.count, next: next)
             if asAnnouncement { context.live.announcement = l } else { context.live.slide = l }
@@ -115,7 +109,7 @@ public struct LiveMedia: Equatable { public var item: MediaItem; public var stam
     }
     private func step(_ d: Int) -> Bool {
         guard let doc = context.live.slide?.document.flatMap({ try? context.documents.document($0) }) ?? context.documents.current else { return false }
-        let seq = doc.content.sequence()
+        let seq = doc.sequence()
         var i = context.live.slide?.document == doc.url ? context.live.slide!.index + d : (d > 0 ? 0 : seq.count - 1)
         while seq.indices.contains(i), !seq[i].cue.isEnabled { i += d }
         guard seq.indices.contains(i) else { context.reachedEnd.send(d); return false }
