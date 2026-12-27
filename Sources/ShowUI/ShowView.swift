@@ -140,7 +140,7 @@ struct SlideBoard: View {
             }
             .onReceive(model.reveal) { id in withAnimation(still ? nil : DS.Motion.base) { proxy.scrollTo(id) } }
             .onAppear { if let id = model.currentID ?? model.selection.first { proxy.scrollTo(id, anchor: .center) } }
-            .contextMenu { Button("Add slide") { model.addSlide() }; Button("Paste") { model.paste() }.disabled(!model.canPaste()); Button("Select all") { model.selectAll() } }
+            .contextMenu { Button("Add slide") { model.addSlide() }; PasteButton("Paste") { model.paste() }; Button("Select all") { model.selectAll() } }
             // Nothing reaches a slide's drop area below the last row, so the board takes it to the end.
             .onDrop(of: [DropTypes.slides], isTargeted: nil) { _ in
                 guard let last = model.entries.last, !model.dragged.isEmpty else { return false }

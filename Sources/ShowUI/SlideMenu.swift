@@ -18,7 +18,7 @@ struct SlideMenu: View {
             Button("Add slide after") { model.addSlide(after: id) }
             Button("Cut") { model.cut(ids) }
             Button("Copy") { model.copy(ids) }
-            Button("Paste after") { model.paste(after: id) }.disabled(!model.canPaste())
+            PasteButton("Paste after") { model.paste(after: id) }
             Button(many ? "Duplicate slides" : "Duplicate slide") { model.duplicate(ids) }
             Button(many ? "Delete slides" : "Delete slide", role: .destructive) { model.delete(ids) }
             Button(infos.contains(where: \.isEnabled) ? "Disable" : "Enable") { model.toggleEnabled(ids) }
@@ -127,4 +127,10 @@ struct ClearTarget {
         .init(layer: .timers, title: "Timers", symbol: "timer", key: 5), .init(layer: .announcements, title: "Announcements", symbol: "megaphone", key: 6), .init(layer: .audio, title: "Audio", symbol: "speaker.wave.2", key: 7),
         .init(layer: .videoInput, title: "Video input", symbol: "video", key: nil),
     ]
+}
+/// Looks at the pasteboard when its menu opens. Asked in the menu itself, the question would come up every time the list behind it is drawn.
+struct PasteButton: View {
+    let title: String, action: () -> Void
+    init(_ title: String, action: @escaping () -> Void) { self.title = title; self.action = action }
+    var body: some View { Button(title, action: action).disabled(!SlideClip.isOn()) }
 }

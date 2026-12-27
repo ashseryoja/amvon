@@ -199,7 +199,7 @@ struct PresentationMenu: View {
         if urls.count == 1 { Button("Open") { library.open(urls[0]) }; Button("Rename…") { library.rename(urls[0]) } }
         LayerChoice(library: library, urls: urls)
         Divider()
-        if urls.count == 1 { Button("Paste slides at the end") { if library.open(urls[0]) { library.show.pasteAtEnd() } }.disabled(!SlideClip.isOn()) }
+        if urls.count == 1 { PasteButton("Paste slides at the end") { if library.open(urls[0]) { library.show.pasteAtEnd() } } }
         Button("Duplicate") { library.duplicate(urls) }
         Menu("Move to library") { ForEach(library.libraries.filter { l in !urls.allSatisfy { $0.deletingLastPathComponent().standardizedFileURL == l.url.standardizedFileURL } }) { l in Button(l.name) { library.move(urls, to: l) } } }
         Menu("Add to playlist") { if library.playlists.isEmpty { Text("No playlists yet") }; ForEach(library.playlists) { p in Button(p.name) { library.insert(urls, in: p.id) } } }
@@ -255,7 +255,7 @@ private struct PlaylistRows: View {
         let ids: Set<UUID> = library.picked.contains(i.id.uuidString) ? Set(library.picked.compactMap(UUID.init)) : [i.id]
         Button("Rename…") { library.renameItem(i, in: list.id) }
         if case .presentation(let path, _) = i.content {
-            Button("Paste slides at the end") { library.open(i, in: list.id); if show.document?.url.standardizedFileURL == URL(fileURLWithPath: path).standardizedFileURL { show.pasteAtEnd() } }.disabled(!SlideClip.isOn())
+            PasteButton("Paste slides at the end") { library.open(i, in: list.id); if show.document?.url.standardizedFileURL == URL(fileURLWithPath: path).standardizedFileURL { show.pasteAtEnd() } }
             Button("Show in Finder") { library.reveal([URL(fileURLWithPath: path)]) }
             LayerChoice(library: library, urls: list.items.compactMap { if ids.contains($0.id), case .presentation(let p, _) = $0.content, FileManager.default.fileExists(atPath: p) { URL(fileURLWithPath: p) } else { nil } })
             Divider()
