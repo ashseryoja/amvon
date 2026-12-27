@@ -236,7 +236,8 @@ void OutputSurface::arrange()
     // An offset of 0.1 moves a corner by a tenth of the picture.
     const QTransform pin = t.cornersEnabled ? geometry::cornerPin(t.corners, box.size()) : QTransform();
     const Correction c(t, now.blend);
-    const int delay = qBound(0, t.delayFrames, 60);
+    // Signals are held back by the thread that sends them, together with their sound.
+    const int delay = now.place.kind == OutputPlan::Place::Kind::NDI ? 0 : qBound(0, t.delayFrames, 60);
     if (!pin.isIdentity() || !c.isNothing() || delay > 0) {
         if (!finish) finish = new FinishItem(crop, this);
         finish->setPosition(box.topLeft());

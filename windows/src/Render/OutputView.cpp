@@ -396,7 +396,7 @@ struct OutputView::Private {
             audience->look = look;
             at = place(s ? s->size : ProSize()); color = (s ? s->background : ProColor::black()).color();
             audience->setPosition(at.topLeft());
-            if (isNew) audience->resize(at.size(), ratio());
+            if (isNew || audience->size() != at.size()) audience->resize(at.size(), ratio()); // the screen got other proportions
             audience->refresh(now, animated && !isNew);
         }
         ground->setPosition(at.topLeft()); ground->setSize(at.size());

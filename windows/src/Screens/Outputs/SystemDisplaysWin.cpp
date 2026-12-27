@@ -76,10 +76,10 @@ void CALLBACK otherInFront(HWINEVENTHOOK, DWORD, HWND h, LONG, LONG, DWORD, DWOR
 ITaskbarList2 *taskbar()
 {
     static ITaskbarList2 *t = [] {
-        ITaskbarList2 *t = nullptr;
-        if (FAILED(CoCreateInstance(CLSID_TaskbarList, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&t)))) return static_cast<ITaskbarList2 *>(nullptr);
-        if (FAILED(t->HrInit())) { t->Release(); t = nullptr; }
-        return t;
+        ITaskbarList2 *bar = nullptr;
+        if (FAILED(CoCreateInstance(CLSID_TaskbarList, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&bar)))) return static_cast<ITaskbarList2 *>(nullptr);
+        if (FAILED(bar->HrInit())) { bar->Release(); bar = nullptr; }
+        return bar;
     }();
     return t;
 }

@@ -154,6 +154,17 @@ private slots:
         const auto left = geometry::shaped(QRect(100, 100, 976, 700), frame, 16.0 / 9, true, true, true, {160, 90}); QCOMPARE(left.right(), QRect(100, 100, 976, 700).right()); QCOMPARE(left.bottom(), QRect(100, 100, 976, 700).bottom());
         QCOMPARE(geometry::shaped(QRect(0, 0, 40, 40), frame, 16.0 / 9, false, false, false, {160, 90}).size(), QSize(160 + 16, 90 + 39));
     }
+    void aScreenMayGetOtherProportions()
+    {
+        Place p; const auto size = [&](const ProSize &v) { p.ws.screens.edit([v](auto &l) { l[0].size = v; }); };
+        size({720, 576}); auto slide = makeSlide({colorBox({0, 0, 720, 576}, red)}); slide.setSize({720, 576});
+        p.live.setSlideTransition({Transition::Kind::Cut, 0}); LiveSlide l; l.cueID = QStringLiteral("a"); l.slide = slide; p.live.setSlide(l);
+        FrameRenderer f({144, 108}); OutputPlan::Item i; i.key = {p.screen(), 0}; i.size = {720, 576};
+        std::unique_ptr<OutputSurface> o(new OutputSurface(i, f.root())); o->refresh();
+        // 5 : 4 in 4 : 3, bars at the sides
+        auto image = f.image(steadySeconds()); QCOMPARE(image.pixelColor(12, 2), QColor(Qt::red)); QCOMPARE(image.pixelColor(12, 105), QColor(Qt::red)); QCOMPARE(image.pixelColor(2, 50), QColor(Qt::black));
+        size({1920, 1080}); i.size = {1920, 1080}; o->setItem(i); o->refresh(); image = f.image(steadySeconds()); QCOMPARE(image.pixelColor(72, 5), QColor(Qt::black)); QCOMPARE(image.pixelColor(72, 50), QColor(Qt::red)); QCOMPARE(image.pixelColor(12, 50), QColor(Qt::black));
+    }
 };
 AMVON_TEST(OutputTests)
 #include "OutputTests.moc"

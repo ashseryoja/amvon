@@ -14,6 +14,8 @@ struct SignalState {
     State state = State::Starting;
     QString name;
     int receivers = 0;
+    /// A mixer that receives it says it is on its program, or prepared to go there.
+    bool isOnProgram = false, isOnPreview = false;
     bool operator==(const SignalState &) const = default;
 };
 /// One output that is on. It goes off when this is deleted. The controller only knows this much, so tests can stand in for real windows.

@@ -162,7 +162,7 @@ void OutputController::turnEverythingOff()
     context->live()->setAudienceEnabled(false); context->live()->setStageEnabled(false);
     apply();
 }
-void OutputController::finish() { windows.clear(); if (presenter) presenter->label({}); awake.reset(); }
+void OutputController::finish() { windows.clear(); if (presenter) presenter->label({}); presenter.reset(); awake.reset(); }
 bool OutputController::handle(const QKeyEvent &e)
 {
     if (e.key() == Qt::Key_Escape) { turnEverythingOff(); return true; }

@@ -149,7 +149,13 @@ struct SystemPresenter::Private {
     std::vector<std::unique_ptr<QQuickWindow>> labels;
 };
 SystemPresenter::SystemPresenter() : d(std::make_unique<Private>()) {}
-SystemPresenter::~SystemPresenter() = default;
+SystemPresenter::~SystemPresenter()
+{
+#if __has_include("Screens/NDI/SignalOutput.h")
+    // Receivers hear at once that the signals are gone.
+    SignalSender::waitForAll(1000);
+#endif
+}
 std::unique_ptr<ShownOutput> SystemPresenter::present(const OutputPlan::Item &i, bool takesKeys, const OutputEvents &e)
 {
 #if __has_include("Screens/NDI/SignalOutput.h")
