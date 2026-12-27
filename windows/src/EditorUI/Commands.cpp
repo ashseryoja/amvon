@@ -165,10 +165,16 @@ EditorFocus::EditorFocus(AppContext *c, QObject *parent) : QObject(parent), cont
     one = this;
     connect(qGuiApp, &QGuiApplication::focusWindowChanged, this, &EditorFocus::update);
     // Keys belong to the canvas first while it has them.
-    c->ui()->keysFirst = [](const KeyShortcut &s, bool) {
+    c->ui()->keysFirst = [this](const KeyShortcut &s, bool typing) {
         const auto *w = qobject_cast<QQuickWindow *>(QGuiApplication::focusWindow());
         auto *surface = w ? qobject_cast<SlideSurface *>(w->activeFocusItem()) : nullptr;
-        return surface && surface->takesCommands() && surface->editor() && commands::run(s, surface->editor());
+        // A window with a theme or a prop has an undo of its own: the keys never reach the open presentation from there.
+        if (!typing && !surface && w) for (auto *x : std::as_const(all)) if (x->window() == w && x->editor() && !x->editor()->host->document()) {
+            static const KeyShortcut undo("Ctrl+Z"), redo("Ctrl+Y"), again("Ctrl+Shift+Z");
+            if (s.matches(undo)) { x->editor()->undo(); return true; }
+            if (s.matches(redo) || s.matches(again)) { x->editor()->redo(); return true; }
+        }
+        return surface && surface->take(s);
     };
 }
 EditorFocus::~EditorFocus() { if (one == this) one = nullptr; if (context->ui()) context->ui()->keysFirst = {}; }

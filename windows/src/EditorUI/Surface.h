@@ -39,6 +39,8 @@ public:
     void setEditor(SlideEditor *v);
     /// Whether shortcuts of the editor work here.
     virtual bool takesCommands() const { return false; }
+    /// A shortcut of the program that means something of its own here. True when it was used up.
+    virtual bool take(const KeyShortcut &) { return false; }
 
     // Place
     double scale() const { return k; }
@@ -109,6 +111,8 @@ protected:
     QPointF corner;
     /// Clicks in quick succession, counted here because Qt knows only two.
     int countClicks(const QPointF &v, ulong time);
+    /// The second press of two comes once as a press and then again as a double click.
+    bool isSamePress(ulong time) const { return clicks > 0 && time == lastTime; }
     bool isSelecting = false;
 private:
     struct Key { ProSlide slide; QString without; QRectF region; QSizeF full; double density = 0; bool operator==(const Key &) const = default; };

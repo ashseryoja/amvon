@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import Amvon.Design
+import Amvon.Render
 
 /// Words of the selected objects. Letters selected while typing change alone, otherwise whole boxes do.
 ColumnLayout {
@@ -31,7 +32,7 @@ ColumnLayout {
         CapitalsChoice { sheet: root.sheet }
         // Letters chosen while typing have a size of their own; the rest is about the whole box.
         NumberField { visible: root.now.isPart === true; sheet: root.sheet; key: "letterSize"; caption: "Size"; label: "Size of the chosen letters"; from: 1; to: 2000 }
-        TextSize { visible: root.now.isPart !== true; sheet: root.sheet }
+        TextFitFields { visible: root.now.isPart !== true; Layout.fillWidth: true; fit: root.now.fit; onTaken: c => root.sheet.set("fit", c) }
         Check { visible: root.now.isPart !== true && !!root.now.fit && root.now.fit.known === true && root.now.fit.fills === false; sheet: root.sheet; key: "grows"; text: "Box grows with the text" }
     }
     PropertyGroup {

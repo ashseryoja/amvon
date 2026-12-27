@@ -17,6 +17,7 @@ TextBox {
     Accessible.name: label
     onValueChanged: text = value
     Component.onCompleted: text = value
+    Keys.onPressed: e => { if (sheet && text === value && sheet.history(e.key, e.modifiers, e.nativeScanCode)) e.accepted = true }
     onEditingFinished: if (text !== value) changed(text)
     Tip { text: root.label; shown: root.hovered && !root.activeFocus }
 }

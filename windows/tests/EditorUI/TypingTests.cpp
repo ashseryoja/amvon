@@ -205,6 +205,10 @@ private slots:
             const auto idle = c->snapshot(1);
             e->beginTyping(e->elements()[0].id());
             const auto typing = c->snapshot(1);
+            // Every line at the same place, to a tenth of a point of the slide.
+            const auto asDrawn = TextLayout(d.slide().elements()[0]).lines(), asTyped = e->typing()->layout().layout.lines();
+            QCOMPARE(asTyped.size(), asDrawn.size());
+            for (int i = 0; i < asDrawn.size(); ++i) { NEAR(asTyped[i].rect.left(), asDrawn[i].rect.left(), 0.1); NEAR(asTyped[i].rect.right(), asDrawn[i].rect.right(), 0.1); NEAR(asTyped[i].baseline, asDrawn[i].baseline, 0.1); }
             if (const auto dir = qEnvironmentVariable("AMVON_PICTURES"); !dir.isEmpty()) { idle.save(dir + QStringLiteral("/idle-%1.png").arg(variant)); typing.save(dir + QStringLiteral("/typing-%1.png").arg(variant)); }
             int far = 0;
             const QRect r = c->slideRect().toRect().adjusted(4, 4, -4, -4);

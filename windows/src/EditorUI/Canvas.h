@@ -1,4 +1,5 @@
 #pragma once
+#include "Commands.h"
 #include "Surface.h"
 #include <variant>
 
@@ -51,6 +52,7 @@ public:
     void setOptions(CanvasOptions *o);
     CanvasOptions *options() const { return o; }
     bool takesCommands() const override { return true; }
+    bool take(const KeyShortcut &s) override { return e && commands::run(s, e); }
 
     /// 0 fits the slide into the view.
     void zoom(double to, std::optional<QPointF> around = std::nullopt);
@@ -78,7 +80,7 @@ protected:
     void mousePressEvent(QMouseEvent *event) override;
     void mouseMoveEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
-    void mouseDoubleClickEvent(QMouseEvent *event) override { mousePressEvent(event); }
+    void mouseDoubleClickEvent(QMouseEvent *event) override { if (isSamePress(ulong(event->timestamp()))) event->accept(); else mousePressEvent(event); }
     void mouseUngrabEvent() override;
     void hoverMoveEvent(QHoverEvent *event) override;
     void wheelEvent(QWheelEvent *event) override;

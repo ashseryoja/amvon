@@ -41,6 +41,9 @@ public:
 signals:
     void editorChanged();
     void tabChanged();
+protected:
+    void undo() override { if (e) e->undo(); }
+    void redo() override { if (e) e->redo(); }
 private:
     void settle();
     void update();

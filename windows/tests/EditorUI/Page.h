@@ -79,7 +79,7 @@ struct Page {
         mouse(QEvent::MouseButtonPress, from, Qt::LeftButton, m);
         for (int i = 1; i <= 5; ++i) { mouse(QEvent::MouseMove, from + by * i / 5.0, Qt::LeftButton, m); draw(); }
         mouse(QEvent::MouseButtonRelease, from + by, Qt::LeftButton, m);
-        settle();
+        settle(); QTest::qWait(60); settle(); // the step is written down a moment after the button is let go
     }
     void key(int k, Qt::KeyboardModifiers m = {}, const QString &text = {})
     {

@@ -34,7 +34,7 @@ Item {
                     Choice { visible: style.names.length > 1; label: "Text boxes"; value: style.box; options: [["", "Every text box"]].concat(style.names.map(n => [n, n])); onPicked: v => style.box = v }
                     FontPicker { sheet: style }
                     FaceChoice { sheet: style }
-                    TextSize { sheet: style }
+                    TextFitFields { Layout.fillWidth: true; fit: root.now.fit; onTaken: c => style.set("fit", c) }
                     RowLayout {
                         spacing: DS.space.s
                         ColorDot { label: "Text colour"; sheet: style; key: "letterColor" }

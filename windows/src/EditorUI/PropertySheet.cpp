@@ -1,4 +1,5 @@
 #include "PropertySheet.h"
+#include <QKeyEvent>
 #include <QSettings>
 
 namespace amvon::editor {
@@ -11,6 +12,13 @@ void PropertySheet::add(const QString &page, const QString &key, Get get, Set se
     values->insert(key, QVariant());
 }
 void PropertySheet::set(const QString &key, const QVariant &value) { if (const auto i = rows.constFind(key); i != rows.constEnd() && i->set) { const auto f = i->set; f(value); } }
+bool PropertySheet::history(int key, int modifiers, int scan)
+{
+    static const KeyShortcut back("Ctrl+Z"), on("Ctrl+Y"), again("Ctrl+Shift+Z");
+    const KeyShortcut k(QKeyEvent(QEvent::KeyPress, key, Qt::KeyboardModifiers(modifiers), quint32(scan), 0, 0));
+    if (k.matches(back)) undo(); else if (k.matches(on) || k.matches(again)) redo(); else return false;
+    return true;
+}
 QVariant PropertySheet::value(const QString &key) const { const auto i = rows.constFind(key); return i != rows.constEnd() && i->get ? i->get() : QVariant(); }
 void PropertySheet::refreshSoon()
 {

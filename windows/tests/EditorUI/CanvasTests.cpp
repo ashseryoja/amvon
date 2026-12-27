@@ -188,7 +188,8 @@ private slots:
         Desk d;
         auto *e = d.editor(); auto *c = d.canvas(e);
         const QPointF v(700, 300), before = c->toSlide(v);
-        c->zoom(2, v); NEAR(distance(c->toSlide(v), before), 0, 0.01); QCOMPARE(e->zoom(), 2);
+        c->zoom(2, v); NEAR(distance(c->toSlide(v), before) * 2, 0, 0.75); // the slide lies on whole pixels
+        QCOMPARE(e->zoom(), 2);
         QVERIFY(commands::run(KeyShortcut("Ctrl+0"), e)); QVERIFY(c->fits()); QVERIFY(c->boundingRect().contains(c->slideRect()));
         QVERIFY(commands::run(KeyShortcut("Ctrl+="), e)); QVERIFY(!c->fits());
     }

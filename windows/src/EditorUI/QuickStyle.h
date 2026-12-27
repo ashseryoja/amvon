@@ -40,6 +40,9 @@ public:
     Q_INVOKABLE void commit();
 signals:
     void changed();
+protected:
+    void undo() override { commit(); if (doc) doc->undo(); }
+    void redo() override { commit(); if (doc) doc->redo(); }
 private:
     using Change = std::function<void(ProElement &)>;
     QList<ProSlide> slides() const;

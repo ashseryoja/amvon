@@ -37,6 +37,7 @@ TextField {
     Accessible.name: label
     onEditingFinished: finish()
     onActiveFocusChanged: if (activeFocus) selectAll()
+    Keys.onPressed: e => { if (sheet && text === show(value) && sheet.history(e.key, e.modifiers, e.nativeScanCode)) e.accepted = true }
     Keys.onUpPressed: e => { finish(); put((read() || 0) + step * (e.modifiers & Qt.ShiftModifier ? 10 : 1)) }
     Keys.onDownPressed: e => { finish(); put((read() || 0) - step * (e.modifiers & Qt.ShiftModifier ? 10 : 1)) }
     background: Rectangle {

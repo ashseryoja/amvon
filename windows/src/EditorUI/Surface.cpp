@@ -138,7 +138,17 @@ void SlideSurface::itemChange(ItemChange change, const ItemChangeData &data)
 }
 void SlideSurface::geometryChange(const QRectF &now, const QRectF &before) { QQuickItem::geometryChange(now, before); if (now.size() != before.size()) refresh(); }
 QSizeF SlideSurface::slideSize() const { const auto s = e ? e->slide().size() : ProSize(); return {qMax(1.0, s.width), qMax(1.0, s.height)}; }
-void SlideSurface::refresh() { layoutSlide(); refreshed(); dirtyOver = true; polish(); update(); }
+void SlideSurface::refresh()
+{
+    layoutSlide();
+    // On whole pixels: the slide is a picture, the words being typed are drawn, and both have to lie on each other.
+    const double d = density();
+    corner = {std::round(corner.x() * d) / d, std::round(corner.y() * d) / d};
+    refreshed();
+    dirtyOver = true;
+    polish();
+    update();
+}
 void SlideSurface::touch() { dirtyOver = true; polish(); update(); }
 QColor SlideSurface::color(const char *name) const
 {

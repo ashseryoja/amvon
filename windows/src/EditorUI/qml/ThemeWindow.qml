@@ -11,6 +11,8 @@ Item {
     readonly property real preferredHeight: 640
     readonly property alias editor: desk.editor
     readonly property alias desk: desk
+    // Closing the window writes down what is still being typed.
+    Window.onVisibilityChanged: if (Window.visibility === Window.Hidden) desk.save()
     ThemeDesk { id: desk }
     EmptyState {
         visible: desk.names.length === 0; anchors.fill: parent; symbol: "paintpalette"; title: "No themes yet"; hint: "A theme keeps fonts, places and colours, ready to put on any presentation."

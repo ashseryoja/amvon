@@ -1,4 +1,5 @@
 #include "LetterRows.h"
+#include "Render/Fields.h"
 #include <cmath>
 
 namespace amvon::editor {
@@ -38,23 +39,12 @@ void addLetterRows(const std::function<void(const QString &, std::function<QVari
     add(s("fit"), [=]() -> QVariant {
         const auto boxes = t.boxes();
         const auto f = common(boxes, [](const E &x) { return TextFit(x); });
-        QVariantMap m{{s("known"), f.has_value()}, {s("fits"), std::none_of(boxes.begin(), boxes.end(), [](const E &x) { return TextLayout::overflows(x); })}};
-        if (f) {
-            m.insert(s("fills"), f->fills); m.insert(s("size"), f->size); m.insert(s("isEven"), f->isEven);
-            m.insert(s("smallest"), f->smallest ? QVariant(*f->smallest) : QVariant()); m.insert(s("largest"), f->largest ? QVariant(*f->largest) : QVariant());
-        }
+        if (!f) return {};
+        auto m = textfit::map(*f);
+        m.insert(s("fits"), std::none_of(boxes.begin(), boxes.end(), [](const E &x) { return TextLayout::overflows(x); }));
         if (boxes.size() == 1) m.insert(s("shown"), TextFit::shown(boxes.first()));
         return m;
-    }, [t](const QVariant &v) {
-        const auto m = v.toMap();
-        t.fit([m](TextFit &f) {
-            const auto limit = [&](const char *key) { const auto x = m.value(QLatin1String(key)); return x.isValid() && !x.isNull() && !std::isnan(x.toDouble()) ? std::optional(x.toDouble()) : std::nullopt; };
-            if (m.contains(s("fills"))) f.fills = m.value(s("fills")).toBool();
-            if (m.contains(s("size"))) { f.size = m.value(s("size")).toDouble(); f.isEven = true; f.fills = false; }
-            if (m.contains(s("smallest"))) f.setSmallest(limit("smallest"));
-            if (m.contains(s("largest"))) f.setLargest(limit("largest"));
-        });
-    });
+    }, [t](const QVariant &v) { t.fit([m = v.toMap()](TextFit &f) { textfit::take(f, m); }); });
 
     // Colour
     add(s("letterFill"), [=]() -> QVariant { const auto f = shared([](const TextStyle &x) { return kindOf(x.character.fill); }); return f ? QVariant(*f) : QVariant(); }, [t](const QVariant &v) {

@@ -15,9 +15,13 @@ public:
     explicit PropertySheet(QObject *parent = nullptr);
     QQmlPropertyMap *now() const { return values; }
     Q_INVOKABLE void set(const QString &key, const QVariant &value = {});
+    /// Ctrl+Z and Ctrl+Y in a field in which nothing was typed since its value was taken: a step back or forward in the work itself. False for other keys.
+    Q_INVOKABLE bool history(int key, int modifiers, int scan);
     /// Worked out at once.
     QVariant value(const QString &key) const;
 protected:
+    virtual void undo() {}
+    virtual void redo() {}
     using Get = std::function<QVariant()>;
     using Set = std::function<void(const QVariant &)>;
     void add(const QString &page, const QString &key, Get get, Set set = {});
