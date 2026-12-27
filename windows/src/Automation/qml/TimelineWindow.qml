@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Dialogs
 import QtQuick.Layouts
+import QtQuick.Window
 import Amvon.Design
 import Amvon.Automation
 
@@ -16,7 +17,8 @@ Item {
     readonly property real fit: track.width > 0 ? track.width / span : 1
     readonly property real perSecond: Math.max(chosenScale, fit)
     function zoom(by) { const k = perSecond * by, middle = (track.contentX + track.width / 2) / perSecond; chosenScale = k <= fit ? 0 : Math.min(400, k); track.contentX = Math.max(0, Math.min(track.contentWidth - track.width, middle * perSecond - track.width / 2)) }
-    function settle() { list.forceActiveFocus() }
+    /// Whoever types gives up the field first; the list would hand the keys back to it otherwise.
+    function settle() { const f = root.Window.activeFocusItem; if (f && f !== list) f.focus = false; list.forceActiveFocus() }
     Component.onCompleted: settle()
     TimelinePage {
         id: page
@@ -40,7 +42,7 @@ Item {
         anchors.fill: parent; spacing: 0
         RowLayout {
             Layout.margins: DS.space.l; Layout.bottomMargin: 0; spacing: DS.space.m
-            Choice { id: whose; label: "Choose whose timeline to open"; symbol: "rectangle.on.rectangle"; shown: page.name; onClicked: picking.openAt(whose); menu: DSMenu {} }
+            Choice { id: whose; label: "Choose whose timeline to open"; symbol: "rectangle.on.rectangle"; shown: page.name; menu: null; onClicked: picking.openAt(whose) }
             DSButton { visible: page.other !== ""; text: "Use “" + page.other + "”"; tip: "Open the timeline of the presentation in the main window"; onClicked: page.openOther() }
             Item { Layout.fillWidth: true }
             Choice {
@@ -61,6 +63,7 @@ Item {
                         onObjectAdded: (i, o) => sounds.insertMenu(i, o)
                         onObjectRemoved: (i, o) => sounds.removeMenu(o)
                     }
+                    DSMenuSeparator {}
                     DSMenuItem { text: "Choose a file…"; symbol: "folder"; onTriggered: choosing.open() }
                     DSMenuItem { text: "Remove sound"; symbol: "trash"; enabled: page.audioName !== ""; onTriggered: page.removeSound() }
                 }
@@ -158,6 +161,7 @@ Item {
             model: page.cues; clip: true; spacing: 2; topMargin: DS.space.m; bottomMargin: DS.space.m
             boundsBehavior: Flickable.StopAtBounds; acceptedButtons: Qt.NoButton
             activeFocusOnTab: true
+            currentIndex: -1 // or the first row would take the keys
             ScrollBar.vertical: SlimScrollBar {}
             WheelScroll { flickable: list }
             Keys.onUpPressed: page.step(-1)
@@ -174,11 +178,12 @@ Item {
                 width: list.width - DS.space.m
                 selected: isChosen
                 Accessible.name: timeText + ", " + title; Accessible.selected: isChosen
-                onClicked: { root.settle(); page.pick(key, tap.point.modifiers & Qt.ControlModifier, tap.point.modifiers & Qt.ShiftModifier) }
+                property int held: 0
+                onClicked: { root.settle(); page.pick(key, held & Qt.ControlModifier, held & Qt.ShiftModifier); held = 0 }
                 CueTime { Layout.preferredWidth: 84; value: row.timeText; onTaken: t => page.setTime(row.key, t) }
                 ActionField { Layout.fillWidth: true; framed: false; command: row.command; onPicked: c => page.setCommand(row.key, c) }
-                PointHandler { id: tap }
-                TapHandler { acceptedButtons: Qt.RightButton; onTapped: { if (!row.isChosen) page.pick(row.key, false, false); menu.key = row.key; menu.popup() } }
+                PointHandler { parent: row; onActiveChanged: if (active) row.held = point.modifiers }
+                TapHandler { parent: row; acceptedButtons: Qt.RightButton; onTapped: { if (!row.isChosen) page.pick(row.key, false, false); menu.key = row.key; menu.popup() } }
             }
             EmptyState { anchors.fill: parent; visible: list.count === 0; symbol: "record.circle"; title: "No cues yet"; hint: "Press Record, then Play, and run the show." }
         }

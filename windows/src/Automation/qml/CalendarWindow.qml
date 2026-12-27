@@ -29,6 +29,7 @@ Item {
                 model: page.events; clip: true; spacing: 2; topMargin: DS.space.m; bottomMargin: DS.space.m
                 boundsBehavior: Flickable.StopAtBounds; acceptedButtons: Qt.NoButton
                 activeFocusOnTab: true
+                currentIndex: -1 // or the first row would take the keys
                 ScrollBar.vertical: SlimScrollBar {}
                 WheelScroll { flickable: list }
                 function step(by) { page.step(by); positionViewAtIndex(page.events.indexOf(page.selected), ListView.Contain) }
@@ -57,7 +58,7 @@ Item {
                     Symbol { id: warning; visible: row.needsAction; name: "exclamationmark.triangle"; size: 16; color: DS.warn; Accessible.role: Accessible.StaticText; Accessible.name: "No action chosen"; HoverHandler { id: over } Tip { text: "Choose an action for this event"; shown: over.hovered } }
                     Text { visible: row.isPast; text: "Past"; font: DS.caption; color: DS.ink3 }
                     Toggle { checked: row.isOn; Accessible.name: row.name + " is on"; onToggled: page.setOn(row.key, checked) }
-                    TapHandler { acceptedButtons: Qt.RightButton; onTapped: { menu.key = row.key; menu.index = row.index; menu.popup() } }
+                    TapHandler { parent: row; acceptedButtons: Qt.RightButton; onTapped: { menu.key = row.key; menu.index = row.index; menu.popup() } }
                 }
             }
             Hairline { Layout.fillWidth: true }

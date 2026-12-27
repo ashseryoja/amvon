@@ -22,6 +22,7 @@ Popover {
             boundsBehavior: Flickable.StopAtBounds; acceptedButtons: Qt.NoButton
             ScrollBar.vertical: SlimScrollBar {}
             WheelScroll { flickable: sections }
+            currentIndex: list.sections.indexOf(list.section); highlightMoveDuration: 0
             delegate: ListRow {
                 required property string modelData
                 width: sections.width - DS.space.m

@@ -10,6 +10,7 @@ namespace amvon {
 using namespace Qt::StringLiterals;
 
 namespace {
+QDateTime minute(QDateTime t) { t.setTime(QTime(t.time().hour(), t.time().minute())); return t; }
 QVariantMap choice(const QVariant &value, const QString &title) { return {{u"value"_s, value}, {u"title"_s, title}}; }
 }
 
@@ -53,7 +54,7 @@ void NetworkPage::update()
     std::stable_sort(list.begin(), list.end(), [](const auto &a, const auto &b) { return a.lastSeen > b.lastSeen; });
     const auto words = DateWords::here();
     QList<RowList::Row> rows;
-    for (const auto &d : std::as_const(list)) rows.append({d.id.toString(QUuid::WithoutBraces), {d.name, (d.role == Role::Control ? u"Remote control"_s : u"View only"_s) + u", paired "_s + words.moment(d.created.date()), model->sockets().contains(d.id)}});
+    for (const auto &d : std::as_const(list)) rows.append({d.id.toString(QUuid::WithoutBraces), {d.name, (d.role == Role::Control ? u"Remote control"_s : u"View only"_s) + u", paired "_s + words.moment(minute(d.created.date())), model->sockets().contains(d.id)}});
     devices.setRows(rows);
     emit changed();
 }

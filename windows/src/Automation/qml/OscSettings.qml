@@ -28,7 +28,7 @@ ColumnLayout {
         Text { visible: page.allowed.length === 0; Layout.preferredHeight: DS.height.row; verticalAlignment: Text.AlignVCenter; text: "Nobody. Add the address of a device to hear it."; font: DS.body; color: DS.ink3 }
         RowLayout {
             spacing: DS.space.m
-            TextBox { id: address; Layout.preferredWidth: 276; placeholderText: "Address, such as 192.168.1.20"; Accessible.name: "Address"; onAccepted: root.add() }
+            TextBox { id: address; Layout.preferredWidth: 260; placeholderText: "Address, such as 192.168.1.20"; Accessible.name: "Address"; onAccepted: root.add() }
             DSButton { text: "Add"; kind: "outline"; enabled: page.isAddress(address.text); onClicked: root.add() }
         }
     }
@@ -45,7 +45,7 @@ ColumnLayout {
             contentItem: Row {
                 id: head
                 spacing: DS.space.s
-                Text { anchors.verticalCenter: parent.verticalCenter; text: "What can be sent"; font: DS.body; color: fold.visualFocus || fold.hovered ? DS.ink : DS.ink2 }
+                Text { anchors.verticalCenter: parent.verticalCenter; text: "What can be sent"; font: DS.body; color: DS.ink }
                 Symbol { anchors.verticalCenter: parent.verticalCenter; name: "chevron.right"; size: 11; color: DS.ink3; rotation: fold.isOpen ? 90 : 0; Behavior on rotation { NumberAnimation { duration: DS.base; easing.type: Easing.OutCubic } } }
             }
         }

@@ -12,7 +12,9 @@ AbstractButton {
     property string shown: { for (const i of items) if (i.value === value) return i.title; return "" }
     property string symbol
     property string placeholder: "Choose…"
+    /// Another menu than that of the items, or null when the owner opens something else on a click.
     property DSMenu menu: choices
+    function openMenu() { if (menu) menu.popup(root, 0, root.height + 4) }
     signal picked(var value)
     implicitHeight: DS.height.control
     implicitWidth: Math.min(row.implicitWidth + 2 * DS.space.l, 340)
@@ -20,8 +22,8 @@ AbstractButton {
     focusPolicy: Qt.TabFocus
     Accessible.role: Accessible.ComboBox
     Accessible.name: label; Accessible.description: shown
-    onClicked: menu.popup(root, 0, root.height + 4)
-    Keys.onDownPressed: menu.popup(root, 0, root.height + 4)
+    onClicked: openMenu()
+    Keys.onDownPressed: if (menu) openMenu(); else clicked()
     contentItem: Item {
         Row {
             id: row
