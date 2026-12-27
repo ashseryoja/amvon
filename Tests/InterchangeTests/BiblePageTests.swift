@@ -192,12 +192,13 @@ import Testing
     }
 }
 
-/// Draws the output of a copy of a workspace (AMVON_BIBLE_LOOK) with a verse on it into AMVON_BIBLE_PNG.
+/// Draws the output of a copy of a workspace (AMVON_BIBLE_LOOK) with a verse on it into AMVON_BIBLE_PNG. AMVON_BIBLE_OWN: in a look of its own, “as it is” or “whole”, “upper”, “lower”.
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["AMVON_BIBLE_LOOK"] != nil)) @MainActor struct BibleOnTheScreen {
     @Test(.timeLimit(.minutes(1))) func picture() async throws {
         let env = ProcessInfo.processInfo.environment, c = AppContext(workspace: Workspace(root: URL(fileURLWithPath: env["AMVON_BIBLE_LOOK"]!))), m = InterchangeModel(c), size = CGSize(width: 960, height: 540)
         let out = OutputCompositor(context: c, screenID: c.workspace.screens.items.first { !$0.isStage }!.id); out.resize(to: size, scale: 1); let frames = try #require(FrameRenderer(out.root, size: size))
-        await m.bible.start(); m.bible.type(env["AMVON_BIBLE_VERSE"] ?? "ин 3 16", in: .book); m.bible.show(); let s = try #require(c.live.slide?.slide)
+        await m.bible.start(); if let p = env["AMVON_BIBLE_OWN"] { m.bible.look.use(true); if let p = ScriptureLook.Place.allCases.first(where: { "\($0)" == p }) { m.bible.look.arrange(p) } }
+        m.bible.type(env["AMVON_BIBLE_VERSE"] ?? "ин 3 16", in: .book); m.bible.show(); let s = try #require(c.live.slide?.slide)
         print("SLIDE", s.size, s.elements.map { ($0.name, $0.isHidden, $0.frame, Plain.text($0).count) }, "theme", m.lookTheme?.theme ?? "none", m.ws.themeSlide(m.lookTheme)?.elements.map { ($0.name, $0.isTextBox, $0.frame) } ?? [])
         for _ in 0..<10 { out.refresh(animated: true); try await Task.sleep(for: .milliseconds(100)) }
         // How long the keys take, with the real text.

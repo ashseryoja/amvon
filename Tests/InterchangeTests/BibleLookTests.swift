@@ -1,0 +1,112 @@
+import AppKit
+import Core
+import ProFormat
+import Render
+import SwiftUI
+import Testing
+@testable import Interchange
+
+/// The look of verses: the words and the reference, each on its own.
+@Suite(.serialized) @MainActor struct BibleLooks {
+    typealias Desk = BiblePages.Desk
+    private static let red = ProColor(1, 0, 0), green = ProColor(0, 1, 0)
+    /// A screen whose style keeps one box out of the picture and the other at the top.
+    private func dress(_ d: Desk) throws -> UUID {
+        var theme = ProTheme(), one = ProTheme.Slide(raw: WireMessage()); one.name = "Songs"; one.slide = BiblePages.style(BiblePages.oneSeen); theme.slides = [one]
+        let folder = d.c.workspace.themesURL.appendingPathComponent("Songs"); try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true); try theme.encoded().write(to: folder.appendingPathComponent("Theme"))
+        let screen = try #require(d.c.workspace.screens.items.first { !$0.isStage }).id; var look = LookSpec(name: "Songs"), s = LookSpec.Screen(); s.theme = ThemeReference(theme: "Songs", slideID: try #require(d.c.workspace.theme("Songs")).slides[0].id); look.screens[screen] = s
+        d.c.workspace.looks.items = [look]; d.c.live.lookID = look.id; d.c.live.slideTransition = Core.Transition(.cut)
+        return screen
+    }
+    private func element(_ d: Desk, _ name: String) -> ProElement? { d.c.live.slide?.slide.elements.first { $0.name == name } }
+
+    @Test func eachPartOnItsOwn() throws {
+        let style = BiblePages.style(BiblePages.oneSeen), s = ScriptureLook.standard(on: ProSize(1920, 1080), like: style)
+        let v = try #require(ScriptureLook.index(.verse, in: s)), r = try #require(ScriptureLook.index(.reference, in: s))
+        // It begins in the place and the font of the style, the reference smaller and under the words.
+        let a = s.elements[v].frame, b = s.elements[r].frame; #expect(a.x == 90 && a.y == 0 && a.width == 1735 && b.x == 90 && b.width == 1735); #expect(a.y + a.height <= b.y && b.y + b.height <= 451)
+        #expect(ScriptureLook.style(s.elements[v]).family == ScriptureLook.style(s.elements[r]).family && ScriptureLook.style(s.elements[v]).size > ScriptureLook.style(s.elements[r]).size); #expect(s.elements[v].id != s.elements[r].id)
+        var e = s.elements[r]
+        ScriptureLook.setFont(&e, family: "Georgia", size: 40, bold: false, italic: true); ScriptureLook.setColor(&e, Self.red); ScriptureLook.setCapitals(&e, true); ScriptureLook.setParagraph(&e) { $0.alignment = .right; $0.lineHeightMultiple = 1.2 }; ScriptureLook.setShadow(&e, true)
+        #expect(ScriptureLook.style(e) == .init(family: "Georgia", size: 40, bold: false, italic: true, color: Self.red, alignment: .right, capitals: true, lines: 1.2)); #expect(e.textShadowEnabled && e.textShadow.opacity > 0); #expect(RichText.plain(e) == "Reference")
+        ScriptureLook.setCapitals(&e, false); ScriptureLook.setFont(&e, bold: true); #expect(ScriptureLook.style(e).bold && ScriptureLook.style(e).italic && !ScriptureLook.style(e).capitals)
+        // Without any style there is a plain one on the whole screen.
+        let plain = ScriptureLook.standard(on: ProSize(1280, 720), like: nil); #expect(plain.size == ProSize(1280, 720) && plain.elements.map(\.name) == ["Verse", "Reference"]); #expect(plain.elements[1].frame.y > 500 && plain.elements[1].frame.y + plain.elements[1].frame.height < 720)
+    }
+    @Test func onTheScreen() async throws {
+        let d = try await Desk(windowed: false); defer { d.close() }
+        let screen = try dress(d), size = CGSize(width: 480, height: 270), out = OutputCompositor(context: d.c, screenID: screen); out.resize(to: size, scale: 1); let frames = try #require(FrameRenderer(out.root, size: size))
+        /// Rows with this colour in them.
+        func rows(_ want: (NSColor) -> Bool) throws -> ClosedRange<Int>? {
+            out.refresh(animated: false); let r = NSBitmapImageRep(cgImage: try #require(frames.image(at: CACurrentMediaTime())))
+            let y = (0..<r.pixelsHigh).filter { y in stride(from: 0, to: r.pixelsWide, by: 2).contains { r.colorAt(x: $0, y: y).map(want) == true } }; return y.isEmpty ? nil : y.first!...y.last!
+        }
+        func isRed(_ c: NSColor) -> Bool { c.redComponent > 0.6 && c.greenComponent < 0.3 }; func isGreen(_ c: NSColor) -> Bool { c.greenComponent > 0.6 && c.redComponent < 0.3 }; func isLight(_ c: NSColor) -> Bool { c.brightnessComponent > 0.6 }
+        d.b.type("ин 3 16", in: .book); d.b.show(); #expect(d.c.live.slide?.slide.elements.count == 1); #expect(try #require(try rows(isLight)).upperBound <= 112)
+        // The verse on air changes at once, and its reference leaves the words.
+        let look = d.b.look; look.use(true); #expect(d.c.live.scriptureLook != nil && d.c.live.slide?.slide.elements.count == 2 && d.b.air?.spot.verses == 16...16); let stamp = d.c.live.slide?.stamp
+        look.arrange(.whole); look.edit(.verse) { ScriptureLook.setColor(&$0, Self.red) }; look.edit(.reference) { ScriptureLook.setColor(&$0, Self.green) }
+        let words = try #require(try rows(isRed)), name = try #require(try rows(isGreen)); #expect(words.lowerBound > 20 && words.upperBound < 212 && name.lowerBound > 215 && name.upperBound < 250); #expect(try rows { isLight($0) && !isRed($0) && !isGreen($0) && $0.blueComponent > 0.5 } == nil)
+        // One part moves, the other stays. Nothing has to be shown again.
+        look.edit(.reference) { $0.frame.y = 10 }; #expect(try #require(try rows(isGreen)).upperBound < 35); #expect(try rows(isRed) == words); #expect(d.c.live.slide?.stamp == stamp)
+        look.edit(.verse) { ScriptureLook.setFont(&$0, size: 40) }; #expect(try #require(try rows(isRed)).count < words.count); #expect(try #require(try rows(isGreen)).upperBound < 35)
+        // The next verse wears it as well, songs do not.
+        d.b.step(1); #expect(d.b.air?.spot.verses == 17...17 && element(d, "Reference").map(Plain.text) == "Հովհաննես 3:17"); #expect(try rows(isRed) != nil && rows(isGreen) != nil)
+        d.c.live.slide?.fits = false; #expect(try rows(isRed) == nil && rows(isGreen) == nil); d.c.live.slide?.fits = true
+        look.use(false); #expect(d.c.live.scriptureLook == nil && d.c.live.slide?.slide.elements.count == 1); #expect(try rows(isRed) == nil && rows(isGreen) == nil); #expect(try #require(try rows(isLight)).upperBound <= 112)
+        look.use(true); #expect(try rows(isRed) != nil, "the look was kept meanwhile")
+    }
+    @Test func referenceOnAndOff() async throws {
+        let long = String(repeating: "Over the river and under the trees we go. ", count: 12), d = try await Desk(Bible(name: "Long", abbreviation: "L", language: "hy", books: [.init(code: "JHN", name: "Հովհաննես", chapters: [[.init(1, long), .init(2, "Short")]])]), windowed: false); defer { d.close() }
+        d.b.look.use(true); d.b.type("ин 1 1", in: .book); d.b.show(); #expect(d.b.air?.parts == 2 && element(d, "Reference").map(Plain.text) == "Հովհաննես 1:1")
+        d.b.options.addsTranslation = true; d.b.renew(); #expect(element(d, "Reference").map(Plain.text) == "Հովհաննես 1:1 (L)")
+        d.b.options.reference = .none; d.b.renew(); #expect(element(d, "Reference") == nil && d.b.air?.part == 1)
+        // A change of the look in the middle of a long verse does not lose its second part.
+        d.b.look.edit(.verse) { ScriptureLook.setFont(&$0, size: 50) }; d.b.step(1); #expect(d.b.air?.part == 2 && d.b.air?.spot.verses == 1...1 && d.b.spot.verses == 1...1); d.b.step(1); #expect(d.b.air?.spot.verses == 2...2)
+        d.b.step(-1); #expect(d.b.air?.part == 2)
+    }
+    @Test func kept() async throws {
+        let d = try await Desk(windowed: false); defer { d.close() }
+        #expect(d.c.live.scriptureLook == nil && !d.b.look.isOwn); d.b.options.versesPerSlide = 2
+        d.b.look.use(true); d.b.look.edit(.reference) { ScriptureLook.setColor(&$0, Self.green) }
+        for _ in 0..<100 where d.b.options.look != d.b.look.slide?.raw.encoded() { try await Task.sleep(for: .milliseconds(20)) }
+        d.m.settings.save(); let c = d.s.context(), again = InterchangeModel(c); #expect(again.bible.look.isOwn && again.bible.look.slide == d.b.look.slide); #expect(c.live.scriptureLook == d.b.look.slide)
+        // Settings written before there was a look.
+        var old = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(d.b.options)) as? [String: Any]); #expect(old.removeValue(forKey: "look") != nil && old.removeValue(forKey: "usesLook") != nil)
+        let o = try JSONDecoder().decode(ScriptureOptions.self, from: JSONSerialization.data(withJSONObject: old)); #expect(o.versesPerSlide == 2 && o.look == nil && o.usesLook == nil)
+        d.b.look.startOver(); #expect(d.b.look.element(.reference).map { ScriptureLook.style($0).color } == .white)
+    }
+    @Test func filesAndExport() async throws {
+        let d = try await Desk(windowed: false); defer { d.close() }
+        d.b.look.use(true); d.b.look.edit(.verse) { ScriptureLook.setColor(&$0, Self.red) }
+        d.b.type("ин 3 16", in: .book); d.b.save(); let u = try #require(d.b.saved), p = try ProPresentation(data: Data(contentsOf: u)), s = try #require(p.cues[0].slide); #expect(p.isScripture)
+        // ProPresenter shows the file the same way: the look is in it.
+        #expect(s.elements.map(\.name) == ["Original", "Reference"] && s.elements.map { ScriptureLook.style($0).color } == [Self.red, .white] && s.elements[0].frame == d.b.look.element(.verse)?.frame && s.elements[1].frame == d.b.look.element(.reference)?.frame)
+        // A later change reaches it on the screens and in an export.
+        d.b.look.edit(.verse) { ScriptureLook.setColor(&$0, Self.green) }; let e = Exporter.slides(p, theme: nil, verses: d.c.live.scriptureLook); #expect(ScriptureLook.style(e[0].slide.elements[0]).color == Self.green); let song = sample(); #expect(Exporter.slides(song, theme: nil, verses: d.c.live.scriptureLook)[0].slide == Exporter.slides(song, theme: nil)[0].slide)
+        if FileManager.default.fileExists(atPath: "/Applications/ProPresenter.app") { let r = Process(), o = Pipe(); r.executableURL = URL(fileURLWithPath: "/usr/bin/python3"); r.arguments = ["-I", URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../scripts/check-format").path, u.path]; r.standardOutput = o; r.standardError = o; try r.run(); let t = String(decoding: o.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self); r.waitUntilExit(); #expect(r.terminationStatus == 0, "\(t.suffix(400))") }
+    }
+    @Test func fromTheSlideEditor() throws {
+        var s = ScriptureLook.standard(on: ProSize(1920, 1080), like: nil)
+        var bar = ProElement(name: "Line", frame: ProRect(0, 800, 1920, 4)); bar.fillEnabled = true; s.elements.insert(bar, at: 0); s.drawsBackground = true; s.background = Self.red; s.elements.removeAll { $0.name == "Reference" }
+        let look = ScriptureLook.repaired(s, on: s.size); #expect(look.elements.map(\.name) == ["Line", "Verse", "Reference"]); #expect(ScriptureLook.repaired(look, on: s.size) == look)
+        // Shapes and background go under the words once, however often the look is put on.
+        var b = DeckBuilder(); b.look = look; var slide = Scripture.cue(.init(title: "t", texts: ["words", "other words"], references: ["Here 1:1", "There 1:1"]), { var o = ScriptureOptions(); o.reference = .box; return o }(), b).slide!
+        for _ in 0..<2 { slide = Theming.scripture(look, to: slide); #expect(slide.elements.map(\.name) == ["Line", "Original", "Armenian", "Reference"]); #expect(slide.drawsBackground && slide.background == Self.red) }
+        // Two translations share the place of the verse, one above the other.
+        let v = look.elements[1].frame, x = slide.elements[1].frame, y = slide.elements[2].frame; #expect(x.y == v.y && x.y + x.height < y.y && abs(y.y + y.height - v.y - v.height) < 1); #expect(Plain.text(slide.elements[3]) == "Here 1:1 · There 1:1" && slide.elements[3].frame == look.elements[2].frame)
+        #expect(slide.elements[1...3].allSatisfy { $0.textScaling == .fontDown })
+    }
+    @Test func besideThePage() async throws {
+        let d = try await Desk(); defer { d.close() }
+        d.b.editsLook = true; await d.settle(); #expect(!d.b.look.isOwn); d.b.look.use(true); await d.settle()
+        // The fields go on working while the look is open, and the picture follows the chosen verse.
+        d.keys("ин⇥3⇥16↩"); #expect(d.c.live.slide?.slide.elements.last.map(Plain.text) == "Հովհաննես 3:16"); #expect(d.b.sample?.elements.first.map(Plain.text) == "Հովհաննես line 3 16 by the river"); #expect(d.b.sample?.elements.first?.frame == d.b.look.element(.verse)?.frame)
+        d.b.look.part = .reference; await d.settle(); d.b.options.reference = .none; await d.settle(); #expect(d.b.sample?.elements.count == 1); d.b.editsLook = false; await d.settle()
+    }
+    @Test func arranging() async throws {
+        let d = try await Desk(windowed: false); defer { d.close() }; let l = d.b.look; l.use(true)
+        for p in ScriptureLook.Place.allCases { l.arrange(p); let v = try #require(l.element(.verse)).frame, r = try #require(l.element(.reference)).frame; #expect(v.y + v.height <= r.y && r.y + r.height <= 1080 && v.x == r.x, "\(p)") }
+        #expect(try #require(l.element(.verse)).frame.y > 540)
+    }
+}

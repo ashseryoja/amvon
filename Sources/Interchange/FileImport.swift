@@ -121,7 +121,7 @@ func offMain<T: Sendable>(_ priority: TaskPriority = .userInitiated, _ work: @es
         let ws = context.workspace, name = playlist?.name ?? (songs.count == 1 ? songs[0].url.deletingPathExtension().lastPathComponent : plural(songs.count, "presentation")), media = ws.mediaURL
         var report = Report("Export “\(name)”"), done = 0
         context.documents.saveAll()
-        let single = singleFile(o.format, songs: songs.count, isPlaylist: playlist != nil) != nil, look = o.usesLook ? ws.themeSlide(theme) : nil
+        let single = singleFile(o.format, songs: songs.count, isPlaylist: playlist != nil) != nil, look = o.usesLook ? ws.themeSlide(theme) : nil, verses = o.usesLook ? context.live.scriptureLook : nil
         func open(_ s: Song) throws -> ProPresentation { var p = try ProPresentation(data: Data(contentsOf: s.url)); if let a = s.arrangement, p.arrangements.contains(where: { $0.id == a }) { p.selectedArrangementID = a }; return p }
         func title(_ s: Song) -> String { s.url.deletingPathExtension().lastPathComponent }
         do {
@@ -137,7 +137,7 @@ func offMain<T: Sendable>(_ priority: TaskPriority = .userInitiated, _ work: @es
                     try Task.checkCancellation()
                     do {
                         let p = try open(s); done += 1
-                        if o.format == .pdf { slides += Exporter.slides(p, theme: look, skipsDisabled: o.skipsDisabled) } else { text += (songs.count > 1 ? (text.isEmpty ? "" : "\n\n") + title(s) + "\n\n" : "") + Exporter.text(p, groupNames: o.groupNames, skipsDisabled: o.skipsDisabled) }
+                        if o.format == .pdf { slides += Exporter.slides(p, theme: look, verses: verses, skipsDisabled: o.skipsDisabled) } else { text += (songs.count > 1 ? (text.isEmpty ? "" : "\n\n") + title(s) + "\n\n" : "") + Exporter.text(p, groupNames: o.groupNames, skipsDisabled: o.skipsDisabled) }
                     } catch let e as CancellationError { throw e } catch { report.add(.failed, title(s), error.localizedDescription) }
                 }
                 guard done > 0 else { return report }
@@ -158,8 +158,8 @@ func offMain<T: Sendable>(_ priority: TaskPriority = .userInitiated, _ work: @es
                     switch o.format {
                     case .pro: last = FileName.free(folder, FileName.safe(n), "pro"); try FileManager.default.copyItem(at: s.url, to: last!)
                     case .text: last = FileName.free(folder, FileName.safe(n), "txt"); try Data(Exporter.text(p, groupNames: o.groupNames, skipsDisabled: o.skipsDisabled).utf8).write(to: last!, options: .atomic)
-                    case .pdf: last = FileName.free(folder, FileName.safe(n), "pdf"); try await Exporter.pdf(Exporter.slides(p, theme: look, skipsDisabled: o.skipsDisabled), title: title(s), to: last!, options: o, mediaFolder: media, progress: progress)
-                    default: last = try await Exporter.pictures(Exporter.slides(p, theme: look, skipsDisabled: o.skipsDisabled), name: n, to: folder, options: o, mediaFolder: media, progress: progress)
+                    case .pdf: last = FileName.free(folder, FileName.safe(n), "pdf"); try await Exporter.pdf(Exporter.slides(p, theme: look, verses: verses, skipsDisabled: o.skipsDisabled), title: title(s), to: last!, options: o, mediaFolder: media, progress: progress)
+                    default: last = try await Exporter.pictures(Exporter.slides(p, theme: look, verses: verses, skipsDisabled: o.skipsDisabled), name: n, to: folder, options: o, mediaFolder: media, progress: progress)
                     }
                     done += 1
                 } catch let e as CancellationError { throw e } catch { report.add(.failed, title(s), error.localizedDescription) }

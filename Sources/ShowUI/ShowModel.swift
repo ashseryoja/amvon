@@ -52,6 +52,7 @@ import SwiftUI
         c.live.$announcement.map { $0.map { [$0.stamp.uuidString, "\($0.index)", $0.document?.path ?? ""] } }.removeDuplicates().receive(on: RunLoop.main).sink { [weak self] _ in self?.followLive() }.store(in: &bag)
         Publishers.Merge4(c.live.$lookID.map { _ in () }, c.live.$editedLook.map { _ in () }, c.workspace.looks.$items.map { _ in () }, c.workspace.screens.$items.map { _ in () })
             .debounce(for: .milliseconds(30), scheduler: RunLoop.main).sink { [weak self] in self?.refreshTheme() }.store(in: &bag)
+        c.live.$scriptureLook.dropFirst().debounce(for: .milliseconds(200), scheduler: RunLoop.main).sink { [weak self] _ in self?.refreshTheme() }.store(in: &bag)
         c.workspace.groupColors.objectWillChange.receive(on: RunLoop.main).sink { [weak self] _ in self?.rebuild() }.store(in: &bag)
         NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification).sink { [weak self] _ in self?.store.save() }.store(in: &bag)
         refreshTheme()
@@ -77,6 +78,7 @@ import SwiftUI
         // Published values arrive before they are stored, so read the document on the next turn.
         Publishers.Merge(d.$content.dropFirst().map { _ in () }, d.$arrangement.dropFirst().map { _ in () }).receive(on: RunLoop.main).sink { [weak self] in self?.rebuild() }.store(in: &docBag)
         d.$lastError.receive(on: RunLoop.main).sink { [weak self] in self?.problem = $0 }.store(in: &docBag)
+        if context.live.scriptureLook != nil || theme?.isScripture == true { refreshTheme() }
         rebuild()
         // The place where the operator will most likely go on.
         if let id = currentID { selection = [id]; anchor = id; reveal.send(id) }
@@ -127,7 +129,9 @@ import SwiftUI
     }
     func refreshTheme() {
         let ref = options.usesTheme ? previewScreen.map { context.look.screen($0).theme } ?? nil : nil
-        let new = context.workspace.themeSlide(ref).map(ThemeLook.init)
+        var new = context.workspace.themeSlide(ref).map(ThemeLook.init)
+        // Bible verses may have a look of their own, on every screen.
+        if options.usesTheme, document?.content.isScripture == true, let own = context.live.scriptureLook { new = ThemeLook(own); new?.isScripture = true }
         if new != theme { theme = new; collectFacts() }
     }
     /// The audience screen whose picture and theme the operator looks at.

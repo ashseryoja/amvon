@@ -67,6 +67,8 @@ struct SlideFacts: Equatable, Sendable { var text = "", overflows = false, missi
 /// The theme slide a Look puts over the slides of one screen.
 struct ThemeLook: Equatable, Sendable {
     var slide: ProSlide, hash: Int
+    /// The look of Bible verses instead of a style.
+    var isScripture = false
     init(_ s: ProSlide) { slide = s; var h = Hasher(); s.raw.encoded().withUnsafeBytes { h.combine(bytes: $0) }; hash = h.finalize() }
 }
 
@@ -82,9 +84,13 @@ struct MediaFinder: Sendable {
 }
 
 enum SlideWork {
+    private static func dressed(_ info: SlideInfo, _ slide: ProSlide, _ t: ThemeLook?) -> ProSlide {
+        if info.fits, let t, t.isScripture { return Theming.scripture(t.slide, to: slide) }
+        return info.fits ? Theming.fit(t?.slide, to: slide) : Theming.apply(t?.slide, to: slide)
+    }
     static func facts(_ info: SlideInfo, theme: ThemeLook?, find: MediaFinder) -> SlideFacts {
         guard let slide = info.slide else { return SlideFacts(missing: missing(info, find)) }
-        let shown = info.fits ? Theming.fit(theme?.slide, to: slide) : Theming.apply(theme?.slide, to: slide), canvas = shown.size
+        let shown = dressed(info, slide, theme), canvas = shown.size
         // A box that lies outside the picture is hidden on purpose; only visible text can be cut off.
         let cut = shown.elements.contains { e in
             let f = e.frame
@@ -98,7 +104,7 @@ enum SlideWork {
 
     static func picture(_ info: SlideInfo, theme: ThemeLook?, backdrop: Bool, pixels w: Int, find: MediaFinder) -> CGImage? {
         guard let slide = info.slide else { return nil }
-        let shown = info.fits ? Theming.fit(theme?.slide, to: slide) : Theming.apply(theme?.slide, to: slide), h = max(1, Int((Double(w) * shown.size.height / max(shown.size.width, 1)).rounded()))
+        let shown = dressed(info, slide, theme), h = max(1, Int((Double(w) * shown.size.height / max(shown.size.width, 1)).rounded()))
         guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         let box = CGRect(x: 0, y: 0, width: w, height: h)
         ctx.setFillColor(.black); ctx.fill(box)

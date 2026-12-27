@@ -31,14 +31,15 @@ public struct ExportSlide: Sendable { public var group: String, name: String, sl
 
 public enum Exporter {
     /// Slides in running order. A background stays until another one replaces it or a clear action removes it, as in a live show.
-    public static func slides(_ p: ProPresentation, theme: ProSlide?, skipsDisabled: Bool = true) -> [ExportSlide] {
+    /// `verses`: the look of Bible verses, if they have one of their own.
+    public static func slides(_ p: ProPresentation, theme: ProSlide?, verses: ProSlide? = nil, skipsDisabled: Bool = true) -> [ExportSlide] {
         var out: [ExportSlide] = [], media: URL?, isVideo = false
         for (g, c) in p.sequence() where c.isEnabled || !skipsDisabled {
             for a in c.actions where a.isEnabled {
                 if a.kind == .clear, a.raw.message(26)?.int(4) != 1, [0, 2].contains(a.raw.message(26)?.int(2) ?? 0) { media = nil }
                 if let m = a.media, m.content == .image || m.content == .video { media = m.url; isVideo = m.content == .video }
             }
-            if let s = c.slide { out.append(ExportSlide(group: g.name, name: c.name, slide: p.isScripture ? Theming.fit(theme, to: s) : Theming.apply(theme, to: s), media: media, isVideo: isVideo)) }
+            if let s = c.slide { out.append(ExportSlide(group: g.name, name: c.name, slide: p.isScripture ? verses.map { Theming.scripture($0, to: s) } ?? Theming.fit(theme, to: s) : Theming.apply(theme, to: s), media: media, isVideo: isVideo)) }
         }
         return out
     }

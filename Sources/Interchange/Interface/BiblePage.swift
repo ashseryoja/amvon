@@ -36,7 +36,7 @@ struct BiblePage: View {
                 Hairline(vertical: true)
                 Group { if bible.isSearching { HitList(bible: bible) } else { VerseColumn(bible: bible) } }.frame(maxWidth: .infinity, maxHeight: .infinity)
                 Hairline(vertical: true)
-                AirColumn(model: model, bible: bible).frame(width: Self.side)
+                Group { if bible.editsLook { BibleLookColumn(bible) } else { AirColumn(model: model, bible: bible) } }.frame(width: Self.side)
             }
         }
     }
@@ -61,7 +61,7 @@ struct BiblePage: View {
     private func field(_ e: BibleModel.Entry, _ name: String) -> some View {
         VStack(alignment: .leading, spacing: DS.Space.xs) {
             Text(name).font(DS.caption).foregroundStyle(DS.ink3).padding(.leading, DS.Space.xs).accessibilityHidden(true)
-            box(e, name, "")
+            box(e, name, "").help(e == .book ? "The name in any language. Armenian in Latin letters too: Saxmos or Saghmos" : name)
         }
     }
     private func box(_ e: BibleModel.Entry, _ name: String, _ placeholder: String) -> some View {
@@ -75,7 +75,7 @@ struct BiblePage: View {
             HStack(spacing: DS.Space.s) { Text("Words in the text").font(DS.caption).foregroundStyle(DS.ink3).padding(.leading, DS.Space.xs); Spacer(minLength: 0) }.accessibilityHidden(true)
             HStack(spacing: 0) {
                 box(.words, "Words in the text", "Find (⌘F)").overlay(alignment: .trailing) { if bible.isSearching { IconButton("xmark.circle.fill", "Close the results (Esc)", tint: DS.ink3, size: 26) { _ = bible.press(#selector(NSResponder.cancelOperation(_:)), in: .words) }.padding(.trailing, 4) } }
-                IconButton("slider.horizontal.3", "Slide options", active: showsOptions) { showsOptions.toggle() }.popover(isPresented: $showsOptions, arrowEdge: .bottom) { ScriptureChoices(model: model, bible: bible) }.padding(.leading, DS.Space.s)
+                IconButton("slider.horizontal.3", "Slide options", active: showsOptions) { showsOptions.toggle() }.popover(isPresented: $showsOptions, arrowEdge: .bottom) { ScriptureChoices(model: model, bible: bible) { showsOptions = false; bible.editsLook = true } }.padding(.leading, DS.Space.s)
                 more
             }
         }
@@ -89,6 +89,7 @@ struct BiblePage: View {
     private var more: some View {
         MoreMenu {
             Button("Save \(bible.title(bible.spot)) as presentation") { bible.save() }; Button("Copy \(bible.title(bible.spot))") { bible.copy() }
+            Button("Change the look…") { bible.editsLook = true }
             Divider()
             Picker("Text", selection: Binding { bible.first?.info.id } set: { id in Task { await bible.use(first: id) } }) { ForEach(shelf) { b in Text(b.name).tag(Optional(b.id)) } }
             if shelf.count > 1 { Picker("Second text on the slides", selection: Binding { bible.second?.info.id } set: { id in Task { await bible.use(second: id) } }) { Text("None").tag(UUID?.none); ForEach(shelf.filter { $0.id != bible.first?.info.id }) { b in Text(b.name).tag(Optional(b.id)) } } }
@@ -237,6 +238,7 @@ private struct AirColumn: View {
                     Spacer(minLength: 0)
                     Button("Clear") { bible.clear() }.buttonStyle(.ds(.outline)).disabled(!shows.value).help("Take the words off the screen")
                 }
+                Button { bible.editsLook = true } label: { Label("Change the look…", systemImage: "textformat").frame(maxWidth: .infinity) }.buttonStyle(.ds(.outline)).help("Font, size, colour and place of the verse and of the reference")
                 if !audience.value { HStack(spacing: DS.Space.s) { Text("People do not see it yet.").foregroundStyle(DS.ink3); Button("Turn on Audience") { model.context.live.audienceEnabled = true }.buttonStyle(.plain).underline().help("Turn the outputs for the audience on") }.font(DS.small) }
             }.padding(DS.Space.l)
             Hairline()
@@ -259,8 +261,9 @@ private struct AirColumn: View {
 struct ScriptureChoices: View {
     @ObservedObject var model: InterchangeModel
     @ObservedObject var bible: BibleModel
+    var changeLook: () -> Void = {}
     var body: some View {
-        let o = bible.options
+        let o = bible.options, own = bible.look.isOwn
         VStack(spacing: DS.Space.s) {
             if let s = bible.sample { SlideThumbnail(s, width: 376).clipShape(.rect(cornerRadius: DS.Radius.m, style: .continuous)).overlay { RoundedRectangle(cornerRadius: DS.Radius.m, style: .continuous).strokeBorder(DS.line) }.padding(.bottom, DS.Space.xs).accessibilityLabel("How the chosen verse will look") }
             Field("Verses per slide") { Counter("Verses per slide", bible.bind(\.versesPerSlide), in: 1...12) }
@@ -268,12 +271,17 @@ struct ScriptureChoices: View {
             Toggle("Verse numbers", isOn: bible.bind(\.numbers)).toggleStyle(.ds).frame(minHeight: DS.Height.control)
             Toggle("Each verse on a new line", isOn: bible.bind(\.newLines)).toggleStyle(.ds).frame(minHeight: DS.Height.control)
             Hairline().padding(.vertical, DS.Space.xs)
-            Field("Reference") { DropMenu(o.reference.title) { ForEach(ScriptureOptions.Reference.allCases, id: \.self) { r in Button(r.title) { bible.options.reference = r } } }.fixedSize() }
+            if own { Toggle("Reference", isOn: Binding { o.reference != .none } set: { bible.options.reference = $0 ? .box : .none; bible.renew() }).toggleStyle(.ds).frame(minHeight: DS.Height.control) } else {
+                Field("Reference") { DropMenu(o.reference.title) { ForEach(ScriptureOptions.Reference.allCases, id: \.self) { r in Button(r.title) { bible.options.reference = r } } }.fixedSize() }
+            }
             if o.reference != .none { Toggle("Name of the translation", isOn: bible.bind(\.addsTranslation)).toggleStyle(.ds).frame(minHeight: DS.Height.control) }
-            Hairline().padding(.vertical, DS.Space.xs)
-            Field("Style") { ThemeMenu(model: model, choice: bible.bind(\.theme)).fixedSize() }
             if bible.second != nil { Field("Two texts") { Segments(bible.bind(\.sideBySide), [.init(false, "One above other"), .init(true, "Side by side")]) } }
-            Field("Text boxes") { HStack(spacing: DS.Space.s) { TextField("First", text: bible.bind(\.firstBox)).dsField(); if bible.second != nil { TextField("Second", text: bible.bind(\.secondBox)).dsField() } }.frame(width: 200) }.help("A theme styles boxes by these names")
+            Hairline().padding(.vertical, DS.Space.xs)
+            Field("Look") { Button(own ? "Own look…" : "Style of the screen…") { changeLook() }.buttonStyle(.ds(.outline)).help("Font, size, colour and place of the verse and of the reference") }
+            if !own {
+                Field("Style") { ThemeMenu(model: model, choice: bible.bind(\.theme)).fixedSize() }
+                Field("Text boxes") { HStack(spacing: DS.Space.s) { TextField("First", text: bible.bind(\.firstBox)).dsField(); if bible.second != nil { TextField("Second", text: bible.bind(\.secondBox)).dsField() } }.frame(width: 200) }.help("A theme styles boxes by these names")
+            }
         }.padding(DS.Space.l).frame(width: 400).background(DS.panel).foregroundStyle(DS.ink).font(DS.body).preferredColorScheme(.dark)
     }
 }

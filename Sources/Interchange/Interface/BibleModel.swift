@@ -14,7 +14,7 @@ import Render
     struct Air: Equatable { var spot: Spot, part: Int, parts: Int, index: Int }
     /// A chapter opened as a presentation.
     private struct Deck { var key: Key, book: String, chapter: Int, together: ClosedRange<Int>?, document: PresentationDocument, places: [ChapterSlides.Place], ids: [String] }
-    private struct Key: Equatable { var bible: String, second: String?, options: ScriptureOptions, theme: ProSlide? }
+    private struct Key: Equatable { var bible: String, second: String?, options: ScriptureOptions, theme: ProSlide?, size: ProSize? }
 
     // MARK: State
     @Published private(set) var first: LoadedBible?
@@ -38,9 +38,12 @@ import Render
     @Published private(set) var hit = 0
     @Published var searchesBook = false { didSet { if searchesBook != oldValue { search() } } }
     @Published var saved: URL?
+    /// The right side shows how verses look instead of the preview and the history.
+    @Published var editsLook = false
 
     let model: InterchangeModel // both live as long as the app
     private(set) lazy var site = SiteModel(self)
+    private(set) lazy var look = BibleLook(self)
     private var decks: [Deck] = [], onAir: Deck?, watch: AnyCancellable?, searching: Task<Void, Never>?
     private let live: Part<[String?]>
     /// The name of the book as it was typed, and whether a chapter was typed after it.
@@ -65,6 +68,7 @@ import Render
         // What was typed while the text was being read counts.
         if let s = early { early = nil; type(s, in: .book) } else { refresh() }
         await use(second: model.options.secondBible)
+        if let l = Launch.option("--look") { look.use(l != "screen"); look.part = .init(rawValue: l) ?? .verse; editsLook = true }
         if let q = Launch.option("--query") { type(q, in: .book); if matches == [] { find(q) } else if Launch.runs { show() } }
     }
     private func load(_ id: UUID?) async -> LoadedBible? {
@@ -325,14 +329,19 @@ import Render
     func show(_ h: BibleSearch.Hit) { pick(h); show() }
 
     // MARK: On the screen
-    private var key: Key { Key(bible: first?.info.fingerprint ?? "", second: second?.info.fingerprint, options: options, theme: model.ws.themeSlide(options.theme)) }
+    private var key: Key { Key(bible: first?.info.fingerprint ?? "", second: second?.info.fingerprint, options: slideOptions, theme: look.isOwn ? nil : model.ws.themeSlide(options.theme), size: look.used?.size) }
+    /// With a look of its own the reference always has a box.
+    private var slideOptions: ScriptureOptions { var o = options; o.look = nil; o.usesLook = nil; if look.used != nil, o.reference != .none { o.reference = .box }; return o }
+    /// The screens put the look on by themselves, so a chapter is ready sooner without it, and a change of the look leaves it as it is.
+    private var airBuilder: DeckBuilder { guard let l = look.used else { return builder }; var b = DeckBuilder(groups: model.ws.groupColors.items); b.size = l.size; return b }
+    private var builder: DeckBuilder { var b = DeckBuilder(theme: model.ws.themeSlide(options.theme), groups: model.ws.groupColors.items); b.look = look.used; return b }
     /// The chapter as a presentation. Verses divided in the same way use the same one, so going through a chapter writes nothing.
     private func deck(_ s: Spot) throws -> Deck {
         let k = key
         if let i = decks.firstIndex(where: { d in d.key == k && d.book == s.book && d.chapter == s.chapter && d.together == together(s) && d.places.contains { $0.part == 1 && $0.verses.lowerBound == s.verses.lowerBound } }) { let d = decks.remove(at: i); decks.insert(d, at: 0); return d }
         guard let b = first?.bible, let name = b.book(s.book)?.name else { throw CocoaError(.fileNoSuchFile) }
         let c = Scripture.chapter(s.chapter, of: s.book, chosen: together(s) ?? s.verses.lowerBound...s.verses.lowerBound, in: b, with: second?.bible, options: k.options), title = "\(name) \(s.chapter)"
-        let p = Scripture.presentation(title, [(title, c.slides)], options: k.options, builder: DeckBuilder(theme: k.theme, groups: model.ws.groupColors.items), from: (Passage(book: s.book, ranges: [.chapter(s.chapter)]), b))
+        let p = Scripture.presentation(title, [(title, c.slides)], options: k.options, builder: airBuilder, from: (Passage(book: s.book, ranges: [.chapter(s.chapter)]), b))
         let d = Deck(key: k, book: s.book, chapter: s.chapter, together: together(s), document: try PassageFiles.open(p, context: model.context), places: c.places, ids: p.cues.map(\.id))
         decks = Array(([d] + decks).prefix(6)); return d
     }
@@ -350,10 +359,23 @@ import Render
     }
     /// The next or previous slide after the one on the screen, over the end of a chapter too.
     func step(_ d: Int) {
-        guard let a = air, let on = onAir else { if d > 0 { show() }; return }
-        if on.key == key, on.ids.indices.contains(a.index + d) {
-            if model.context.commands.show(cue: on.ids[a.index + d], in: on.document) { place(a.index + d) }
+        guard let a = air, var on = onAir else { if d > 0 { show() }; return }
+        var at = a.index
+        if on.key != key, let new = again(a) { (on, at) = new; onAir = on }
+        if on.key == key, on.ids.indices.contains(at + d) {
+            if model.context.commands.show(cue: on.ids[at + d], in: on.document) { place(at + d) }
         } else if let s = neighbour(a.spot, d) { forgetTyped(); spot = s; show(atEnd: d < 0) }
+    }
+    /// The place that is on the screen, on the slides as they are made now.
+    private func again(_ a: Air) -> (Deck, Int)? {
+        guard let d = try? deck(a.spot), let i = d.places.firstIndex(where: { $0.verses == a.spot.verses && $0.part == a.part }) ?? d.places.firstIndex(where: { $0.verses.contains(a.spot.verses.lowerBound) }) else { return nil }
+        return (d, i)
+    }
+    /// The words of a slide were put together differently: what is on the screen follows.
+    func renew() {
+        guard let a = air, let on = onAir, on.key != key, let (d, i) = again(a) else { return }
+        onAir = d
+        if model.context.commands.show(cue: d.ids[i], in: d.document) { place(i) }
     }
     /// The slide was changed here, by a remote, or cleared.
     private func follow(_ document: String?, _ cue: String?) {
@@ -373,15 +395,17 @@ import Render
 
     /// The chosen verses as they will look, for the slide options.
     var sample: ProSlide? {
-        guard let b = first?.bible, let s = Scripture.slides(passage(spot), in: b, with: second?.bible, options: { var o = options; o.versesPerSlide = max(o.versesPerSlide, spot.verses.count); return o }()).first else { return nil }
-        var d = DeckBuilder(theme: model.ws.themeSlide(options.theme)); d.fits = true
-        return Scripture.cue(s, options, d).slide.map { Theming.fit(model.ws.themeSlide(model.lookTheme), to: $0) }
+        var o = slideOptions; o.versesPerSlide = max(o.versesPerSlide, spot.verses.count)
+        guard let b = first?.bible, let s = Scripture.slides(passage(spot), in: b, with: second?.bible, options: o).first else { return nil }
+        var d = builder; d.fits = true
+        let slide = Scripture.cue(s, o, d).slide
+        return look.used != nil ? slide : slide.map { Theming.fit(model.ws.themeSlide(model.lookTheme), to: $0) }
     }
     /// The chosen verses as a presentation in the library, to prepare a sermon.
     func save() {
         guard let b = first?.bible else { return }
-        let p = passage(spot), t = b.title(p), s = Scripture.slides(p, in: b, with: second?.bible, options: options)
-        do { saved = try model.ws.add(Scripture.presentation(t, [(t, s)], options: options, builder: DeckBuilder(theme: model.ws.themeSlide(options.theme), groups: model.ws.groupColors.items), from: (p, b)), to: model.library); problem = nil } catch { problem = error.localizedDescription }
+        let p = passage(spot), t = b.title(p), s = Scripture.slides(p, in: b, with: second?.bible, options: slideOptions)
+        do { saved = try model.ws.add(Scripture.presentation(t, [(t, s)], options: slideOptions, builder: builder, from: (p, b)), to: model.library); problem = nil } catch { problem = error.localizedDescription }
     }
     func copy() { let t = verses.filter { spot.verses.contains($0.number) }.map(\.text).joined(separator: " "); NSPasteboard.general.clearContents(); NSPasteboard.general.setString("\(t)\n\(title(spot))", forType: .string) }
 }

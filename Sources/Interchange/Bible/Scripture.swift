@@ -1,6 +1,7 @@
 import Foundation
 import Core
 import ProFormat
+import Render
 
 /// How verses become slides.
 public struct ScriptureOptions: Codable, Equatable, Sendable {
@@ -13,6 +14,8 @@ public struct ScriptureOptions: Codable, Equatable, Sendable {
     public var longest = 260
     public var firstBox = "Original", secondBox = "Armenian", sideBySide = false
     public var theme: ThemeReference?
+    /// A look of their own for verses, a slide with the boxes “Verse” and “Reference”, and whether it is used. Optional, so older settings stay readable.
+    public var look: Data?, usesLook: Bool?
     public init() {}
 }
 
@@ -134,7 +137,7 @@ public enum Scripture {
             let line = h * 0.09
             for i in boxes.indices { boxes[i].frame.y = boxes[i].frame.y * 0.93; boxes[i].frame.height *= 0.9 }
             let names = s.references.filter { !$0.isEmpty }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
-            boxes.append(.init("Reference", names.joined(separator: " · "), frame: ProRect(w * 0.0625, h * 0.87, w * 0.875, line), fontSize: 48 * h / 1080))
+            boxes.append(.init(Theming.reference, names.joined(separator: " · "), frame: ProRect(w * 0.0625, h * 0.87, w * 0.875, line), fontSize: 48 * h / 1080))
         }
         return b.cue(boxes, name: s.title)
     }

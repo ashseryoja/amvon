@@ -9,6 +9,8 @@ public struct DeckBuilder: Sendable {
     public var font = "Helvetica Neue Bold", fontSize = 90.0
     /// Long words get smaller until they fit the style.
     public var fits = false
+    /// A look for Bible verses. It takes the place of the style.
+    public var look: ProSlide? { didSet { if let look { size = look.size } } }
     public init(theme: ProSlide? = nil, groups: [NamedColor] = []) { self.theme = theme; self.groups = groups; if let theme { size = theme.size } }
 
     public struct TextBox: Equatable, Sendable {
@@ -36,8 +38,8 @@ public struct DeckBuilder: Sendable {
         let id = s.id
         s.elements = elements
         if let background { s.background = background; s.drawsBackground = true }
-        if themed, let theme {
-            s = fits ? Theming.fit(theme, to: s) : Theming.apply(theme, to: s); s.id = id
+        if themed, let theme = look ?? theme {
+            s = look != nil ? Theming.scripture(theme, to: s) : fits ? Theming.fit(theme, to: s) : Theming.apply(theme, to: s); s.id = id
             if theme.drawsBackground { s.background = theme.background; s.drawsBackground = true }
             let own = Set(elements.map(\.id))
             s.elements = s.elements.map { e in var e = e; if !own.contains(e.id) { e.id = newProID() }; return e } // theme shapes repeat on every slide

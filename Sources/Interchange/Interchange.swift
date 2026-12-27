@@ -11,6 +11,7 @@ import ProFormat
     public func activate(_ context: AppContext) {
         let m = InterchangeModel(context), ui = context.ui
         model = m
+        _ = m.bible.look // verses on the screens wear it from the start
         ui.add(.mode, id: BibleModel.mode, title: "Bible", symbol: "book.closed", order: 3) { BiblePage(m) }
         ui.finders[BibleModel.mode] = { [weak m] in m?.bible.focus(.words) }
         ui.add(.window, id: InterchangeModel.window, title: "Import and export", symbol: "arrow.left.arrow.right", order: 90) { InterchangeWindow(model: m) }
