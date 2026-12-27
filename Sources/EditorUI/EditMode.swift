@@ -152,11 +152,21 @@ struct SlideColumn: View {
             .contextMenu {
                 if editor.host.canAddSlides {
                     Button("Add slide after") { editor.show(s.id); editor.addSlide() }; Button("Duplicate slide") { editor.show(s.id); editor.addSlide(copying: true) }
+                    SlideClipButtons(editor: editor, id: s.id)
                     if rename != nil { Button("Rename…") { newName = s.name; renaming = s.id } }
                     if let move { Button("Move up") { move(s.id, -1) }.disabled(i == 0); Button("Move down") { move(s.id, 1) }.disabled(i == editor.slides.count - 1) }
                     Divider(); Button("Delete slide", role: .destructive) { editor.show(s.id); editor.deleteSlide() }.disabled(editor.slides.count < 2)
                 }
             }
+    }
+}
+
+/// Looks at the pasteboard only when the menu opens.
+private struct SlideClipButtons: View {
+    let editor: SlideEditor, id: String
+    var body: some View {
+        if editor.host.document != nil { Button("Copy slide") { editor.copySlide(id) } }
+        Button("Paste after") { editor.show(id); editor.pasteSlides() }.disabled(!SlideClip.isOn())
     }
 }
 

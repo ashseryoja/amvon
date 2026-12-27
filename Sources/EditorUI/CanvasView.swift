@@ -513,6 +513,8 @@ final class CanvasView: NSView {
     override func keyDown(with e: NSEvent) { if !press(e.keyCode, e.modifierFlags) { interpretKeyEvents([e]) } }
     func press(_ code: UInt16, _ m: NSEvent.ModifierFlags = []) -> Bool {
         let step = m.contains(.shift) ? 10.0 : 1
+        // Control works like Command for the clipboard.
+        if m.intersection([.command, .control, .option, .shift]) == .control { switch code { case 7: cut(nil); case 8: copy(nil as Any?); case 9: paste(nil); default: return false }; return true }
         switch code {
         case 123, 124, 125, 126:
             guard !m.contains(.command) else { return false }

@@ -19,6 +19,8 @@ struct HostSlide: Identifiable, Equatable {
     func replace(_ id: String, with slide: ProSlide, _ action: String)
     /// Adds a slide after `id`; a copy of `slide`, or a blank one. Returns its identifier.
     func insert(_ slide: ProSlide?, after id: String?, _ action: String) -> String?
+    /// Adds the slides of the pasteboard after `id`. Returns their identifiers.
+    func paste(_ clip: SlideClip, after id: String?) -> [String]
     func remove(_ ids: [String])
     /// Writes the file at once, when the app is about to quit.
     func saveNow()
@@ -27,6 +29,13 @@ struct HostSlide: Identifiable, Equatable {
     var document: PresentationDocument? { get }
 }
 
+extension EditorHost {
+    func paste(_ clip: SlideClip, after id: String?) -> [String] {
+        var made: [String] = []
+        for s in clip.cues.compactMap(\.slide) { if let n = insert(s, after: made.last ?? id, "Paste slide") { made.append(n) } }
+        return made
+    }
+}
 extension UndoManager {
     /// Starts a new step for the change that follows at once, so two changes made by one key or click are undone one at a time: words typed, then the slide they were split into.
     func newStep() { if groupsByEvent, groupingLevel == 1, !isUndoing, !isRedoing { endUndoGrouping(); beginUndoGrouping() } }
@@ -55,13 +64,20 @@ extension PresentationDocument {
     func insert(_ slide: ProSlide?, after id: String?, _ action: String) -> String? {
         var cue = ProCue.blank(size: slide?.size ?? doc.content.cues.first?.slide?.size ?? ProSize(1920, 1080))
         if let slide { cue.slide = slide.withNewIdentity() }
+        add([cue], after: id, action); return cue.id
+    }
+    /// Whole slides: their actions, names and marks come along.
+    func paste(_ clip: SlideClip, after id: String?) -> [String] {
+        let new = clip.cues.map { $0.copy() }; guard !new.isEmpty else { return [] }
+        add(new, after: id, new.count == 1 ? "Paste slide" : "Paste slides"); return new.map(\.id)
+    }
+    private func add(_ new: [ProCue], after id: String?, _ action: String) {
         doc.step(action) { p in
             if p.groups.isEmpty { p.groups = [ProGroup(name: "Verse 1", color: ProColor(0.13, 0.55, 0.60))] }
-            p.cues.append(cue)
-            if let id, let g = p.groups.firstIndex(where: { $0.cueIDs.contains(id) }), let at = p.groups[g].cueIDs.firstIndex(of: id) { p.groups[g].cueIDs.insert(cue.id, at: at + 1) }
-            else { p.groups[p.groups.count - 1].cueIDs.append(cue.id) }
+            p.cues += new
+            if let id, let g = p.groups.firstIndex(where: { $0.cueIDs.contains(id) }), let at = p.groups[g].cueIDs.firstIndex(of: id) { p.groups[g].cueIDs.insert(contentsOf: new.map(\.id), at: at + 1) }
+            else { p.groups[p.groups.count - 1].cueIDs += new.map(\.id) }
         }
-        return cue.id
     }
     func saveNow() { doc.saveNow() }
     func remove(_ ids: [String]) {

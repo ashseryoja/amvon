@@ -291,18 +291,29 @@ enum CanvasTool: Equatable { case select, pen, freehand, points(String) }
 
     // MARK: Clipboard
     static let clip = NSPasteboard.PasteboardType("app.amvon.objects")
-    func copy(to p: NSPasteboard = .general) {
-        let list = selected; guard !list.isEmpty else { return }
+    /// Where Copy and Paste go. Tests have one of their own.
+    var board = NSPasteboard.general
+    func copy(to p: NSPasteboard? = nil) {
+        let p = p ?? board, list = selected; guard !list.isEmpty else { return }
         var m = WireMessage(); m.set(1, messages: list.map(\.raw)); m.set(2, string: slideID)
         p.clearContents(); p.setData(m.encoded(), forType: Self.clip)
         let text = list.map(RichText.plain).filter { !$0.isEmpty }.joined(separator: "\n"); if !text.isEmpty { p.setString(text, forType: .string) }
     }
     func cut() { copy(); delete() }
-    func paste(from p: NSPasteboard = .general) {
+    /// Slides copied in the list of slides, in Show or on the Bible page come in behind this one.
+    func pasteSlides(from p: NSPasteboard? = nil) {
+        guard host.canAddSlides, let clip = SlideClip.read(p ?? board) else { return }
+        endTyping(); flush()
+        if let first = host.paste(clip, after: slideID).first { reload(); show(first) }
+    }
+    func copySlide(_ id: String) { flush(); if let d = host.document { SlideClip([id], from: d.content)?.write(to: board) } }
+    func paste(from other: NSPasteboard? = nil) {
+        let p = other ?? board
         if let d = p.data(forType: Self.clip), let m = try? WireMessage(data: d) {
             let same = m.string(2) == slideID
             let list = m.messages(1).map { raw in var e = ProElement(raw: raw).withNewIdentity().element; if same { let f = e.frame; e.frame = ProRect(f.x + 20, f.y + 20, f.width, f.height) }; return e }
             insert(list, list.count == 1 ? "Paste object" : "Paste objects")
+        } else if host.canAddSlides, SlideClip.isOn(p) { pasteSlides(from: p)
         } else if let urls = p.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty { insertFiles(urls)
         } else if let img = p.data(forType: .png) ?? p.data(forType: .tiff).flatMap({ NSBitmapImageRep(data: $0)?.representation(using: .png, properties: [:]) }) {
             let u = FileManager.default.temporaryDirectory.appendingPathComponent("Pasted picture \(Int(Date().timeIntervalSince1970)).png")

@@ -89,6 +89,21 @@ import ProFormat
         let r = Process(), o = Pipe(); r.executableURL = URL(fileURLWithPath: "/usr/bin/python3"); r.arguments = ["-I", URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../scripts/check-format").path, u.path]; r.standardOutput = o; r.standardError = o; try r.run(); let t = String(decoding: o.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self); r.waitUntilExit(); #expect(r.terminationStatus == 0, "\(t.suffix(400))")
     }
     @Test func pictures() async throws {
-        for (n, f, now, ok) in [("fit-fixed", TextFit(fills: false, size: 105), 105.0, false), ("fit-open", .init(fills: true, size: 105), 212, true), ("fit-max", .init(fills: true, size: 105, largest: 105), 84, true), ("fit-both", .init(fills: true, size: 105, smallest: 60, largest: 140), 97, true)] { await photograph(n, CGSize(width: 268, height: 130), TextFitFields(f, shown: now, fits: ok) { _ in }.padding(DS.Space.l)) }
+        for (n, f, now, ok) in [("fit-fixed", TextFit(fills: false, size: 105), 105.0, false), ("fit-open", .init(fills: true, size: 105), 212, true), ("fit-max", .init(fills: true, size: 105, largest: 105), 84, true), ("fit-both", .init(fills: true, size: 105, smallest: 60, largest: 140), 97, true)] { await photograph(n, CGSize(width: 252, height: 130), TextFitFields(f, shown: now, fits: ok) { _ in }.padding(DS.Space.l)) }
+    }
+}
+
+/// Whole slides from the pasteboard, such as verses copied on the Bible page.
+@Suite(.serialized) @MainActor struct PastedSlides {
+    @Test func theyComeInBehindTheOpenSlide() throws {
+        let d = try Desk(slides: 3), e = d.editor(), board = NSPasteboard(name: .init("amvon-test-\(UUID())")), before = d.doc.content; e.board = board; defer { board.releaseGlobally() }
+        let clip = try #require(SlideClip(["John 3:16", "John 3:17"].map { t in var c = ProCue.blank(size: ProSize(1920, 1080)), s = c.slide!; s.elements = [box("Verse", t, ProRect(0, 0, 900, 300))]; c.slide = s; c.isScripture = true; c.label = ProLabel(t); return c }, name: "John 3")); clip.write(to: board)
+        #expect(canvas(e).press(9, .control)); let cues = d.doc.content.groups[0].cueIDs.compactMap(d.doc.content.cue); #expect(cues.count == 4 && cues[1].isScripture && cues[2].isScripture && !cues[3].isScripture); #expect(cues[1].label?.text == "John 3:16" && e.slideID == cues[1].id && e.slides[1].name == "John 3:16"); #expect(cues[1].id != clip.cues[0].id)
+        #expect(d.doc.undo.undoActionName == "Paste slides"); d.doc.undo.undo(); #expect(d.doc.content == before); e.reload()
+        // A copied slide goes the same way, with everything on it. Objects are still pasted as objects.
+        e.copySlide(d.doc.content.cues[0].id); e.show(d.doc.content.cues[2].id); e.pasteSlides(); let id = try #require(d.doc.content.groups[1].cueIDs.last), last = try #require(d.doc.content.cue(id)); #expect(last.raw.string(88) == "future cue" && last.slide?.elements.count == 2 && last.id != d.doc.content.cues[0].id)
+        e.selection = [e.elements[0].id]; e.copy(); let n = d.doc.content.cues.count; e.paste(); e.commit(); #expect(d.doc.content.cues.count == n && e.elements.count == 3)
+        // Where there is only one slide, the words come in as a text.
+        clip.write(to: board); var kept: ProSlide?; let one = SlideEditor(d.context, SingleHost("Prop", ProSlide(size: ProSize(1920, 1080))) { kept = $0 }, slide: "single"); one.board = board; one.paste(); one.commit(); #expect(kept?.elements.count == 1 && RichText.plain(kept!.elements[0]) == "John 3:16\n\nJohn 3:17")
     }
 }
