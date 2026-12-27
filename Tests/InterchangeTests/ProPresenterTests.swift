@@ -69,7 +69,7 @@ struct FakeWorkspace {
         let s = try Scratch(), f = try FakeWorkspace(s), i = f.source.inventory()
         #expect(ProPresenterSource.looksLikeWorkspace(f.source.root)); #expect(i.presentationCount == 3); #expect(i.libraries.map(\.name) == ["Other", "Songs"]); #expect(i.libraries[1].others == ["notes.txt"]); #expect(i.themes == ["Plain"])
         #expect(i.missingMacros.map(\.id) == [FakeWorkspace.lost]); #expect(i.mediaFiles.count == 1); #expect(i.problems.isEmpty && i.damaged.isEmpty)
-        for (k, n) in [ProPresenterCategory.macros: 1, .props: 1, .messages: 1, .timers: 2, .groups: 2, .labels: 1, .clearGroups: 1, .stageLayouts: 1, .screens: 2, .playlists: 1, .mediaPlaylists: 1] { #expect(i.counts[k] == n, "\(k)") }
+        for (k, n) in [ProPresenterCategory.macros: 1, .props: 1, .timers: 2, .groups: 2, .labels: 1, .clearGroups: 1, .stageLayouts: 1, .screens: 2, .playlists: 1, .mediaPlaylists: 1] { #expect(i.counts[k] == n, "\(k)") }
     }
     @Test func everythingArrives() async throws {
         let s = try Scratch(), f = try FakeWorkspace(s), c = s.context(), ws = c.workspace, before = try Tree.fingerprint(f.source.root)
@@ -78,9 +78,8 @@ struct FakeWorkspace {
         for n in ["Songs/One", "Songs/Two", "Other/Three"] { #expect(try Data(contentsOf: ws.librariesURL.appendingPathComponent(n + ".pro")) == Data(contentsOf: f.source.file("Libraries/\(n).pro"))) }
         #expect(ws.groupColors.items == [NamedColor("Verse", ProColor(1, 0, 0), key: "V"), NamedColor("Припев", ProColor(0, 1, 0))]); #expect(ws.slideLabels.items.map(\.name) == ["Key change"])
         #expect(ws.timers.items.map(\.name) == ["Break", "Evening"]); #expect(ws.timers.items[0].kind == .countdown(seconds: 300) && ws.timers.items[0].allowsOverrun); #expect(ws.timers.items[1].kind == .until(secondsFromMidnight: 19 * 3600)); #expect(r.text.contains("Strange"))
-        #expect(ws.messages.items.map(\.template) == ["Owner of {Plate}, please come. {clock}"]); #expect(ws.messages.items[0].autoClearAfter == 20)
         #expect(ws.props.items.map(\.name) == ["Logo"]); #expect(try MediaLink.references(in: ws.props.items[0].slide).map(\.url) == [f.picture])
-        #expect(ws.clearGroups.items.first { $0.name == "Words" }?.layers == [.slide, .messages])
+        #expect(ws.clearGroups.items.first { $0.name == "Words" }?.layers == [.slide, .timers])
         let m = try #require(ws.macros.items.first { $0.id == FakeWorkspace.macro })
         #expect(m.name == "Lights" && m.collection == "Service"); #expect(m.commands == [.timer(UUID(uuidString: FakeWorkspace.timer)!, .start), .clear(.media), .look(UUID(uuidString: FakeWorkspace.look)!)]); #expect(r.text.contains("type 99"))
         #expect(ws.macros.items.contains { $0.id == FakeWorkspace.lost && $0.name == "Lights" && $0.commands.isEmpty })

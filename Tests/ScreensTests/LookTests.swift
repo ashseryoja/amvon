@@ -11,7 +11,7 @@ import ProFormat
         let c = temporaryContext(), ws = c.workspace, b = try Bench(c), id = ws.screens.items[0].id
         ws.props.items = [PropSpec(name: "P", slide: makeSlide([colorBox(ProRect(960, 0, 960, 540), green)]).raw.encoded())]
         c.live.props = [ws.props.items[0].id]
-        ws.messages.items = [MessageSpec(name: "M", template: "Hello")]; c.live.messages = [LiveMessage(id: ws.messages.items[0].id)]
+        c.live.shownTimer = LiveTimer(id: UUID(), slide: makeSlide([colorBox(ProRect(0, 960, 1920, 120), blue)]), transition: .init(.cut))
         c.live.announcement = LiveSlide(document: nil, cueID: "a", slide: makeSlide([colorBox(ProRect(960, 540, 960, 300), blue)]))
         b.put(makeSlide([colorBox(ProRect(0, 0, 960, 540), red)]))
         return (b, id)
@@ -21,13 +21,13 @@ import ProFormat
         controller.editLive { $0.transition = .init(.cut) }
         func seen() throws -> Set<OutputLayer> {
             b.picture.refresh(animated: true); let p = try b.pixels(after: 0.6); var s: Set<OutputLayer> = []
-            if p.at(480, 270).r > 0.8 { s.insert(.slide) }; if p.at(1440, 270).g > 0.8 { s.insert(.props) }; if p.at(1440, 700).b > 0.8 { s.insert(.announcements) }; if p.at(30, 1000).b > 0.08 { s.insert(.messages) }
+            if p.at(480, 270).r > 0.8 { s.insert(.slide) }; if p.at(1440, 270).g > 0.8 { s.insert(.props) }; if p.at(1440, 700).b > 0.8 { s.insert(.announcements) }; if p.at(30, 1000).b > 0.8 { s.insert(.timers) }
             return s
         }
-        #expect(try seen() == [.slide, .props, .announcements, .messages])
-        for l in [OutputLayer.slide, .props, .announcements, .messages] {
+        #expect(try seen() == [.slide, .props, .announcements, .timers])
+        for l in [OutputLayer.slide, .props, .announcements, .timers] {
             controller.editLive { var s = $0.screen(id); s.layers.remove(l); $0.screens[id] = s }
-            #expect(try seen() == Set([OutputLayer.slide, .props, .announcements, .messages]).subtracting([l]))
+            #expect(try seen() == Set([OutputLayer.slide, .props, .announcements, .timers]).subtracting([l]))
             controller.editLive { var s = $0.screen(id); s.layers.insert(l); $0.screens[id] = s }
         }
         #expect(!controller.isEdited || controller.current.transition.kind == .cut)

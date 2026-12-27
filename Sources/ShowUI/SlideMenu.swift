@@ -88,7 +88,7 @@ struct ActionChoice: View {
         Button { chooseMedia() } label: { Label("Picture, video or sound…", systemImage: "photo.on.rectangle") }
         list("Macro", "square.stack.3d.up", ws.macros.items.map { (.macro(id: $0.id, name: $0.name), $0.name) })
         list("Look", "rectangle.3.group", ws.looks.items.map { (.look($0.id), $0.name) })
-        Menu { command("Everything", .clearAll); ForEach(ClearTarget.all, id: \.layer) { t in command(t.title, .clear(t.layer)) }; if !ws.clearGroups.items.isEmpty { Divider(); ForEach(ws.clearGroups.items) { g in command(g.name, .clearGroup(g.id)) } } } label: { Label("Clear", systemImage: "xmark.circle") }
+        Menu { command("Everything", .clearAll); ForEach(ClearTarget.all, id: \.layer) { t in command(t.title, .clear(t.layer)) } } label: { Label("Clear", systemImage: "xmark.circle") }
         Menu {
             if ws.timers.items.isEmpty { Text("No timers yet") }
             ForEach(ws.timers.items) { t in Menu(t.name) { command("Start", .timer(t.id, .start)); command("Stop", .timer(t.id, .stop)); command("Reset", .timer(t.id, .reset)) } }
@@ -98,10 +98,6 @@ struct ActionChoice: View {
             ForEach(ws.props.items) { p in Menu(p.name) { command("Show", .prop(p.id, on: true)); command("Hide", .prop(p.id, on: false)) } }
         } label: { Label("Prop", systemImage: "seal") }
         Menu {
-            if ws.messages.items.isEmpty { Text("No messages yet") }
-            ForEach(ws.messages.items) { m in Button(m.name) { add(m) } }
-        } label: { Label("Message", systemImage: "text.bubble") }
-        Menu {
             let screens = ws.screens.items.filter(\.isStage)
             if ws.stageLayouts.items.isEmpty { Text("No stage layouts yet") }
             else { ForEach(screens) { s in Menu(s.name) { ForEach(ws.stageLayouts.items) { l in command(l.name, .stageLayout(screen: s.id, layout: l.id)) } } } }
@@ -110,16 +106,6 @@ struct ActionChoice: View {
     private func command(_ t: String, _ c: Command) -> some View { Button(t) { model.add(c, ids) } }
     private func list(_ title: String, _ symbol: String, _ items: [(Command, String)]) -> some View {
         Menu { if items.isEmpty { Text("None yet") }; ForEach(items.indices, id: \.self) { i in command(items[i].1, items[i].0) } } label: { Label(title, systemImage: symbol) }
-    }
-    /// Placeholders the operator fills in; clocks and timers fill themselves.
-    static func tokens(_ template: String) -> [String] {
-        var seen: Set<String> = []
-        return template.matches(of: #/\{([^{}]+)\}/#).map { String($0.1) }.filter { $0 != "clock" && !$0.hasPrefix("clock:") && !$0.hasPrefix("timer:") && seen.insert($0).inserted }
-    }
-    private func add(_ m: MessageSpec) {
-        let t = Self.tokens(m.template)
-        if t.isEmpty { model.add(.message(m.id, tokens: [:]), ids) }
-        else { model.present(.fields(FieldsRequest(title: m.name, button: "Add", fields: t.map { ($0, "") }) { model.add(.message(m.id, tokens: $0), ids) })) }
     }
     private func chooseMedia() {
         let p = NSOpenPanel(); p.allowedContentTypes = [.image, .movie, .audio]; p.prompt = "Add"
@@ -133,7 +119,7 @@ struct ClearTarget {
     var layer: OutputLayer, title: String, symbol: String, key: Int?
     static let all: [ClearTarget] = [
         .init(layer: .slide, title: "Slide", symbol: "textformat", key: 2), .init(layer: .media, title: "Media", symbol: "photo", key: 3), .init(layer: .props, title: "Props", symbol: "seal", key: 4),
-        .init(layer: .messages, title: "Messages", symbol: "text.bubble", key: 5), .init(layer: .announcements, title: "Announcements", symbol: "megaphone", key: 6), .init(layer: .audio, title: "Audio", symbol: "speaker.wave.2", key: 7),
+        .init(layer: .timers, title: "Timers", symbol: "timer", key: 5), .init(layer: .announcements, title: "Announcements", symbol: "megaphone", key: 6), .init(layer: .audio, title: "Audio", symbol: "speaker.wave.2", key: 7),
         .init(layer: .videoInput, title: "Video input", symbol: "video", key: nil),
     ]
 }

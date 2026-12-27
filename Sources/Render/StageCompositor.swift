@@ -68,7 +68,7 @@ import ProFormat
         CATransaction.begin(); CATransaction.setDisableActions(true)
         let ground = isKey ? CGColor(gray: 0, alpha: 0) : spec.background.cg
         if root.backgroundColor != ground { root.backgroundColor = ground }
-        let values = StageValues(context), all = values.boxes(of: spec, screen: screenID), wanted = Set(all.map(\.id))
+        let values = StageValues(context), all = spec.boxes, wanted = Set(all.map(\.id))
         for (id, n) in boxes where !wanted.contains(id) { n.layer.removeFromSuperlayer(); boxes[id] = nil }
         for (z, b) in all.enumerated() {
             let n = boxes[b.id] ?? { let n = BoxNode(context: context); boxes[b.id] = n; canvas.addSublayer(n.layer); return n }()
@@ -89,8 +89,6 @@ import ProFormat
 @MainActor public struct StageValues {
     public enum Value: Equatable { case text(String, ProColor?), slide(ProSlide), screen(UUID), file(URL), nothing }
     let context: AppContext, live: LiveValues
-    /// Fixed boxes added by the app: a message to the stage is never lost because a layout has no place for it.
-    static let messageBox = UUID(uuidString: "A3100000-0000-4000-8000-0000000000A1")!
     public init(_ c: AppContext) { context = c; live = LiveValues(c) }
 
     public func value(_ c: StageLayoutSpec.Content) -> Value {
@@ -98,17 +96,17 @@ import ProFormat
         func text(_ s: String, _ color: ProColor? = nil) -> Value { .text(s, color) }
         switch c {
         case .text(let s): return text(s)
-        case .currentSlideText: return text(LiveValues.words(on.slide?.slide))
-        case .nextSlideText: return text(LiveValues.words(on.slide?.next))
-        case .currentSlideImage: return on.slide.map { .slide($0.slide) } ?? .nothing
-        case .nextSlideImage: return on.slide?.next.map { .slide($0) } ?? .nothing
+        case .currentSlideText: return text(LiveValues.words((on.slide?.slide).map(live.withTimers)))
+        case .nextSlideText: return text(LiveValues.words((on.slide?.next).map(live.withTimers)))
+        case .currentSlideImage: return on.slide.map { .slide(live.withTimers($0.slide)) } ?? .nothing
+        case .nextSlideImage: return on.slide?.next.map { .slide(live.withTimers($0)) } ?? .nothing
         case .currentNotes: return text(RichText.parse(on.slide?.slide.notesRTF).string)
         case .nextNotes: return text(RichText.parse(on.slide?.next?.notesRTF).string)
         case .clock: return text(LiveValues.clock.string(from: Date()))
         case .timer(let id): return text(on.timerText[id] ?? "", on.timerColor[id])
         case .videoCountdown: return text(on.videoRemaining.map(LiveValues.duration) ?? "")
         case .audioCountdown: return text(on.audioRemaining.map(LiveValues.duration) ?? "")
-        case .stageMessage: return text(on.stageMessage)
+        case .stageMessage: return .nothing // kept only so that older layouts can be read
         case .screenPreview(let id): return context.workspace.screens.items.contains { $0.id == id && !$0.isStage } ? .screen(id) : .nothing
         case .groupName: return text(on.slide?.groupName ?? "")
         case .slideCount: return text(on.slide.map { "\($0.index + 1) / \($0.total)" } ?? "")
@@ -126,15 +124,6 @@ import ProFormat
             if let u = m.string(1).flatMap({ URL(string: $0) ?? URL(fileURLWithPath: $0) }), let found = context.resolve(u) { return found }
         }
         return nil
-    }
-    func boxes(of spec: StageLayoutSpec, screen: UUID) -> [StageLayoutSpec.Box] {
-        var all = spec.boxes
-        if !context.live.stageMessage.isEmpty, !all.contains(where: { $0.content == .stageMessage }) {
-            let w = spec.size.width, h = spec.size.height
-            var b = StageLayoutSpec.Box(.stageMessage, frame: ProRect(0, h * 0.84, w, h * 0.16))
-            b.id = Self.messageBox; b.size = h * 0.09; all.append(b)
-        }
-        return all
     }
 }
 
@@ -160,7 +149,6 @@ import ProFormat
         if case .screen(let id) = v { show(screen: id, in: b, pixels: pixels) } else if let s = screen { s.root.removeFromSuperlayer(); screen = nil }
         guard new != state else { return }
         state = new
-        layer.backgroundColor = b.id == StageValues.messageBox ? ProColor(1, 0.28, 0.24).cg : nil
         picture.frame = CGRect(origin: .zero, size: layer.bounds.size)
         let job = BoxJob(box: b, value: v, pixels: pixels, slide: slideJobs(v, b, pixels, values.live))
         if sync { put(job.draw(), for: new); return }
@@ -248,7 +236,7 @@ public extension StageLayoutSpec {
     static var currentAndNext: StageLayoutSpec {
         var l = StageLayoutSpec(name: "Now and next")
         l.boxes = [box(.groupName, 60, 36, 700, 84, 54, soft, .left, font: "Helvetica Neue Medium"), box(.slideCount, 760, 36, 400, 84, 54, soft), box(.clock, 1160, 36, 700, 84, 54, time, .right, font: "Helvetica Neue Medium"),
-                   box(.currentSlideText, 60, 140, 1800, 540, 130, .white, font: "Helvetica Neue Bold"), box(.nextSlideText, 60, 710, 1800, 230, 74, next), box(.stageMessage, 60, 950, 1800, 110, 72, ProColor(1, 0.45, 0.4), font: "Helvetica Neue Bold")]
+                   box(.currentSlideText, 60, 140, 1800, 540, 130, .white, font: "Helvetica Neue Bold"), box(.nextSlideText, 60, 710, 1800, 230, 74, next)]
         return l
     }
     /// For singers far from the screen: nothing but the words, as large as they fit.
@@ -261,7 +249,7 @@ public extension StageLayoutSpec {
     static var speaker: StageLayoutSpec {
         var l = StageLayoutSpec(name: "Speaker")
         l.boxes = [box(.clock, 60, 40, 560, 170, 140, time, .left, font: "Helvetica Neue Bold"), box(.videoCountdown, 680, 40, 560, 170, 120, next, font: "Helvetica Neue Bold"), box(.slideCount, 1300, 40, 560, 170, 90, soft, .right),
-                   box(.currentNotes, 60, 240, 1160, 680, 64, .white, .left), box(.currentSlideImage, 1280, 240, 580, 326, 40), box(.nextSlideImage, 1280, 594, 580, 326, 40), box(.stageMessage, 60, 940, 1800, 120, 76, ProColor(1, 0.45, 0.4), font: "Helvetica Neue Bold")]
+                   box(.currentNotes, 60, 240, 1160, 680, 64, .white, .left), box(.currentSlideImage, 1280, 240, 580, 326, 40), box(.nextSlideImage, 1280, 594, 580, 326, 40)]
         return l
     }
     static var startingLayouts: [StageLayoutSpec] { [currentAndNext, wordsOnly, speaker] }

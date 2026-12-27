@@ -208,6 +208,8 @@ struct PropCanvas: View {
 
 struct ElementFields: View {
     let tools: LiveTools, timers: [TimerSpec], size: ProSize
+    /// The digits of a timer: what they show is settled, only how can change.
+    var isTimer = false
     @Binding var element: ProElement
     var body: some View {
         if element.rtf != nil { text } else if element.fillMedia != nil { picture } else { shape }
@@ -229,13 +231,13 @@ struct ElementFields: View {
     }
     @ViewBuilder private var text: some View {
         let st = PropArt.style(element), link = PropArt.link(element, timers: timers)
-        SectionLabel("Text")
-        Choice("Shows", current: { switch link { case .none: "Typed text"; case .clock: "Clock"; case .timer(let id): "Timer: \(timers.first { $0.id == id }?.name ?? "")"; case .other: "Other live text" } }()) {
+        SectionLabel(isTimer ? "Digits" : "Text")
+        if !isTimer { Choice("Shows", current: { switch link { case .none: "Typed text"; case .clock: "Clock"; case .timer(let id): "Timer: \(timers.first { $0.id == id }?.name ?? "")"; case .other: "Other live text" } }()) {
             Tick("Typed text", link == .none) { PropArt.setLink(&element, .none, timers: timers) }; Tick("Clock", link == .clock) { PropArt.setLink(&element, .clock, timers: timers); PropArt.setText(&element, "10:00") }
             if !timers.isEmpty { Divider() }
             ForEach(timers) { t in Tick("Timer: \(t.name)", link == .timer(t.id)) { PropArt.setLink(&element, .timer(t.id), timers: timers); PropArt.setText(&element, "5:00") } }
-        }
-        if link == .none { TextField("Text", text: Binding(get: { RichText.plain(element) }, set: { PropArt.setText(&element, $0) }), axis: .vertical).lineLimit(2...5).padding(.vertical, DS.Space.s).dsField() }
+        } }
+        if link == .none, !isTimer { TextField("Text", text: Binding(get: { RichText.plain(element) }, set: { PropArt.setText(&element, $0) }), axis: .vertical).lineLimit(2...5).padding(.vertical, DS.Space.s).dsField() }
         HStack(spacing: DS.Space.s) {
             Choice("Font", current: st.family) { ForEach(NSFontManager.shared.availableFontFamilies, id: \.self) { f in Tick(f, f == st.family) { PropArt.setFont(&element, family: f) } } }
             NumberField("Size", Binding(get: { st.size }, set: { PropArt.setFont(&element, size: $0) }), in: 1...1000, width: 54)
@@ -247,7 +249,7 @@ struct ElementFields: View {
         }
         Toggle("Shrink to fit", isOn: Binding(get: { element.textScaling == .fontDown }, set: { element.textScaling = $0 ? .fontDown : .none })).toggleStyle(.ds)
         Toggle("Shadow", isOn: $element.textShadowEnabled).toggleStyle(.ds)
-        fill("Bar behind the text")
+        fill(isTimer ? "Bar behind" : "Bar behind the text")
     }
     @ViewBuilder private var shape: some View {
         SectionLabel("Shape")

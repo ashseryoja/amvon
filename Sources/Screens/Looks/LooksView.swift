@@ -81,7 +81,7 @@ struct LooksView: View {
 /// Layers down, screens across: a white dot means the screen shows the layer.
 private struct LookMatrix: View {
     let context: AppContext, look: LookSpec, isLive: Bool, screens: [ScreenSpec], edit: (@escaping (inout LookSpec) -> Void) -> Void, editMasks: (UUID?) -> Void
-    static let layers: [(OutputLayer, String, String)] = [(.messages, "Messages", "text.bubble"), (.props, "Props", "seal"), (.announcements, "Announcements", "megaphone"), (.slide, "Slide", "text.alignleft"), (.media, "Media", "photo"), (.videoInput, "Video input", "video")]
+    static let layers: [(OutputLayer, String, String)] = [(.timers, "Timers", "timer"), (.props, "Props", "seal"), (.announcements, "Announcements", "megaphone"), (.slide, "Slide", "text.alignleft"), (.media, "Media", "photo"), (.videoInput, "Video input", "video")]
     private let column = 176.0
     var body: some View {
         Grid(alignment: .leading, horizontalSpacing: DS.Space.l, verticalSpacing: 0) {

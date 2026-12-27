@@ -15,7 +15,7 @@ extension StageLayoutSpec.Content {
     }
     var showsWords: Bool { switch self { case .currentSlideImage, .nextSlideImage, .screenPreview, .chordChart: false; default: true } }
     static let groups: [(String, [Self])] = [("Slides", [.currentSlideText, .nextSlideText, .currentSlideImage, .nextSlideImage, .currentNotes, .nextNotes]), ("About the song", [.groupName, .slideCount, .presentationName, .chordChart]),
-                                             ("Time", [.clock, .videoCountdown, .audioCountdown, .timecode]), ("Other", [.stageMessage, .captureStatus])]
+                                             ("Time", [.clock, .videoCountdown, .audioCountdown, .timecode]), ("Other", [.captureStatus])]
 }
 /// Everything a box can show, as menu items.
 struct StageContentMenu: View {
@@ -82,7 +82,7 @@ struct StageLayoutsView: View {
                     IconMenu("plus", "Add a box") { StageContentMenu(ws: ws, current: nil) { c in insert(c, layout) } }
                     IconMenu("ellipsis", "More") { Button("Duplicate layout") { duplicate(l) }; Divider(); Button("Delete layout…") { deleting = l } }
                 }
-                BoxCanvas(size: l.size, items: l.boxes.map { b in .init(id: b.id, name: b.content.title(ws), frame: b.frame, note: isEmpty(values.value(b.content)) ? b.content.title(ws) : nil) }, selected: $box,
+                BoxCanvas(size: l.size, items: l.boxes.filter { $0.content != .stageMessage }.map { b in .init(id: b.id, name: b.content.title(ws), frame: b.frame, note: isEmpty(values.value(b.content)) ? b.content.title(ws) : nil) }, selected: $box,
                           change: { id, f in if let i = layout.wrappedValue.boxes.firstIndex(where: { $0.id == id }) { layout.wrappedValue.boxes[i].frame = f } }, remove: { id in layout.wrappedValue.boxes.removeAll { $0.id == id } }) {
                     StageLayoutPreview(context: model.context, layout: l)
                 }
@@ -121,7 +121,6 @@ struct StageLayoutsView: View {
         SectionLabel("Layout").padding(.top, DS.Space.m)
         Field("Size") { HStack(spacing: DS.Space.xs) { NumberField("Width", layout.size.width, in: 16...16384, width: 58); Times(); NumberField("Height", layout.size.height, in: 16...16384, width: 58) } }
         Field("Background") { ColorDot("Background", layout.background) }
-        if !l.boxes.contains(where: { $0.content == .stageMessage }) { Text("Without a box for the stage message, it appears across the bottom.").font(DS.caption).foregroundStyle(DS.ink3).fixedSize(horizontal: false, vertical: true) }
     }
 }
 private struct BoxFields: View {

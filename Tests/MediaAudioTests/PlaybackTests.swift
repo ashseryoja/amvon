@@ -130,8 +130,8 @@ import ProFormat
         b.engine.jumpToLast(0.5, on: .media); #expect(await soon { b.engine.picture?.phase == .ended })
     }
     @Test func markersRunCommands() async throws {
-        let b = Bench(), u = try await b.clip(seconds: 0.9), i = b.item(u) { $0.settings.markers = [MediaMarker(time: 0, name: "start", command: .stageMessage("start")), MediaMarker(time: 0.5, command: .stageMessage("middle"))] }
-        var said: [String] = []; let watch = b.context.commands.performed.sink { if case .stageMessage(let s) = $0 { said.append(s) } }; defer { watch.cancel() }
+        let b = Bench(), u = try await b.clip(seconds: 0.9), i = b.item(u) { $0.settings.markers = [MediaMarker(time: 0, name: "start", command: .macro(id: "start", name: "")), MediaMarker(time: 0.5, command: .macro(id: "middle", name: ""))] }
+        var said: [String] = []; b.context.workspace.macros.items = ["start", "middle"].map { var m = MacroSpec(name: $0); m.id = $0; return m }; let watch = b.context.commands.performed.sink { if case .macro(let s, _) = $0 { said.append(s) } }; defer { watch.cancel() }
         b.bin([i]); b.engine.play(i)
         #expect(await soon { said.count >= 4 }); #expect(Array(said.prefix(4)) == ["start", "middle", "start", "middle"], "once each time round")
         b.library.change([i.id]) { $0.playback = .stop }; b.engine.play(b.library.item(i.id)!); #expect(await soon { b.engine.picture?.phase == .playing }); b.context.playback?.perform(.pause, on: .media); said = []

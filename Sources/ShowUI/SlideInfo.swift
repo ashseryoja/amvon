@@ -9,7 +9,7 @@ import SwiftUI
 struct SlideInfo: Equatable {
     struct Badge: Hashable, Identifiable { var id: String; var symbol: String; var title: String; var isEnabled: Bool; var kind: ProAction.Kind? }
     var cue: ProCue, slide: ProSlide?, hash: Int, label: ProLabel?, hotKey: String?, isEnabled: Bool
-    var badges: [Badge], advance: ProAdvance?, transition: Core.Transition?, hasNotes: Bool
+    var badges: [Badge], advance: ProAdvance?, transition: Core.Transition?, hasNotes: Bool, hasTimer: Bool
     /// Picture or video started by the slide, shown behind its thumbnail.
     var backdrop: ProMedia?
     var media: [URL]
@@ -21,6 +21,7 @@ struct SlideInfo: Equatable {
         var h = Hasher(); (slide?.raw.encoded() ?? Data()).withUnsafeBytes { h.combine(bytes: $0) }
         label = cue.label.flatMap { $0.text.isEmpty ? nil : $0 }; hotKey = cue.hotKey.flatMap(ProKey.name); isEnabled = cue.isEnabled
         advance = cue.advance; transition = slide.flatMap { ProAction.setsTransition($0.raw.message(5)) ? $0.transition : nil }; hasNotes = !(slide?.notesRTF.map { RichText.parse($0).string.allSatisfy(\.isWhitespace) } ?? true)
+        hasTimer = slide?.elements.contains { $0.linkedTimer != nil } ?? false
         badges = actions.filter { $0.kind != .slide && $0.kind != .slideDestination }.map { a in
             let b = Self.face(a); return Badge(id: a.id, symbol: b.0, title: b.1, isEnabled: a.isEnabled, kind: a.kind)
         }
@@ -87,7 +88,8 @@ enum SlideWork {
             let f = e.frame
             return f.x < canvas.width && f.y < canvas.height && f.x + f.width > 0 && f.y + f.height > 0 && !e.isHidden && RichText.overflows(e)
         }
-        let text = slide.elements.filter { !$0.isHidden }.map { RichText.plain($0).trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.joined(separator: "\n")
+        // A text that counts along with a timer is stored empty: the name of the timer tells what it is.
+        let text = slide.elements.filter { !$0.isHidden }.map { e in let s = RichText.plain(e).trimmingCharacters(in: .whitespacesAndNewlines); return s.isEmpty ? e.linkedTimer ?? s : s }.filter { !$0.isEmpty }.joined(separator: "\n")
         return SlideFacts(text: text, overflows: cut, missing: missing(info, find))
     }
     private static func missing(_ i: SlideInfo, _ find: MediaFinder) -> [String] { i.media.filter { find($0) == nil }.map(\.lastPathComponent) }
@@ -142,7 +144,7 @@ final class Thumbnails: @unchecked Sendable {
     static func pixels(_ width: Double) -> Int { [240, 400, 640, 960].first { Double($0) >= width * 1.8 } ?? 1280 }
     static func key(_ i: SlideInfo, _ t: ThemeLook?, _ backdrop: Bool, _ width: Double) -> Key { Key(slide: i.hash, theme: t?.hash ?? 0, backdrop: backdrop, pixels: pixels(width)) }
     func ready(_ k: Key) -> CGImage? { cache.object(forKey: Box(k)) }
-    func image(_ k: Key, draw: @escaping @Sendable () -> CGImage?) async -> CGImage? {
+    func image(_ k: Key, keeps: Bool = true, draw: @escaping @Sendable () -> CGImage?) async -> CGImage? {
         if let hit = ready(k) { return hit }
         let gone = Flag()
         return await withTaskCancellationHandler {
@@ -150,7 +152,7 @@ final class Thumbnails: @unchecked Sendable {
                 queue.addOperation { [self] in
                     if gone.isSet { c.resume(returning: nil); return }
                     let img = ready(k) ?? autoreleasepool { draw() }
-                    if let img { cache.setObject(img, forKey: Box(k), cost: img.bytesPerRow * img.height) }
+                    if keeps, let img { cache.setObject(img, forKey: Box(k), cost: img.bytesPerRow * img.height) }
                     c.resume(returning: img)
                 }
             }
@@ -158,9 +160,34 @@ final class Thumbnails: @unchecked Sendable {
     }
 }
 
-/// A slide as it will look, with its background picture.
+private struct AppKey: EnvironmentKey { static let defaultValue: AppContext? = nil }
+extension EnvironmentValues {
+    var app: AppContext? { get { self[AppKey.self] } set { self[AppKey.self] = newValue } }
+}
+/// A slide as it will look, with its background picture. Timers in its text count along.
 struct Thumb: View {
     let info: SlideInfo, theme: ThemeLook?, backdrop: Bool, width: Double, find: MediaFinder
+    @Environment(\.app) private var app
+    var body: some View {
+        if info.hasTimer, let app { CountingThumb(app, self).id(info.hash) } else { StillThumb(info: info, theme: theme, backdrop: backdrop, width: width, find: find) }
+    }
+}
+/// Only these cells follow the clock; the pictures of single seconds are not kept.
+private struct CountingThumb: View {
+    let app: AppContext, thumb: Thumb
+    @StateObject private var times: Part<[String]>
+    init(_ a: AppContext, _ t: Thumb) { app = a; thumb = t; let s = t.info.slide!; _times = StateObject(wrappedValue: Part(a.live) { _ in LiveValues(a).signature(s) }) }
+    var body: some View {
+        StillThumb(info: now, theme: thumb.theme, backdrop: thumb.backdrop, width: thumb.width, find: thumb.find, keeps: false)
+    }
+    private var now: SlideInfo {
+        var i = thumb.info; i.slide = i.slide.map(LiveValues(app).withTimers)
+        var h = Hasher(); h.combine(i.hash); h.combine(times.value); i.hash = h.finalize(); return i
+    }
+}
+private struct StillThumb: View {
+    let info: SlideInfo, theme: ThemeLook?, backdrop: Bool, width: Double, find: MediaFinder
+    var keeps = true
     @State private var image: CGImage?
     var body: some View {
         let key = Thumbnails.key(info, theme, backdrop, width), size = theme?.slide.size ?? info.slide?.size ?? ProSize(16, 9)
@@ -172,7 +199,7 @@ struct Thumb: View {
             .task(id: key) {
                 guard Thumbnails.shared.ready(key) == nil else { return }
                 let (i, t, b, f) = (info, theme, backdrop, find)
-                if let img = await Thumbnails.shared.image(key, draw: { SlideWork.picture(i, theme: t, backdrop: b, pixels: key.pixels, find: f) }), !Task.isCancelled { image = img }
+                if let img = await Thumbnails.shared.image(key, keeps: keeps, draw: { SlideWork.picture(i, theme: t, backdrop: b, pixels: key.pixels, find: f) }), !Task.isCancelled { image = img }
             }
     }
 }

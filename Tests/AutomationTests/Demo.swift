@@ -27,9 +27,8 @@ private let folder = ProcessInfo.processInfo.environment["AMVON_DEMO"]
     try d.save(); for n in ["Announcements", "Closing", "Interview questions"] { _ = try c.documents.create(named: n, in: ws.libraries[0]) }
     c.documents.current = d
     let timers = [TimerSpec(name: "Service starts", kind: .countdown(seconds: 300)), TimerSpec(name: "Talk", kind: .countdown(seconds: 1500))]; ws.timers.items = timers
-    ws.messages.items = [MessageSpec(name: "Parents needed", template: "Parents of {child}, please come to room {room}"), MessageSpec(name: "Parking", template: "Please move the car {plate}")]
     ws.props.items = [PropSpec(name: "Logo", slide: Data()), PropSpec(name: "Lower third", slide: Data())]; ws.looks.items.append(LookSpec(name: "Lyrics on the side"))
-    ws.macros.items = [("Walk in", ProColor(0.13, 0.72, 0.65)), ("Lights down", ProColor(0.47, 0.36, 0.72)), ("Everything off", ProColor(0.8, 0.35, 0.3))].map { var m = MacroSpec(name: $0.0); m.color = $0.1; m.commands = [.stageMessage($0.0)]; return m }
+    ws.macros.items = [("Walk in", ProColor(0.13, 0.72, 0.65)), ("Lights down", ProColor(0.47, 0.36, 0.72)), ("Everything off", ProColor(0.8, 0.35, 0.3))].map { var m = MacroSpec(name: $0.0); m.color = $0.1; m.commands = [sign($0.0)]; return m }
     var list = Playlist(name: "Sunday morning"); list.items = [PlaylistItem(name: "Before the start", content: .header(.white)), PlaylistItem(name: "Morning welcome", content: .presentation(path: d.url.path, arrangement: nil)), PlaylistItem(name: "Missing song", content: .presentation(path: "/nowhere.pro", arrangement: nil))]; ws.playlists.items = [list]
     let tone = root.appendingPathComponent("Media/Rehearsal track.wav"), f = AVAudioFormat(standardFormatWithSampleRate: 22050, channels: 1)!, b = AVAudioPCMBuffer(pcmFormat: f, frameCapacity: 22050 * 95)!
     b.frameLength = b.frameCapacity; for i in 0..<Int(b.frameLength) { let t = Double(i) / 22050; b.floatChannelData![0][i] = Float(sin(t * 1400) * (0.35 + 0.3 * sin(t * 0.7)) * (0.6 + 0.4 * sin(t * 9))) }
@@ -55,7 +54,7 @@ private let folder = ProcessInfo.processInfo.environment["AMVON_DEMO"]
     }
     try await draw("network", CGSize(width: 640, height: 900), NetworkSettingsPage(model: m).padding(20)); try await draw("midi", CGSize(width: 640, height: 480), MIDISettingsPage(model: m, midi: m.midi).padding(20)); try await draw("osc", CGSize(width: 640, height: 720), OSCSettingsPage(model: m, osc: m.osc).padding(20))
     try await draw("picker", CGSize(width: 580, height: 400), CommandPicker(context: c) { _ in })
-    [ws.playlists.save, ws.timers.save, ws.messages.save, ws.props.save, ws.macros.save, ws.looks.save, m.scheduler.store.save, m.player.library.store.save].forEach { $0() }
+    [ws.playlists.save, ws.timers.save, ws.props.save, ws.macros.save, ws.looks.save, m.scheduler.store.save, m.player.library.store.save].forEach { $0() }
 
     // Stand-ins for the modules that own timers and sound.
     let deck = Deck(); deck.status = PlaybackStatus(position: 12, duration: 95, isPlaying: true); c.playback = deck; c.live.audio = LiveMedia(song); c.live.audienceEnabled = true
@@ -64,3 +63,7 @@ private let folder = ProcessInfo.processInfo.environment["AMVON_DEMO"]
     while Date() < end { left -= 1; c.live.timerText[timers[0].id] = String(format: "%d:%02d", left / 60, left % 60); deck.status?.position += 1; for a in deck.done { if case .toggle = a { deck.status?.isPlaying.toggle() }; if case .seek(let s) = a { deck.status?.position = s } }; deck.done = []; try await Task.sleep(for: .seconds(1)) }
     m.server.stop()
 }
+
+/// A command that leaves a trace and needs nothing set up: it shows the prop called this.
+func sign(_ name: String) -> Command { .prop(signID(name), on: true) }
+func signID(_ name: String) -> UUID { var b = Array(name.utf8.prefix(16)); b += Array(repeating: 0, count: 16 - b.count); return UUID(uuid: (b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15])) }

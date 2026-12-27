@@ -7,8 +7,9 @@ public struct LiveSlide: Equatable { public var document: URL?; public var cueID
     public var buildStep = 0
     public init(document: URL?, cueID: String, slide: ProSlide, groupName: String = "", index: Int = 0, total: Int = 1, next: ProSlide? = nil) {
         self.document = document; self.cueID = cueID; self.slide = slide; self.groupName = groupName; self.index = index; self.total = total; self.next = next } }
-public struct LiveMessage: Equatable, Identifiable { public var id: UUID; public var tokens: [String: String]
-    public init(id: UUID, tokens: [String: String] = [:]) { self.id = id; self.tokens = tokens } }
+/// A timer shown over the slides by itself. Its slide is tied to that timer already, so only `timerText` changes while it runs.
+public struct LiveTimer: Equatable, Identifiable { public var id: UUID; public var slide: ProSlide; public var transition: Transition
+    public init(id: UUID, slide: ProSlide, transition: Transition = Transition()) { self.id = id; self.slide = slide; self.transition = transition } }
 public struct LiveMedia: Equatable { public var item: MediaItem; public var stamp = UUID(); public init(_ item: MediaItem) { self.item = item } }
 
 /// What is on air right now. Outputs, previews and stage screens only observe this.
@@ -19,8 +20,7 @@ public struct LiveMedia: Equatable { public var item: MediaItem; public var stam
     @Published public var audio: LiveMedia?
     @Published public var videoInput: UUID?
     @Published public var props: [UUID] = []
-    @Published public var messages: [LiveMessage] = []
-    @Published public var stageMessage = ""
+    @Published public var shownTimer: LiveTimer?
     @Published public var lookID: UUID?
     /// The live Look with changes that were not saved to its preset. Counts only while `lookID` points at that preset.
     @Published public var editedLook: LookSpec?
@@ -30,6 +30,8 @@ public struct LiveMedia: Equatable { public var item: MediaItem; public var stam
     @Published public var mediaTransition = Transition(.dissolve, duration: 1)
     /// Display strings published by their owners: timer id → text, plus countdowns and timecode.
     @Published public var timerText: [UUID: String] = [:]
+    /// The seconds behind `timerText`, for texts with a time format of their own: whole ones, or tenths while something on air shows them.
+    @Published public var timerSeconds: [UUID: Double] = [:]
     /// Colour a timer asks for near its end or past it. No entry means the text keeps its own colour.
     @Published public var timerColor: [UUID: ProColor] = [:]
     @Published public var videoRemaining: Double?
@@ -38,11 +40,11 @@ public struct LiveMedia: Equatable { public var item: MediaItem; public var stam
     @Published public var isRecording = false
     public init() {}
     public func isActive(_ l: OutputLayer) -> Bool {
-        switch l { case .mask: false; case .messages: !messages.isEmpty; case .props: !props.isEmpty; case .announcements: announcement != nil
+        switch l { case .mask: false; case .timers: shownTimer != nil; case .props: !props.isEmpty; case .announcements: announcement != nil
         case .slide: slide != nil; case .media: media != nil; case .videoInput: videoInput != nil; case .audio: audio != nil }
     }
     public func clear(_ l: OutputLayer) {
-        switch l { case .mask: break; case .messages: messages = []; case .props: props = []; case .announcements: announcement = nil
+        switch l { case .mask: break; case .timers: shownTimer = nil; case .props: props = []; case .announcements: announcement = nil
         case .slide: slide = nil; case .media: media = nil; case .videoInput: videoInput = nil; case .audio: audio = nil }
     }
 }
@@ -72,13 +74,10 @@ public struct LiveMedia: Equatable { public var item: MediaItem; public var stam
         case .macro(let id, let name):
             guard let m = ws.macros.items.first(where: { $0.id.caseInsensitiveCompare(id) == .orderedSame }) ?? ws.macros.items.first(where: { $0.name == name }) else { return false }
             m.commands.forEach { run($0) }
-        case .message(let id, let tokens): live.messages.removeAll { $0.id == id }; live.messages.append(LiveMessage(id: id, tokens: tokens))
-        case .hideMessage(let id): live.messages.removeAll { $0.id == id }
         case .prop(let id, let on): live.props.removeAll { $0 == id }; if on { live.props.append(id) }
         case .media(let m): live.media = LiveMedia(m)
         case .audio(let m): live.audio = LiveMedia(m)
         case .videoInput(let id): live.videoInput = id
-        case .stageMessage(let s): live.stageMessage = s
         case .stageLayout(let screen, let layout):
             guard let i = ws.screens.items.firstIndex(where: { $0.id == screen }) else { return false }
             ws.screens.items[i].stageLayout = layout
@@ -87,7 +86,7 @@ public struct LiveMedia: Equatable { public var item: MediaItem; public var stam
             return show(cue: cue, in: d)
         case .nextSlide: return step(1)
         case .previousSlide: return step(-1)
-        case .timer, .timeline, .record, .midi: return false
+        case .timer, .showTimer, .adjustTimer, .timeline, .record, .midi, .message, .hideMessage, .stageMessage: return false
         }
         return true
     }
@@ -99,6 +98,7 @@ public struct LiveMedia: Equatable { public var item: MediaItem; public var stam
         guard cue.isEnabled else { return false }
         // Macros first, so a slide's own action of the same kind wins. Clears next, so they do not undo what the slide starts.
         let actions = cue.actions.filter(\.isEnabled)
+        for a in actions where a.kind == .timer { a.addMissingTimer(to: context.workspace) }
         func rank(_ a: ProAction) -> Int { switch a.kind { case .macro: 0; case .clear, .clearGroup: 1; default: 2 } }
         for r in 0...2 { for a in actions where rank(a) == r { a.commands(in: context).forEach { run($0) } } }
         if var slide = cue.slide {

@@ -62,6 +62,11 @@ struct IconMenu<Items: View>: View {
     }
 }
 
+private struct TakesTypingAtOnce: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    /// For forms with a button at the end: what is typed counts at once, so Return cannot leave the last field behind.
+    var takesTypingAtOnce: Bool { get { self[TakesTypingAtOnce.self] } set { self[TakesTypingAtOnce.self] = newValue } }
+}
 /// Text that is only taken over when typing ends; anything unreadable goes back to what it was.
 struct ParsedField<Value: Equatable>: View {
     let label: String, prompt: String, width: CGFloat?, text: (Value) -> String, parse: (String) -> Value?
@@ -69,6 +74,7 @@ struct ParsedField<Value: Equatable>: View {
     @State private var typed = ""
     @State private var isWrong = false
     @FocusState private var focused: Bool
+    @Environment(\.takesTypingAtOnce) private var atOnce
     init(_ label: String, value: Binding<Value>, prompt: String = "", width: CGFloat? = 90, text: @escaping (Value) -> String, parse: @escaping (String) -> Value?) {
         self.label = label; _value = value; self.prompt = prompt; self.width = width; self.text = text; self.parse = parse
         _typed = State(initialValue: text(value.wrappedValue))
@@ -77,7 +83,7 @@ struct ParsedField<Value: Equatable>: View {
         TextField(prompt, text: $typed).multilineTextAlignment(.trailing).monospacedDigit().focused($focused).dsField().frame(width: width)
             .overlay { if isWrong { RoundedRectangle(cornerRadius: DS.Radius.s, style: .continuous).strokeBorder(DS.bad).allowsHitTesting(false) } }
             .onSubmit(commit).onDisappear(perform: commit).onChange(of: focused) { if !focused { commit() } }.onChange(of: value) { if !focused || parse(typed) != value { typed = text(value) } }
-            .onChange(of: typed) { isWrong = focused && !typed.isEmpty && parse(typed) == nil }
+            .onChange(of: typed) { isWrong = focused && !typed.isEmpty && parse(typed) == nil; if atOnce, let v = parse(typed), v != value { value = v } }
             .accessibilityLabel(label).help(label)
     }
     private func commit() { if let v = parse(typed), v != value { value = v }; typed = text(value); isWrong = false }
@@ -216,23 +222,6 @@ struct TransitionFields: View {
         }
     }
 }
-/// A theme slide, chosen by theme. Theme files are read when the menu's owner appears, not on every redraw.
-struct ThemeChoice: View {
-    let context: AppContext, none: String
-    @Binding var theme: ThemeReference?
-    @State private var themes: [(name: String, slides: [(id: String, name: String)])] = []
-    var body: some View {
-        let current = theme.map { t in themes.first { $0.name == t.theme }.map { s in "\(s.name) · \(s.slides.first { $0.id == t.slideID }?.name ?? "missing slide")" } ?? "\(t.theme) (missing)" }
-        Choice("Theme slide", current: current ?? none) {
-            Tick(none, theme == nil) { theme = nil }
-            if !themes.isEmpty { Divider() }
-            ForEach(themes, id: \.name) { t in Menu(t.name) { ForEach(t.slides, id: \.id) { s in Tick(s.name, theme == ThemeReference(theme: t.name, slideID: s.id)) { theme = ThemeReference(theme: t.name, slideID: s.id) } } } }
-        }.onAppear {
-            themes = context.workspace.themeNames().compactMap { n in context.workspace.theme(n).map { t in (n, t.slides.enumerated().map { ($1.id, $1.name.isEmpty ? "Slide \($0 + 1)" : $1.name) }) } }
-        }
-    }
-}
-
 /// Lets items be dragged into a new order. The line shows where the item will land.
 struct Reorderable: ViewModifier {
     let kind: String, id: String, move: (String) -> Void

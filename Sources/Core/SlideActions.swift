@@ -79,6 +79,13 @@ public extension ProAction {
         guard let path, let m = raw.message(path[0])?.message(path[1]) else { return nil }
         return ProReference(m)
     }
+    /// A song from another computer brings its timer along: the action stores what the timer counts, so it can be made here.
+    @MainActor func addMissingTimer(to ws: Workspace) {
+        guard kind == .timer, let r = reference, !r.name.isEmpty, r.find(in: ws.timers.items, id: \.id.uuidString, name: \.name) == nil,
+              let c = raw.message(25)?.message(10), let k = TimerSpec.Kind(proConfiguration: c) else { return }
+        var t = TimerSpec(name: r.name, kind: k); t.id = UUID(uuidString: r.id) ?? t.id; t.allowsOverrun = c.bool(4)
+        ws.timers.items.append(t)
+    }
     /// The commands this action stands for, in order. Empty when what it refers to does not exist here or has no counterpart.
     @MainActor func commands(in context: AppContext) -> [Command] {
         let ws = context.workspace
@@ -101,18 +108,15 @@ public extension ProAction {
             let layer = raw.message(26)?.int(2) ?? 0
             if raw.message(26)?.int(4) == 1 { return [.clear(.announcements)] }
             switch layer { case 0: return [.clearAll]; case 1, 8: return [.clear(.audio)]; case 2: return [.clear(.media)]; case 3: return [.clear(.videoInput)]
-            case 4: return [.clear(.props)]; case 5: return [.clear(.slide)]; case 7: return [.clear(.messages)]; default: return [] }
+            case 4: return [.clear(.props)]; case 5: return [.clear(.slide)]; case 7: return [.clear(.timers)]; default: return [] }
         case .clearGroup: return reference?.find(in: ws.clearGroups.items, id: \.id.uuidString, name: \.name).map { [.clearGroup($0.id)] } ?? []
         case .look: return reference?.find(in: ws.looks.items, id: \.id.uuidString, name: \.name).map { [.look($0.id)] } ?? []
         case .timer:
             guard let t = reference?.find(in: ws.timers.items, id: \.id.uuidString, name: \.name) else { return [] }
+            if raw.message(25)?.int(2) == 5 { return [.adjustTimer(t.id, by: raw.message(25)?.double(11) ?? 0)] }
             let steps: [Command.TimerCommand] = switch raw.message(25)?.int(2) ?? 0 { case 0: [.start]; case 1: [.stop]; case 2: [.reset]; case 3: [.reset, .start]; case 4: [.stop, .reset]; default: [] }
             return steps.map { .timer(t.id, $0) }
         case .prop: return reference?.find(in: ws.props.items, id: \.id.uuidString, name: \.name).map { [.prop($0.id, on: raw.message(28)?.has(5) != true)] } ?? []
-        case .message:
-            guard let m = reference?.find(in: ws.messages.items, id: \.id.uuidString, name: \.name) else { return [] }
-            let tokens = raw.message(30)?.messages(3).compactMap { t in t.message(2)?.string(1).map { (t.string(5) ?? "", $0) } } ?? []
-            return [.message(m.id, tokens: Dictionary(tokens, uniquingKeysWith: { $1 }))]
         case .stage:
             return stageAssignments.compactMap { a in
                 guard let screen = ProReference(id: a.screenID, name: a.screenName).find(in: ws.screens.items.filter(\.isStage), id: \.id.uuidString, name: \.name),
@@ -133,17 +137,21 @@ public extension ProAction {
         case .macro(let id, let name): self = make(.macro, [40, 1], ProReference(id: id, name: ws.macros.items.first { $0.id == id }?.name ?? name))
         case .clearAll: self = ProAction(kind: .clear, name: "Clear all"); raw.set(26, message: WireMessage())
         case .clear(let layer):
-            let target: Int? = switch layer { case .audio: 1; case .media: 2; case .videoInput: 3; case .props: 4; case .slide, .announcements: 5; case .messages: 7; case .mask: nil }
+            let target: Int? = switch layer { case .audio: 1; case .media: 2; case .videoInput: 3; case .props: 4; case .slide, .announcements: 5; case .timers: 7; case .mask: nil }
             guard let target else { return nil }
-            self = ProAction(kind: .clear, name: "Clear \(layer == .videoInput ? "video input" : layer.rawValue)")
+            self = ProAction(kind: .clear, name: "Clear \(layer == .videoInput ? "video input" : layer == .timers ? "timers" : layer.rawValue)")
             raw.edit([26]) { $0.set(2, int: target); if layer == .announcements { $0.set(4, int: 1) } }
         case .clearGroup(let id): guard let r = ref(ws.clearGroups.items, id, \.id, \.name) else { return nil }; self = make(.clearGroup, [41, 1], r)
         case .look(let id): guard let r = ref(ws.looks.items, id, \.id, \.name) else { return nil }; self = make(.look, [37, 1], r)
-        case .timer(let id, let what):
+        case .timer(let id, _), .adjustTimer(let id, _):
             guard let r = ref(ws.timers.items, id, \.id, \.name), let spec = ws.timers.items.first(where: { $0.id == id }) else { return nil }
             self = make(.timer, [25, 4], r)
             raw.edit([25]) { t in
-                t.set(2, int: what == .start ? nil : what == .stop ? 1 : 2)
+                switch command {
+                case .timer(_, let what): t.set(2, int: what == .start ? nil : what == .stop ? 1 : 2)
+                case .adjustTimer(_, let by): t.set(2, int: 5); t.set(11, double: by)
+                default: break
+                }
                 t.edit([10]) { c in
                     switch spec.kind {
                     case .countdown(let s): c.edit([1]) { $0.set(1, double: s) }
@@ -156,12 +164,6 @@ public extension ProAction {
         case .prop(let id, let on):
             guard let r = ref(ws.props.items, id, \.id, \.name) else { return nil }
             self = make(.prop, [28, 3], r); raw.edit([28]) { $0.set(on ? 4 : 5, message: WireMessage()) }
-        case .message(let id, let tokens):
-            guard let r = ref(ws.messages.items, id, \.id, \.name) else { return nil }
-            self = make(.message, [30, 1], r)
-            raw.edit([30]) { $0.set(3, messages: tokens.sorted { $0.key < $1.key }.map { k, v in
-                var t = WireMessage(); t.set(1, message: .init([.init(1, .bytes(Data(newProID().utf8)))])); t.edit([2]) { $0.set(1, string: v) }; t.set(5, string: k); return t
-            }) }
         case .stageLayout(let screen, let layout):
             guard let s = ref(ws.screens.items, screen, \.id, \.name), let l = ref(ws.stageLayouts.items, layout, \.id, \.name) else { return nil }
             self = ProAction(kind: .stage, name: l.name)

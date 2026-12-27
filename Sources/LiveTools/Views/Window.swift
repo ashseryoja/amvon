@@ -5,10 +5,10 @@ import ProFormat
 
 /// Where the Live tools window is, so panels can point it at an item.
 @MainActor final class Router: ObservableObject {
-    enum Section: String, CaseIterable, Hashable { case timers, messages, props, macros, clear
-        var title: String { switch self { case .timers: "Timers"; case .messages: "Messages"; case .props: "Props"; case .macros: "Macros"; case .clear: "Clear groups" } }
-        var one: String { switch self { case .timers: "timer"; case .messages: "message"; case .props: "prop"; case .macros: "macro"; case .clear: "clear group" } }
-        var symbol: String { switch self { case .timers: "timer"; case .messages: "text.bubble"; case .props: "seal"; case .macros: "bolt"; case .clear: "xmark.circle" } }
+    enum Section: String, CaseIterable, Hashable { case timers, props, macros
+        var title: String { switch self { case .timers: "Timers"; case .props: "Props"; case .macros: "Macros" } }
+        var one: String { switch self { case .timers: "timer"; case .props: "prop"; case .macros: "macro" } }
+        var symbol: String { switch self { case .timers: "timer"; case .props: "seal"; case .macros: "bolt" } }
     }
     struct Item: Identifiable, Equatable { var section: Section, id: String }
     static let windowID = "live-tools"
@@ -17,7 +17,10 @@ import ProFormat
     /// Waiting for a yes.
     @Published var deleting: Item?
     @Published var isCopyingSlide = false
-    var open: () -> Void = {}
+    /// The timers panel shows how timers look on the screen instead of the list.
+    @Published var isEditingLook = false
+    var open: () -> Void = {}, showTimers: () -> Void = {}
+    func editLook() { isEditingLook = true; showTimers() }
     func edit(_ s: Section, _ id: String?) { section = s; if let id { selection[s] = id }; open() }
 }
 
@@ -25,15 +28,14 @@ extension LiveTools {
     private var ws: Workspace { context.workspace }
     private func free(_ base: String, _ used: [String]) -> String { var n = 2, name = base; while used.contains(name) { name = "\(base) \(n)"; n += 1 }; return name }
 
-    @discardableResult func addTimer() -> UUID {
+    func newTimer() -> TimerSpec {
         let d = settings.config.defaults
         var t = TimerSpec(name: free("Timer", ws.timers.items.map(\.name)), kind: .countdown(seconds: d.timerSeconds)); t.allowsOverrun = d.timerOverrun
-        ws.timers.items.append(t); settings.setStyle(d.timerStyle, for: t.id); return t.id
+        return t
     }
-    @discardableResult func addMessage() -> UUID {
-        let d = settings.config.defaults
-        var m = MessageSpec(name: free("Message", ws.messages.items.map(\.name)), template: "{Text}"); m.autoClearAfter = d.messageAutoClear; m.themeSlide = d.messageTheme
-        ws.messages.items.append(m); settings.setOptions(MessageOptions(startsTimers: d.messageStartsTimers), for: m.id); return m.id
+    @discardableResult func addTimer(_ given: TimerSpec? = nil) -> UUID {
+        var t = given ?? newTimer(); let name = t.name.trimmingCharacters(in: .whitespacesAndNewlines); t.name = name.isEmpty ? newTimer().name : name
+        ws.timers.items.append(t); return t.id
     }
     @discardableResult func addProp(_ name: String, _ slide: ProSlide) -> UUID {
         let d = settings.config.defaults
@@ -48,17 +50,14 @@ extension LiveTools {
         if let c = collection ?? settings.config.macroCollections.first ?? ws.macros.items.last?.collection { m.collection = c }
         ws.macros.items.append(m); return m.id
     }
-    @discardableResult func addClearGroup() -> UUID { let g = ClearGroupSpec(name: free("Clear", ws.clearGroups.items.map(\.name)), layers: [.slide]); ws.clearGroups.items.append(g); return g.id }
 
     func duplicate(_ s: Router.Section, _ id: String) {
         func copy<T: Identifiable & Codable & Equatable>(_ store: Store<T>, _ match: (T) -> Bool, _ change: (inout T) -> Void) { if let i = store.items.firstIndex(where: match) { var n = store.items[i]; change(&n); store.items.insert(n, at: i + 1) } }
         let new = UUID(), key = new.uuidString
         switch s {
         case .timers: copy(ws.timers, { $0.id.uuidString == id }) { $0.id = new; $0.name += " copy" }; settings.config.timerStyles[key] = settings.config.timerStyles[id]
-        case .messages: copy(ws.messages, { $0.id.uuidString == id }) { $0.id = new; $0.name += " copy" }; settings.config.messageOptions[key] = settings.config.messageOptions[id]
         case .props: copy(ws.props, { $0.id.uuidString == id }) { $0.id = new; $0.name += " copy" }
         case .macros: copy(ws.macros, { $0.id == id }) { $0.id = key; $0.name += " copy" }
-        case .clear: copy(ws.clearGroups, { $0.id.uuidString == id }) { $0.id = new; $0.name += " copy" }; settings.config.clearColors[key] = settings.config.clearColors[id]
         }
         router.selection[s] = key
     }
@@ -66,29 +65,31 @@ extension LiveTools {
         var c = settings.config
         switch i.section {
         case .timers: ws.timers.items.removeAll { $0.id.uuidString == i.id }; c.timerStyles[i.id] = nil
-        case .messages: ws.messages.items.removeAll { $0.id.uuidString == i.id }; c.messageOptions[i.id] = nil
         case .props: ws.props.items.removeAll { $0.id.uuidString == i.id }
         case .macros: ws.macros.items.removeAll { $0.id == i.id }; c.macroShortcuts[i.id] = nil
-        case .clear: ws.clearGroups.items.removeAll { $0.id.uuidString == i.id }; c.clearShortcuts[i.id] = nil; c.clearColors[i.id] = nil
         }
         settings.config = c
         engine.update()
     }
     func name(_ i: Router.Item) -> String {
         switch i.section {
-        case .timers: ws.timers.items.first { $0.id.uuidString == i.id }?.name ?? ""; case .messages: ws.messages.items.first { $0.id.uuidString == i.id }?.name ?? ""; case .props: ws.props.items.first { $0.id.uuidString == i.id }?.name ?? ""
-        case .macros: ws.macros.items.first { $0.id == i.id }?.name ?? ""; case .clear: ws.clearGroups.items.first { $0.id.uuidString == i.id }?.name ?? ""
+        case .timers: ws.timers.items.first { $0.id.uuidString == i.id }?.name ?? ""; case .props: ws.props.items.first { $0.id.uuidString == i.id }?.name ?? ""
+        case .macros: ws.macros.items.first { $0.id == i.id }?.name ?? ""
         }
     }
     /// How many macros would lose a step.
     func uses(_ i: Router.Item) -> Int {
         ws.macros.items.filter { m in !(i.section == .macros && m.id == i.id) && m.commands.contains { c in
             switch (i.section, c) {
-            case (.timers, .timer(let id, _)), (.messages, .message(let id, _)), (.messages, .hideMessage(let id)), (.props, .prop(let id, _)), (.clear, .clearGroup(let id)): id.uuidString == i.id
+            case (.timers, .timer(let id, _)), (.timers, .showTimer(let id, _)), (.timers, .adjustTimer(let id, _)), (.props, .prop(let id, _)): id.uuidString == i.id
             case (.macros, .macro(let id, let n)): MacroLookup.find(id: id, name: n, in: ws.macros.items)?.id == i.id
             default: false
             }
         } }.count
+    }
+    func openLookInEditor(_ open: (String, ProSlide, @escaping (ProSlide) -> Void) -> Void) {
+        let s = TimerArt.shown(TimerArt.slide(settings.config.timerLook, on: PropArt.canvas(context)), TimerArt.sample)
+        open("Timer look", s) { [settings] new in settings.config.timerLook.slide = TimerArt.repaired(new).raw.encoded() }
     }
     func openInEditor(_ p: PropSpec, _ open: (String, ProSlide, @escaping (ProSlide) -> Void) -> Void) {
         open(p.name, PropArt.slide(p.slide)) { [ws = context.workspace] s in if let i = ws.props.items.firstIndex(where: { $0.id == p.id }) { ws.props.items[i].slide = s.raw.encoded() } }
@@ -115,19 +116,15 @@ struct LiveToolsWindow: View {
     @ObservedObject var router: Router
     @ObservedObject private var settings: LiveToolsSettings
     @ObservedObject private var timers: Store<TimerSpec>
-    @ObservedObject private var messages: Store<MessageSpec>
     @ObservedObject private var props: Store<PropSpec>
     @ObservedObject private var macros: Store<MacroSpec>
-    @ObservedObject private var clear: Store<ClearGroupSpec>
-    init(_ t: LiveTools) { tools = t; router = t.router; settings = t.settings; let w = t.context.workspace; timers = w.timers; messages = w.messages; props = w.props; macros = w.macros; clear = w.clearGroups }
+    init(_ t: LiveTools) { tools = t; router = t.router; settings = t.settings; let w = t.context.workspace; timers = w.timers; props = w.props; macros = w.macros }
     private struct Row: Identifiable { var id: String, name: String, detail: String, symbol: String, color: Color, collection: String }
     private var rows: [Row] {
         switch router.section {
         case .timers: timers.items.map { Row(id: $0.id.uuidString, name: $0.name, detail: $0.summary, symbol: "timer", color: DS.ink3, collection: "") }
-        case .messages: messages.items.map { Row(id: $0.id.uuidString, name: $0.name, detail: Template.shown($0.template, timers.items), symbol: "text.bubble", color: DS.ink3, collection: "") }
         case .props: props.items.map { Row(id: $0.id.uuidString, name: $0.name, detail: "", symbol: "seal", color: DS.ink3, collection: $0.collection) }
         case .macros: macros.items.map { Row(id: $0.id, name: $0.name, detail: "", symbol: Symbols.exists($0.symbol) ? $0.symbol : "bolt", color: $0.color.ui, collection: $0.collection) }
-        case .clear: clear.items.map { Row(id: $0.id.uuidString, name: $0.name, detail: $0.summary, symbol: Symbols.exists($0.symbol) ? $0.symbol : "xmark.circle", color: settings.config.clearColors[$0.id.uuidString]?.ui ?? DS.ink3, collection: "") }
         }
     }
     private var collections: [String] { switch router.section { case .props: Collections.names(props.items.map(\.collection), order: settings.config.propCollections); case .macros: Collections.names(macros.items.map(\.collection), order: settings.config.macroCollections); default: [""] } }
@@ -199,8 +196,8 @@ struct LiveToolsWindow: View {
         let u = UUID(uuidString: id), v = UUID(uuidString: r.id)
         if collections.count > 1 { put(id, into: r.collection) }
         switch router.section {
-        case .timers: if let u, let v { timers.move(u, before: v) }; case .messages: if let u, let v { messages.move(u, before: v) }; case .props: if let u, let v { props.move(u, before: v) }
-        case .macros: macros.move(id, before: r.id); case .clear: if let u, let v { clear.move(u, before: v) }
+        case .timers: if let u, let v { timers.move(u, before: v) }; case .props: if let u, let v { props.move(u, before: v) }
+        case .macros: macros.move(id, before: r.id)
         }
     }
     private func bar(_ id: String?) -> some View {
@@ -214,18 +211,16 @@ struct LiveToolsWindow: View {
     private func add() {
         let s = router.section
         switch s {
-        case .timers: router.selection[s] = tools.addTimer().uuidString; case .messages: router.selection[s] = tools.addMessage().uuidString; case .props: break
-        case .macros: router.selection[s] = tools.addMacro(); case .clear: router.selection[s] = tools.addClearGroup().uuidString
+        case .timers: router.selection[s] = tools.addTimer().uuidString; case .props: break
+        case .macros: router.selection[s] = tools.addMacro()
         }
     }
     @ViewBuilder private func editor(_ id: String) -> some View {
         let c = tools.context
         switch router.section {
         case .timers: if let t = timers.items.first(where: { $0.id.uuidString == id }) { ScrollView { TimerEditor(tools: tools, settings: settings, live: c.live, engine: tools.engine, spec: timers.binding(t)) } }
-        case .messages: if let m = messages.items.first(where: { $0.id.uuidString == id }) { ScrollView { MessageEditor(tools: tools, settings: settings, timers: timers, live: c.live, spec: messages.binding(m)) } }
         case .props: if let p = props.items.first(where: { $0.id.uuidString == id }) { PropEditor(tools: tools, settings: settings, timers: timers, live: c.live, spec: props.binding(p), collections: collections) }
         case .macros: if let m = macros.items.first(where: { $0.id == id }) { ScrollView { MacroEditor(tools: tools, settings: settings, spec: macros.binding(m), collections: collections) } }
-        case .clear: if let g = clear.items.first(where: { $0.id.uuidString == id }) { ScrollView { ClearGroupEditor(tools: tools, settings: settings, spec: clear.binding(g)) } }
         }
     }
 }
@@ -269,20 +264,12 @@ struct LiveToolsSettingsPage: View {
             SectionLabel("New timers")
             Field("Length") { LengthField("Length", d.timerSeconds) }
             Toggle("Keep counting past the end", isOn: d.timerOverrun).toggleStyle(.ds)
-            TimerStyleFields(style: d.timerStyle, overruns: settings.config.defaults.timerOverrun)
-            SectionLabel("New messages").padding(.top, DS.Space.xl)
-            Field("Look") { ThemeChoice(context: tools.context, none: "Bar at the bottom", theme: d.messageTheme).frame(width: 260) }
-            OptionalLength("Hide by themselves", d.messageAutoClear)
-            Toggle("Start their timers when shown", isOn: d.messageStartsTimers).toggleStyle(.ds)
+            Field("Look on the screen") { Button("Change…") { tools.router.editLook() }.buttonStyle(.ds(.outline)).help("Opens the look of timers in the Timers panel") }
             SectionLabel("New props").padding(.top, DS.Space.xl)
             Field("Transition") { TransitionFields(transition: d.propTransition).frame(width: 260) }
             OptionalLength("Hide by themselves", d.propAutoClear)
             SectionLabel("All props").padding(.top, DS.Space.xl)
             Toggle("Show one prop at a time", isOn: $settings.config.onePropAtATime).toggleStyle(.ds)
-            SectionLabel("Stage message").padding(.top, DS.Space.xl)
-            Toggle("Flash when shown", isOn: d.stageFlashes).toggleStyle(.ds)
-            OptionalLength("Clear by itself", d.stageAutoClear, suggested: 30)
-            Field("Messages used before") { Button("Forget them") { settings.config.stageNotes.removeAll { !$0.isPinned } }.buttonStyle(.ds(.outline)).disabled(!settings.config.stageNotes.contains { !$0.isPinned }).help("Pinned ones stay") }
         }
     }
 }

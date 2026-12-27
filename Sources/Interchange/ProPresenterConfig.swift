@@ -23,44 +23,14 @@ public enum ProPresenterConfig {
         Converted(try WireMessage(data: d).messages(1).compactMap { l in l.string(2).map { NamedColor($0, color(l.message(3)) ?? ProColor(0.35, 0.38, 0.43)) } })
     }
 
-    // MARK: Timers, messages
+    // MARK: Timers
     public static func timers(_ d: Data) throws -> Converted<TimerSpec> {
         var out = Converted<TimerSpec>()
         for t in try WireMessage(data: d).messages(3) {
             let name = t.string(2) ?? "Timer", c = t.message(10)
-            guard let kind = timerKind(c) else { out.notes.append("Timer “\(name)” has an unknown type."); continue }
+            guard let kind = TimerSpec.Kind(proConfiguration: c) else { out.notes.append("Timer “\(name)” has an unknown type."); continue }
             var s = TimerSpec(name: name, kind: kind)
             s.id = uuid(t.message(1)); s.allowsOverrun = c?.bool(4) ?? false
-            out.items.append(s)
-        }
-        return out
-    }
-    static func timerKind(_ c: WireMessage?) -> TimerSpec.Kind? {
-        guard let c else { return nil }
-        if let m = c.message(1) { return .countdown(seconds: m.double(1) ?? 0) }
-        if let m = c.message(2) { // by schema: seconds, with AM = 0, PM = 1, 24-hour = 2
-            let t = m.double(1) ?? 0
-            switch m.int(2) ?? 0 { case 0: return .until(secondsFromMidnight: t.truncatingRemainder(dividingBy: 43_200)); case 1: return .until(secondsFromMidnight: t.truncatingRemainder(dividingBy: 43_200) + 43_200); default: return .until(secondsFromMidnight: t) }
-        }
-        if let m = c.message(3) { return .elapsed(from: m.double(1) ?? 0, to: m.bool(3) ? m.double(2) ?? 0 : nil) }
-        return nil
-    }
-    /// By schema.
-    public static func messages(_ d: Data, themeName: (String) -> ThemeReference?) throws -> Converted<MessageSpec> {
-        var out = Converted<MessageSpec>()
-        for m in try WireMessage(data: d).messages(2) {
-            let title = m.string(2) ?? "Message"
-            var text = m.string(10) ?? ""
-            for t in m.messages(11) {
-                let id = self.id(t.message(1))
-                let (name, token): (String, String) = if let x = t.message(3) { (x.string(1) ?? "", "timer:\(uuid(x.message(2)).uuidString)") } else if t.has(4) { ("Clock", "clock") } else { (t.message(2)?.string(1) ?? "", t.message(2)?.string(1) ?? "text") }
-                for old in [id, name] where !old.isEmpty { for form in ["${\(old)}", "{\(old)}"] { text = text.replacingOccurrences(of: form, with: "{\(token)}") } }
-            }
-            var s = MessageSpec(name: title, template: text)
-            s.id = uuid(m.message(1))
-            if m.int(9) == 1 { s.autoClearAfter = m.double(3) }
-            if m.int(9) == 2 { out.notes.append("Message “\(title)” clears itself when its timers end. Here it is cleared by hand.") }
-            if let t = m.message(6) { s.themeSlide = themeName(id(t.message(3))); if s.themeSlide == nil { out.notes.append("The theme of message “\(title)” was not found.") } }
             out.items.append(s)
         }
         return out
@@ -135,7 +105,6 @@ public enum ProPresenterConfig {
         case 4: return .clock
         case 5, 29: return .chordChart
         case 6: return .screenPreview(uuid(m?.message(1)))
-        case 11: return .stageMessage
         case 12: return .videoCountdown
         case 13: return m?.int(1) == 1 ? .nextSlideImage : .currentSlideImage
         case 15: return (m?.int(1) ?? 0) == 0 ? .groupName : nil
@@ -150,7 +119,7 @@ public enum ProPresenterConfig {
     }
 
     // MARK: Clearing
-    static func layer(_ target: Int) -> OutputLayer? { switch target { case 1, 8: .audio; case 2: .media; case 3: .videoInput; case 4: .props; case 5: .slide; case 7: .messages; default: nil } }
+    static func layer(_ target: Int) -> OutputLayer? { switch target { case 1, 8: .audio; case 2: .media; case 3: .videoInput; case 4: .props; case 5: .slide; case 7: .timers; default: nil } }
     public static func clearGroups(_ d: Data) throws -> Converted<ClearGroupSpec> {
         var out = Converted<ClearGroupSpec>()
         for g in try WireMessage(data: d).messages(2) {
@@ -211,7 +180,7 @@ public enum ProPresenterConfig {
         case 2: return a.media.flatMap(media).map { [$0.kind == .audio ? .audio($0) : .media($0)] } ?? []
         case 3:
             guard let t = target(25, 4) else { return [] }
-            switch r.message(25)?.int(2) ?? 0 { case 0: return [.timer(t, .start)]; case 1: return [.timer(t, .stop)]; case 2: return [.timer(t, .reset)]; case 3: return [.timer(t, .reset), .timer(t, .start)]; case 4: return [.timer(t, .stop), .timer(t, .reset)]; default: return [] }
+            switch r.message(25)?.int(2) ?? 0 { case 5: return [.adjustTimer(t, by: r.message(25)?.double(11) ?? 0)]; case 0: return [.timer(t, .start)]; case 1: return [.timer(t, .stop)]; case 2: return [.timer(t, .reset)]; case 3: return [.timer(t, .reset), .timer(t, .start)]; case 4: return [.timer(t, .stop), .timer(t, .reset)]; default: return [] }
         case 4:
             guard let m = r.at(32, 5) else { return [] }
             let channel = UInt8(clamping: m.int(2) ?? 0) & 0x0F
@@ -221,11 +190,6 @@ public enum ProPresenterConfig {
             if c.int(4) == 1 { return [.clear(.announcements)] }
             return (c.int(2) ?? 0) == 0 ? [.clearAll] : layer(c.int(2)!).map { [.clear($0)] } ?? []
         case 6: return target(28, 3).map { [.prop($0, on: true)] } ?? []
-        case 8:
-            guard let m = target(30, 1) else { return [] }
-            var tokens: [String: String] = [:]
-            for t in r.message(30)?.messages(3) ?? [] { if let n = t.string(5), let v = t.message(2)?.string(1) { tokens[n] = v } }
-            return [.message(m, tokens: tokens)]
         case 18: return target(37, 1).map { [.look($0)] } ?? []
         case 23: return a.macro.map { [.macro(id: $0.id, name: $0.name)] } ?? []
         case 24: return target(41, 1).map { [.clearGroup($0)] } ?? []
@@ -269,7 +233,7 @@ public enum ProPresenterConfig {
             n.id = uuid(l.message(1)); n.transition = Transition(.dissolve, duration: l.double(5) ?? 0)
             for s in l.messages(3) {
                 var x = LookSpec.Screen(); x.layers = [.audio]
-                for (field, layer) in [(3, OutputLayer.videoInput), (4, .media), (7, .slide), (9, .announcements), (10, .props), (11, .messages)] where s.bool(field) { x.layers.insert(layer) }
+                for (field, layer) in [(3, OutputLayer.videoInput), (4, .media), (7, .slide), (9, .announcements), (10, .props), (11, .timers)] where s.bool(field) { x.layers.insert(layer) }
                 if let m = s.message(8), let u = UUID(uuidString: id(m)) { x.mask = u; x.layers.insert(.mask) }
                 if let path = s.message(5)?.string(1) {
                     x.theme = theme(path, id(s.message(6)))

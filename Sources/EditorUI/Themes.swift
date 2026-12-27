@@ -46,11 +46,10 @@ import Render
     }
     private func follow(_ n: String, _ to: String) {
         for i in workspace.looks.items.indices { for (id, s) in workspace.looks.items[i].screens where s.theme?.theme == n { workspace.looks.items[i].screens[id]?.theme?.theme = to } }
-        for i in workspace.messages.items.indices where workspace.messages.items[i].themeSlide?.theme == n { workspace.messages.items[i].themeSlide?.theme = to }
     }
     func delete(_ n: String) { _ = run { try FileManager.default.trashItem(at: folder(n), resultingItemURL: nil) } }
     /// Where a theme is in use, for a warning before it goes.
-    func uses(_ n: String) -> [String] { workspace.looks.items.filter { $0.screens.values.contains { $0.theme?.theme == n } }.map { "Look “\($0.name)”" } + workspace.messages.items.filter { $0.themeSlide?.theme == n }.map { "Message “\($0.name)”" } }
+    func uses(_ n: String) -> [String] { workspace.looks.items.filter { $0.screens.values.contains { $0.theme?.theme == n } }.map { "Look “\($0.name)”" } }
     private func run(_ f: () throws -> Void) -> Bool { do { try f(); error = nil; reload(); return true } catch { self.error = error.localizedDescription; return false } }
 
     /// Two plain slides to begin with: words in the middle, and words with a line below.

@@ -64,10 +64,10 @@ private func link(_ n: Int, _ f: (inout WireMessage) -> Void = { _ in }) -> Wire
     }
     @Test func linkedTextValues() throws {
         let c = temporaryContext(), url = try Sample.song(in: c.workspace), doc = try c.documents.document(url); c.commands.show(cue: doc.sequence()[1].cue.id, in: doc)
-        c.live.stageMessage = "Two minutes"; c.live.videoRemaining = 65; c.live.audioRemaining = 3601; c.live.timecode = "01:00:00:00"; c.live.isRecording = true
+        c.live.videoRemaining = 65; c.live.audioRemaining = 3601; c.live.timecode = "01:00:00:00"; c.live.isRecording = true
         let v = LiveValues(c), cases: [(Int, (inout WireMessage) -> Void, String)] = [
             (10, { _ in }, "Every colour finds its name\nКаждый цвет находит имя"), (10, { $0.set(1, int: 1) }, "Hold the note and let it go\nДержи ноту и отпусти"), (10, { $0.set(2, int: 2); $0.set(4, string: "Second") }, "Каждый цвет находит имя"),
-            (11, { _ in }, "Two minutes"), (12, { _ in }, "1:05"), (23, { _ in }, "1:00:01"), (15, { _ in }, "Verse 1"), (22, { _ in }, "2"), (22, { $0.set(1, int: 1) }, "2"), (22, { $0.set(1, int: 2) }, "4"), (24, { _ in }, "Morning light"), (33, { _ in }, "01:00:00:00"), (20, { _ in }, "Recording")]
+            (11, { _ in }, ""), (12, { _ in }, "1:05"), (23, { _ in }, "1:00:01"), (15, { _ in }, "Verse 1"), (22, { _ in }, "2"), (22, { $0.set(1, int: 1) }, "2"), (22, { $0.set(1, int: 2) }, "4"), (24, { _ in }, "Morning light"), (33, { _ in }, "01:00:00:00"), (20, { _ in }, "Recording")]
         for (n, f, want) in cases { #expect(v.string(link(n, f)) == want, "link \(n)") }
         #expect(v.string(link(4))?.isEmpty == false)
     }
@@ -85,15 +85,15 @@ private func link(_ n: Int, _ f: (inout WireMessage) -> Void = { _ in }) -> Wire
     // MARK: Stage
     @Test func everyStageValue() throws {
         let c = temporaryContext(), ws = c.workspace, url = try Sample.song(in: ws), doc = try c.documents.document(url); c.commands.show(cue: doc.sequence()[0].cue.id, in: doc)
-        let t = TimerSpec(name: "T", kind: .countdown(seconds: 60)); ws.timers.items = [t]; c.live.timerText[t.id] = "0:09"; c.live.timerColor[t.id] = red; c.live.videoRemaining = 5; c.live.audioRemaining = 70; c.live.stageMessage = "Hi"; c.live.timecode = "00:00:01:00"
+        let t = TimerSpec(name: "T", kind: .countdown(seconds: 60)); ws.timers.items = [t]; c.live.timerText[t.id] = "0:09"; c.live.timerColor[t.id] = red; c.live.videoRemaining = 5; c.live.audioRemaining = 70; c.live.timecode = "00:00:01:00"
         c.live.slide!.slide.notesRTF = words("Bring the choir"); c.live.slide!.next!.notesRTF = words("Sit down")
         let v = StageValues(c), main = ws.screens.items[0].id
-        let want: [(StageLayoutSpec.Content, String)] = [(.text("Fixed"), "Fixed"), (.currentSlideText, "Morning light on quiet water\nУтренний свет на тихой воде"), (.nextSlideText, "Every colour finds its name\nКаждый цвет находит имя"), (.currentNotes, "Bring the choir"), (.nextNotes, "Sit down"), (.timer(t.id), "0:09"), (.videoCountdown, "0:05"), (.audioCountdown, "1:10"), (.stageMessage, "Hi"), (.groupName, "Verse 1"), (.slideCount, "1 / 4"), (.presentationName, "Morning light"), (.timecode, "00:00:01:00"), (.captureStatus, "Not recording")]
+        let want: [(StageLayoutSpec.Content, String)] = [(.text("Fixed"), "Fixed"), (.currentSlideText, "Morning light on quiet water\nУтренний свет на тихой воде"), (.nextSlideText, "Every colour finds its name\nКаждый цвет находит имя"), (.currentNotes, "Bring the choir"), (.nextNotes, "Sit down"), (.timer(t.id), "0:09"), (.videoCountdown, "0:05"), (.audioCountdown, "1:10"), (.groupName, "Verse 1"), (.slideCount, "1 / 4"), (.presentationName, "Morning light"), (.timecode, "00:00:01:00"), (.captureStatus, "Not recording")]
         for (k, s) in want { guard case .text(let got, _) = v.value(k) else { Issue.record("\(k)"); continue }; #expect(got == s, "\(k)") }
         #expect(v.value(.timer(t.id)) == .text("0:09", red)); #expect(v.value(.screenPreview(main)) == .screen(main)); #expect(v.value(.screenPreview(ws.screens.items[1].id)) == .nothing, "a stage inside a stage would never end")
         if case .slide(let s) = v.value(.currentSlideImage) { #expect(s == c.live.slide!.slide) } else { Issue.record("no picture") }; if case .slide(let s) = v.value(.nextSlideImage) { #expect(s == c.live.slide!.next!) } else { Issue.record("no next picture") }
         if case .text(let s, _) = v.value(.clock) { #expect(!s.isEmpty) }
-        #expect(v.value(.chordChart) == .nothing)
+        #expect(v.value(.chordChart) == .nothing); #expect(v.value(.stageMessage) == .nothing, "boxes from older layouts stay empty")
         let chart = ws.mediaURL.appendingPathComponent("chart.png"); try NSBitmapImageRep(cgImage: TestPattern.white.image(ProSize(40, 40), name: "")!).representation(using: .png, properties: [:])!.write(to: chart)
         c.live.slide!.slide.raw.edit([4]) { $0.set(1, string: chart.absoluteString) }; #expect(v.value(.chordChart) == .file(chart))
         c.live.slide = nil; #expect(v.value(.currentSlideText) == .text("", nil) && v.value(.slideCount) == .text("", nil))
@@ -105,24 +105,17 @@ private func link(_ n: Int, _ f: (inout WireMessage) -> Void = { _ in }) -> Wire
             #expect(NSFont(name: b.font, size: 10) != nil)
         } }
     }
-    @Test func stageShowsTheMessageEvenWithoutABox() throws {
-        let c = temporaryContext(); var l = StageLayoutSpec(name: "A"); l.boxes = [.init(.text("Now"), frame: ProRect(0, 0, 1920, 400))]; c.workspace.stageLayouts.items = [l]
-        let b = try Bench(c, stage: true); b.picture.refresh(animated: false); #expect(try b.pixels().ink(ProRect(0, 0, 1920, 400)) > 0.005); #expect(try b.pixels().ink(ProRect(0, 860, 1920, 200)) == 0)
-        c.live.stageMessage = "Two minutes left"; b.picture.refresh(animated: false); #expect(try b.pixels().ink(ProRect(0, 920, 1920, 150)) > 0.5)
-    }
-    @Test func timerColoursAndFlashesAreDrawnAtOnce() throws {
+    @Test func timerColoursAreDrawnAtOnce() throws {
         let c = temporaryContext(), t = TimerSpec(name: "T", kind: .countdown(seconds: 60)); c.workspace.timers.items = [t]; c.live.timerText[t.id] = "88:88"
         /// Lit pixels in the upper part, and how many of them are red.
         func lit(_ p: Pixels) -> (all: Int, red: Int) { var n = (all: 0, red: 0); for y in stride(from: 5.0, to: 500, by: 10) { for x in stride(from: 5.0, to: 1920, by: 10) { let k = p.at(x, y); if k.r > 0.6 { n.all += 1; if k.g < 0.2 { n.red += 1 } } } }; return n }
-        var l = StageLayoutSpec(name: "A"); l.boxes = [.init(.timer(t.id), frame: ProRect(0, 0, 1920, 500)), .init(.stageMessage, frame: ProRect(0, 600, 1920, 400))]; for i in l.boxes.indices { l.boxes[i].size = 300 }; c.workspace.stageLayouts.items = [l]
+        var l = StageLayoutSpec(name: "A"); l.boxes = [.init(.timer(t.id), frame: ProRect(0, 0, 1920, 500))]; for i in l.boxes.indices { l.boxes[i].size = 300 }; c.workspace.stageLayouts.items = [l]
         var e = textBox("T", words("0:00", "Helvetica-Bold", 300), ProRect(0, 0, 1920, 500)); e.textLink = link(3) { $0.set(2, string: "T") }
         for stage in [true, false] {
             let b = try Bench(c, stage: stage); if stage { b.picture.refresh(animated: true) } else { b.put(makeSlide([e]), .init(.dissolve, duration: 2)); _ = try b.pixels(after: 2.5) }
             c.live.timerColor[t.id] = nil; b.picture.refresh(animated: true); let own = lit(try b.pixels(after: stage ? 0 : 3)); #expect(own.all > 100 && own.red == 0, "its own colour, stage \(stage)")
             c.live.timerColor[t.id] = red; b.picture.refresh(animated: true); let asked = lit(try b.pixels(after: stage ? 0 : 3)); #expect(asked.all > 100 && asked.red > asked.all * 9 / 10, "the colour asked for, stage \(stage)")
         }
-        let b = try Bench(c, stage: true); b.picture.refresh(animated: true)
-        for (text, shown) in [("Now", true), ("", false), ("Now", true)] { c.live.stageMessage = text; b.picture.refresh(animated: true); #expect((try b.pixels().ink(ProRect(0, 600, 1920, 400)) > 0.02) == shown, "no transition in between") }
     }
     @Test func assigningALayout() throws {
         let c = temporaryContext(); c.workspace.stageLayouts.items = StageLayoutSpec.startingLayouts; let s = c.workspace.screens.items[1].id, l = c.workspace.stageLayouts.items[2]

@@ -2,7 +2,10 @@ import Foundation
 import ProFormat
 
 /// Output layers, top to bottom.
-public enum OutputLayer: String, Codable, CaseIterable, Sendable { case mask, messages, props, announcements, slide, media, videoInput, audio }
+public enum OutputLayer: String, Codable, CaseIterable, Sendable {
+    /// Timers took the place messages had, so looks and clear actions made for messages apply to them.
+    case mask, timers = "messages", props, announcements, slide, media, videoInput, audio
+}
 
 public enum MediaScaling: String, Codable, CaseIterable, Sendable { case fit, fill, stretch, fitWithBlur }
 public enum PlaybackMode: String, Codable, CaseIterable, Sendable { case stop, loop, next }
@@ -44,10 +47,17 @@ public struct TimerSpec: Codable, Identifiable, Hashable, Sendable {
     public var id = UUID(); public var name: String; public var kind: Kind; public var allowsOverrun = false
     public init(name: String, kind: Kind) { self.name = name; self.kind = kind }
 }
-public struct MessageSpec: Codable, Identifiable, Hashable, Sendable {
-    /// Text with `{token}` placeholders. Tokens named `timer:<uuid>` and `clock` are live.
-    public var id = UUID(); public var name: String; public var template: String; public var autoClearAfter: Double?; public var themeSlide: ThemeReference?
-    public init(name: String, template: String) { self.name = name; self.template = template }
+public extension TimerSpec.Kind {
+    /// The settings of a timer as `.pro` files and ProPresenter's own list store them.
+    init?(proConfiguration c: WireMessage?) {
+        guard let c else { return nil }
+        if let m = c.message(1) { self = .countdown(seconds: m.double(1) ?? 0) }
+        else if let m = c.message(2) { // seconds, with AM = 0, PM = 1, 24-hour = 2
+            let t = m.double(1) ?? 0
+            switch m.int(2) ?? 0 { case 0: self = .until(secondsFromMidnight: t.truncatingRemainder(dividingBy: 43_200)); case 1: self = .until(secondsFromMidnight: t.truncatingRemainder(dividingBy: 43_200) + 43_200); default: self = .until(secondsFromMidnight: t) }
+        } else if let m = c.message(3) { self = .elapsed(from: m.double(1) ?? 0, to: m.bool(3) ? m.double(2) ?? 0 : nil) }
+        else { return nil }
+    }
 }
 public struct PropSpec: Codable, Identifiable, Hashable, Sendable {
     /// `slide` holds an encoded ProSlide, so props use the same editor and renderer as slides.
@@ -58,9 +68,11 @@ public struct PropSpec: Codable, Identifiable, Hashable, Sendable {
 /// Everything a slide, macro, calendar entry, timeline cue, MIDI note or network call can do.
 public enum Command: Codable, Hashable, Sendable {
     case clear(OutputLayer), clearAll, clearGroup(UUID), look(UUID), stageLayout(screen: UUID, layout: UUID), macro(id: String, name: String)
-    case timer(UUID, TimerCommand), message(UUID, tokens: [String: String]), hideMessage(UUID), prop(UUID, on: Bool)
+    case timer(UUID, TimerCommand), showTimer(UUID, on: Bool), adjustTimer(UUID, by: Double), prop(UUID, on: Bool)
     case media(MediaItem), audio(MediaItem), videoInput(UUID), slide(presentation: String, cue: String), nextSlide, previousSlide
-    case timeline(presentation: String, play: Bool), record(Bool), midi([UInt8]), stageMessage(String)
+    case timeline(presentation: String, play: Bool), record(Bool), midi([UInt8])
+    /// No longer offered and does nothing. Lists saved earlier may still hold them, and must stay readable.
+    case message(UUID, tokens: [String: String]), hideMessage(UUID), stageMessage(String)
     public enum TimerCommand: String, Codable, Sendable { case start, stop, reset }
 }
 public struct MacroSpec: Codable, Identifiable, Hashable, Sendable {

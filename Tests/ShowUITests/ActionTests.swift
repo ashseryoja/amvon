@@ -7,11 +7,11 @@ import Testing
 
 @MainActor @Suite struct Actions {
     let c = temporaryContext()
-    let macro: MacroSpec, timer = TimerSpec(name: "Start", kind: .countdown(seconds: 300)), message = MessageSpec(name: "Car", template: "Car {number}"), prop = PropSpec(name: "Sign", slide: Data()), layout = StageLayoutSpec(name: "Words"), look = LookSpec(name: "Second")
+    let macro: MacroSpec, timer = TimerSpec(name: "Start", kind: .countdown(seconds: 300)), prop = PropSpec(name: "Sign", slide: Data()), layout = StageLayoutSpec(name: "Words"), look = LookSpec(name: "Second")
     init() {
-        var m = MacroSpec(name: "Lights"); m.commands = [.stageMessage("on")]; macro = m
+        var m = MacroSpec(name: "Lights"); m.commands = [sign("on")]; macro = m
         let ws = c.workspace
-        ws.macros.items = [m]; ws.timers.items = [timer]; ws.messages.items = [message]; ws.props.items = [prop]; ws.stageLayouts.items = [layout]; ws.looks.items.append(look)
+        ws.macros.items = [m]; ws.timers.items = [timer]; ws.props.items = [prop]; ws.stageLayouts.items = [layout]; ws.looks.items.append(look)
     }
     var stage: UUID { c.workspace.screens.items.first(where: \.isStage)!.id }
     /// Through a real file and back.
@@ -20,8 +20,8 @@ import Testing
     @Test func everyKindComesBackFromTheFile() throws {
         let picture = try Sample.gradient(c.workspace.mediaURL.appendingPathComponent("p.png"))
         var all: [Command] = [.macro(id: macro.id, name: "Lights"), .clearAll, .clearGroup(c.workspace.clearGroups.items[0].id), .look(look.id), .stageLayout(screen: stage, layout: layout.id),
-                              .timer(timer.id, .start), .timer(timer.id, .stop), .timer(timer.id, .reset), .prop(prop.id, on: true), .prop(prop.id, on: false), .message(message.id, tokens: ["number": "123"]), .message(message.id, tokens: [:])]
-        all += [.slide, .media, .props, .messages, .announcements, .audio, .videoInput].map { .clear($0) }
+                              .timer(timer.id, .start), .timer(timer.id, .stop), .timer(timer.id, .reset), .prop(prop.id, on: true), .prop(prop.id, on: false), .adjustTimer(timer.id, by: -90)]
+        all += [.slide, .media, .props, .timers, .announcements, .audio, .videoInput].map { .clear($0) }
         for command in all { #expect(try reread(#require(ProAction(command, in: c))).commands(in: c) == [command], "\(command)") }
         var item = MediaItem(name: "p", path: picture.path, kind: .image); item.scaling = .fit; item.isForeground = true
         guard case .media(let back)? = try reread(#require(ProAction(.media(item), in: c))).commands(in: c).first else { Issue.record("no media"); return }
@@ -50,14 +50,15 @@ import Testing
         a.raw.edit([37, 1]) { $0.set(2, string: "Gone") }; #expect(a.commands(in: c).isEmpty)
     }
     @Test func showingASlideRunsEverythingOnIt() throws {
-        let picture = try Sample.gradient(c.workspace.mediaURL.appendingPathComponent("p.png")); var ran: [Command] = []
+        let picture = try Sample.gradient(c.workspace.mediaURL.appendingPathComponent("p.png")); var ran: [Command] = [], all: [Command] = []
+        let watch = c.commands.performed.sink { all.append($0) }; defer { watch.cancel() }
         c.commands.register { if case .timer = $0 { ran.append($0); return true }; return false }
         let p = song("S", [("V", ["a"])]), d = try open(p, in: c); let model = ShowModel(c)
-        c.live.props = [UUID()]; c.live.stageMessage = ""
-        for command in [Command.clear(.props), .macro(id: macro.id, name: ""), .look(look.id), .stageLayout(screen: stage, layout: layout.id), .timer(timer.id, .start), .prop(prop.id, on: true), .message(message.id, tokens: ["number": "7"]), .media(MediaFiles.item(picture)!)] { model.add(command, [d.content.cues[0].id]) }
+        c.live.props = [UUID()]
+        for command in [Command.clear(.props), .macro(id: macro.id, name: ""), .look(look.id), .stageLayout(screen: stage, layout: layout.id), .timer(timer.id, .start), .prop(prop.id, on: true), .media(MediaFiles.item(picture)!)] { model.add(command, [d.content.cues[0].id]) }
         #expect(c.commands.show(cue: d.content.cues[0].id, in: d))
-        #expect(c.live.stageMessage == "on"); #expect(c.live.lookID == look.id); #expect(c.workspace.screens.items.first(where: \.isStage)?.stageLayout == layout.id); #expect(ran == [.timer(timer.id, .start)])
-        #expect(c.live.props == [prop.id]); #expect(c.live.messages.first?.tokens == ["number": "7"]); #expect(c.live.media?.item.path == picture.path); #expect(c.live.slide != nil)
+        #expect(all.contains(sign("on"))); #expect(c.live.props == [prop.id]); #expect(c.live.lookID == look.id); #expect(c.workspace.screens.items.first(where: \.isStage)?.stageLayout == layout.id); #expect(ran == [.timer(timer.id, .start)])
+        #expect(c.live.media?.item.path == picture.path); #expect(c.live.slide != nil)
     }
     @Test func switchedOffActionsRestAndLookReplacesLook() throws {
         let d = try open(song("S", [("V", ["a"])]), in: c), model = ShowModel(c), id = d.content.cues[0].id
@@ -82,6 +83,5 @@ import Testing
         p.change([id]) { $0.label = nil; $0.hotKey = nil; $0.advance = nil; $0.isEnabled = true }
         let back = p.cue(id)!; #expect(back.label == nil); #expect(back.hotKey == nil); #expect(back.advance == nil); #expect(back.raw.int(5) == 1); #expect(back.raw.string(900) == "later version")
     }
-    @Test func messagesAskOnlyForWhatThePersonKnows() { #expect(ActionChoice.tokens("Car {number}, {number} {colour} at {clock} {clock:seconds} {clock:date} {timer:123}") == ["number", "colour"]) }
     @Test func keysHaveNamesBothWays() { for n in 1...36 { #expect(ProKey.code(ProKey.name(n)!) == n) }; #expect(ProKey.name(0) == nil); #expect(ProKey.code("Я") == nil) }
 }

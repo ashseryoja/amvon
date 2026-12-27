@@ -56,9 +56,8 @@ extension SlideEntry { var words: String { info.slide!.elements.first.map(RichTe
         let evening = try LibraryFiles(context: AppContext(workspace: ws)).createLibrary("Evening")
         func save(_ p: ProPresentation, _ l: Library) throws { try p.encoded().write(to: l.url.appendingPathComponent(p.name + ".pro")) }
         ws.slideLabels.items = [NamedColor("Quiet", ProColor(0.35, 0.55, 0.85)), NamedColor("Full band", ProColor(0.85, 0.45, 0.25)), NamedColor("Repeat", ProColor(0.45, 0.7, 0.4))]
-        var macro = MacroSpec(name: "Warm lights"); macro.commands = [.stageMessage("Lights")]; ws.macros.items = [macro, MacroSpec(name: "Walk-in")]
+        var macro = MacroSpec(name: "Warm lights"); macro.commands = [sign("Lights")]; ws.macros.items = [macro, MacroSpec(name: "Walk-in")]
         let timer = TimerSpec(name: "Start", kind: .countdown(seconds: 300)); ws.timers.items = [timer]
-        ws.messages.items = [MessageSpec(name: "Parking", template: "Car {number} please move")]
         ws.props.items = [PropSpec(name: "Corner sign", slide: ProSlide(size: ProSize(1920, 1080)).raw.encoded())]
         ws.stageLayouts.items = [StageLayoutSpec(name: "Words"), StageLayoutSpec(name: "Clock")]
 
@@ -90,7 +89,7 @@ extension SlideEntry { var words: String { info.slide!.elements.first.map(RichTe
                       PlaylistItem(name: "Music", content: .header(ProColor(0.82, 0.42, 0.20))), entry(main, "Morning river", p.arrangements[1].id), entry(main, "Harbour lights"), PlaylistItem(name: "Closing song", content: .placeholder), entry(main, "Lost song")]
         var archive = Playlist(name: "20 December"); archive.folder = "December"; var more = Playlist(name: "13 December"); more.folder = "December"
         ws.playlists.items = [plan, archive, more]
-        ws.playlists.save(); ws.macros.save(); ws.timers.save(); ws.messages.save(); ws.props.save(); ws.stageLayouts.save(); ws.slideLabels.save(); ws.reloadLibraries()
+        ws.playlists.save(); ws.macros.save(); ws.timers.save(); ws.props.save(); ws.stageLayouts.save(); ws.slideLabels.save(); ws.reloadLibraries()
     }
     /// A quiet gradient, drawn here so that no outside picture is needed.
     static func gradient(_ url: URL, _ a: ProColor = ProColor(0.10, 0.20, 0.34), _ b: ProColor = ProColor(0.86, 0.52, 0.34)) throws -> URL {
@@ -100,3 +99,7 @@ extension SlideEntry { var words: String { info.slide!.elements.first.map(RichTe
         return url
     }
 }
+
+/// A command that leaves a trace and needs nothing set up: it shows the prop called this.
+func sign(_ name: String) -> Command { .prop(signID(name), on: true) }
+func signID(_ name: String) -> UUID { var b = Array(name.utf8.prefix(16)); b += Array(repeating: 0, count: 16 - b.count); return UUID(uuid: (b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15])) }

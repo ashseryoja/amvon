@@ -43,7 +43,7 @@ Errors look like `{"error": "There is no such slide"}` with a fitting status: `4
 | `/api/v1/playlists/{id}` | One playlist. An item has `id`, `name`, `kind` (`header`, `presentation`, `media`, `placeholder`), and `color` or `presentation`; `presentation` is null when the file is not in a library |
 | `/api/v1/presentations/{id}` | `name`, `width`, `height` and `slides` in running order: `slide` (identifier), `position` from 0, `label`, `group`, `color`, `text`, `enabled`, `media`, `version` |
 | `/api/v1/presentations/{id}/slides/{slide}/thumbnail?width=320` | JPEG, 80 to 1280 pixels wide, with `ETag` |
-| `/api/v1/controls` | Names and identifiers of `timers`, `messages` (with the `tokens` to fill in), `props`, `macros`, `looks`, `clearGroups`, `stageLayouts`, `media` |
+| `/api/v1/controls` | Names and identifiers of `timers`, `props`, `macros`, `looks`, `stageLayouts`, `media` |
 
 A slide that appears twice in an arrangement has the same `slide` and different `position`.
 
@@ -56,13 +56,11 @@ A slide that appears twice in an arrangement has the same `slide` and different 
 | `{"action": "next"}`, `{"action": "previous"}` | Change the slide |
 | `{"action": "trigger", "presentation": id, "slide": id, "position": 3}` | Show a slide. `slide` or `position` is enough; with neither, the first slide |
 | `{"action": "slideNumber", "number": 5}` | Slide 5 of the presentation on air, counted from 1 |
-| `{"action": "clear", "layer": "slide"}` | Layers: `messages`, `props`, `announcements`, `slide`, `media`, `videoInput`, `audio` |
-| `{"action": "clearAll"}`, `{"action": "clearGroup", …}` | |
+| `{"action": "clear", "layer": "slide"}` | Layers: `timers`, `props`, `announcements`, `slide`, `media`, `videoInput`, `audio` |
+| `{"action": "clearAll"}` | |
 | `{"action": "look", …}`, `{"action": "macro", …}` | |
-| `{"action": "timer", …, "do": "start"}` | `start`, `stop`, `reset` |
-| `{"action": "message", …, "tokens": {"name": "text"}}`, `{"action": "hideMessage", …}` | |
+| `{"action": "timer", …, "do": "start"}` | `start`, `stop`, `reset`, `show` on the screen, `hide` |
 | `{"action": "prop", …, "on": true}` | Without `on` it switches over |
-| `{"action": "stageMessage", "text": "Two minutes"}` | Empty text clears it |
 | `{"action": "stageLayout", …, "screen": "Stage"}` | Without `screen` the first stage screen |
 | `{"action": "media", …}`, `{"action": "audio", …}` | Play an item from the bins |
 | `{"action": "transport", "layer": "audio", "do": "seek", "seconds": 30}` | Layers `media` and `audio`. `play`, `pause`, `toggle`, `seek`, `skip`; the last two need `seconds` |
@@ -79,7 +77,7 @@ curl -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{
 
 Open a WebSocket at `/api/v1/live` with the same sign-in. The server sends the whole state of a topic at once and again whenever it changes, at most ten times a second. A slow client gets fewer updates, never old ones.
 
-- `{"topic": "live", "data": {…}}`: `slide` and `announcement` (null or `presentation`, `name`, `slide`, `position`, `total`, `group`, `text`, `nextText`, `notes`), `media`, `audio`, `layers`, `look`, `messages`, `props`, `stageMessage`, `audienceOn`, `stageOn`, `recording`, `current` (the presentation open on the Mac).
+- `{"topic": "live", "data": {…}}`: `slide` and `announcement` (null or `presentation`, `name`, `slide`, `position`, `total`, `group`, `text`, `nextText`, `notes`), `media`, `audio`, `layers`, `look`, `timer` (the one on the screen, or null), `props`, `audienceOn`, `stageOn`, `recording`, `current` (the presentation open on the Mac).
 - `{"topic": "clock", "data": {…}}`: `timers` (identifier → text), `timerColors`, `videoRemaining`, `audioRemaining`, `timecode`, and `media` and `audio` with `position`, `duration`, `playing`.
 - `{"topic": "lists", "data": {"revision": 4}}`: a new number means that libraries, playlists or controls changed and are worth reading again.
 
@@ -95,11 +93,10 @@ Off by default, UDP port 8421, one chosen network and a list of addresses that m
 |---|---|
 | `/amvon/next`, `/amvon/previous` | |
 | `/amvon/slide` | Number from 1 |
-| `/amvon/clear`, `/amvon/clear/{layer}`, `/amvon/clear/group/{name}` | |
+| `/amvon/clear`, `/amvon/clear/{layer}` | |
 | `/amvon/macro`, `/amvon/look`, `/amvon/media`, `/amvon/audio` | Name, or `/amvon/macro/{name}` |
-| `/amvon/timer/start`, `/stop`, `/reset` | Name |
-| `/amvon/message`, `/amvon/prop` | Name, then 1 to show or 0 to hide |
-| `/amvon/stage` | Text |
+| `/amvon/timer/start`, `/stop`, `/reset`, `/show`, `/hide` | Name |
+| `/amvon/prop` | Name, then 1 to show or 0 to hide |
 | `/amvon/transport/{media or audio}/{play, pause, toggle, seek, skip}` | Seconds for the last two |
 | `/amvon/record` | 1 or 0 |
 

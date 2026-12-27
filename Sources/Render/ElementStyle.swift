@@ -338,6 +338,8 @@ public extension ProElement {
             raw.set(6, messages: links)
         }
     }
+    /// The name of the timer the text counts along with, if it does.
+    var linkedTimer: String? { raw.has(6) ? textLink?.message(3).map { $0.string(2) ?? "" } : nil }
     var visibility: ProVisibility? {
         get { raw.messages(6).first { $0.has(9) }?.message(9).map(ProVisibility.init(raw:)) }
         set {

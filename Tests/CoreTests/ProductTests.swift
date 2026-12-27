@@ -58,13 +58,3 @@ private let sample = ProcessInfo.processInfo.environment["AMVON_SAMPLE"]
     var look = RichText.attributes(font: "Helvetica", size: 20, color: .white); look[.proCaps] = 1; RichText.store(NSAttributedString(string: "Words", attributes: look), in: &e)
     #expect(RichText.display(e).string == "WORDS")
 }
-
-@MainActor @Test func messagesWithoutThemeDoNotCoverEachOther() {
-    let c = temporaryContext(); defer { try? FileManager.default.removeItem(at: c.workspace.root) }
-    c.workspace.messages.items = [MessageSpec(name: "A", template: "First"), MessageSpec(name: "B", template: "Second")]
-    c.live.messages = c.workspace.messages.items.map { LiveMessage(id: $0.id) }
-    let live = LiveValues(c)
-    func top(_ i: Int) -> ProRect { live.slide(for: LiveMessage(id: c.workspace.messages.items[i].id))!.elements[0].frame }
-    #expect(top(1).y + top(1).height <= top(0).y); let low = top(0)
-    c.live.messages.removeFirst(); #expect(top(1) == low)
-}

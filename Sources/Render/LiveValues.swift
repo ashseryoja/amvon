@@ -15,9 +15,9 @@ import ProFormat
         let value: String?
         if let m = link.message(2) { value = slide.flatMap { other(m.message(1)?.string(1) ?? "", m.string(2) ?? "", in: $0) }.map(RichText.plain) } else { value = string(link) }
         guard let value else { return nil }
-        let base = RichText.parse(e.rtf)
-        var a = base.length > 0 ? base.attributes(at: 0, effectiveRange: nil) : RichText.attributes(font: "Helvetica Neue", size: 80, color: .white)
-        if let m = link.message(3), let id = timer(m), let c = context.live.timerColor[id] { a[.foregroundColor] = c.ns }
+        // ProPresenter stores no words for a live text, only how they would look.
+        var a = RichText.baseAttributes(e)
+        if let m = link.message(3), let id = timer(m), let c = timerColor(id, m) { a[.foregroundColor] = c.ns }
         return NSAttributedString(string: value, attributes: a)
     }
     static func links(_ e: ProElement) -> [WireMessage] { e.raw.has(6) ? e.raw.messages(6) : [] }
@@ -36,7 +36,10 @@ import ProFormat
         guard let f = link.fields.first else { return nil }
         let m = link.message(f.number)
         switch f.number {
-        case 3: return m.flatMap(timer).flatMap { live.timerText[$0] } ?? ""
+        case 3:
+            // A song from another computer may name a timer nobody has here: its stored text stays.
+            guard let m, let id = timer(m) else { return nil }
+            return Self.fill(m.string(4), live.timerSeconds[id].flatMap { s in m.message(3).flatMap { Self.time(s, format: $0) } } ?? live.timerText[id] ?? "")
         case 4: return Self.clockText(Date(), format: m?.message(5))
         case 10:
             let s = m?.int(1) == 1 ? live.slide?.next : live.slide?.slide
@@ -47,9 +50,9 @@ import ProFormat
                 return s?.elements.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }.map(RichText.plain) ?? ""
             default: return Self.words(s)
             }
-        case 11: return live.stageMessage
-        case 12: return live.videoRemaining.map(Self.duration) ?? ""
-        case 23: return live.audioRemaining.map(Self.duration) ?? ""
+        case 11: return "" // the stage message of ProPresenter, which has no counterpart
+        case 12: return live.videoRemaining.map { Self.remaining($0, m) } ?? ""
+        case 23: return live.audioRemaining.map { Self.remaining($0, m) } ?? ""
         case 14: return credits()
         case 15: return m?.int(1) == 1 || m?.int(1) == 2 ? nil : live.slide?.groupName ?? ""
         case 17: return RichText.parse(live.slide?.slide.notesRTF).string
@@ -69,6 +72,54 @@ import ProFormat
         let boxes = s.elements.filter { !$0.isHidden && $0.rtf != nil }.map { (at: $0.frame, text: RichText.plain($0).trimmingCharacters(in: .whitespacesAndNewlines)) }.filter { !$0.text.isEmpty }
         return boxes.enumerated().sorted { ($0.element.at.y, $0.element.at.x, Double($0.offset)) < ($1.element.at.y, $1.element.at.x, Double($1.offset)) }.map(\.element.text).joined(separator: "\n")
     }
+    /// A text with a time format of its own brings its colours too; the others follow the look of timers.
+    private func timerColor(_ id: UUID, _ link: WireMessage) -> ProColor? {
+        guard link.has(3) else { return context.live.timerColor[id] }
+        guard let now = context.live.timerSeconds[id] else { return nil }
+        func at(_ m: WireMessage) -> Double { m.double(1) ?? 0 }
+        // A countdown reaches its colours from above, a timer that counts up from below.
+        let countsUp = if case .elapsed? = context.workspace.timers.items.first(where: { $0.id == id })?.kind { true } else { false }
+        let reached = link.messages(5).filter { countsUp ? now >= at($0) : now <= at($0) }.sorted { at($0) < at($1) }
+        return (countsUp ? reached.last : reached.first)?.message(2).map(ProColor.init(raw:))
+    }
+    /// A time as `.pro` files describe it: hours, minutes, seconds and parts of a second, each left out, short (5), long (05), or gone while it is zero.
+    static func time(_ value: Double, format f: WireMessage) -> String? {
+        let tenths = Int((abs(value) * 10).rounded()), whole = tenths / 10
+        let style = (1...4).map { f.int($0) ?? 0 }, hasHours = style[0] != 0, hasMinutes = style[1] != 0
+        // What is not shown is counted in the next smaller part, so nothing disappears.
+        let hours = hasHours ? whole / 3600 : 0, minutes = hasMinutes ? (whole - hours * 3600) / 60 : 0, seconds = whole - hours * 3600 - minutes * 60
+        var parts: [String] = []
+        for (v, s) in zip([hours, minutes, seconds], style) where s != 0 {
+            if s >= 3, v == 0, parts.isEmpty { continue }
+            parts.append((s == 2 || s == 4 || !parts.isEmpty) && v < 10 ? "0\(v)" : "\(v)")
+        }
+        if parts.isEmpty { guard style.contains(where: { $0 != 0 }) else { return nil }; parts = ["0"] }
+        let fraction = style[3] != 0 && !(f.bool(7) && whole >= 60) ? ".\(tenths % 10)" : ""
+        return (value < 0 && tenths > 0 ? "-" : "") + parts.joined(separator: ":") + fraction
+    }
+    /// Words around a time, such as "Starts in ${timer}". Without a place for the time only the time is shown.
+    static func fill(_ words: String?, _ time: String) -> String {
+        guard !time.isEmpty, let words, words.contains("${") else { return time }
+        return words.replacingOccurrences(of: "\\$\\{[^}]*\\}", with: NSRegularExpression.escapedTemplate(for: time), options: .regularExpression)
+    }
+    /// What is left of a video or a sound, in the format the text asks for.
+    private static func remaining(_ s: Double, _ m: WireMessage?) -> String {
+        let f = m?.message(1), whole = (f?.int(4) ?? 0) == 0 ? s.rounded(.up) : s
+        return fill(m?.string(2), f.flatMap { time(whole, format: $0) } ?? duration(s))
+    }
+    /// The slide with the time of its timers written in, for pictures of it. ProPresenter leaves such texts empty.
+    public func withTimers(_ s: ProSlide) -> ProSlide {
+        guard s.elements.contains(where: { $0.linkedTimer != nil }) else { return s }
+        var out = s
+        for (i, e) in s.elements.enumerated() where e.linkedTimer != nil {
+            guard var t = text(e, in: s) else { continue }
+            if t.length == 0 { t = NSAttributedString(string: Self.fill(e.textLink?.message(3)?.string(4), "0:00"), attributes: RichText.baseAttributes(e)) }
+            out.elements[i].rtf = RichText.encode(t)
+        }
+        return out
+    }
+    /// Whether some text on this slide shows parts of a second of a timer.
+    public static func showsTenths(_ s: ProSlide) -> Bool { s.elements.contains { e in links(e).contains { ($0.message(3)?.message(3)?.int(4) ?? 0) != 0 } } }
     static func recording(_ on: Bool) -> String { on ? "Recording" : "Not recording" }
     private func document() -> ProPresentation? { context.live.slide?.document.flatMap { try? context.documents.document($0).content } }
     private func cue() -> ProCue? { context.live.slide.flatMap { s in document()?.cue(s.cueID) } }
@@ -140,18 +191,7 @@ import ProFormat
     /// Changes whenever the slide has to be drawn again.
     public func signature(_ s: ProSlide) -> [String] { s.elements.compactMap { e in e.raw.has(6) ? (isVisible(e, in: s) ? text(e, in: s)?.string : "\u{0}") : nil } }
 
-    // MARK: Messages
-    public func slide(for m: LiveMessage) -> ProSlide? {
-        guard let spec = context.workspace.messages.items.first(where: { $0.id == m.id }) else { return nil }
-        var text = spec.template
-        for (k, v) in m.tokens { text = text.replacingOccurrences(of: "{\(k)}", with: v) }
-        if text.contains("{timer:") { for (id, v) in context.live.timerText { text = text.replacingOccurrences(of: "{timer:\(id.uuidString)}", with: v) } }
-        if text.contains("{clock}") { text = text.replacingOccurrences(of: "{clock}", with: Self.clock.string(from: Date())) }
-        let theme = ThemeSource.shared.slide(spec.themeSlide, in: context.workspace)
-        // Messages without a theme share one place at the bottom, so later ones stand above earlier ones.
-        let plain = theme != nil ? [] : context.live.messages.filter { l in context.workspace.messages.items.contains { $0.id == l.id && ThemeSource.shared.slide($0.themeSlide, in: context.workspace) == nil } }
-        return MessageSlides.shared.slide(m.id, text, theme, row: min(plain.firstIndex { $0.id == m.id } ?? 0, 7))
-    }
+    // MARK: Words for times
     static let clock: DateFormatter = { let f = DateFormatter(); f.timeStyle = .short; return f }()
     private static var clocks: [String: DateFormatter] = [:]
     /// Follows the clock format of the element: date and time styles, and 24 hours if asked for.
@@ -169,24 +209,6 @@ import ProFormat
     public static func duration(_ s: Double) -> String {
         let t = Int(abs(s).rounded(.up)), sign = s < 0 ? "-" : ""
         return t >= 3600 ? String(format: "%@%d:%02d:%02d", sign, t / 3600, t / 60 % 60, t % 60) : String(format: "%@%d:%02d", sign, t / 60, t % 60)
-    }
-}
-
-/// Message slides are asked for on every change on air, so each one is rebuilt only when its words change.
-@MainActor private final class MessageSlides {
-    static let shared = MessageSlides()
-    private var made: [UUID: (text: String, theme: ProSlide?, row: Int, slide: ProSlide)] = [:]
-    func slide(_ id: UUID, _ text: String, _ theme: ProSlide?, row: Int) -> ProSlide {
-        if let m = made[id], m.text == text, m.row == row, m.theme?.raw == theme?.raw { return m.slide }
-        var slide = ProSlide(size: ProSize(1920, 1080))
-        let rtf = NSAttributedString(string: text, attributes: RichText.attributes(font: "Helvetica Neue Medium", size: 54, color: .white)).rtfData
-        var e = ProElement(name: "Message", frame: ProRect(0, 940 - 122 * Double(row), 1920, 110), rtf: rtf)
-        e.id = id.uuidString
-        e.fillEnabled = true; e.fillColor = ProColor(0.07, 0.09, 0.13, 0.88); e.textScaling = .fontDown
-        slide.elements = [e]; slide.id = id.uuidString
-        let r = Theming.apply(theme, to: slide)
-        made[id] = (text, theme, row, r)
-        return r
     }
 }
 

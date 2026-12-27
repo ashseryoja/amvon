@@ -23,7 +23,7 @@ import Testing
 
     @Test func functionKeysClearLayers() throws {
         let d = try open(song("S", [("V", ["a", "b"])]), in: c), codes: [UInt16] = [122, 120, 99, 118, 96, 97, 98]
-        func fill() { c.commands.show(cue: d.content.cues[0].id, in: d); c.live.media = LiveMedia(MediaItem(name: "m", path: "/m.mov", kind: .video)); c.live.audio = LiveMedia(MediaItem(name: "a", path: "/a.mp3", kind: .audio)); c.live.props = [UUID()]; c.live.messages = [LiveMessage(id: UUID(), tokens: [:])]; c.commands.show(cue: d.content.cues[1].id, in: d, asAnnouncement: true) }
+        func fill() { c.commands.show(cue: d.content.cues[0].id, in: d); c.live.media = LiveMedia(MediaItem(name: "m", path: "/m.mov", kind: .video)); c.live.audio = LiveMedia(MediaItem(name: "a", path: "/a.mp3", kind: .audio)); c.live.props = [UUID()]; c.live.shownTimer = LiveTimer(id: UUID(), slide: ProSlide(size: ProSize(1920, 1080))); c.commands.show(cue: d.content.cues[1].id, in: d, asAnnouncement: true) }
         for t in ClearTarget.all { guard let k = t.key else { continue }; fill(); #expect(c.live.isActive(t.layer)); #expect(press(f(k), .function, code: codes[k - 1])); #expect(!c.live.isActive(t.layer), "\(t.title)"); #expect(ClearTarget.all.filter { c.live.isActive($0.layer) }.count == 5) }
         fill(); #expect(press(f(1), .function, code: codes[0])); #expect(OutputLayer.allCases.allSatisfy { !c.live.isActive($0) })
     }

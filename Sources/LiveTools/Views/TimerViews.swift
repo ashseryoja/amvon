@@ -19,6 +19,7 @@ enum TimeOfDay {
     static func text(_ s: Double) -> String { let t = Int(s) %% 86400; return String(format: t % 60 == 0 ? "%02d:%02d" : "%02d:%02d:%02d", t / 3600, t / 60 % 60, t % 60) }
 }
 extension TimerSpec {
+    var hasEnd: Bool { if case .elapsed(_, nil) = kind { false } else { true } }
     var summary: String {
         switch kind {
         case .countdown(let s): "Countdown from \(Lengths.text(s))"
@@ -30,10 +31,15 @@ extension TimerSpec {
 
 struct TimersPanel: View {
     let tools: LiveTools
+    @ObservedObject private var router: Router
     @ObservedObject private var store: Store<TimerSpec>
     @ObservedObject private var engine: LiveEngine
-    init(_ t: LiveTools) { tools = t; store = t.context.workspace.timers; engine = t.engine }
+    @State private var isAdding = false
+    init(_ t: LiveTools) { tools = t; router = t.router; store = t.context.workspace.timers; engine = t.engine }
     var body: some View {
+        if router.isEditingLook { TimerLookEditor(tools) } else { list }
+    }
+    private var list: some View {
         VStack(spacing: 0) {
             PanelHeader("Timers") {
                 if store.items.count > 1 {
@@ -41,47 +47,116 @@ struct TimersPanel: View {
                     IconButton("pause", "Stop all timers") { engine.allTimers(.stop) }.disabled(!store.items.contains { engine.run($0.id).phase == .running })
                     IconButton("arrow.counterclockwise", "Reset all timers") { engine.allTimers(.reset) }.disabled(engine.runs.isEmpty)
                 }
-                IconButton("plus", "Add timer") { tools.router.edit(.timers, tools.addTimer().uuidString) }
+                IconButton("textformat", "How timers look on the screen") { router.isEditingLook = true }
+                IconButton("plus", "Add timer") { isAdding = true }.popover(isPresented: $isAdding, arrowEdge: .bottom) { NewTimer(tools: tools) { isAdding = false } }
             }
-            if store.items.isEmpty { EmptyState("timer", "No timers yet", hint: "Count down to the start, or time a talk.") { Button("Add timer") { tools.router.edit(.timers, tools.addTimer().uuidString) }.buttonStyle(.ds(.primary)) } }
+            if store.items.isEmpty { EmptyState("timer", "No timers yet", hint: "Add one, then click it to show it on the screen.") { Button("Add timer") { isAdding = true }.buttonStyle(.ds(.primary)) } }
             else {
-                ScrollView { LazyVStack(spacing: DS.Space.m) { ForEach(store.items) { t in TimerCard(tools: tools, live: tools.context.live, spec: t, run: engine.run(t.id)).reorderable("timer", t.id.uuidString) { id in UUID(uuidString: id).map { store.move($0, before: t.id) } } } }.padding(DS.Space.m) }
+                ScrollView { LazyVStack(spacing: DS.Space.m) { ForEach(store.items) { t in TimerCard(tools, t, engine.run(t.id)).reorderable("timer", t.id.uuidString) { id in UUID(uuidString: id).map { store.move($0, before: t.id) } } } }.padding(DS.Space.m) }
             }
         }
     }
 }
-struct TimerCard: View {
-    let tools: LiveTools; @ObservedObject var live: LiveState; let spec: TimerSpec, run: TimerRun
+/// A few fields and a button: what a new timer counts.
+struct NewTimer: View {
+    let tools: LiveTools, done: () -> Void
+    @State private var spec: TimerSpec
+    init(tools: LiveTools, done: @escaping () -> Void) { self.tools = tools; self.done = done; _spec = State(initialValue: tools.newTimer()) }
     var body: some View {
-        let id = spec.id, text = live.timerText[id] ?? "", on = run.phase == .running
-        VStack(alignment: .leading, spacing: DS.Space.s) {
-            HStack(spacing: DS.Space.xs) {
-                Text(spec.name).font(DS.strong).lineLimit(1); Spacer(minLength: DS.Space.s)
-                Text(spec.summary).font(DS.caption).foregroundStyle(DS.ink3).lineLimit(1)
-            }
-            HStack(spacing: DS.Space.xs) {
-                Text(text.isEmpty ? "–:––" : text).font(DS.digits(30)).lineLimit(1).minimumScaleFactor(0.5).foregroundStyle(live.timerColor[id]?.ui ?? (text.isEmpty || run.phase == .idle ? DS.ink2 : DS.ink))
-                Spacer(minLength: DS.Space.s)
-                if run.phase != .idle {
-                    IconButton("gobackward.60", "One minute less") { tools.engine.adjust(id, by: -60) }
-                    IconButton("goforward.60", "One minute more") { tools.engine.adjust(id, by: 60) }
+        VStack(alignment: .leading, spacing: DS.Space.m) {
+            Text("New timer").font(DS.title).padding(.bottom, DS.Space.xs)
+            TimerFields(settings: tools.settings, spec: $spec).environment(\.takesTypingAtOnce, true)
+            HStack(spacing: DS.Space.m) {
+                Spacer(); Button("Cancel", action: done).buttonStyle(.ds()).keyboardShortcut(.cancelAction)
+                Button("Add") { tools.addTimer(spec); done() }.buttonStyle(.ds(.primary)).keyboardShortcut(.defaultAction)
+            }.padding(.top, DS.Space.s)
+        }.padding(DS.Space.l).frame(width: 384).background(DS.panel).foregroundStyle(DS.ink)
+    }
+}
+/// Click the card to show the timer on the screen; the buttons on it run it.
+struct TimerCard: View {
+    private struct Face: Equatable { var text: String, color: ProColor?, isShown: Bool }
+    let tools: LiveTools, spec: TimerSpec, run: TimerRun
+    @StateObject private var face: Part<Face>
+    @State private var isEditing = false
+    init(_ t: LiveTools, _ s: TimerSpec, _ r: TimerRun) {
+        tools = t; spec = s; run = r; let id = s.id
+        _face = StateObject(wrappedValue: Part(t.context.live) { Face(text: $0.timerText[id] ?? "", color: $0.timerColor[id], isShown: $0.shownTimer?.id == id) })
+    }
+    var body: some View {
+        let id = spec.id, text = face.value.text, on = run.phase == .running, shown = face.value.isShown
+        ZStack {
+            Button { show(!shown) } label: { Color.clear.contentShape(.rect) }.buttonStyle(.plain).help(shown ? "Hide \(spec.name) from the screen" : "Show \(spec.name) on the screen").accessibilityLabel(spec.name).accessibilityValue(shown ? "On the screen" : "Not on the screen")
+            VStack(alignment: .leading, spacing: DS.Space.s) {
+                HStack(spacing: DS.Space.xs) {
+                    Text(spec.name).font(DS.strong).lineLimit(1).allowsHitTesting(false); Spacer(minLength: DS.Space.s)
+                    Button { isEditing = true } label: { Text(spec.summary).font(DS.caption).foregroundStyle(DS.ink3).lineLimit(1).contentShape(.rect) }.buttonStyle(.plain).help("Change the time").accessibilityLabel("Change \(spec.name)").accessibilityValue(spec.summary)
+                        .popover(isPresented: $isEditing, arrowEdge: .bottom) { TimerFields(settings: tools.settings, spec: tools.context.workspace.timers.binding(spec)).padding(DS.Space.l).frame(width: 384).background(DS.panel).foregroundStyle(DS.ink) }
                 }
-                IconButton(on ? "pause.fill" : "play.fill", on ? "Stop \(spec.name)" : "Start \(spec.name)", active: on) { tools.engine.timer(id, on ? .stop : .start) }
-                IconButton("arrow.counterclockwise", "Reset \(spec.name)") { tools.engine.timer(id, .reset) }.disabled(run.phase == .idle && run.shift == 0)
-            }
-        }.padding(.horizontal, DS.Space.l).padding(.vertical, DS.Space.m).dsCard().contentShape(.rect)
+                HStack(spacing: DS.Space.xs) {
+                    Text(text.isEmpty ? "–:––" : text).font(DS.digits(30)).lineLimit(1).minimumScaleFactor(0.5).foregroundStyle(face.value.color?.ui ?? (text.isEmpty || run.phase == .idle ? DS.ink2 : DS.ink)).allowsHitTesting(false)
+                    Spacer(minLength: DS.Space.s)
+                    if run.phase != .idle {
+                        IconButton("gobackward.60", "One minute less") { tools.engine.adjust(id, by: -60) }
+                        IconButton("goforward.60", "One minute more") { tools.engine.adjust(id, by: 60) }
+                    }
+                    IconButton(on ? "pause.fill" : "play.fill", on ? "Stop \(spec.name)" : "Start \(spec.name)", active: on) { tools.engine.timer(id, on ? .stop : .start) }
+                    IconButton("arrow.counterclockwise", "Reset \(spec.name)") { tools.engine.timer(id, .reset) }.disabled(run.phase == .idle && run.shift == 0)
+                }
+            }.padding(.horizontal, DS.Space.l).padding(.vertical, DS.Space.m)
+        }.fixedSize(horizontal: false, vertical: true).dsCard(live: shown).contentShape(.rect)
             .contextMenu {
+                Button(shown ? "Hide from the screen" : "Show on the screen") { show(!shown) }; Divider()
                 Button("Edit…") { tools.router.edit(.timers, id.uuidString) }; Button("Duplicate") { tools.duplicate(.timers, id.uuidString) }
                 Divider(); Button("Delete…") { tools.router.deleting = .init(section: .timers, id: id.uuidString) }
             }
     }
+    private func show(_ on: Bool) { tools.context.commands.run(.showTimer(spec.id, on: on)) }
 }
 
-struct TimerEditor: View {
+/// How timers look on the screen: a picture of it, and everything that can be changed. A timer on the screen follows at once.
+struct TimerLookEditor: View {
     let tools: LiveTools
+    @ObservedObject private var settings: LiveToolsSettings
+    @StateObject private var isShown: Part<Bool>
+    @State private var selected: String?
+    init(_ t: LiveTools) { tools = t; settings = t.settings; _isShown = StateObject(wrappedValue: Part(t.context.live) { $0.shownTimer != nil }) }
+    var body: some View {
+        let digits = TimerMath.text(300, settings.config.defaults.timerStyle.format, countsDown: true)
+        let slide = Binding(get: { TimerArt.shown(TimerArt.slide(settings.config.timerLook, on: PropArt.canvas(tools.context)), digits) }, set: { settings.config.timerLook.slide = $0.raw.encoded() })
+        let list = slide.wrappedValue.elements, i = list.firstIndex { $0.id == selected } ?? list.firstIndex(where: TimerArt.isTimer)
+        VStack(spacing: 0) {
+            PanelHeader("Timer look") {
+                IconMenu("ellipsis", "More for the look") {
+                    if let open = tools.context.editSlide { Button("Open in slide editor") { tools.openLookInEditor(open) }; Divider() }
+                    Button("Start over") { settings.config.timerLook = TimerLook(); selected = nil }.disabled(settings.config.timerLook == TimerLook())
+                }
+                Button("Done") { tools.router.isEditingLook = false }.buttonStyle(.ds(.primary)).keyboardShortcut(.cancelAction)
+            }
+            ScrollView {
+                VStack(alignment: .leading, spacing: DS.Space.m) {
+                    PropCanvas(slide: slide, selected: $selected, isLive: isShown.value).padding(.bottom, DS.Space.s)
+                    if let i { ElementFields(tools: tools, timers: [], size: slide.wrappedValue.size, isTimer: TimerArt.isTimer(list[i]), element: Binding(get: { let l = slide.wrappedValue.elements; return l.indices.contains(i) ? l[i] : list[i] }, set: { if slide.wrappedValue.elements.indices.contains(i) { slide.wrappedValue.elements[i] = $0 } })) }
+                    SectionLabel("Time").padding(.top, DS.Space.m)
+                    TimerStyleFields(style: $settings.config.defaults.timerStyle, isNarrow: true)
+                    SectionLabel("Screen").padding(.top, DS.Space.m)
+                    Field("Cover the slides") {
+                        HStack(spacing: DS.Space.m) {
+                            if slide.wrappedValue.drawsBackground { ColorDot("Background colour", slide.background) }
+                            Switch("Cover the slides", Binding(get: { slide.wrappedValue.drawsBackground }, set: { if $0, slide.wrappedValue.background.a == 0 { slide.wrappedValue.background = .black }; slide.wrappedValue.drawsBackground = $0 }))
+                        }
+                    }
+                    SectionLabel("Appears with")
+                    TransitionFields(transition: $settings.config.timerLook.transition)
+                }.padding([.horizontal, .bottom], DS.Space.l)
+            }
+        }
+    }
+}
+
+/// What a timer counts, the same for a new one and for one that exists.
+struct TimerFields: View {
     @ObservedObject var settings: LiveToolsSettings
-    @ObservedObject var live: LiveState
-    @ObservedObject var engine: LiveEngine
     @Binding var spec: TimerSpec
     private enum Sort: Hashable { case countdown, until, elapsed }
     private var sort: Binding<Sort> {
@@ -97,13 +172,7 @@ struct TimerEditor: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.m) {
-            Text(live.timerText[spec.id].flatMap { $0.isEmpty ? nil : $0 } ?? "–:––").font(DS.digits(56)).lineLimit(1).minimumScaleFactor(0.4).foregroundStyle(live.timerColor[spec.id]?.ui ?? DS.ink).frame(maxWidth: .infinity).padding(.top, DS.Space.l).accessibilityLabel("Now")
-            HStack(spacing: DS.Space.s) {
-                let on = engine.run(spec.id).phase == .running
-                IconButton(on ? "pause.fill" : "play.fill", on ? "Stop" : "Start", active: on) { engine.timer(spec.id, on ? .stop : .start) }
-                IconButton("arrow.counterclockwise", "Reset") { engine.timer(spec.id, .reset) }.disabled(engine.runs[spec.id] == nil)
-            }.frame(maxWidth: .infinity).padding(.bottom, DS.Space.l)
-            Field("Name") { TextField("Name", text: $spec.name).dsField().frame(width: 260) }
+            Field("Name") { TextField("Name", text: $spec.name).dsField().frame(maxWidth: 260) }
             Field("Type") { Segments(sort, [.init(.countdown, "Countdown"), .init(.until, "Time of day"), .init(.elapsed, "Count up")]) }
             switch spec.kind {
             case .countdown(let s): Field("Length") { LengthField("Length", Binding(get: { s }, set: { spec.kind = .countdown(seconds: $0) })) }
@@ -113,22 +182,42 @@ struct TimerEditor: View {
                 OptionalLength("Has an end", Binding(get: { to }, set: { spec.kind = .elapsed(from: from, to: $0.map { max($0, from + 1) }) }), suggested: from + 1800)
             }
             if hasEnd { Toggle("Keep counting past the end", isOn: $spec.allowsOverrun).toggleStyle(.ds).frame(minHeight: DS.Height.control) }
+        }
+    }
+    private var hasEnd: Bool { spec.hasEnd }
+}
+struct TimerEditor: View {
+    let tools: LiveTools
+    @ObservedObject var settings: LiveToolsSettings
+    @ObservedObject var live: LiveState
+    @ObservedObject var engine: LiveEngine
+    @Binding var spec: TimerSpec
+    var body: some View {
+        VStack(alignment: .leading, spacing: DS.Space.m) {
+            Text(live.timerText[spec.id].flatMap { $0.isEmpty ? nil : $0 } ?? "–:––").font(DS.digits(56)).lineLimit(1).minimumScaleFactor(0.4).foregroundStyle(live.timerColor[spec.id]?.ui ?? DS.ink).frame(maxWidth: .infinity).padding(.top, DS.Space.l).accessibilityLabel("Now")
+            HStack(spacing: DS.Space.s) {
+                let on = engine.run(spec.id).phase == .running
+                IconButton(on ? "pause.fill" : "play.fill", on ? "Stop" : "Start", active: on) { engine.timer(spec.id, on ? .stop : .start) }
+                IconButton("arrow.counterclockwise", "Reset") { engine.timer(spec.id, .reset) }.disabled(engine.runs[spec.id] == nil)
+            }.frame(maxWidth: .infinity).padding(.bottom, DS.Space.l)
+            TimerFields(settings: settings, spec: $spec)
             SectionLabel("Display").padding(.top, DS.Space.l)
-            TimerStyleFields(style: Binding(get: { settings.style(spec.id) }, set: { settings.setStyle($0, for: spec.id) }), hasEnd: hasEnd, overruns: spec.allowsOverrun)
+            let own = settings.config.timerStyles[spec.id.uuidString] != nil
+            Toggle("Its own format and colours", isOn: Binding(get: { own }, set: { settings.setStyle($0 ? settings.style(spec.id) : nil, for: spec.id) })).toggleStyle(.ds).frame(minHeight: DS.Height.control)
+            if own { TimerStyleFields(style: Binding(get: { settings.style(spec.id) }, set: { settings.setStyle($0, for: spec.id) }), hasEnd: spec.hasEnd, overruns: spec.allowsOverrun) }
+            Button("Change how timers look on the screen…") { tools.router.editLook() }.buttonStyle(.ds(.outline)).padding(.top, DS.Space.s)
         }.editorPage()
     }
-    private var hasEnd: Bool { if case .elapsed(_, nil) = spec.kind { false } else { true } }
 }
 struct TimerStyleFields: View {
     @Binding var style: TimerStyle
-    var hasEnd = true, overruns = true
+    var hasEnd = true, overruns = true, isNarrow = false
     var body: some View {
-        Field("Format") { Choice("Format", current: style.format.title) { ForEach(TimerFormat.allCases, id: \.self) { f in Tick(f.title, f == style.format) { style.format = f } } }.frame(width: 260) }
+        Field("Format") { Choice("Format", current: style.format.title) { ForEach(TimerFormat.allCases, id: \.self) { f in Tick(f.title, f == style.format) { style.format = f } } }.frame(width: isNarrow ? 216 : 260) }
         if hasEnd {
             ForEach(style.warnings.indices, id: \.self) { i in
-                Field(i == 0 ? "Change colour" : "Then") {
+                Field(i == 0 ? "Colour at" : "Then at") {
                     HStack(spacing: DS.Space.m) {
-                        Text("at").foregroundStyle(DS.ink3)
                         LengthField("Time left", at(i).seconds); ColorDot("Colour", at(i).color)
                         IconButton("minus", "Remove this colour change") { style.warnings.remove(at: i) }
                     }

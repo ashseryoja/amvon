@@ -2,35 +2,30 @@ import AppKit
 import Combine
 import Core
 import ProFormat
+import Render
 
-/// Runs timers, automatic clearing, clocks inside messages and the stage message.
+/// Runs timers, the timer shown over the slides, props that leave by themselves and the clock on props.
 /// It sleeps until the next moment something visible changes, then works everything out from the clock again.
 @MainActor final class LiveEngine: ObservableObject {
     let context: AppContext, settings: LiveToolsSettings, clock: LiveClock, problems: Problems
     @Published private(set) var runs: [UUID: TimerRun] = [:]
-    /// Uptime at which a live message or prop goes away by itself.
+    /// Uptime at which a prop goes away by itself.
     @Published private(set) var deadlines: [UUID: Double] = [:]
-    /// The message meant to be on stage, also during the dark moments of a flash.
-    @Published private(set) var stage = ""
-    @Published private(set) var isFlashing = false
 
     private var kinds: [UUID: TimerSpec.Kind] = [:]
-    private var flips: [Double] = [], stageDeadline: Double?, writingStage = false
-    private var clockText = "", wake: Timer?, activity: NSObjectProtocol?, bag: Set<AnyCancellable> = []
+    private var minute: Int?, wake: Timer?, activity: NSObjectProtocol?, bag: Set<AnyCancellable> = []
+    /// What the shown timer was drawn from, so its slide is only made again when that changes.
+    private struct Face: Equatable { var id: UUID, name: String, look: TimerLook, size: ProSize }
+    private var face: Face?
     private let runsByItself: Bool
     private var live: LiveState { context.live }
     private var workspace: Workspace { context.workspace }
 
     init(_ context: AppContext, settings: LiveToolsSettings, problems: Problems, clock: LiveClock = SystemClock(), runsByItself: Bool = true) {
         self.context = context; self.settings = settings; self.problems = problems; self.clock = clock; self.runsByItself = runsByItself
-        // These publish just before the value changes, so they only note what is new; `update` does the rest a moment later.
-        live.$messages.sink { [weak self] in self?.note($0.map(\.id), known: \.messageIDs, seconds: { s, id in s.workspace.messages.items.first { $0.id == id }?.autoClearAfter }); self?.messageIDs = Set($0.map(\.id)) }.store(in: &bag)
-        live.$props.sink { [weak self] in self?.note($0, known: \.propIDs, seconds: { s, id in s.workspace.props.items.first { $0.id == id }?.autoClearAfter }); self?.propIDs = Set($0) }.store(in: &bag)
-        live.$stageMessage.dropFirst().sink { [weak self] in
-            guard let self, !self.writingStage else { return }
-            self.stage = $0; self.flips = []; self.isFlashing = false; self.stageDeadline = nil
-        }.store(in: &bag)
-        for p in [workspace.timers.objectWillChange.eraseToAnyPublisher(), workspace.messages.objectWillChange.eraseToAnyPublisher(), workspace.props.objectWillChange.eraseToAnyPublisher(), settings.objectWillChange.eraseToAnyPublisher()] {
+        // This publishes just before the value changes, so it only notes what is new; `update` does the rest a moment later.
+        live.$props.sink { [weak self] in self?.note($0) }.store(in: &bag)
+        for p in [workspace.timers.objectWillChange.eraseToAnyPublisher(), workspace.props.objectWillChange.eraseToAnyPublisher(), settings.objectWillChange.eraseToAnyPublisher()] {
             p.sink { [weak self] _ in self?.schedule(0) }.store(in: &bag)
         }
         // Timers of the run loop stand still while the Mac sleeps, and the wall clock may be set by hand.
@@ -42,13 +37,13 @@ import ProFormat
         }
         update()
     }
-    private var messageIDs: Set<UUID> = [], propIDs: Set<UUID> = []
-    private func note(_ now: [UUID], known: KeyPath<LiveEngine, Set<UUID>>, seconds: (LiveEngine, UUID) -> Double?) {
-        let old = self[keyPath: known]
-        for id in old.subtracting(now) { deadlines[id] = nil }
-        for id in now where !old.contains(id) || deadlines[id] == nil {
-            if let s = seconds(self, id), s > 0 { deadlines[id] = clock.uptime + s }
+    private var propIDs: Set<UUID> = []
+    private func note(_ now: [UUID]) {
+        for id in propIDs.subtracting(now) { deadlines[id] = nil }
+        for id in now where !propIDs.contains(id) || deadlines[id] == nil {
+            if let s = workspace.props.items.first(where: { $0.id == id })?.autoClearAfter, s > 0 { deadlines[id] = clock.uptime + s }
         }
+        propIDs = Set(now)
         schedule(0)
     }
 
@@ -118,19 +113,24 @@ import ProFormat
         }
     }
 
-    // MARK: Messages, props
-    func show(message id: UUID, tokens: [String: String]) {
-        guard let s = workspace.messages.items.first(where: { $0.id == id }) else { problems.report(.missing("message", id.uuidString)); return }
-        let options = settings.options(id)
-        var filled = tokens
-        for f in Template.fields(s.template) where filled[f] == nil { filled[f] = options.values[f] ?? "" }
-        filled.merge(clockTokens(s.template)) { $1 }
-        deadlines[id] = nil; messageIDs.remove(id) // showing again starts the time again
-        live.messages = live.messages.filter { $0.id != id } + [LiveMessage(id: id, tokens: filled)]
-        if options.startsTimers { for t in Template.timers(s.template) where run(t).phase != .running { timer(t, .start) } }
-        update()
+    // MARK: On the screen
+    /// One timer at a time: they share a look, so they would share a place too.
+    @discardableResult func show(timer id: UUID, on: Bool) -> Bool {
+        guard on else { if live.shownTimer?.id == id { live.shownTimer = nil }; return true }
+        guard let s = spec(id) else { return false }
+        // A time of day has nothing to show before it runs, and nothing to wait for either.
+        if case .until = s.kind, run(id).phase == .idle { timer(id, .start) }
+        draw(s)
+        return true
     }
-    func hide(message id: UUID) { if live.messages.contains(where: { $0.id == id }) { live.messages.removeAll { $0.id == id } } }
+    private func draw(_ s: TimerSpec) {
+        let new = Face(id: s.id, name: s.name, look: settings.config.timerLook, size: PropArt.canvas(context))
+        guard new != face || live.shownTimer?.id != s.id else { return }
+        face = new
+        live.shownTimer = LiveTimer(id: s.id, slide: TimerArt.slide(new.look, for: s, on: new.size), transition: new.look.transition)
+    }
+
+    // MARK: Props
     func show(prop id: UUID, on: Bool) {
         guard on else { if live.props.contains(id) { live.props.removeAll { $0 == id } }; return }
         guard workspace.props.items.contains(where: { $0.id == id }) else { problems.report(.missing("prop", id.uuidString)); return }
@@ -138,70 +138,33 @@ import ProFormat
         let next = settings.config.onePropAtATime ? [id] : live.props.contains(id) ? live.props : live.props + [id]
         live.props = next
     }
-    private func clockTokens(_ template: String) -> [String: String] {
-        var out: [String: String] = [:]
-        for p in Template.parts(template) {
-            if p == .clockSeconds { out[Template.clockSecondsKey] = Template.seconds.string(from: clock.now) }
-            if p == .date { out[Template.dateKey] = Template.date.string(from: clock.now) }
-        }
-        return out
-    }
-
-    // MARK: Stage message
-    func showStage(_ text: String, flash: Bool) {
-        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { clearStage(); return }
-        stage = text; writeStage(text)
-        stageDeadline = settings.config.defaults.stageAutoClear.flatMap { $0 > 0 ? clock.uptime + $0 : nil }
-        flips = []; isFlashing = false
-        remember(text)
-        if flash { flashStage() }
-        schedule(0)
-    }
-    func clearStage() { flips = []; isFlashing = false; stageDeadline = nil; stage = ""; writeStage("") }
-    /// Switches the text off and on three times. Works on every output, because they only follow the text.
-    func flashStage() {
-        guard !stage.isEmpty else { return }
-        let start = clock.uptime
-        flips = (1...6).map { start + Double($0) * 0.3 }
-        isFlashing = true
-        schedule(0)
-    }
-    private func writeStage(_ s: String) {
-        guard live.stageMessage != s else { return }
-        writingStage = true; live.stageMessage = s; writingStage = false
-    }
-    private func remember(_ text: String) {
-        var notes = settings.config.stageNotes
-        let pinned = notes.first { $0.text == text }?.isPinned ?? false
-        notes.removeAll { $0.text == text }
-        notes.insert(StageNote(text: text, isPinned: pinned), at: 0)
-        let recent = notes.filter { !$0.isPinned }.prefix(20)
-        settings.config.stageNotes = notes.filter { $0.isPinned || recent.contains($0) }
-    }
-
     // MARK: Working out the present
     func update() {
         let now = clock.now, up = clock.uptime
-        var next = Double.infinity, text: [UUID: String] = [:], colors: [UUID: ProColor] = [:], new: [UUID: TimerRun] = [:]
+        var next = Double.infinity, text: [UUID: String] = [:], seconds: [UUID: Double] = [:], colors: [UUID: ProColor] = [:], new: [UUID: TimerRun] = [:]
+        let tenths = needsTenths
         for s in workspace.timers.items {
             var r = run(s.id)
             reconcile(s, &r); finish(s, &r, now: now, uptime: up)
             if r != TimerRun() { new[s.id] = r }
             guard let v = TimerMath.value(s, r, now: now, uptime: up) else { text[s.id] = ""; continue }
             let style = settings.style(s.id), left = TimerMath.remaining(s, v), down = TimerMath.countsDown(s)
-            text[s.id] = TimerMath.text(v, style.format, countsDown: down)
+            text[s.id] = TimerMath.text(v, style.format, countsDown: down); seconds[s.id] = TimerMath.rounded(v, tenths: tenths, countsDown: down)
             if r.phase != .idle, let c = TimerMath.color(left, style) { colors[s.id] = c }
-            if r.phase == .running { next = min(next, TimerMath.untilChange(v, remaining: left, style, countsDown: down)) }
+            if r.phase == .running {
+                next = min(next, TimerMath.untilChange(v, remaining: left, style, countsDown: down))
+                // Slides from ProPresenter show timers in a format of their own, down to parts of a second.
+                if tenths || (style.format == .hoursMinutes && live.slide != nil) { var own = TimerStyle(); own.format = tenths ? .tenths : .automatic; next = min(next, TimerMath.untilChange(v, remaining: nil, own, countsDown: down)) }
+            }
         }
         kinds = kinds.filter { text[$0.key] != nil }
         if new != runs { runs = new }
         if live.timerText != text { live.timerText = text }
+        if live.timerSeconds != seconds { live.timerSeconds = seconds }
         if live.timerColor != colors { live.timerColor = colors }
+        if let id = live.shownTimer?.id { if let s = spec(id) { draw(s) } else { live.shownTimer = nil } }
 
         let due = Set(deadlines.filter { $0.value <= up + 0.0005 }.keys)
-        let messages = live.messages.filter { m in !due.contains(m.id) && workspace.messages.items.contains { $0.id == m.id } }
-        if messages.count != live.messages.count { live.messages = messages }
         let props = live.props.filter { id in !due.contains(id) && workspace.props.items.contains { $0.id == id } }
         if props.count != live.props.count { live.props = props }
         if !due.isEmpty { deadlines = deadlines.filter { !due.contains($0.key) } }
@@ -209,31 +172,18 @@ import ProFormat
 
         updateClocks(now, &next)
 
-        if let d = stageDeadline { if d <= up + 0.0005 { clearStage() } else { next = min(next, d - up) } }
-        if isFlashing {
-            flips.removeAll { $0 <= up + 0.0005 }
-            writeStage(flips.count.isMultiple(of: 2) ? stage : "")
-            if let f = flips.first { next = min(next, f - up) } else { isFlashing = false }
-        }
         schedule(next)
     }
+    /// Whether a slide on air shows parts of a second. Its look says so only in files made elsewhere.
+    private var needsTenths: Bool {
+        [live.slide?.slide, live.slide?.next, live.announcement?.slide].contains { $0.map(LiveValues.showsTenths) ?? false } || live.props.contains { id in workspace.props.items.first { $0.id == id }.map { LiveValues.showsTenths(PropArt.slide($0.slide)) } ?? false }
+    }
     private func updateClocks(_ now: Date, _ next: inout Double) {
-        let templates = live.messages.compactMap { m in workspace.messages.items.first { $0.id == m.id }?.template }
-        let seconds = templates.contains { Template.parts($0).contains(.clockSeconds) }
-        let minutes = templates.contains { t in Template.parts(t).contains { $0 == .clock || $0 == .date } }
-            || live.props.contains { id in workspace.props.items.first { $0.id == id }.map { PropArt.showsClock($0.slide) } ?? false }
-        guard seconds || minutes else { return }
-        var list = live.messages
-        for (i, m) in list.enumerated() {
-            guard let t = workspace.messages.items.first(where: { $0.id == m.id })?.template else { continue }
-            list[i].tokens.merge(clockTokens(t)) { $1 }
-        }
-        if list != live.messages { live.messages = list }
-        // The plain clock is filled in while drawing, so outputs only need a nudge when the minute changes.
-        let shown = Template.clock.string(from: now)
-        if minutes, shown != clockText { if !clockText.isEmpty { live.objectWillChange.send() }; clockText = shown }
-        let t = now.timeIntervalSinceReferenceDate, unit = seconds ? 1.0 : 60.0
-        next = min(next, unit - t.truncatingRemainder(dividingBy: unit) + 0.002)
+        guard live.props.contains(where: { id in workspace.props.items.first { $0.id == id }.map { PropArt.showsClock($0.slide) } ?? false }) else { return }
+        // The clock is filled in while drawing, so outputs only need a nudge when the minute changes.
+        let shown = Int(now.timeIntervalSinceReferenceDate / 60)
+        if shown != minute { if minute != nil { live.objectWillChange.send() }; minute = shown }
+        next = min(next, 60 - now.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 60) + 0.002)
     }
 
     private func schedule(_ delay: Double) {

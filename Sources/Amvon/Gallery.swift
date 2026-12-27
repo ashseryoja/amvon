@@ -15,7 +15,7 @@ import ProFormat
         ui.add(.bottom, id: "media", title: "Media", symbol: "photo") { EmptyState("photo.on.rectangle", "Media bin", hint: "Drop pictures and videos here.") { Button("Import…") {}.buttonStyle(.ds(.primary)) } }
         ui.add(.preview, id: "preview", title: "Preview", symbol: "tv") { Preview() }
         ui.add(.tool, id: "timers", title: "Timers", symbol: "timer") { Timers() }
-        for (i, t) in [("Messages", "text.bubble"), ("Props", "square.on.square"), ("Macros", "bolt"), ("Audio", "music.note.list")].enumerated() { ui.add(.tool, id: t.0, title: t.0, symbol: t.1, order: 200 + i) { EmptyState(t.1, t.0, hint: "Sample panel.") } }
+        for (i, t) in [("Props", "square.on.square"), ("Macros", "bolt"), ("Audio", "music.note.list")].enumerated() { ui.add(.tool, id: t.0, title: t.0, symbol: t.1, order: 200 + i) { EmptyState(t.1, t.0, hint: "Sample panel.") } }
         ui.add(.window, id: "looks", title: "Looks", symbol: "square.grid.3x3") { Controls() }
         ui.add(.settings, id: "general", title: "General", symbol: "slider.horizontal.3") { Controls() }
         ui.tool = "timers"

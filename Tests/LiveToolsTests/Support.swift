@@ -40,4 +40,10 @@ final class FakeClock: LiveClock {
     func text(_ id: UUID) -> String { live.timerText[id] ?? "none" }
     func pass(_ s: Double) { clock.pass(s); engine.update() }
     func run(_ c: Command) -> Bool { context.commands.run(c) }
+    /// A command that leaves a trace: it shows a prop with this name, which is made on the way.
+    func sign(_ name: String) -> Command {
+        if let p = ws.props.items.first(where: { $0.name == name }) { return .prop(p.id, on: true) }
+        ws.props.items.append(PropSpec(name: name, slide: PropArt.text(name, on: ProSize(1920, 1080)).raw.encoded())); return .prop(ws.props.items.last!.id, on: true)
+    }
+    var signs: [String] { live.props.compactMap { id in ws.props.items.first { $0.id == id }?.name } }
 }

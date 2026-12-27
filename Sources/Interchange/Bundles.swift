@@ -13,7 +13,7 @@ struct BundleManifest: Codable, Sendable {
     var presentations: [Song] = [], media: [Media] = [], themes: [String] = []
     init(name: String) { self.name = name }
     /// Paths of presentations and media in these lists are paths inside the bundle.
-    var playlists: [Playlist] = [], macros: [MacroSpec] = [], timers: [TimerSpec] = [], messages: [MessageSpec] = [], props: [PropSpec] = [], clearGroups: [ClearGroupSpec] = []
+    var playlists: [Playlist] = [], macros: [MacroSpec] = [], timers: [TimerSpec] = [], props: [PropSpec] = [], clearGroups: [ClearGroupSpec] = []
 }
 
 public enum Bundles {
@@ -25,14 +25,14 @@ public enum Bundles {
     /// Everything about the workspace a bundle may need, taken on the main thread.
     public struct Source: Sendable {
         var name: String, songs: [(url: URL, library: String)], playlist: Playlist?, themes: [String]
-        var macros: [MacroSpec], timers: [TimerSpec], messages: [MessageSpec], props: [PropSpec], clearGroups: [ClearGroupSpec], mediaFolder: URL, themesFolder: URL
+        var macros: [MacroSpec], timers: [TimerSpec], props: [PropSpec], clearGroups: [ClearGroupSpec], mediaFolder: URL, themesFolder: URL
         @MainActor public init(name: String, songs: [URL], playlist: Playlist? = nil, themes: [String] = [], workspace ws: Workspace) {
             self.name = name; self.playlist = playlist
             var all = songs
             for i in playlist?.items ?? [] { if case .presentation(let p, _) = i.content { all.append(URL(fileURLWithPath: p)) } }
             var seen: Set<URL> = []
             self.songs = all.map(\.standardizedFileURL).filter { seen.insert($0).inserted }.map { ($0, $0.deletingLastPathComponent().lastPathComponent) }
-            self.themes = themes; macros = ws.macros.items; timers = ws.timers.items; messages = ws.messages.items; props = ws.props.items; clearGroups = ws.clearGroups.items; mediaFolder = ws.mediaURL; themesFolder = ws.themesURL
+            self.themes = themes; macros = ws.macros.items; timers = ws.timers.items; props = ws.props.items; clearGroups = ws.clearGroups.items; mediaFolder = ws.mediaURL; themesFolder = ws.themesURL
         }
     }
     public static func write(_ s: Source, to url: URL, progress: (Progress) -> Void = { _ in }) throws -> Report {
@@ -86,8 +86,7 @@ public enum Bundles {
                 x.commands = x.commands.map { c in
                     switch c {
                     case .macro(let id, _): wanted.append(id.uppercased())
-                    case .timer(let id, _): add(s.timers, id, &m.timers)
-                    case .message(let id, _), .hideMessage(let id): add(s.messages, id, &m.messages)
+                    case .timer(let id, _), .showTimer(let id, _), .adjustTimer(let id, _): add(s.timers, id, &m.timers)
                     case .prop(let id, _): add(s.props, id, &m.props)
                     case .clearGroup(let id): add(s.clearGroups, id, &m.clearGroups)
                     case .media(var i): i.path = addMedia(URL(fileURLWithPath: i.path)) ?? i.path; return .media(i)
@@ -227,7 +226,7 @@ public enum Bundles {
                 report.add(.done, "\(word): " + tally([(new.count, "added"), (items.count - new.count, "already here")]))
             }
             func local(_ i: MediaItem) -> MediaItem { var i = i; i.path = byPath[i.path]?.path ?? i.path; return i }
-            adopt(m.timers, ws.timers, "Timers"); adopt(m.messages, ws.messages, "Messages"); adopt(m.clearGroups, ws.clearGroups, "Clear groups")
+            adopt(m.timers, ws.timers, "Timers"); adopt(m.clearGroups, ws.clearGroups, "Clear actions in slides")
             adopt(m.props, ws.props, "Props") { p in
                 guard var w = try? WireMessage(data: p.slide) else { return p }
                 var p = p; if MediaLink.replace(in: &w, target) > 0 { p.slide = w.encoded() }; return p

@@ -91,8 +91,8 @@ public enum Backups {
         public var missing: [String] = [], changed: [String] = [], same = 0, onlyHere = 0
         public var differs: Bool { !missing.isEmpty || !changed.isEmpty }
     }
-    static let settings: [String: (String, String)] = ["playlists": ("Playlists", "list.bullet"), "media": ("Media bin", "photo.stack"), "timers": ("Timers", "timer"), "messages": ("Messages", "text.bubble"), "props": ("Props", "square.on.square"), "macros": ("Macros", "bolt"), "masks": ("Masks", "theatermasks"),
-        "external-libraries": ("Linked libraries", "externaldrive"), "clear-groups": ("Clear groups", "xmark.circle"), "screens": ("Screens", "display.2"), "looks": ("Looks", "square.grid.3x3"), "stage-layouts": ("Stage layouts", "person.wave.2"), "groups": ("Group names", "tag"), "labels": ("Slide labels", "bookmark"), "bibles": ("List of Bibles", "book.closed"), "interchange": ("Import and backup settings", "arrow.left.arrow.right"), "media-rules": ("Added files", "photo.on.rectangle")]
+    static let settings: [String: (String, String)] = ["playlists": ("Playlists", "list.bullet"), "media": ("Media bin", "photo.stack"), "timers": ("Timers", "timer"), "props": ("Props", "square.on.square"), "macros": ("Macros", "bolt"), "masks": ("Masks", "theatermasks"),
+        "external-libraries": ("Linked libraries", "externaldrive"), "clear-groups": ("Clear actions in slides", "xmark.circle"), "screens": ("Screens", "display.2"), "looks": ("Looks", "square.grid.3x3"), "stage-layouts": ("Stage layouts", "person.wave.2"), "groups": ("Group names", "tag"), "labels": ("Slide labels", "bookmark"), "bibles": ("List of Bibles", "book.closed"), "interchange": ("Import and backup settings", "arrow.left.arrow.right"), "media-rules": ("Added files", "photo.on.rectangle")]
     /// Settings files name the same thing with different words, so the content is compared, not the bytes.
     static func localised(_ d: Data, from old: String, to new: String) -> Data {
         guard old != new, let s = String(data: d, encoding: .utf8) else { return d }
@@ -182,7 +182,7 @@ public enum Backups {
     }
     private func saveEverything() {
         context.documents.saveAll()
-        ws.playlists.save(); ws.media.save(); ws.timers.save(); ws.messages.save(); ws.props.save(); ws.macros.save(); ws.clearGroups.save(); ws.screens.save(); ws.looks.save(); ws.masks.save(); ws.stageLayouts.save(); ws.slideLabels.save(); shelf.list.save(); settings.save()
+        ws.playlists.save(); ws.media.save(); ws.timers.save(); ws.props.save(); ws.macros.save(); ws.clearGroups.save(); ws.screens.save(); ws.looks.save(); ws.masks.save(); ws.stageLayouts.save(); ws.slideLabels.save(); shelf.list.save(); settings.save()
     }
     @discardableResult func make(_ kind: BackupManifest.Kind, progress: @escaping @Sendable (Progress) -> Void = { _ in }) async throws -> BackupFile {
         guard !isWorking else { throw CancellationError() }
@@ -240,7 +240,7 @@ public enum Backups {
     private func adopt(_ id: String, _ d: Data) throws -> Bool {
         func put<T: Codable & Equatable>(_ s: Store<T>) throws -> Bool { s.items = try JSONDecoder().decode([T].self, from: d); s.save(); return true }
         switch id {
-        case "playlists": return try put(ws.playlists); case "media": return try put(ws.media); case "timers": return try put(ws.timers); case "messages": return try put(ws.messages); case "props": return try put(ws.props); case "macros": return try put(ws.macros)
+        case "playlists": return try put(ws.playlists); case "media": return try put(ws.media); case "timers": return try put(ws.timers); case "props": return try put(ws.props); case "macros": return try put(ws.macros)
         case "masks": return try put(ws.masks); case "external-libraries": return try put(ws.externalLibraries); case "clear-groups": return try put(ws.clearGroups); case "screens": return try put(ws.screens); case "stage-layouts": return try put(ws.stageLayouts)
         case "looks":
             let ok = try put(ws.looks)

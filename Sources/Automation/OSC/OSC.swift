@@ -70,17 +70,13 @@ struct OSCMessage: Equatable, Sendable {
         case "previous" where isPress: return ["action": "previous"]
         case "clear" where isPress:
             guard let l = named(1) else { return ["action": "clearAll"] }
-            return l == "all" ? ["action": "clearAll"] : l == "group" ? nil : l.hasPrefix("group/") ? ["action": "clearGroup", "name": String(l.dropFirst(6))] : ["action": "clear", "layer": l]
+            return l == "all" ? ["action": "clearAll"] : ["action": "clear", "layer": l]
         case "macro" where isPress, "look" where isPress, "media" where isPress, "audio" where isPress: return named(1).map { ["action": rest[0], "name": $0] }
         case "timer" where isPress: return rest.count > 1 ? (rest.count > 2 ? rest[2...].joined(separator: "/") : word(first)).map { ["action": "timer", "do": rest[1], "name": $0] } : nil
-        case "message": 
-            if rest.count == 1, let n = word(first) { return ["action": number(values.dropFirst().first) == 0 ? "hideMessage" : "message", "name": n] }
-            return rest.count > 1 ? ["action": isPress ? "message" : "hideMessage", "name": rest[1...].joined(separator: "/")] : nil
         case "prop":
             let n = rest.count > 1 ? rest[1...].joined(separator: "/") : word(first), v = rest.count > 1 ? first : values.dropFirst().first
             guard let n else { return nil }
             return ["action": "prop", "name": n].merging(number(v).map { ["on": $0 != 0] } ?? [:]) { a, _ in a }
-        case "stage": return ["action": "stageMessage", "text": word(first) ?? ""]
         case "transport":
             guard rest.count == 3 else { return nil }
             if ["seek", "skip"].contains(rest[2]) { return number(first).map { ["action": "transport", "layer": rest[1], "do": rest[2], "seconds": $0] } }

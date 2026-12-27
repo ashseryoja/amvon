@@ -103,7 +103,7 @@ func option(_ n: String) -> String? { arguments.firstIndex(of: n).flatMap { argu
     func applicationWillTerminate(_ n: Notification) {
         context.documents.saveAll()
         let ws = context.workspace
-        ws.playlists.save(); ws.media.save(); ws.timers.save(); ws.messages.save(); ws.props.save(); ws.macros.save(); ws.clearGroups.save(); ws.screens.save(); ws.looks.save(); ws.masks.save(); ws.stageLayouts.save(); ws.groupColors.save(); ws.slideLabels.save(); ws.externalLibraries.save()
+        ws.playlists.save(); ws.media.save(); ws.timers.save(); ws.props.save(); ws.macros.save(); ws.clearGroups.save(); ws.screens.save(); ws.looks.save(); ws.masks.save(); ws.stageLayouts.save(); ws.groupColors.save(); ws.slideLabels.save(); ws.externalLibraries.save()
     }
     func make<V: View>(_ id: String, _ title: String, _ size: CGSize, _ view: V) -> NSWindow {
         let w = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)

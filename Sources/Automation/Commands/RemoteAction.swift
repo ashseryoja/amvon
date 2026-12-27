@@ -27,25 +27,19 @@ struct ActionError: Error, Equatable { let status: Int, message: String }
             guard seq.indices.contains(i) else { throw missing("slide") }
             guard context.commands.show(cue: seq[i].cue.id, in: doc, position: i) else { throw ActionError(status: 409, message: "This slide is turned off") }
         case "clear":
-            guard let l = OutputLayer(rawValue: try text(o, "layer")), l != .mask else { throw missing("layer") }
+            guard let l = Self.layer(try text(o, "layer")), l != .mask else { throw missing("layer") }
             try command(.clear(l))
         case "clearAll": try command(.clearAll)
-        case "clearGroup": try command(.clearGroup(find(o, ws.clearGroups.items, \.id.uuidString, \.name, "clear group").id))
         case "look": try command(.look(find(o, ws.looks.items, \.id.uuidString, \.name, "look").id))
         case "macro": let m = try find(o, ws.macros.items, \.id, \.name, "macro"); try command(.macro(id: m.id, name: m.name))
         case "timer":
-            guard let what = Command.TimerCommand(rawValue: try text(o, "do")) else { throw ActionError(status: 400, message: "Use start, stop or reset") }
-            try command(.timer(find(o, ws.timers.items, \.id.uuidString, \.name, "timer").id, what))
-        case "message":
-            let m = try find(o, ws.messages.items, \.id.uuidString, \.name, "message"), given = o["tokens"] as? [String: Any] ?? [:]
-            var tokens: [String: String] = [:]
-            for t in CommandText.tokens(in: m.template) { if let v = given[t] as? String { tokens[t] = String(v.prefix(500)) } }
-            try command(.message(m.id, tokens: tokens))
-        case "hideMessage": try command(.hideMessage(find(o, ws.messages.items, \.id.uuidString, \.name, "message").id))
+            let what = try text(o, "do"), id = try find(o, ws.timers.items, \.id.uuidString, \.name, "timer").id
+            if let c = Command.TimerCommand(rawValue: what) { try command(.timer(id, c)) }
+            else if what == "show" || what == "hide" { try command(.showTimer(id, on: what == "show")) }
+            else { throw ActionError(status: 400, message: "Use start, stop, reset, show or hide") }
         case "prop":
             let p = try find(o, ws.props.items, \.id.uuidString, \.name, "prop")
             try command(.prop(p.id, on: o["on"] as? Bool ?? !context.live.props.contains(p.id)))
-        case "stageMessage": try command(.stageMessage(String(try text(o, "text", allowsEmpty: true).prefix(500))))
         case "stageLayout":
             let l = try find(o, ws.stageLayouts.items, \.id.uuidString, \.name, "stage layout"), wanted = o["screen"] as? String
             guard let s = ws.screens.items.first(where: { $0.isStage && (wanted == nil || $0.id.uuidString == wanted || $0.name == wanted) }) else { throw missing("stage screen") }
@@ -69,12 +63,15 @@ struct ActionError: Error, Equatable { let status: Int, message: String }
         default: throw ActionError(status: 400, message: "Unknown action “\(action.prefix(40))”")
         }
     }
+    /// Timers used to be called messages here; controllers set up then keep working.
+    static func layer(_ name: String) -> OutputLayer? { name == "timers" ? .timers : OutputLayer(rawValue: name) }
+    static func name(_ l: OutputLayer) -> String { l == .timers ? "timers" : l.rawValue }
     private func command(_ c: Command, failure: String = "This cannot be done now") throws {
         guard context.commands.run(c) else { throw ActionError(status: 409, message: failure) }
     }
     private func missing(_ what: String) -> ActionError { ActionError(status: 404, message: "There is no such \(what)") }
-    private func text(_ o: [String: Any], _ key: String, allowsEmpty: Bool = false) throws -> String {
-        guard let s = o[key] as? String, allowsEmpty || !s.isEmpty else { throw ActionError(status: 400, message: "“\(key)” is missing") }
+    private func text(_ o: [String: Any], _ key: String) throws -> String {
+        guard let s = o[key] as? String, !s.isEmpty else { throw ActionError(status: 400, message: "“\(key)” is missing") }
         return s
     }
     /// By `id`, or by `name` for controllers set up by hand.

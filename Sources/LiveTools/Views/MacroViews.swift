@@ -150,8 +150,8 @@ struct CommandFields: View {
         case .timer(let id, let t): HStack(spacing: DS.Space.s) {
             pick("Timer", ws.timers.items.map { ($0.id, $0.name) }, id) { .timer($0, t) }
             Segments(Binding(get: { t }, set: { command = .timer(id, $0) }), [.init(.start, "Start", symbol: "play.fill"), .init(.stop, "Stop", symbol: "pause.fill"), .init(.reset, "Reset", symbol: "arrow.counterclockwise")], iconsOnly: true).fixedSize() }
-        case .message(let id, _): pick("Message", ws.messages.items.map { ($0.id, $0.name) }, id) { .message($0, tokens: [:]) }
-        case .hideMessage(let id): pick("Message", ws.messages.items.map { ($0.id, $0.name) }, id) { .hideMessage($0) }
+        case .showTimer(let id, let on): HStack(spacing: DS.Space.s) { pick("Timer", ws.timers.items.map { ($0.id, $0.name) }, id) { .showTimer($0, on: on) }; onOff("Show", "Hide", on) { .showTimer(id, on: $0) } }
+        case .adjustTimer(let id, let by): HStack(spacing: DS.Space.s) { pick("Timer", ws.timers.items.map { ($0.id, $0.name) }, id) { .adjustTimer($0, by: by) }; NumberField("Seconds to add", Binding(get: { by }, set: { command = .adjustTimer(id, by: $0) })); Text("s").foregroundStyle(DS.ink3) }
         case .prop(let id, let on): HStack(spacing: DS.Space.s) { pick("Prop", ws.props.items.map { ($0.id, $0.name) }, id) { .prop($0, on: on) }; onOff("Show", "Hide", on) { .prop(id, on: $0) } }
         case .media(let m): MediaChoice(tools: tools, audio: false, item: m) { command = .media($0) }
         case .audio(let m): MediaChoice(tools: tools, audio: true, item: m) { command = .audio($0) }
@@ -162,7 +162,7 @@ struct CommandFields: View {
         case .midi(let b): Choice("MIDI message", current: MidiMessage(b)?.kind.title ?? "Bytes") {
             ForEach(MidiMessage.Kind.allCases, id: \.self) { k in Tick(k.title, MidiMessage(b)?.kind == k) { let m = MidiMessage(b); command = .midi(MidiMessage(k, channel: m?.channel ?? 1, first: m?.first ?? 60, second: m?.second ?? 100).bytes) } }
             Tick("Bytes", MidiMessage(b) == nil) { command = .midi([0xF0, 0xF7]) } }
-        case .stageMessage(let s): TextField("Empty clears it", text: Binding(get: { s }, set: { command = .stageMessage($0) })).dsField().accessibilityLabel("Stage message")
+        case .message, .hideMessage, .stageMessage: EmptyView()
         }
     }
     private func pick(_ label: String, _ list: [(id: UUID, name: String)], _ current: UUID, _ make: @escaping (UUID) -> Command) -> some View {
@@ -176,11 +176,6 @@ struct CommandExtras: View {
     @Binding var command: Command
     var body: some View {
         switch command {
-        case .message(let id, let tokens):
-            let fields = tools.context.workspace.messages[id: id].map { Template.fields($0.template) } ?? []
-            if !fields.isEmpty { HStack(spacing: DS.Space.s) { ForEach(fields, id: \.self) { f in
-                TextField("\(f): as typed last", text: Binding(get: { tokens[f] ?? "" }, set: { var t = tokens; t[f] = $0.isEmpty ? nil : $0; command = .message(id, tokens: t) })).dsField().accessibilityLabel(f)
-            } } }
         case .slide(let p, let cue) where !p.isEmpty: SlideChoice(tools: tools, path: p, cue: cue) { command = .slide(presentation: p, cue: $0) }
         case .midi(let b):
             if let m = MidiMessage(b) {

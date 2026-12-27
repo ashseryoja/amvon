@@ -90,8 +90,8 @@ func box(_ name: String, _ text: Data, _ y: Double = 0) -> ProElement { ProEleme
         d.edit("Add") { p in let n = ProCue.blank(size: ProSize(1920, 1080)); p.cues.append(n); p.groups[0].cueIDs.append(n.id) }
         #expect(c.commands.run(.nextSlide)); #expect(c.live.slide?.index == 0); #expect(c.live.slide?.next != nil)
         #expect(c.commands.run(.nextSlide)); #expect(c.live.slide?.index == 1); #expect(!c.commands.run(.nextSlide))
-        var m = MacroSpec(name: "Loop"); m.commands = [.macro(id: m.id, name: ""), .stageMessage("hi"), .clear(.slide)]; c.workspace.macros.items = [m]
-        c.commands.run(.macro(id: m.id, name: "")); #expect(c.live.stageMessage == "hi"); #expect(c.live.slide == nil)
+        var m = MacroSpec(name: "Loop"); m.commands = [.macro(id: m.id, name: ""), sign("hi"), .clear(.slide)]; c.workspace.macros.items = [m]
+        c.commands.run(.macro(id: m.id, name: "")); #expect(c.live.props.contains(signID("hi"))); #expect(c.live.slide == nil)
     }
     @Test func outputShowsAndClears() throws {
         let c = temporaryContext(); let v = OutputView(context: c, screenID: c.workspace.screens.items[0].id); v.layoutSubtreeIfNeeded()
@@ -107,3 +107,7 @@ func inCapitals(_ e: ProElement) -> ProElement {
     var e = e; let s = NSMutableAttributedString(attributedString: RichText.styled(e)); s.addAttribute(.proCaps, value: ProElement.Capitalization.allCaps.rawValue, range: NSRange(location: 0, length: s.length))
     let place = e.verticalAlignment; RichText.store(s, in: &e); e.verticalAlignment = place; return e
 }
+
+/// A command that leaves a trace and needs nothing set up: it shows the prop called this.
+func sign(_ name: String) -> Command { .prop(signID(name), on: true) }
+func signID(_ name: String) -> UUID { var b = Array(name.utf8.prefix(16)); b += Array(repeating: 0, count: 16 - b.count); return UUID(uuid: (b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15])) }

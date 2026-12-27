@@ -70,7 +70,7 @@ enum WebPages {
     .row.on{box-shadow:inset 0 0 0 2px var(--air)}
     .stack{display:grid;gap:10px;padding:14px;margin-bottom:6px}.stack.on::before{display:none}.stack.on{box-shadow:inset 0 0 0 2px var(--air)}
     .pair{display:flex;gap:8px}.pair>*{flex:1}.pair>.v{flex:none}
-    .icon{padding:0;width:44px;flex:none!important;display:grid;place-items:center}.icon svg{width:20px;height:20px;fill:currentColor}
+    .icon{padding:0;width:44px;flex:none!important;display:grid;place-items:center}.icon svg{width:20px;height:20px;fill:currentColor}.icon.on{box-shadow:inset 0 0 0 2px var(--air)}
     .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
     .tiles button{min-height:56px;border-radius:var(--r);background:var(--card);text-align:left;overflow-wrap:anywhere}.tiles button[style]::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--c);margin-right:10px}
     .tiles button.on{box-shadow:inset 0 0 0 2px var(--air)}.tiles button.pick{box-shadow:inset 0 0 0 2px #fff}
@@ -85,7 +85,6 @@ enum WebPages {
     .bar{display:flex;flex-wrap:wrap;gap:6px 22px;align-items:baseline;font-variant-numeric:tabular-nums}.bar div small{color:var(--dim);font-size:13px;margin-right:6px}.bar div{font-size:22px;font-weight:600}.bar .clock{margin-left:auto}
     .fit{overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;overflow-wrap:break-word;line-height:1.18;font-weight:600;min-height:0;text-wrap:balance}
     .fit.next{color:var(--dim);font-weight:500}.what{display:flex;gap:10px;color:var(--dim);font-size:15px;border-top:1px solid var(--line);padding-top:8px}.what b{color:#fff}.what span:last-of-type{margin-left:auto}.what button{min-height:32px;font-size:14px;padding:0 12px;margin:-6px 0}
-    .note{background:#fff;color:#000;border-radius:var(--r);padding:10px 14px;font-size:22px;font-weight:600;text-align:center;overflow-wrap:anywhere}
     """##
 
     /// Signing in, the socket and small helpers. Text always goes in as text, never as markup: names of songs are not trusted.
@@ -93,7 +92,7 @@ enum WebPages {
     'use strict';
     const app=document.getElementById('app');
     function h(tag,props,...kids){const e=document.createElement(tag);for(const[k,v]of Object.entries(props||{})){if(v==null||v===false)continue;if(k.startsWith('on'))e.addEventListener(k.slice(2),v);else if(k==='class')e.className=v;else if(k==='color')e.style.setProperty('--c',v);else if(k==='hidden'||k==='disabled')e[k]=!!v;else e.setAttribute(k,v===true?'':v)}e.append(...kids.flat().filter(k=>k!=null&&k!==false));return e}
-    const icons={play:'M6 4l14 8-14 8z',pause:'M6 4h4v16H6zM14 4h4v16h-4z',reset:'M12 5V1L6 6l6 5V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z',stop:'M6 6h12v12H6z'};
+    const icons={play:'M6 4l14 8-14 8z',pause:'M6 4h4v16H6zM14 4h4v16h-4z',reset:'M12 5V1L6 6l6 5V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z',stop:'M6 6h12v12H6z',screen:'M3 4h18v13H3zM8 19h8v2H8z'};
     function icon(name){const s=document.createElementNS('http://www.w3.org/2000/svg','svg'),p=document.createElementNS('http://www.w3.org/2000/svg','path');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('aria-hidden','true');p.setAttribute('d',icons[name]);s.append(p);return s}
     const state={role:null,live:null,clock:null,revision:null,online:false};
     let socket=null,delay=500,ask=0,onChange=()=>{};
@@ -156,8 +155,8 @@ enum WebPages {
     }
     function clears(){
       parts.clears.hidden=!control();if(!control()||!state.live)return;
-      const l=state.live.layers,names={slide:'Slide',media:'Media',audio:'Audio',messages:'Messages',props:'Props',announcements:'Announcements',videoInput:'Video input'},any=Object.values(l).some(x=>x);
-      parts.clears.replaceChildren(h('button',{class:any?'active':'',onclick:()=>send('clearAll')},'Clear all'),...Object.keys(names).map(k=>h('button',{class:l[k]?'active':'','aria-label':'Clear '+names[k].toLowerCase(),onclick:()=>send('clear',{layer:k})},names[k])),...(controls?.clearGroups||[]).filter(g=>g.name.toLowerCase()!=='all').map(g=>h('button',{onclick:()=>send('clearGroup',{id:g.id})},g.name)));
+      const l=state.live.layers,names={slide:'Slide',media:'Media',audio:'Audio',timers:'Timers',props:'Props',announcements:'Announcements',videoInput:'Video input'},any=Object.values(l).some(x=>x);
+      parts.clears.replaceChildren(h('button',{class:any?'active':'',onclick:()=>send('clearAll')},'Clear all'),...Object.keys(names).map(k=>h('button',{class:l[k]?'active':'','aria-label':'Clear '+names[k].toLowerCase(),onclick:()=>send('clear',{layer:k})},names[k])));
     }
     async function load(id,quiet){
       const token=++openToken;loading=true;
@@ -202,18 +201,13 @@ enum WebPages {
         }
       }catch(e){box.append(empty(e.message))}
     }
-    const typed={};
     function tools(force){
       if(!force&&document.activeElement&&/INPUT|TEXTAREA/.test(document.activeElement.tagName)&&parts.view.contains(document.activeElement))return;
       const c=controls,l=state.live,can=control(),out=[];if(!c||!l){parts.view.replaceChildren(empty('Loading…'));if(!c)loadControls().then(()=>controls&&tab==='tools'&&state.live&&tools());return}
       const at=parts.view.scrollTop;
       for(const k of['media','audio'])if(l[k])out.push(player(k,l[k],can));
       if(out.length)out.unshift(h('h2',null,'Playing'));
-      out.push(h('h2',null,'Timers'),...(c.timers.length?c.timers.map(t=>h('div',{class:'row'},h('div',{class:'n'},t.name),h('span',{class:'v','data-timer':t.id}),...(can?[['start','play','Start'],['stop','pause','Stop'],['reset','reset','Reset']].map(([d,i,n])=>h('button',{class:'icon','aria-label':n+' '+t.name,onclick:()=>send('timer',{id:t.id,do:d})},icon(i))):[]))):[empty('No timers yet','Add them on the Mac.')]));
-      if(can){const text=h('textarea',{rows:2,placeholder:'Text for the people on stage','aria-label':'Stage message',oninput:e=>{typed.stage=e.target.value}});text.value=typed.stage??l.stageMessage;
-        out.push(h('h2',null,'Stage message'),h('div',{class:'stack panel'},text,h('div',{class:'pair'},h('button',{disabled:!l.stageMessage,onclick:()=>{typed.stage='';text.value='';send('stageMessage',{text:''})}},'Clear'),h('button',{class:'main',onclick:()=>send('stageMessage',{text:text.value})},'Send to stage'))))}
-      if(c.messages.length)out.push(h('h2',null,'Messages'),...c.messages.map(m=>{const on=l.messages.includes(m.id),fields=m.tokens.map(t=>{const key=m.id+t,f=h('input',{placeholder:t,'aria-label':t,oninput:e=>{typed[key]=e.target.value}});f.value=typed[key]||'';return[t,f]});
-        return h('div',{class:'stack panel'+(on?' on':'')},h('div',null,m.name),...(can?[...fields.map(f=>f[1]),h('div',{class:'pair'},h('button',{disabled:!on,onclick:()=>send('hideMessage',{id:m.id})},'Hide'),h('button',{class:'main',onclick:()=>send('message',{id:m.id,tokens:Object.fromEntries(fields.map(([t,f])=>[t,f.value]))})},on?'Update':'Show'))]:[]))}));
+      out.push(h('h2',null,'Timers'),...(c.timers.length?c.timers.map(t=>h('div',{class:'row'},h('div',{class:'n'},t.name),h('span',{class:'v','data-timer':t.id}),...(can?[h('button',{class:'icon'+(l.timer===t.id?' on':''),'aria-label':(l.timer===t.id?'Hide ':'Show ')+t.name+' on the screen','aria-pressed':String(l.timer===t.id),onclick:()=>send('timer',{id:t.id,do:l.timer===t.id?'hide':'show'})},icon('screen')),...[['start','play','Start'],['stop','pause','Stop'],['reset','reset','Reset']].map(([d,i,n])=>h('button',{class:'icon','aria-label':n+' '+t.name,onclick:()=>send('timer',{id:t.id,do:d})},icon(i)))]:[]))):[empty('No timers yet','Add them on the Mac.')]));
       if(can&&c.macros.length)out.push(h('h2',null,'Macros'),h('div',{class:'tiles'},c.macros.map(m=>h('button',{color:m.color,onclick:()=>send('macro',{id:m.id})},m.name))));
       if(can&&c.props.length)out.push(h('h2',null,'Props'),h('div',{class:'tiles'},c.props.map(p=>{const on=l.props.includes(p.id);return h('button',{class:on?'on':'','aria-pressed':String(on),onclick:()=>send('prop',{id:p.id,on:!on})},p.name)})));
       if(can&&c.looks.length>1)out.push(h('h2',null,'Looks'),h('div',{class:'tiles'},c.looks.map(k=>h('button',{class:l.look===k.id?'pick':'','aria-pressed':String(l.look===k.id),onclick:()=>send('look',{id:k.id})},k.name))));
@@ -240,8 +234,8 @@ enum WebPages {
     static let stage = ##"""
     const p={};
     start=()=>{
-      p.timers=h('div',{class:'bar'});p.now=h('div',{class:'fit'});p.next=h('div',{class:'fit next'});p.what=h('div',{class:'what'});p.note=h('div',{class:'note',role:'status',hidden:true});
-      app.replaceChildren(h('div',{class:'stage'},p.timers,p.now,p.what,p.next,p.note));tick();
+      p.timers=h('div',{class:'bar'});p.now=h('div',{class:'fit'});p.next=h('div',{class:'fit next'});p.what=h('div',{class:'what'});
+      app.replaceChildren(h('div',{class:'stage'},p.timers,p.now,p.what,p.next));tick();
     };
     let names={};
     onChange=what=>{
@@ -251,7 +245,7 @@ enum WebPages {
       if(what==='live'||what==='online'){
         const s=state.live?.slide;lines(p.now,!state.online?'Connecting…':s?s.text:'');lines(p.next,s?.nextText||'');
         p.what.replaceChildren(h('b',null,s?s.group||'Slide':'Nothing on air'),h('span',null,s?`${s.position+1} of ${s.total}`:''),h('span',null,s?(s.nextText?'Next below':'Last slide'):''),h('button',{onclick:()=>{location.href='/'}},'Back to remote'));
-        p.note.textContent=state.live?.stageMessage||'';p.note.hidden=!state.live?.stageMessage;fit();
+        fit();
       }
     };
     function tick(){

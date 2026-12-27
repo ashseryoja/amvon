@@ -24,23 +24,23 @@ import Combine
 
 @MainActor @Suite struct Timelines {
     @Test func runsCuesOnceAndInOrder() throws {
-        let s = try Stage(); s.fill([(2, .stageMessage("b")), (0, .stageMessage("a")), (2.01, .stageMessage("c"))])
-        s.player.play(); s.pass(1); #expect(s.ran == [.stageMessage("a")]); s.pass(0.99); #expect(s.ran.count == 1); s.pass(0.5); #expect(s.ran == ["a", "b", "c"].map { .stageMessage($0) })
+        let s = try Stage(); s.fill([(2, sign("b")), (0, sign("a")), (2.01, sign("c"))])
+        s.player.play(); s.pass(1); #expect(s.ran == [sign("a")]); s.pass(0.99); #expect(s.ran.count == 1); s.pass(0.5); #expect(s.ran == ["a", "b", "c"].map { sign($0) })
         s.pass(5); #expect(s.ran.count == 3); #expect(!s.player.isPlaying); #expect(abs(s.player.position - 4.01) < 0.001)
         s.player.play(); s.pass(0.1); #expect(s.ran.count == 4) // from the beginning again
     }
     @Test func pausesSeeksAndLoops() throws {
-        let s = try Stage(); s.fill([(1, .stageMessage("a")), (3, .stageMessage("b"))]); s.player.edit("Length") { $0.length = 4 }
+        let s = try Stage(); s.fill([(1, sign("a")), (3, sign("b"))]); s.player.edit("Length") { $0.length = 4 }
         s.player.play(); s.pass(0.5); s.player.pause(); s.date += 100; s.player.tick(); #expect(s.ran.isEmpty); #expect(abs(s.player.position - 0.5) < 0.001)
-        s.player.play(); s.player.seek(2); #expect(s.ran.isEmpty); s.pass(1.5); #expect(s.ran == [.stageMessage("b")])
-        s.player.edit("Loop") { $0.loops = true }; s.pass(4); #expect(s.player.isPlaying); #expect(s.ran == ["b", "a", "b"].map { .stageMessage($0) })
+        s.player.play(); s.player.seek(2); #expect(s.ran.isEmpty); s.pass(1.5); #expect(s.ran == [sign("b")])
+        s.player.edit("Loop") { $0.loops = true }; s.pass(4); #expect(s.player.isPlaying); #expect(s.ran == ["b", "a", "b"].map { sign($0) })
     }
     @Test func startingInTheMiddleShowsTheSlideThatBelongsThere() throws {
-        let s = try Stage(); s.fill([(0, s.slide(0)), (5, s.slide(1)), (10, s.slide(2)), (10, .stageMessage("x"))])
-        s.player.seek(7); #expect(s.context.live.slide == nil); s.player.play(); #expect(s.context.live.slide?.index == 1); #expect(s.context.live.stageMessage.isEmpty); s.pass(3.1); #expect(s.context.live.slide?.index == 2); #expect(s.context.live.stageMessage == "x")
+        let s = try Stage(); s.fill([(0, s.slide(0)), (5, s.slide(1)), (10, s.slide(2)), (10, sign("x"))])
+        s.player.seek(7); #expect(s.context.live.slide == nil); s.player.play(); #expect(s.context.live.slide?.index == 1); #expect(s.context.live.props.isEmpty); s.pass(3.1); #expect(s.context.live.slide?.index == 2); #expect(s.context.live.props.contains(signID("x")))
     }
     @Test func recordsWhatTheUserDidAndNothingElse() async throws {
-        let s = try Stage(), c = s.context; var m = MacroSpec(name: "M"); m.commands = [.stageMessage("inner"), .clear(.media)]; c.workspace.macros.items = [m]
+        let s = try Stage(), c = s.context; var m = MacroSpec(name: "M"); m.commands = [sign("inner"), .clear(.media)]; c.workspace.macros.items = [m]
         s.player.isRecording = true; s.player.play(); s.pass(1); c.commands.run(.nextSlide); s.recorder.flush(); s.pass(1); c.commands.run(.macro(id: m.id, name: "M")); s.recorder.flush()
         s.pass(1); c.commands.show(cue: s.document.content.sequence()[2].cue.id, in: s.document, position: 2); #expect(await until { s.player.timeline?.cues.count == 3 })
         let cues = try #require(s.player.timeline?.cues); #expect(cues.map(\.command) == [s.slide(0), .macro(id: m.id, name: "M"), s.slide(2)]); #expect(cues.map(\.position) == [0, nil, 2]); for (a, b) in zip(cues.map(\.time), [1.0, 2, 3]) { #expect(abs(a - b) < 0.03) }
@@ -54,7 +54,7 @@ import Combine
         func roots(_ e: [ActionRecorder.Event]) -> [ActionRecorder.Action] { ActionRecorder.actions(e, macro: { id, _ in id == "ID" ? [.look(UUID(uuidString: "00000000-0000-0000-0000-000000000001")!)] : id == "Outer" ? [.nextSlide, .clearAll] : [] }, own: { _ in [.media(MediaItem(name: "V", path: "/v.mov", kind: .video)), .macro(id: "id", name: "")] }) }
         let own: [ActionRecorder.Event] = [.ran(.macro(id: "ID", name: "Lights")), .ran(.look(UUID(uuidString: "00000000-0000-0000-0000-000000000001")!)), .ran(.media(item)), shown]
         #expect(roots(own) == [slide]); #expect(roots([.ran(.nextSlide)] + own) == [slide]); #expect(roots([.ran(.media(item))]) == [.init(command: .media(item))]); #expect(roots([.ran(.nextSlide)]) == [])
-        #expect(roots([.ran(.macro(id: "Outer", name: ""))] + [.ran(.nextSlide)] + own + [.ran(.clearAll), .ran(.stageMessage("x"))]) == [.init(command: .macro(id: "Outer", name: "")), .init(command: .stageMessage("x"))])
+        #expect(roots([.ran(.macro(id: "Outer", name: ""))] + [.ran(.nextSlide)] + own + [.ran(.clearAll), .ran(sign("x"))]) == [.init(command: .macro(id: "Outer", name: "")), .init(command: sign("x"))])
     }
     /// Through the real command centre, with a slide that also clears a layer and starts a timer.
     @Test func recordsOnlyTheSlideNotWhatItStarts() async throws {
@@ -66,10 +66,10 @@ import Combine
     }
     @Test func soundLeadsTheTime() throws {
         let s = try Stage(), deck = Deck(); s.context.playback = deck; let song = MediaItem(name: "Song", path: "/song.mp3", kind: .audio)
-        s.player.edit("Sound") { $0.audio = song; $0.audioLength = 60; $0.cues = [TimelineCue(time: 10, command: .stageMessage("x"))] }
+        s.player.edit("Sound") { $0.audio = song; $0.audioLength = 60; $0.cues = [TimelineCue(time: 10, command: sign("x"))] }
         s.context.commands.register { if case .audio(var m) = $0 { m.inPoint = 0; s.context.live.audio = LiveMedia(m); return true }; return false } // the bin has its own settings for this file
         s.player.seek(9); s.player.play(); #expect(s.context.live.audio?.item.inPoint == 9); #expect(s.context.live.audio?.item.playback == .stop)
-        deck.status?.position = 9.4; s.pass(0.02); #expect(abs(s.player.position - 9.4) < 0.001); deck.status?.position = 10.1; s.pass(0.7, step: 0.7); #expect(s.context.live.stageMessage == "x")
+        deck.status?.position = 9.4; s.pass(0.02); #expect(abs(s.player.position - 9.4) < 0.001); deck.status?.position = 10.1; s.pass(0.7, step: 0.7); #expect(s.context.live.props.contains(signID("x")))
         s.player.pause(); #expect(s.context.live.audio == nil)
     }
     @Test func answersCommandsAndClearing() throws {
@@ -85,11 +85,11 @@ import Combine
         let p = TimelinePlayer(c, recorder: ActionRecorder(c)); p.usesTimer = false; p.open(new); #expect(p.timeline?.cues.count == 1); p.play(); p.now = { Date().addingTimeInterval(1) }; p.tick(); #expect(c.live.slide?.document?.lastPathComponent == "Renamed.pro"); #expect(c.live.slide?.index == 1)
     }
     @Test func followsTimecode() throws {
-        let s = try Stage(); s.fill([(1, .stageMessage("a")), (5, .stageMessage("b"))]); s.player.edit("Follow") { $0.followsTimecode = true; $0.timecodeStart = 3600 }
+        let s = try Stage(); s.fill([(1, sign("a")), (5, sign("b"))]); s.player.edit("Follow") { $0.followsTimecode = true; $0.timecodeStart = 3600 }
         s.player.follow(100); #expect(!s.player.isPlaying)
         var t = 3600.0; func run(_ n: Double) { for _ in 0..<Int(n * 25) { t += 0.04; s.date += 0.04; s.player.follow(t); s.player.tick() } }
-        run(2); #expect(s.player.isFollowing); #expect(abs(s.player.position - 2) < 0.06); #expect(s.ran == [.stageMessage("a")])
-        t = 3604.5; run(1); #expect(s.ran == [.stageMessage("a"), .stageMessage("b")]); s.player.follow(nil); #expect(!s.player.isPlaying)
+        run(2); #expect(s.player.isFollowing); #expect(abs(s.player.position - 2) < 0.06); #expect(s.ran == [sign("a")])
+        t = 3604.5; run(1); #expect(s.ran == [sign("a"), sign("b")]); s.player.follow(nil); #expect(!s.player.isPlaying)
         s.player.open(try sample(s.context, name: "Other").url); s.player.follow(3601); #expect(s.player.timeline?.cues.count == 2); #expect(s.player.isFollowing) // finds the timeline this time belongs to
     }
     @Test func readsTypedPositions() { #expect(TimelineWindow.seconds("1:15.5") == 75.5); #expect(TimelineWindow.seconds("90") == 90); #expect(TimelineWindow.seconds("1:00:00") == 3600); for b in ["", "x", "-1", "1::2", "nan"] { #expect(TimelineWindow.seconds(b) == nil) }; #expect(TimelineWindow.time(75.5) == "1:15.50") }
@@ -142,9 +142,8 @@ import Combine
     }
     @Test func namesEveryCommandInPlainWords() throws {
         let c = temporaryContext(), d = try sample(c), t = CommandText(c), timer = TimerSpec(name: "Break", kind: .countdown(seconds: 5)); c.workspace.timers.items = [timer]
-        let all: [Command] = [.clear(.videoInput), .clearAll, .clearGroup(UUID()), .look(c.workspace.looks.items[0].id), .stageLayout(screen: UUID(), layout: UUID()), .macro(id: "x", name: ""), .timer(timer.id, .start), .message(UUID(), tokens: [:]), .hideMessage(UUID()), .prop(UUID(), on: true), .media(MediaItem(name: "A", path: "/a", kind: .image)), .audio(MediaItem(name: "A", path: "/a", kind: .audio)), .videoInput(UUID()), .slide(presentation: d.url.path, cue: d.content.sequence()[1].cue.id), .nextSlide, .previousSlide, .timeline(presentation: d.url.path, play: true), .record(true), .midi([0x90, 60, 100]), .stageMessage("Hi")]
+        let all: [Command] = [.clear(.videoInput), .clearAll, .clearGroup(UUID()), .look(c.workspace.looks.items[0].id), .stageLayout(screen: UUID(), layout: UUID()), .macro(id: "x", name: ""), .timer(timer.id, .start), .showTimer(timer.id, on: true), .adjustTimer(timer.id, by: -30), .prop(UUID(), on: true), .media(MediaItem(name: "A", path: "/a", kind: .image)), .audio(MediaItem(name: "A", path: "/a", kind: .audio)), .videoInput(UUID()), .slide(presentation: d.url.path, cue: d.content.sequence()[1].cue.id), .nextSlide, .previousSlide, .timeline(presentation: d.url.path, play: true), .record(true), .midi([0x90, 60, 100])]
         for x in all { let s = t.title(x); #expect(!s.isEmpty); #expect(!s.contains("(") || s.contains("C4 (60)"), "\(s)"); #expect(s.range(of: "[0-9A-F]{8}-", options: .regularExpression) == nil, "\(s)"); #expect(s.first?.isUppercase == true) }
         #expect(t.title(.timer(timer.id, .start)) == "Start timer “Break”"); #expect(t.title(all[13]) == "Show “Sample”, slide 2"); #expect(t.sections().allSatisfy { !$0.commands.isEmpty })
-        #expect(CommandText.tokens(in: "Car {plate} {clock} {clock:seconds} {clock:date} {timer:1} {plate} {x") == ["plate"])
     }
 }

@@ -124,7 +124,7 @@ final class CanvasView: NSView {
         ctx.translateBy(x: -(region.minX - r.minX) * px, y: -(r.maxY - region.maxY) * px)
         var draw = SlideRenderer(); draw.hidesText = { $0.id == id }
         let context = editor.context; draw.image = { m in context.resolve(m.url).flatMap { ImageCache.shared.image($0) } ?? m.url.flatMap { MissingFile.picture($0.lastPathComponent) } }
-        draw.draw(s, in: ctx, size: CGSize(width: size.width * px, height: size.height * px))
+        draw.draw(LiveValues(context).withTimers(s), in: ctx, size: CGSize(width: size.width * px, height: size.height * px))
         slowest = max(CACurrentMediaTime() - started, slowest * 0.9)
         guard let img = ctx.makeImage() else { return nil }
         if px > 1 || !busy { picture = (s, region, size, id, img) }

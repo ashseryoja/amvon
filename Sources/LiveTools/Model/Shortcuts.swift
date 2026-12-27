@@ -43,7 +43,7 @@ struct KeyShortcut: Codable, Hashable, Sendable {
     }
 }
 
-/// Runs macros and clear groups from the keyboard and lists them in the Actions menu.
+/// Runs macros from the keyboard and lists them in the Actions menu.
 @MainActor final class ShortcutCenter: ObservableObject {
     struct Entry { var id: String, title: String, shortcut: KeyShortcut?, command: Command }
     let context: AppContext, settings: LiveToolsSettings
@@ -55,11 +55,10 @@ struct KeyShortcut: Codable, Hashable, Sendable {
     func start() {
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in MainActor.assumeIsolated { self?.handle(e) == true } ? nil : e }
         let ws = context.workspace
-        Publishers.MergeMany([ws.macros.objectWillChange.eraseToAnyPublisher(), ws.clearGroups.objectWillChange.eraseToAnyPublisher(), settings.objectWillChange.eraseToAnyPublisher()])
+        Publishers.MergeMany([ws.macros.objectWillChange.eraseToAnyPublisher(), settings.objectWillChange.eraseToAnyPublisher()])
             .receive(on: DispatchQueue.main).sink { [weak self] _ in self?.buildMenu() }.store(in: &bag)
         buildMenu()
     }
-    var clearGroups: [Entry] { context.workspace.clearGroups.items.map { Entry(id: "clear/\($0.id)", title: "Clear: \($0.name)", shortcut: settings.config.clearShortcuts[$0.id.uuidString], command: .clearGroup($0.id)) } }
     var macros: [Entry] { context.workspace.macros.items.map { Entry(id: "macro/\($0.id)", title: "Macro: \($0.name)", shortcut: settings.config.macroShortcuts[$0.id], command: .macro(id: $0.id, name: $0.name)) } }
 
     func handle(_ e: NSEvent) -> Bool {
@@ -70,26 +69,26 @@ struct KeyShortcut: Codable, Hashable, Sendable {
     }
     /// True when the shortcut belongs to something here. Holding the key down runs it once.
     func trigger(_ s: KeyShortcut, isRepeat: Bool = false) -> Bool {
-        guard let hit = (clearGroups + macros).first(where: { $0.shortcut == s }) else { return false }
+        guard let hit = macros.first(where: { $0.shortcut == s }) else { return false }
         if !isRepeat { context.commands.run(hit.command) }
         return true
     }
     /// Who uses this shortcut already.
     func owner(of s: KeyShortcut, except id: String) -> String? {
-        if let own = (clearGroups + macros).first(where: { $0.shortcut == s && $0.id != id }) { return own.title }
+        if let own = macros.first(where: { $0.shortcut == s && $0.id != id }) { return own.title }
         let key = s.menuKey, flags = s.flags
         func same(_ k: String, _ m: NSEvent.ModifierFlags) -> Bool {
             let shifted = k != k.lowercased()
             return !k.isEmpty && k.lowercased() == key.lowercased() && m.intersection([.command, .option, .control, .shift]).union(shifted ? .shift : []) == flags
         }
         func search(_ menu: NSMenu) -> String? {
-            for i in menu.items { if let sub = i.submenu, let t = search(sub) { return t }; if same(i.keyEquivalent, i.keyEquivalentModifierMask), !i.title.hasPrefix("Clear: "), !i.title.hasPrefix("Macro: ") { return i.title } }
+            for i in menu.items { if let sub = i.submenu, let t = search(sub) { return t }; if same(i.keyEquivalent, i.keyEquivalentModifierMask), !i.title.hasPrefix("Macro: ") { return i.title } }
             return nil
         }
         return context.ui.menuItems.first { !$0.id.hasPrefix("live-tools>") && same($0.key, $0.modifiers) }?.title ?? NSApp?.mainMenu.flatMap(search)
     }
     func buildMenu() {
-        let list = clearGroups + macros.filter { $0.shortcut != nil }
+        let list = macros.filter { $0.shortcut != nil }
         let state = list.map { "\($0.id)|\($0.title)|\($0.shortcut?.title ?? "")" }
         guard state != menuState else { return }
         menuState = state

@@ -226,9 +226,9 @@ struct CommandChoice: View {
             Menu("Clear") { Button("Everything") { command = .clearAll }; ForEach(OutputLayer.allCases.filter { $0 != .mask }, id: \.self) { l in Button(Self.name(l)) { command = .clear(l) } } }
             list("Macro", w.macros.items.map { ($0.name, .macro(id: $0.id, name: $0.name)) })
             list("Look", w.looks.items.map { ($0.name, .look($0.id)) })
+            list("Show timer", w.timers.items.map { ($0.name, .showTimer($0.id, on: true)) }); list("Hide timer", w.timers.items.map { ($0.name, .showTimer($0.id, on: false)) })
             list("Start timer", w.timers.items.map { ($0.name, .timer($0.id, .start)) }); list("Stop timer", w.timers.items.map { ($0.name, .timer($0.id, .stop)) })
             list("Show prop", w.props.items.map { ($0.name, .prop($0.id, on: true)) }); list("Hide prop", w.props.items.map { ($0.name, .prop($0.id, on: false)) })
-            list("Show message", w.messages.items.map { ($0.name, .message($0.id, tokens: [:])) }); list("Hide message", w.messages.items.map { ($0.name, .hideMessage($0.id)) })
             list("Play", w.media.items.flatMap(\.items).map { i in (i.name, i.kind == .input ? .videoInput(i.id) : i.kind == .audio ? .audio(Self.bare(i)) : .media(Self.bare(i))) })
             Divider(); Button("Start recording") { command = .record(true) }; Button("Stop recording") { command = .record(false) }
         } label: {
@@ -238,7 +238,7 @@ struct CommandChoice: View {
     @ViewBuilder private func list(_ t: String, _ all: [(String, Command)]) -> some View { if !all.isEmpty { Menu(t) { ForEach(all.indices, id: \.self) { i in Button(all[i].0) { command = all[i].1 } } } } }
     /// Settings stay in the bin; a marker needs only the reference. This also keeps items from nesting into each other.
     private static func bare(_ i: MediaItem) -> MediaItem { var n = MediaItem(name: i.name, path: i.path, kind: i.kind); n.id = i.id; n.isForeground = i.isForeground; return n }
-    static func name(_ l: OutputLayer) -> String { switch l { case .mask: "Mask"; case .messages: "Messages"; case .props: "Props"; case .announcements: "Announcements"; case .slide: "Slide"; case .media: "Media"; case .videoInput: "Video input"; case .audio: "Audio" } }
+    static func name(_ l: OutputLayer) -> String { switch l { case .mask: "Mask"; case .timers: "Timers"; case .props: "Props"; case .announcements: "Announcements"; case .slide: "Slide"; case .media: "Media"; case .videoInput: "Video input"; case .audio: "Audio" } }
     private var title: String {
         let w = context.workspace
         switch command {
@@ -246,8 +246,8 @@ struct CommandChoice: View {
         case .nextSlide: return "Next slide"; case .previousSlide: return "Previous slide"; case .clearAll: return "Clear everything"; case .clear(let l): return "Clear \(Self.name(l).lowercased())"
         case .macro(_, let n): return "Macro: \(n)"; case .look(let id): return "Look: \(w.looks.items.first { $0.id == id }?.name ?? "missing")"
         case .timer(let id, let c): return "\(c == .start ? "Start" : c == .stop ? "Stop" : "Reset") \(w.timers.items.first { $0.id == id }?.name ?? "missing timer")"
+        case .showTimer(let id, let on): return "\(on ? "Show" : "Hide") \(w.timers.items.first { $0.id == id }?.name ?? "missing timer")"
         case .prop(let id, let on): return "\(on ? "Show" : "Hide") \(w.props.items.first { $0.id == id }?.name ?? "missing prop")"
-        case .message(let id, _): return "Show \(w.messages.items.first { $0.id == id }?.name ?? "missing message")"; case .hideMessage(let id): return "Hide \(w.messages.items.first { $0.id == id }?.name ?? "missing message")"
         case .media(let m), .audio(let m): return "Play \(m.name)"; case .videoInput(let id): return "Show \(w.media.items.flatMap(\.items).first { $0.id == id }?.name ?? "missing input")"
         case .record(let on): return on ? "Start recording" : "Stop recording"
         default: return "Another command"

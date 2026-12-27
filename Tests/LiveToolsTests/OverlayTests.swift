@@ -5,65 +5,6 @@ import ProFormat
 @testable import Render
 @testable import LiveTools
 
-@MainActor @Suite struct Messages {
-    func message(_ b: Bench, _ template: String, clear: Double? = nil) -> UUID {
-        var m = MessageSpec(name: "Message", template: template); m.autoClearAfter = clear; b.ws.messages.items.append(m); return m.id
-    }
-    func shown(_ b: Bench, _ i: Int = 0) -> String { LiveValues(b.context).slide(for: b.live.messages[i]).map { RichText.plain($0.elements[0]) } ?? "none" }
-
-    @Test func readsTokens() {
-        let id = UUID(), t = "Car {Plate}, row {Row}: {timer:\(id.uuidString)} at {clock} {Plate} {clock:seconds} {clock:date} {unclosed"
-        #expect(Template.fields(t) == ["Plate", "Row"]); #expect(Template.timers(t) == [id])
-        #expect(Template.parts(t).map(Template.key).joined() == t)
-        #expect(Template.parts("").isEmpty); #expect(Template.parts("{}") == [.text("{}")])
-    }
-    @Test func editsTimersByName() {
-        let a = TimerSpec(name: "Break", kind: .countdown(seconds: 1)), b = TimerSpec(name: "Break", kind: .countdown(seconds: 2)), timers = [a, b]
-        let stored = "Back in {timer:\(b.id.uuidString)}, {timer:\(a.id.uuidString)} {clock:seconds} {Name}"
-        let shown = Template.shown(stored, timers)
-        #expect(shown == "Back in {timer: Break 2}, {timer: Break} {clock with seconds} {Name}"); #expect(Template.stored(shown, timers) == stored)
-        #expect(Template.stored("{Timer: break}", timers) == "{timer:\(a.id.uuidString)}"); #expect(Template.stored("{timer: nothing}", timers) == "{timer: nothing}")
-    }
-    @Test func fillsInValuesTimersAndClocks() {
-        let b = Bench(), timer = b.add(.countdown(seconds: 90)), id = message(b, "{Name} in {timer:\(timer.uuidString)}, {clock:seconds}")
-        #expect(b.run(.message(id, tokens: ["Name": "Break"]))); #expect(shown(b) == "Break in 1:30, \(Template.seconds.string(from: b.clock.now))")
-        _ = b.run(.timer(timer, .start)); b.pass(1); #expect(shown(b) == "Break in 1:29, \(Template.seconds.string(from: b.clock.now))")
-    }
-    @Test func neverShowsAnEmptyToken() {
-        let b = Bench(), id = message(b, "Car {Plate} {Row}")
-        _ = b.run(.message(id, tokens: [:])); #expect(shown(b) == "Car  ")
-        var o = b.tools.settings.options(id); o.values = ["Plate": "A 1"]; b.tools.settings.setOptions(o, for: id)
-        _ = b.run(.message(id, tokens: ["Row": "5"])); #expect(shown(b) == "Car A 1 5"); #expect(b.live.messages.count == 1)
-    }
-    @Test func startsItsTimers() {
-        let b = Bench(), timer = b.add(.countdown(seconds: 90)), id = message(b, "{timer:\(timer.uuidString)}")
-        _ = b.run(.message(id, tokens: [:])); #expect(b.engine.run(timer).phase == .idle)
-        b.tools.settings.setOptions(MessageOptions(startsTimers: true), for: id); _ = b.run(.message(id, tokens: [:])); #expect(b.engine.run(timer).phase == .running)
-    }
-    @Test func clearsByItself() {
-        let b = Bench(), short = message(b, "A", clear: 10), long = message(b, "B", clear: 20), stays = message(b, "C")
-        for id in [short, long, stays] { _ = b.run(.message(id, tokens: [:])) }
-        #expect(b.live.messages.map(\.id) == [short, long, stays])
-        b.pass(9.9); #expect(b.live.messages.count == 3); b.pass(0.1); #expect(b.live.messages.map(\.id) == [long, stays])
-        b.pass(3600); #expect(b.live.messages.map(\.id) == [stays]); #expect(b.engine.deadlines.isEmpty)
-    }
-    @Test func showingAgainStartsTheTimeAgain() {
-        let b = Bench(), id = message(b, "A", clear: 10)
-        _ = b.run(.message(id, tokens: [:])); b.pass(8); _ = b.run(.message(id, tokens: [:])); b.pass(8); #expect(b.live.messages.count == 1); b.pass(2); #expect(b.live.messages.isEmpty)
-        // Hiding by hand and showing again does the same, also when another module writes to the live state.
-        _ = b.run(.message(id, tokens: [:])); b.pass(8); _ = b.run(.hideMessage(id)); b.pass(1); b.live.messages.append(LiveMessage(id: id)); b.pass(8); #expect(b.live.messages.count == 1); b.pass(2); #expect(b.live.messages.isEmpty)
-    }
-    @Test func updatingTheClockKeepsTheDeadline() {
-        let b = Bench(), id = message(b, "{clock:seconds}", clear: 5)
-        _ = b.run(.message(id, tokens: [:])); for _ in 0..<4 { b.pass(1) }; #expect(b.live.messages.count == 1); b.pass(1); #expect(b.live.messages.isEmpty)
-    }
-    @Test func deletedOrUnknownMessagesLeave() {
-        let b = Bench(), id = message(b, "A")
-        _ = b.run(.message(id, tokens: [:])); b.ws.messages.items = []; b.engine.update(); #expect(b.live.messages.isEmpty)
-        _ = b.run(.message(UUID(), tokens: [:])); #expect(b.live.messages.isEmpty); #expect(b.tools.problems.items.count == 1)
-    }
-}
-
 @MainActor @Suite struct Props {
     func prop(_ b: Bench, clear: Double? = nil) -> UUID {
         var p = PropSpec(name: "Prop", slide: PropArt.text("Hello", on: ProSize(1920, 1080)).raw.encoded()); p.autoClearAfter = clear; b.ws.props.items.append(p); return p.id
@@ -116,26 +57,114 @@ import ProFormat
     }
 }
 
-@MainActor @Suite struct StageMessage {
-    @Test func showsRemembersAndClears() {
-        let b = Bench()
-        _ = b.run(.stageMessage("  Two minutes ")); #expect(b.live.stageMessage == "Two minutes"); #expect(b.engine.stage == "Two minutes")
-        _ = b.run(.stageMessage("Louder")); _ = b.run(.stageMessage("Two minutes")); #expect(b.tools.settings.config.stageNotes.map(\.text) == ["Two minutes", "Louder"])
-        _ = b.run(.stageMessage("")); #expect(b.live.stageMessage == ""); #expect(b.engine.stage == ""); #expect(b.tools.settings.config.stageNotes.count == 2)
+@MainActor @Suite struct TimerOnTheScreen {
+    func digits(_ b: Bench) -> String? { b.live.shownTimer.flatMap { t in t.slide.elements.first(where: TimerArt.isTimer) }.flatMap { LiveValues(b.context).text($0)?.string } }
+
+    @Test func oneAtATimeAndIndependentOfRunning() {
+        let b = Bench(), x = b.add(.countdown(seconds: 300)), y = b.add(.elapsed(from: 0, to: nil))
+        #expect(b.run(.showTimer(x, on: true))); #expect(b.live.shownTimer?.id == x); #expect(digits(b) == "5:00"); #expect(b.engine.run(x).phase == .idle); #expect(b.live.isActive(.timers))
+        _ = b.run(.timer(x, .start)); b.pass(2); #expect(digits(b) == "4:58"); #expect(b.run(.adjustTimer(x, by: 60))); #expect(digits(b) == "5:58")
+        _ = b.run(.showTimer(y, on: true)); #expect(b.live.shownTimer?.id == y); #expect(digits(b) == "0:00"); #expect(b.engine.run(x).phase == .running)
+        _ = b.run(.showTimer(x, on: false)); #expect(b.live.shownTimer?.id == y, "hiding another one leaves this one alone")
+        _ = b.run(.clear(.timers)); #expect(b.live.shownTimer == nil); #expect(b.engine.run(x).phase == .running, "leaving the screen does not stop a timer")
+        _ = b.run(.showTimer(x, on: true)); _ = b.run(.clearAll); #expect(b.live.shownTimer == nil)
+        #expect(!b.run(.showTimer(UUID(), on: true))); #expect(!b.run(.adjustTimer(UUID(), by: 1))); #expect(b.tools.problems.items.count == 2)
     }
-    @Test func keepsPinnedAndLimitsRecent() {
-        let b = Bench(); _ = b.run(.stageMessage("Keep")); b.tools.settings.config.stageNotes[0].isPinned = true
-        for i in 0..<40 { _ = b.run(.stageMessage("Note \(i)")) }
-        #expect(b.tools.settings.config.stageNotes.count == 21); #expect(b.tools.settings.config.stageNotes.contains { $0.text == "Keep" })
+    @Test func aTimeOfDayRunsAsSoonAsItIsShown() {
+        let b = Bench(), id = b.add(.until(secondsFromMidnight: 10.5 * 3600)); #expect(b.text(id) == "")
+        _ = b.run(.showTimer(id, on: true)); #expect(digits(b) == "30:00"); b.pass(1); #expect(digits(b) == "29:59")
     }
-    @Test func flashesAndEndsVisible() {
-        let b = Bench(); b.engine.showStage("Stop", flash: true); var seen: [String] = []
-        for _ in 0..<10 { b.pass(0.3); seen.append(b.live.stageMessage) }
-        #expect(seen == ["", "Stop", "", "Stop", "", "Stop", "Stop", "Stop", "Stop", "Stop"]); #expect(!b.engine.isFlashing)
-        b.engine.flashStage(); b.pass(0.3); #expect(b.live.stageMessage == ""); #expect(b.engine.stage == "Stop"); _ = b.run(.stageMessage("")); b.pass(0.3); #expect(b.live.stageMessage == "")
+    @Test func followsItsLookAndLeavesWithTheTimer() throws {
+        let b = Bench(), id = b.add(.countdown(seconds: 300)); _ = b.run(.showTimer(id, on: true)); let first = try #require(b.live.shownTimer)
+        b.pass(1); #expect(b.live.shownTimer == first, "a second is no reason to make the slide again")
+        var s = TimerArt.slide(b.tools.settings.config.timerLook, on: ProSize(1920, 1080)); #expect(s == TimerArt.slide(TimerLook(), on: ProSize(1920, 1080)))
+        PropArt.setColor(&s.elements[0], ProColor(1, 0, 0)); s.elements[0].frame.y = 10; b.tools.settings.config.timerLook.slide = s.raw.encoded(); b.engine.update()
+        let now = try #require(b.live.shownTimer?.slide.elements.first); #expect(PropArt.style(now).color == ProColor(1, 0, 0)); #expect(now.frame.y == 10); #expect(digits(b) == "5:00")
+        b.ws.timers.items[0].name = "Renamed"; b.engine.update(); #expect(digits(b) == "5:00")
+        b.ws.timers.items = []; b.engine.update(); #expect(b.live.shownTimer == nil)
     }
-    @Test func clearsByItselfAndFollowsOthers() {
-        let b = Bench(); b.tools.settings.config.defaults.stageAutoClear = 5; _ = b.run(.stageMessage("Soon")); b.pass(4.9); #expect(b.live.stageMessage == "Soon"); b.pass(0.1); #expect(b.live.stageMessage == "")
-        b.live.stageMessage = "From the phone"; #expect(b.engine.stage == "From the phone"); b.pass(60); #expect(b.live.stageMessage == "From the phone")
+    @Test func theSlideEditorCannotLoseTheTime() throws {
+        let size = ProSize(1920, 1080), t = TimerSpec(name: "T", kind: .countdown(seconds: 5)), timers = [t]
+        func shows(_ s: ProSlide) -> Int { var l = TimerLook(); l.slide = TimerArt.repaired(s).raw.encoded(); return TimerArt.slide(l, for: t, on: size).elements.filter { PropArt.link($0, timers: timers) == .timer(t.id) }.count }
+        #expect(shows(TimerArt.standard(on: size)) == 1); #expect(shows(ProSlide(size: size)) == 1); #expect(shows(PropArt.text("Words", on: size)) == 1); #expect(shows(PropArt.shape(.ellipse, on: size)) == 1)
+        var named = PropArt.text("Words", on: size); PropArt.setLink(&named.elements[0], .timer(t.id), timers: timers); named.elements.insert(PropArt.text("Starts in", on: size).elements[0], at: 0); #expect(shows(named) == 1)
+        #expect(RichText.plain(TimerArt.shown(TimerArt.standard(on: size), "12:00").elements[0]) == "12:00")
+    }
+    /// The whole way: from the click to light on the screen.
+    @Test func isDrawnOverTheSlides() throws {
+        let b = Bench(), id = b.add(.countdown(seconds: 300)), screen = b.ws.screens.items[0].id, out = OutputCompositor(context: b.context, screenID: screen)
+        out.resize(to: CGSize(width: 480, height: 270), scale: 1); let frames = try #require(FrameRenderer(out.root, size: CGSize(width: 480, height: 270)))
+        func light() throws -> Double {
+            out.refresh(animated: false); let image = try #require(frames.image(at: CACurrentMediaTime() + 2))
+            let c = CGContext(data: nil, width: 480, height: 270, bitsPerComponent: 8, bytesPerRow: 480 * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            c.draw(image, in: CGRect(x: 0, y: 0, width: 480, height: 270))
+            let p = try #require(c.data).assumingMemoryBound(to: UInt8.self); return Double((0..<(480 * 270)).filter { p[$0 * 4] > 180 }.count) / Double(480 * 270)
+        }
+        #expect(try light() == 0); _ = b.run(.showTimer(id, on: true)); let bright = try light(); #expect(bright > 0.02, "\(bright)")
+        for i in b.ws.looks.items.indices { b.ws.looks.items[i].screens[screen] = { var s = LookSpec.Screen(); s.layers.remove(.timers); return s }() }; #expect(try light() == 0, "a look can leave timers out")
+    }
+}
+@MainActor @Suite struct TimersInFiles {
+    func text(_ id: UUID, _ format: (inout WireMessage) -> Void, colors: [(Double, ProColor)] = []) -> ProElement {
+        var e = PropArt.text("stored", on: ProSize(1920, 1080)).elements[0], m = WireMessage()
+        m.edit([3]) { t in t.edit([1]) { $0.set(1, string: id.uuidString) }; t.set(2, string: "Timer 1"); t.edit([3], format); t.set(5, messages: colors.map { at, c in var x = WireMessage(); x.set(1, double: at); x.set(2, message: c.raw); return x }) }
+        e.raw.set(6, messages: [m]); return e
+    }
+    @Test func theFormatOfTheFileWins() {
+        let b = Bench(), id = b.add(.countdown(seconds: 60)), v = LiveValues(b.context)
+        // What every timer text in ProPresenter starts with: two digits for minutes and seconds.
+        let usual = text(id) { $0.set(2, int: 2); $0.set(3, int: 2) }; #expect(v.text(usual)?.string == "01:00"); #expect(b.text(id) == "1:00")
+        _ = b.run(.timer(id, .start)); b.pass(1); #expect(v.text(usual)?.string == "00:59")
+        #expect(v.text(text(UUID()) { $0.set(2, int: 2); $0.set(3, int: 2) })?.string == "00:59", "found by name")
+        b.ws.timers.items = []; b.engine.update(); #expect(v.text(usual) == nil, "a timer nobody has leaves the stored words")
+    }
+    @Test func everyPartOfAFormat() {
+        func f(_ s: Double, _ h: Int, _ m: Int, _ sec: Int, _ ms: Int = 0, underMinute: Bool = false) -> String? { var x = WireMessage(); for (n, v) in [(1, h), (2, m), (3, sec), (4, ms)] where v != 0 { x.set(n, int: v) }; if underMinute { x.set(7, int: 1) }; return LiveValues.time(s, format: x) }
+        #expect(f(3725, 2, 2, 2) == "01:02:05"); #expect(f(3725, 1, 1, 1) == "1:02:05"); #expect(f(3725, 0, 2, 2) == "62:05"); #expect(f(65, 0, 0, 1) == "65"); #expect(f(65, 3, 2, 2) == "01:05"); #expect(f(3665, 3, 2, 2) == "1:01:05")
+        #expect(f(5, 3, 3, 1) == "5"); #expect(f(5, 0, 1, 2) == "0:05"); #expect(f(0, 3, 3, 3) == "0"); #expect(f(-65, 0, 2, 2) == "-01:05"); #expect(f(0, 0, 0, 0) == nil)
+        #expect(f(9.4, 0, 0, 1, 1) == "9.4"); #expect(f(75.4, 0, 1, 2, 1, underMinute: true) == "1:15"); #expect(f(15.4, 0, 1, 2, 1, underMinute: true) == "0:15.4")
+    }
+    @Test func tenthsOnlyWhileSomethingShowsThem() {
+        let b = Bench(), id = b.add(.countdown(seconds: 60)); _ = b.run(.timer(id, .start)); b.pass(0.35); #expect(b.live.timerSeconds[id] == 60)
+        var s = ProSlide(size: ProSize(1920, 1080)); s.elements = [text(id) { $0.set(2, int: 2); $0.set(3, int: 2); $0.set(4, int: 1) }]; b.live.slide = LiveSlide(document: nil, cueID: "x", slide: s)
+        b.engine.update(); #expect(b.live.timerSeconds[id] == 59.7); #expect(LiveValues(b.context).text(s.elements[0])?.string == "00:59.7"); #expect(b.text(id) == "1:00")
+    }
+    @Test func coloursOfTheFile() {
+        let b = Bench(), id = b.add(.countdown(seconds: 60)), red = ProColor(1, 0, 0), e = text(id, { $0.set(2, int: 2); $0.set(3, int: 2) }, colors: [(30, .white), (10, red)])
+        func color() -> NSColor? { LiveValues(b.context).text(e)?.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor }
+        _ = b.run(.timer(id, .start)); b.pass(55); #expect(color().map(ProColor.init) == red)
+    }
+    /// An action in a song from another computer brings what its timer counts.
+    @Test func aSongBringsItsTimer() throws {
+        let b = Bench(), other = Bench(), id = other.add(.countdown(seconds: 90), overrun: true); other.ws.timers.items[0].name = "Welcome"
+        let d = try b.context.documents.create(named: "Song", in: b.ws.libraries[0]), a = try #require(ProAction(.timer(id, .start), in: other.context)), more = try #require(ProAction(.adjustTimer(id, by: 30), in: other.context))
+        d.edit("Add") { $0.cues[0].actions += [a, more] }
+        #expect(b.context.commands.show(cue: d.content.cues[0].id, in: d)); #expect(b.ws.timers.items.map(\.name) == ["Welcome"]); #expect(b.ws.timers.items[0].kind == .countdown(seconds: 90) && b.ws.timers.items[0].allowsOverrun); #expect(b.ws.timers.items[0].id == id)
+        b.engine.update(); #expect(b.engine.run(id).phase == .running); #expect(b.text(id) == "2:00")
+        _ = b.context.commands.show(cue: d.content.cues[0].id, in: d); #expect(b.ws.timers.items.count == 1)
+    }
+}
+@MainActor @Suite struct TimerTextsOfProPresenter {
+    /// As ProPresenter writes it: no words at all, only how they would look, and a pattern for the time.
+    func element(_ id: UUID, _ pattern: String? = "${timer}") -> ProElement {
+        var e = PropArt.text("x", on: ProSize(1920, 1080)).elements[0]
+        RichText.store(NSAttributedString(), in: &e, emptyStyle: RichText.attributes(font: "Impact", size: 265, color: ProColor(1, 0, 0)))
+        var m = WireMessage(); m.edit([3]) { t in t.edit([1]) { $0.set(1, string: id.uuidString) }; t.set(2, string: "Timer 1"); t.edit([3]) { $0.set(2, int: 2); $0.set(3, int: 2) }; t.set(4, string: pattern) }
+        e.textLink = m; return e
+    }
+    @Test func keepsTheStyleOfAnEmptyText() throws {
+        let b = Bench(), id = b.add(.countdown(seconds: 60)), v = LiveValues(b.context), t = try #require(v.text(element(id)))
+        #expect(t.string == "01:00"); let f = try #require(t.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)
+        #expect(f.fontName == "Impact" && f.pointSize == 265); #expect((t.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor).map(ProColor.init) == ProColor(1, 0, 0))
+    }
+    @Test func wordsAroundTheTime() {
+        let b = Bench(), id = b.add(.countdown(seconds: 60)), v = LiveValues(b.context); func s(_ p: String?) -> String? { v.text(element(id, p))?.string }
+        #expect(s("Starts in ${timer}!") == "Starts in 01:00!"); #expect(s(nil) == "01:00"); #expect(s("") == "01:00"); #expect(s("no place") == "01:00"); #expect(s("$1 ${timer}") == "$1 01:00")
+    }
+    @Test func picturesOfTheSlideShowTheTime() {
+        let b = Bench(), id = b.add(.countdown(seconds: 60)), v = LiveValues(b.context); var s = ProSlide(size: ProSize(1920, 1080)); s.elements = [element(id), PropArt.text("Words", on: ProSize(1920, 1080)).elements[0]]
+        #expect(v.withTimers(s).elements.map(RichText.plain) == ["01:00", "Words"]); #expect(RichText.baseAttributes(v.withTimers(s).elements[0])[.font] as? NSFont == NSFont(name: "Impact", size: 265))
+        _ = b.run(.timer(id, .start)); b.pass(5); #expect(v.withTimers(s).elements.map(RichText.plain) == ["00:55", "Words"]); #expect(RichText.plain(s.elements[0]).isEmpty)
+        b.ws.timers.items = []; b.engine.update(); #expect(v.withTimers(s) == s); let plain = PropArt.text("Words", on: ProSize(1920, 1080)); #expect(v.withTimers(plain) == plain)
     }
 }

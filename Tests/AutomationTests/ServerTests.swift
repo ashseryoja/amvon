@@ -155,18 +155,21 @@ func message(_ t: URLSessionWebSocketTask, _ topic: String, where ok: ([String: 
         try await ok(["action": "trigger", "presentation": id, "position": 2]); #expect(c.live.slide?.index == 2); try await ok(["action": "slideNumber", "number": 1]); #expect(c.live.slide?.index == 0)
         try await ok(["action": "trigger", "presentation": id, "slide": d.content.sequence()[1].cue.id]); #expect(c.live.slide?.index == 1); #expect(try await r.act(["action": "trigger", "presentation": id, "position": 9], key).status == 404)
         try await ok(["action": "clear", "layer": "slide"]); #expect(c.live.slide == nil); #expect(try await r.act(["action": "clear", "layer": "roof"], key).status == 404)
-        let look = LookSpec(name: "Wide"), m = MessageSpec(name: "Car", template: "Car {plate} at {clock}"), p = PropSpec(name: "Logo", slide: Data()); var macro = MacroSpec(name: "Hello"); macro.commands = [.stageMessage("from macro")]
-        c.workspace.looks.items.append(look); c.workspace.messages.items = [m]; c.workspace.props.items = [p]; c.workspace.macros.items = [macro]
-        try await ok(["action": "look", "name": "wide"]); #expect(c.live.lookID == look.id); try await ok(["action": "macro", "id": macro.id]); #expect(c.live.stageMessage == "from macro")
-        try await ok(["action": "message", "id": m.id.uuidString, "tokens": ["plate": "A1", "clock": "no"]]); #expect(c.live.messages == [LiveMessage(id: m.id, tokens: ["plate": "A1"])]); try await ok(["action": "hideMessage", "name": "Car"]); #expect(c.live.messages.isEmpty)
-        try await ok(["action": "prop", "name": "Logo"]); #expect(c.live.props == [p.id]); try await ok(["action": "prop", "name": "Logo"]); #expect(c.live.props.isEmpty); try await ok(["action": "stageMessage", "text": ""]); #expect(c.live.stageMessage.isEmpty)
+        let look = LookSpec(name: "Wide"), p = PropSpec(name: "Logo", slide: Data()); var macro = MacroSpec(name: "Hello"); macro.commands = [sign("from macro")]
+        c.workspace.looks.items.append(look); c.workspace.props.items = [p]; c.workspace.macros.items = [macro]
+        try await ok(["action": "look", "name": "wide"]); #expect(c.live.lookID == look.id); try await ok(["action": "macro", "id": macro.id]); #expect(c.live.props.contains(signID("from macro")))
+        c.live.props = []; try await ok(["action": "prop", "name": "Logo"]); #expect(c.live.props == [p.id]); try await ok(["action": "prop", "name": "Logo"]); #expect(c.live.props.isEmpty)
+        for gone in ["message", "stageMessage", "clearGroup"] { #expect(try await r.act(["action": gone, "name": "x", "text": "x"], key).status == 400) }
         let audio = MediaItem(name: "Song", path: "/x.mp3", kind: .audio); var bin = MediaPlaylist(name: "Music", isAudio: true); bin.items = [audio]; c.workspace.media.items = [bin]
         try await ok(["action": "audio", "id": audio.id.uuidString]); #expect(c.live.audio?.item == audio); #expect(try await r.act(["action": "media", "id": audio.id.uuidString], key).status == 404)
         #expect(try await r.act(["action": "transport", "layer": "audio", "do": "pause"], key).status == 409)
         let deck = Deck(); c.playback = deck; try await ok(["action": "transport", "layer": "audio", "do": "seek", "seconds": 12.5]); #expect(deck.done == [.seek(12.5)]); #expect(try await r.act(["action": "transport", "layer": "slide", "do": "play"], key).status == 400)
-        let timer = TimerSpec(name: "Break", kind: .countdown(seconds: 60)); c.workspace.timers.items = [timer]; var asked: [Command] = []; c.commands.register { if case .timer = $0 { asked.append($0); return true }; return false }
-        try await ok(["action": "timer", "name": "Break", "do": "start"]); #expect(asked == [.timer(timer.id, .start)]); try await ok(["action": "clearAll"]); #expect(c.live.audio == nil)
-        let controls = try await r.call("/api/v1/controls", key: key).json; #expect((controls["messages"] as? [[String: Any]])?.first?["tokens"] as? [String] == ["plate"])
+        let timer = TimerSpec(name: "Break", kind: .countdown(seconds: 60)); c.workspace.timers.items = [timer]; var asked: [Command] = []; c.commands.register { switch $0 { case .timer, .showTimer: asked.append($0); return true; default: return false } }
+        for what in ["start", "show", "hide"] { try await ok(["action": "timer", "name": "Break", "do": what]) }; #expect(asked == [.timer(timer.id, .start), .showTimer(timer.id, on: true), .showTimer(timer.id, on: false)]); #expect(try await r.act(["action": "timer", "name": "Break", "do": "dance"], key).status == 400)
+        c.live.shownTimer = LiveTimer(id: timer.id, slide: ProSlide(size: ProSize(1920, 1080))); let on = try #require(try await r.call("/api/v1/status", key: key).json["live"] as? [String: Any]); #expect(on["timer"] as? String == timer.id.uuidString); #expect((on["layers"] as? [String: Bool])?["timers"] == true)
+        for name in ["timers", "messages"] { c.live.shownTimer = LiveTimer(id: timer.id, slide: ProSlide(size: ProSize(1920, 1080))); try await ok(["action": "clear", "layer": name]); #expect(c.live.shownTimer == nil) }
+        try await ok(["action": "clearAll"]); #expect(c.live.audio == nil)
+        let controls = try await r.call("/api/v1/controls", key: key).json; #expect((controls["timers"] as? [[String: Any]])?.first?["name"] as? String == "Break"); #expect(controls["messages"] == nil && controls["clearGroups"] == nil)
     }
     @Test func sendsLiveUpdates() async throws {
         let r = try await Rig(), d = try sample(r.context), s = r.open(r.controlKey)

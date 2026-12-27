@@ -19,7 +19,7 @@ import ProFormat
     private var isScheduled = false, clock: Timer?, prepared: String?
     private var size = CGSize.zero, scale = 2.0
     private var sharpen: DispatchWorkItem?
-    private static let order: [OutputLayer] = [.videoInput, .media, .slide, .announcements, .props, .messages, .mask]
+    private static let order: [OutputLayer] = [.videoInput, .media, .slide, .announcements, .props, .timers, .mask]
 
     public init(context: AppContext, screenID: UUID, root: CALayer = CALayer()) {
         self.context = context; self.screenID = screenID; self.root = root
@@ -28,7 +28,7 @@ import ProFormat
         let ws = context.workspace
         // Published values change after the notification, so read them on the next turn of the run loop. Many changes at once become one update.
         Publishers.MergeMany([context.live.objectWillChange.eraseToAnyPublisher(), ws.looks.objectWillChange.eraseToAnyPublisher(), ws.screens.objectWillChange.eraseToAnyPublisher(),
-                              ws.props.objectWillChange.eraseToAnyPublisher(), ws.messages.objectWillChange.eraseToAnyPublisher(), ws.masks.objectWillChange.eraseToAnyPublisher()])
+                              ws.props.objectWillChange.eraseToAnyPublisher(), ws.masks.objectWillChange.eraseToAnyPublisher()])
             .sink { [weak self] _ in self?.schedule() }.store(in: &bag)
         // Clocks, and themes edited while they are on air. Fires on whole seconds; costs nothing when nothing changed.
         let t = Timer(fire: Date(timeIntervalSinceReferenceDate: Date.timeIntervalSinceReferenceDate.rounded(.up)), interval: 1, repeats: true) { [weak self] t in
@@ -92,7 +92,9 @@ import ProFormat
         let props = on(.props) ? live.props.compactMap { id in ws.props.items.first { $0.id == id } } : []
         for p in props { propTransitions[p.id] = p.transition }
         slides(.props, props.compactMap { p in ThemeSource.shared.decode(p.slide).map { s in Item(id: AnyHashable(p.id), step: .max, transition: p.transition) { s } } }, leaving: nil, change, values, sync, animated)
-        slides(.messages, on(.messages) ? live.messages.compactMap { m in values.slide(for: m).map { s in Item(id: AnyHashable(m.id), step: .max, transition: Core.Transition()) { s } } } : [], leaving: Core.Transition(), change, values, sync, animated)
+        let timer = on(.timers) ? live.shownTimer : nil
+        if let timer { timerTransition = timer.transition }
+        slides(.timers, timer.map { t in [Item(id: AnyHashable(t.id), step: .max, transition: t.transition) { t.slide }] } ?? [], leaving: timerTransition, change, values, sync, animated)
         let mask = look.mask.flatMap { id in ws.masks.items.first { $0.id == id } }
         slides(.mask, mask.flatMap { m in ThemeSource.shared.decode(m.slide).map { s in [Item(id: AnyHashable(m.id), step: .max, transition: Core.Transition(.cut)) { s }] } } ?? [], leaving: Core.Transition(.cut), change, values, sync, animated)
 
@@ -107,7 +109,7 @@ import ProFormat
     // MARK: Layers of slides
     private struct Item { var id: AnyHashable, step: Int, transition: Core.Transition, slide: () -> ProSlide }
     /// A prop leaves the way it came, also after it was removed from the list.
-    private var propTransitions: [UUID: Core.Transition] = [:]
+    private var propTransitions: [UUID: Core.Transition] = [:], timerTransition = Core.Transition()
 
     private func slides(_ kind: OutputLayer, _ items: [Item], leaving: Core.Transition?, _ change: Core.Transition?, _ values: LiveValues, _ sync: Bool, _ animated: Bool) {
         guard let stack = stacks[kind] else { return }

@@ -19,7 +19,7 @@ import ProFormat
         c.live.objectWillChange.sink { [weak self] _ in self?.schedule() }.store(in: &bag)
         c.documents.$current.dropFirst().sink { [weak self] _ in self?.schedule() }.store(in: &bag)
         let ws = c.workspace
-        let lists: [AnyPublisher<Void, Never>] = [ws.playlists.objectWillChange, ws.timers.objectWillChange, ws.messages.objectWillChange, ws.props.objectWillChange, ws.macros.objectWillChange, ws.clearGroups.objectWillChange, ws.looks.objectWillChange, ws.media.objectWillChange, ws.objectWillChange].map { $0.map { _ in }.eraseToAnyPublisher() }
+        let lists: [AnyPublisher<Void, Never>] = [ws.playlists.objectWillChange, ws.timers.objectWillChange, ws.props.objectWillChange, ws.macros.objectWillChange, ws.looks.objectWillChange, ws.media.objectWillChange, ws.objectWillChange].map { $0.map { _ in }.eraseToAnyPublisher() }
         Publishers.MergeMany(lists).sink { [weak self] _ in self?.revision += 1; self?.schedule() }.store(in: &bag)
     }
     /// At most ten updates a second, however fast things change.
@@ -100,8 +100,8 @@ import ProFormat
         let l = context.live
         func item(_ m: LiveMedia?) -> Any { m.map { ["id": $0.item.id.uuidString, "name": $0.item.name, "kind": $0.item.kind.rawValue] } as Any? ?? NSNull() }
         return ["slide": shown(l.slide), "announcement": shown(l.announcement), "media": item(l.media), "audio": item(l.audio),
-                "layers": Dictionary(uniqueKeysWithValues: OutputLayer.allCases.filter { $0 != .mask }.map { ($0.rawValue, l.isActive($0)) }),
-                "look": l.lookID?.uuidString as Any? ?? NSNull(), "messages": l.messages.map(\.id.uuidString), "props": l.props.map(\.uuidString), "stageMessage": l.stageMessage,
+                "layers": Dictionary(uniqueKeysWithValues: OutputLayer.allCases.filter { $0 != .mask }.map { (RemoteActions.name($0), l.isActive($0)) }),
+                "look": l.lookID?.uuidString as Any? ?? NSNull(), "timer": l.shownTimer?.id.uuidString as Any? ?? NSNull(), "props": l.props.map(\.uuidString),
                 "audienceOn": l.audienceEnabled, "stageOn": l.stageEnabled, "recording": l.isRecording,
                 "current": context.documents.current.flatMap { catalog.id(path: $0.url.path) } as Any? ?? NSNull()]
     }
@@ -139,11 +139,9 @@ import ProFormat
     private func controls() -> [String: Any] {
         let ws = context.workspace
         return ["timers": ws.timers.items.map { ["id": $0.id.uuidString, "name": $0.name] },
-                "messages": ws.messages.items.map { ["id": $0.id.uuidString, "name": $0.name, "text": $0.template, "tokens": CommandText.tokens(in: $0.template)] as [String: Any] },
                 "props": ws.props.items.map { ["id": $0.id.uuidString, "name": $0.name, "collection": $0.collection] },
                 "macros": ws.macros.items.map { ["id": $0.id, "name": $0.name, "collection": $0.collection, "color": hex($0.color)] },
                 "looks": ws.looks.items.map { ["id": $0.id.uuidString, "name": $0.name] },
-                "clearGroups": ws.clearGroups.items.map { ["id": $0.id.uuidString, "name": $0.name] },
                 "stageLayouts": ws.stageLayouts.items.map { ["id": $0.id.uuidString, "name": $0.name] },
                 "media": ws.media.items.map { p in ["id": p.id.uuidString, "name": p.name, "audio": p.isAudio, "items": p.items.map { ["id": $0.id.uuidString, "name": $0.name, "kind": $0.kind.rawValue] }] as [String: Any] }]
     }
@@ -153,7 +151,7 @@ import ProFormat
         let headers = [("ETag", tag), ("Cache-Control", "private, max-age=86400")]
         if r.header("if-none-match") == tag { return HTTPResponse(status: 304, headers: headers) }
         let media = cue.actions.lazy.filter(\.isEnabled).compactMap(\.media).compactMap { self.context.mediaItem($0) }.first { $0.kind == .image || $0.kind == .video }
-        guard let jpeg = await thumbnails.jpeg(slide, background: media, width: width, key: tag) else { throw ActionError(status: 503, message: "The picture could not be drawn") }
+        guard let jpeg = await thumbnails.jpeg(LiveValues(context).withTimers(slide), background: media, width: width, key: tag) else { throw ActionError(status: 503, message: "The picture could not be drawn") }
         return HTTPResponse(status: 200, headers: headers + [("Content-Type", "image/jpeg")], body: jpeg)
     }
 }

@@ -50,7 +50,6 @@ public struct ProPresenterSource: Hashable, Sendable, Identifiable {
         for (f, audio) in [("Playlists/Media", false), ("Playlists/Audio", true)] { media += count(.mediaPlaylists, f) { try ProPresenterConfig.mediaPlaylists($0, audio: audio).items }.flatMap(\.items).map { URL(fileURLWithPath: $0.path) } }
         let macros = count(.macros, "Configuration/Macros") { try ProPresenterConfig.macros($0, media: { ProPresenterConfig.mediaItem(ProAction.media($0), name: nil) }).items }
         _ = count(.props, "Configuration/Props") { d in media += try MediaLink.references(in: d).map(\.url); return try ProPresenterConfig.props(d).items }
-        _ = count(.messages, "Configuration/Messages") { try ProPresenterConfig.messages($0, themeName: { _ in nil }).items }
         _ = count(.timers, "Configuration/Timers") { try ProPresenterConfig.timers($0).items }
         _ = count(.groups, "Configuration/Groups") { try ProPresenterConfig.groups($0).items }
         _ = count(.labels, "Configuration/Labels") { try ProPresenterConfig.labels($0).items }
@@ -82,17 +81,17 @@ public struct ProPresenterSource: Hashable, Sendable, Identifiable {
 extension ProAction { static func media(_ m: ProMedia) -> ProAction { var a = ProAction(kind: .media); a.media = m; return a } }
 
 public enum ProPresenterCategory: String, Codable, CaseIterable, Sendable, Identifiable {
-    case libraries, themes, playlists, mediaPlaylists, macros, props, messages, timers, groups, labels, clearGroups, screens, looks, stageLayouts
+    case libraries, themes, playlists, mediaPlaylists, macros, props, timers, groups, labels, clearGroups, screens, looks, stageLayouts
     public var id: String { rawValue }
     public var title: String {
         switch self {
-        case .libraries: "Libraries"; case .themes: "Themes"; case .playlists: "Playlists"; case .mediaPlaylists: "Media and audio playlists"; case .macros: "Macros"; case .props: "Props"; case .messages: "Messages"
-        case .timers: "Timers"; case .groups: "Group names and colours"; case .labels: "Slide labels"; case .clearGroups: "Clear groups"; case .screens: "Screens"; case .looks: "Looks and masks"; case .stageLayouts: "Stage layouts"
+        case .libraries: "Libraries"; case .themes: "Themes"; case .playlists: "Playlists"; case .mediaPlaylists: "Media and audio playlists"; case .macros: "Macros"; case .props: "Props"
+        case .timers: "Timers"; case .groups: "Group names and colours"; case .labels: "Slide labels"; case .clearGroups: "Clear actions in slides"; case .screens: "Screens"; case .looks: "Looks and masks"; case .stageLayouts: "Stage layouts"
         }
     }
     public var symbol: String {
         switch self {
-        case .libraries: "books.vertical"; case .themes: "paintpalette"; case .playlists: "list.bullet.rectangle"; case .mediaPlaylists: "photo.stack"; case .macros: "square.stack.3d.up"; case .props: "seal"; case .messages: "text.bubble"
+        case .libraries: "books.vertical"; case .themes: "paintpalette"; case .playlists: "list.bullet.rectangle"; case .mediaPlaylists: "photo.stack"; case .macros: "square.stack.3d.up"; case .props: "seal"
         case .timers: "timer"; case .groups: "tag"; case .labels: "bookmark"; case .clearGroups: "xmark.circle"; case .screens: "display.2"; case .looks: "eye"; case .stageLayouts: "person.wave.2"
         }
     }
@@ -139,7 +138,6 @@ public struct ProPresenterOptions: Sendable {
             if same.count > 1, let i = ws.clearGroups.items.firstIndex(where: { $0.name == "All" && $0.layers == all && $0.symbol == ClearGroupSpec(name: "", layers: []).symbol }) { ws.clearGroups.items.remove(at: i); ws.clearGroups.save() }
         }
         if wants(.props) { convert("Configuration/Props", .props, ws.props, name: \.name, setID: { $0.id = UUID() }) { d in var r = try ProPresenterConfig.props(d); if options.copiesMedia { r.items = r.items.map(relinked) }; return r } }
-        if wants(.messages) { convert("Configuration/Messages", .messages, ws.messages, name: \.name, setID: { $0.id = UUID() }) { d in try ProPresenterConfig.messages(d) { [self] id in themeSlide(id) } } }
         if wants(.stageLayouts) { convert("Configuration/Stage", .stageLayouts, ws.stageLayouts, name: \.name, setID: { $0.id = UUID() }, ProPresenterConfig.stageLayouts) }
         if wants(.macros) { importMacros(inventory) }
         if wants(.screens) || wants(.looks) { await importScreens() }
@@ -338,11 +336,6 @@ public struct ProPresenterOptions: Sendable {
         let name = p[r.upperBound...].replacingOccurrences(of: "/Theme$", with: "", options: .regularExpression)
         let ours = themeNames[name] ?? name
         return ws.theme(ours)?.slides.first { $0.id.caseInsensitiveCompare(slide) == .orderedSame }.map { ThemeReference(theme: ours, slideID: $0.id) }
-    }
-    private func themeSlide(_ id: String) -> ThemeReference? {
-        guard !id.isEmpty else { return nil }
-        for n in ws.themeNames() { if let s = ws.theme(n)?.slides.first(where: { $0.id.caseInsensitiveCompare(id) == .orderedSame }) { return ThemeReference(theme: n, slideID: s.id) } }
-        return nil
     }
     private func importScreens() async {
         guard let d = source.settings("Configuration/Workspace") else { return }

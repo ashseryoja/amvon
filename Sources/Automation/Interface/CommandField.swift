@@ -99,10 +99,8 @@ struct CommandPicker: View {
 /// Actions with text or bytes of their own.
 private struct TypedCommands: View {
     let context: AppContext, pick: (Command) -> Void
-    @State private var stage = ""
     @State private var bytes = ""
     @State private var problem: String?
-    @State private var tokens: [String: String] = [:]
     @State private var kind = MIDIMessage.Kind.note
     @State private var channel = 1
     @State private var number = 60
@@ -110,17 +108,6 @@ private struct TypedCommands: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: DS.Space.m) {
-                Block("Stage message") {
-                    TextField("Stage message", text: $stage, prompt: placeholder("Text for the stage"), axis: .vertical).lineLimit(1...3).dsField()
-                    Button(stage.isEmpty ? "Clear the stage message" : "Use this text") { pick(.stageMessage(stage)) }.buttonStyle(.ds(.outline))
-                }
-                ForEach(context.workspace.messages.items.filter { !CommandText.tokens(in: $0.template).isEmpty }) { m in
-                    let names = CommandText.tokens(in: m.template)
-                    Block("Message “\(m.name)”") {
-                        ForEach(names, id: \.self) { n in TextField(n, text: Binding(get: { tokens["\(m.id)\(n)"] ?? "" }, set: { tokens["\(m.id)\(n)"] = $0 }), prompt: placeholder(n)).dsField() }
-                        Button("Show with this text") { pick(.message(m.id, tokens: Dictionary(uniqueKeysWithValues: names.map { ($0, tokens["\(m.id)\($0)"] ?? "") }))) }.buttonStyle(.ds(.outline))
-                    }
-                }
                 Block("Send MIDI") {
                     Field("Message") { Choice("Message", $kind, [(.note, "Note"), (.noteOff, "Release note"), (.control, "Control"), (.program, "Program")]) }
                     Field("Channel") { NumberBox(label: "Channel", value: $channel, range: 1...16) }

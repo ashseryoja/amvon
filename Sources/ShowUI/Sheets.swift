@@ -6,13 +6,12 @@ import SwiftUI
 
 struct NameRequest { var title: String, text: String, button: String, hint: String? = nil, action: (String) -> Void }
 struct Confirm { var title: String, text: String, button: String, isAlert = false, action: () -> Void }
-struct FieldsRequest { var title: String, button: String, fields: [(name: String, value: String)], action: ([String: String]) -> Void }
 
 /// Small questions, asked on a sheet over the main window.
 enum Sheet: Identifiable {
-    case name(NameRequest), confirm(Confirm), fields(FieldsRequest), advance(Set<String>), hotKey(HotKeyRequest), newPresentation, pick(playlist: UUID, before: UUID?)
+    case name(NameRequest), confirm(Confirm), advance(Set<String>), hotKey(HotKeyRequest), newPresentation, pick(playlist: UUID, before: UUID?)
     var id: String {
-        switch self { case .name(let r): "name \(r.title)"; case .confirm(let r): "confirm \(r.title)"; case .fields(let r): "fields \(r.title)"; case .advance: "advance"; case .hotKey: "key"; case .newPresentation: "new"; case .pick: "pick" }
+        switch self { case .name(let r): "name \(r.title)"; case .confirm(let r): "confirm \(r.title)"; case .advance: "advance"; case .hotKey: "key"; case .newPresentation: "new"; case .pick: "pick" }
     }
 }
 struct HotKeyRequest { var title: String, current: Int?, action: (Int?) -> Void }
@@ -24,7 +23,6 @@ struct SheetView: View {
             switch sheet {
             case .name(let r): NameSheet(request: r)
             case .confirm(let r): ConfirmSheet(request: r)
-            case .fields(let r): FieldsSheet(request: r)
             case .advance(let ids): AdvanceSheet(model: model, ids: ids)
             case .hotKey(let r): HotKeySheet(request: r)
             case .newPresentation: NewPresentationSheet(library: model.library, size: model.options.slideSize)
@@ -72,16 +70,6 @@ struct ConfirmSheet: View {
     var body: some View {
         Ask(title: request.title, button: request.button, cancels: !request.isAlert, action: request.action) {
             Text(request.text).font(DS.small).foregroundStyle(DS.ink2).fixedSize(horizontal: false, vertical: true)
-        }
-    }
-}
-struct FieldsSheet: View {
-    let request: FieldsRequest
-    @State private var values: [String]
-    init(request: FieldsRequest) { self.request = request; _values = State(initialValue: request.fields.map(\.value)) }
-    var body: some View {
-        Ask(title: request.title, button: request.button, action: { request.action(Dictionary(zip(request.fields.map(\.name), values), uniquingKeysWith: { a, _ in a })) }) {
-            VStack(spacing: DS.Space.m) { ForEach(values.indices, id: \.self) { i in Field(request.fields[i].name.capitalized) { TextField("", text: $values[i]).dsField().frame(width: 190) } } }
         }
     }
 }

@@ -74,6 +74,8 @@ enum TimerMath {
     }
     private static func unit(_ f: TimerFormat) -> Int { switch f { case .tenths: 100; case .hoursMinutes: 60_000; default: 1000 } }
 
+    /// The seconds behind the text, rounded the same way.
+    static func rounded(_ v: Double, tenths: Bool, countsDown: Bool) -> Double { let f: TimerFormat = tenths ? .tenths : .automatic; return Double(units(v, f, down: countsDown) * unit(f)) / 1000 }
     static func text(_ v: Double, _ f: TimerFormat, countsDown: Bool) -> String {
         let n = units(v, f, down: countsDown), a = abs(n), sign = n < 0 ? "-" : ""
         func two(_ x: Int) -> String { x < 10 ? "0\(x)" : "\(x)" }

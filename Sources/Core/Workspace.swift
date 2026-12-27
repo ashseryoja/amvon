@@ -32,7 +32,7 @@ import ProFormat
 
 @MainActor public final class Workspace: ObservableObject {
     public let root: URL
-    public let playlists: Store<Playlist>, media: Store<MediaPlaylist>, timers: Store<TimerSpec>, messages: Store<MessageSpec>, props: Store<PropSpec>
+    public let playlists: Store<Playlist>, media: Store<MediaPlaylist>, timers: Store<TimerSpec>, props: Store<PropSpec>
     public let macros: Store<MacroSpec>, clearGroups: Store<ClearGroupSpec>, screens: Store<ScreenSpec>, looks: Store<LookSpec>, masks: Store<MaskSpec>
     public let stageLayouts: Store<StageLayoutSpec>, groupColors: Store<NamedColor>, slideLabels: Store<NamedColor>, externalLibraries: Store<URL>, mediaRules: Store<MediaRules>
     @Published public private(set) var libraries: [Library] = []
@@ -48,7 +48,7 @@ import ProFormat
     public init(root: URL) {
         self.root = root
         func f(_ n: String) -> URL { root.appendingPathComponent("Settings/\(n).json") }
-        playlists = Store(f("playlists")); media = Store(f("media")); timers = Store(f("timers")); messages = Store(f("messages")); props = Store(f("props"))
+        playlists = Store(f("playlists")); media = Store(f("media")); timers = Store(f("timers")); props = Store(f("props"))
         macros = Store(f("macros")); masks = Store(f("masks")); externalLibraries = Store(f("external-libraries")); mediaRules = Store(f("media-rules"))
         clearGroups = Store(f("clear-groups"), defaults: [ClearGroupSpec(name: "All", layers: Set(OutputLayer.allCases).subtracting([.mask]))])
         screens = Store(f("screens"), defaults: [ScreenSpec(name: "Main"), ScreenSpec(name: "Stage", isStage: true)])

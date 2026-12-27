@@ -16,7 +16,7 @@ struct ShowView: View {
                 if let e = model.problem { ProblemBar(model: model, error: e) }
                 if model.showsArrangements { Hairline(); ArrangementEditor(model: model) }
                 Hairline()
-                if model.entries.isEmpty { nothing } else { SlideBoard(model: model) }
+                if model.entries.isEmpty { nothing } else { SlideBoard(model: model).environment(\.app, model.context) }
                 Hairline()
                 ShowFooter(model: model, advance: advance)
             } else {

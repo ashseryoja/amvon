@@ -30,7 +30,7 @@ Native Mac app for running slides, lyrics and media live. Same capabilities and 
 | EditorUI | modes `edit` and `reflow`, theme editor, quick text style, applying themes to files |
 | Screens (+ `Render`) | output windows, screen setup, Looks, masks, stage layouts, live-linked text, transitions, builds, scrolling text |
 | MediaAudio | media and audio bins, playback, transport, video inputs, media effects, recording; `MediaSurfaceProvider` |
-| LiveTools | timers, messages, props, macros, clear groups, stage message |
+| LiveTools | timers (counting, showing on the screen, their look), props, macros. No messages, stage message or clear group panel: `SPEC.md` 11а |
 | Automation | HTTP/WebSocket API, web remote, MIDI, OSC, calendar, timeline, timecode |
 | Interchange | import/export, ProPresenter library import, Bible, media relink, backups |
 
