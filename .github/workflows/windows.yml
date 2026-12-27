@@ -38,8 +38,9 @@ jobs:
         run: |
           call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=C:\Qt\%QT%\msvc2022_64 || exit /b 1
-          cmake --build build || exit /b 1
+          cmake --build build -- -k 0 || exit /b 1
       - uses: actions/cache/save@v4
+        if: ${{ !cancelled() }}
         with:
           path: windows/build
           key: build-${{ github.sha }}-${{ github.run_attempt }}
