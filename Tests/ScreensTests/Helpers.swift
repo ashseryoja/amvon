@@ -53,3 +53,8 @@ struct Pixels {
     }
 }
 func near(_ a: Double, _ b: Double, _ tolerance: Double = 0.08) -> Bool { abs(a - b) <= tolerance }
+/// Capitals the way ProPresenter stores them: on the object and on the words themselves.
+func inCapitals(_ e: ProElement) -> ProElement {
+    var e = e; let s = NSMutableAttributedString(attributedString: RichText.styled(e)); s.addAttribute(.proCaps, value: ProElement.Capitalization.allCaps.rawValue, range: NSRange(location: 0, length: s.length))
+    let place = e.verticalAlignment; RichText.store(s, in: &e); e.verticalAlignment = place; return e
+}

@@ -147,17 +147,17 @@ public enum RichText {
         let key = Key(block)
         if let hit = styles.object(forKey: key) { return hit }
         let m = NSMutableAttributedString(attributedString: s)
-        var hasCaps = false, hasFill = false
+        var hasFill = false
         for c in customs {
             let from = min(max(0, c.message(1)?.int(1) ?? 0), m.length), to = min(max(from, c.message(1)?.int(2) ?? 0), m.length), r = NSRange(location: from, length: to - from)
             guard r.length > 0, let f = c.fields.first(where: { $0.number != 1 }) else { continue }
             switch f.number {
-            case 2: hasCaps = true; if let v = c.int(2), v != 0 { m.addAttribute(.proCaps, value: v, range: r) }
+            case 2: if let v = c.int(2), v != 0 { m.addAttribute(.proCaps, value: v, range: r) }
             case 5, 8, 9, 10: hasFill = true; if let v = fill(c, gradient: 5, cutOut: 8, media: 9, other: 10) { m.addAttribute(.proFill, value: v, range: r) }
             default: var one = WireMessage(); one.fields = [f]; m.addAttribute(.proCustom(f.number), value: one.encoded(), range: r)
             }
         }
-        if !hasCaps, e.capitalization != .none { m.addAttribute(.proCaps, value: e.capitalization.rawValue, range: m.fullRange) }
+        // Capitals of the whole object count only for text typed into an empty box: ProPresenter ignores them once there are words.
         if !hasFill, let v = wholeFill(e) { m.addAttribute(.proFill, value: v, range: m.fullRange) }
         styles.setObject(m, forKey: key)
         return m

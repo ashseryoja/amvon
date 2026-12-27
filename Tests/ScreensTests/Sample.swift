@@ -26,7 +26,7 @@ import ProFormat
     /// "Second" sits below the edge of the screen, "Main" has a small box and does not shrink its text.
     @discardableResult static func theme(in ws: Workspace, name: String = "Evening") throws -> ThemeReference {
         var s = ProSlide(size: ProSize(1920, 1080))
-        var main = textBox("Main", words("Main text", "Georgia-Bold", 108, ProColor(1, 0.9, 0.7)), ProRect(92, 60, 1735, 448)); main.capitalization = .allCaps
+        let main = inCapitals(textBox("Main", words("Main text", "Georgia-Bold", 108, ProColor(1, 0.9, 0.7)), ProRect(92, 60, 1735, 448)))
         let second = textBox("Second", words("Second text", "Helvetica Neue", 42), ProRect(92, 1190, 1735, 100))
         s.elements = [second, main]
         var t = ProTheme(), one = ProTheme.Slide(raw: WireMessage()); one.name = "Two languages"; one.slide = s; t.slides = [one]

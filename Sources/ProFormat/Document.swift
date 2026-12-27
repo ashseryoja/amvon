@@ -287,9 +287,9 @@ public struct ProElement: ProRecord, Identifiable {
             g.edit([11]) { ProShadow().write(&$0) }
             g.edit([12]) { $0.set(2, double: 0.05) }
         }
-        raw.set(4, int: 3)
         self.name = name; self.frame = frame
-        if let rtf { self.rtf = rtf; verticalAlignment = .middle; raw.edit([1, 13]) { $0.set(9, int: 1) } }
+        // Only text is marked as text: ProPresenter shows a "Text" hint inside anything else that carries the mark.
+        if let rtf { raw.set(4, int: 3); self.rtf = rtf; verticalAlignment = .middle; raw.edit([1, 13]) { $0.set(9, int: 1) } }
     }
     private var g: WireMessage { raw.message(1) ?? WireMessage() }
     public var id: String { get { g.message(1)?.string(1) ?? "" } set { raw.edit([1]) { $0.set(1, message: .uuid(newValue)) } } }

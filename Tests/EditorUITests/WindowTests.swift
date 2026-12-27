@@ -13,6 +13,8 @@ import Render
         w.contentView = NSHostingView(rootView: v.frame(width: size.width, height: size.height)); w.layoutIfNeeded(); await settle(); return w
     }
     private func settle() async { try? await Task.sleep(for: .milliseconds(120)) }
+    /// The keyboard moves on after the next layout pass, which takes longer on a busy Mac.
+    private func focus(_ w: NSWindow, on i: Int) async -> Bool { for _ in 0..<100 { let a = areas(w); if a.indices.contains(i), w.firstResponder === a[i] { return true }; try? await Task.sleep(for: .milliseconds(20)) }; return false }
     private func all<T: NSView>(_ v: NSView?, _ t: T.Type) -> [T] { guard let v else { return [] }; return (v as? T).map { [$0] } ?? v.subviews.flatMap { all($0, t) } }
     private func areas(_ w: NSWindow) -> [PlainEditor.Area] { all(w.contentView, PlainEditor.Area.self).sorted { $0.convert(CGPoint.zero, to: nil).y > $1.convert(CGPoint.zero, to: nil).y } }
 
@@ -27,8 +29,8 @@ import Render
         a[2].doCommand(by: #selector(NSResponder.deleteBackward(_:))); await settle(); a = areas(w)
         #expect(d.doc.content.cues.count == 3); #expect(a[0].string == "Morning lights\nover the hills"); #expect(w.firstResponder === a[0]); #expect(a[0].selectedRange().location == 15)
         // Arrows walk from box to box.
-        a[0].setSelectedRange(NSRange(location: 20, length: 0)); a[0].doCommand(by: #selector(NSResponder.moveDown(_:))); await settle(); #expect(w.firstResponder === areas(w)[1])
-        a = areas(w); a[1].doCommand(by: #selector(NSResponder.insertBacktab(_:))); await settle(); #expect(w.firstResponder === areas(w)[0])
+        a[0].setSelectedRange(NSRange(location: 20, length: 0)); a[0].doCommand(by: #selector(NSResponder.moveDown(_:))); await settle(); #expect(await focus(w, on: 1))
+        a = areas(w); a[1].doCommand(by: #selector(NSResponder.insertBacktab(_:))); await settle(); #expect(await focus(w, on: 0))
         // Undo first keeps what is being typed as its own step.
         a = areas(w); a[0].setSelectedRange(NSRange(location: 0, length: 0)); a[0].insertText("X", replacementRange: a[0].selectedRange()); #expect(a[0].undoManager?.canUndo == false); #expect(RichText.plain(d.slide().elements[0]).hasPrefix("X")); d.doc.undo.undo(); await settle(); #expect(areas(w)[0].string == "Morning lights\nover the hills")
     }

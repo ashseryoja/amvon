@@ -74,7 +74,7 @@ import ProFormat
 @Suite @MainActor struct CommonStyle {
     let theme: ProSlide = {
         let left = NSAttributedString(string: "x", attributes: RichText.attributes(font: "Georgia", size: 108, color: ProColor(1, 0.9, 0.7), alignment: .left)).rtfData!
-        var a = textBox("Main", left, ProRect(92, 60, 1735, 448)); a.capitalization = .allCaps
+        let a = inCapitals(textBox("Main", left, ProRect(92, 60, 1735, 448)))
         return makeSlide([textBox("Second", words("y", "Helvetica Neue", 42), ProRect(92, 1190, 1735, 100)), a])
     }()
     private func style(_ e: ProElement) -> (font: String, size: Double, color: ProColor) { let a = RichText.display(e).attributes(at: 0, effectiveRange: nil), f = a[.font] as! NSFont; return (f.familyName ?? "", f.pointSize, ProColor(a[.foregroundColor] as! NSColor)) }

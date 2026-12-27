@@ -11,7 +11,7 @@ func box(_ name: String, _ text: Data, _ y: Double = 0) -> ProElement { ProEleme
 @Suite struct ThemingRules {
     let theme: ProSlide = {
         var s = ProSlide(size: ProSize(1920, 1080))
-        var main = box("Armenian", rtf("Sample", "Georgia", 108)); main.capitalization = .allCaps
+        let main = inCapitals(box("Armenian", rtf("Sample", "Georgia", 108)))
         s.elements = [box("Original", rtf("Sample", "Helvetica Neue", 42), 1190), main]
         return s
     }()
@@ -101,4 +101,9 @@ func box(_ name: String, _ text: Data, _ y: Double = 0) -> ProElement { ProEleme
         c.live.slide = LiveSlide(document: nil, cueID: "x", slide: s); v.refresh(); #expect(shown() == 1)
         c.live.clear(.slide); v.refresh(); #expect(shown() == 0)
     }
+}
+/// Capitals the way ProPresenter stores them: on the object and on the words themselves.
+func inCapitals(_ e: ProElement) -> ProElement {
+    var e = e; let s = NSMutableAttributedString(attributedString: RichText.styled(e)); s.addAttribute(.proCaps, value: ProElement.Capitalization.allCaps.rawValue, range: NSRange(location: 0, length: s.length))
+    let place = e.verticalAlignment; RichText.store(s, in: &e); e.verticalAlignment = place; return e
 }
