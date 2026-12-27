@@ -15,8 +15,8 @@ struct SlideCaption: View, Equatable {
         let i = entry.info
         HStack(spacing: DS.Space.s) {
             Text("\(entry.position + 1)").font(DS.caption.monospacedDigit()).foregroundStyle(state.live ? DS.live : DS.ink3)
-            if let l = i.label { Chip(l.text, color: l.color?.ui).layoutPriority(1) }
-            else if entry.opensGroup, !entry.group.name.isEmpty { Text(entry.group.name).font(DS.caption).foregroundStyle(DS.ink2).lineLimit(1) }
+            if entry.opensGroup, !entry.group.name.isEmpty { Text(entry.group.name).font(DS.caption).foregroundStyle(DS.ink2).lineLimit(1) }
+            if let l = i.label { Chip(l.text, color: l.color?.ui).lineLimit(1).layoutPriority(1) }
             Spacer(minLength: 0)
             SlideSigns(info: i, facts: facts)
             if let k = i.hotKey ?? (entry.opensGroup ? entry.group.key : nil) { KeyBadge(key: k) }
@@ -47,20 +47,27 @@ struct SlideSigns: View {
 
 struct SlideCell: View, Equatable {
     let entry: SlideEntry, facts: SlideFacts?, state: CellState, theme: ThemeLook?, options: ShowOptions, find: MediaFinder
+    /// The last one in its row: the colour of the group stops here and goes on below.
+    var endsRow = false
     static func == (a: Self, b: Self) -> Bool {
-        a.entry == b.entry && a.facts == b.facts && a.state == b.state && a.theme?.hash == b.theme?.hash && a.options.size == b.options.size && a.options.showsMedia == b.options.showsMedia && a.options.style == b.options.style
+        a.entry == b.entry && a.endsRow == b.endsRow && a.facts == b.facts && a.state == b.state && a.theme?.hash == b.theme?.hash && a.options.size == b.options.size && a.options.showsMedia == b.options.showsMedia && a.options.style == b.options.style
     }
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.s) {
             Group { if options.style == .text { words } else { Thumb(info: entry.info, theme: theme, backdrop: options.showsMedia, width: options.size, find: find) } }
+                .opacity(entry.info.isEnabled ? 1 : 0.32)
                 .dsCard(selected: state.selected, live: state.live)
-                .overlay(alignment: .topLeading) { if state.live || state.announced { AirTag(announcement: !state.live) } }
+                // Words begin at the top left, so in the text view the sign moves out of their way.
+                .overlay(alignment: options.style == .text ? .bottomTrailing : .topLeading) {
+                    HStack(spacing: 0) {
+                        if state.live { CornerTag("dot.radiowaves.left.and.right", DS.live) } else if state.announced { CornerTag("megaphone.fill", DS.live) }
+                        if !entry.info.isEnabled { CornerTag("eye.slash", DS.pressed) }
+                    }
+                }
                 .overlay { if state.typed { RoundedRectangle(cornerRadius: DS.Radius.m, style: .continuous).strokeBorder(DS.line3, lineWidth: 2) } }
                 .overlay { if state.mark == .onto(entry.id) { RoundedRectangle(cornerRadius: DS.Radius.m, style: .continuous).fill(DS.pressed) } }
-                .opacity(entry.info.isEnabled ? 1 : 0.32)
-                .overlay { if !entry.info.isEnabled { Image(systemName: "eye.slash").font(.system(size: 18, weight: .light)).foregroundStyle(DS.ink2) } }
             // One thread of colour runs under all slides of a group.
-            GroupThread(color: entry.group.color?.ui ?? DS.ink4, opens: entry.opensGroup, closes: entry.closesGroup)
+            GroupThread(color: entry.group.color?.ui ?? DS.ink4, opens: entry.opensGroup, closes: entry.closesGroup, endsRow: endsRow)
             SlideCaption(entry: entry, facts: facts, state: state)
         }
         .overlay(alignment: state.mark == .after(entry.id) ? .trailing : .leading) {
@@ -74,18 +81,20 @@ struct SlideCell: View, Equatable {
             .frame(maxWidth: .infinity, minHeight: 96, maxHeight: .infinity, alignment: .topLeading).padding(DS.Space.l)
     }
 }
-struct AirTag: View {
-    let announcement: Bool
+/// A small sign in the corner of a slide.
+struct CornerTag: View {
+    let symbol: String, color: Color
+    init(_ symbol: String, _ color: Color) { self.symbol = symbol; self.color = color }
     var body: some View {
-        Image(systemName: announcement ? "megaphone.fill" : "dot.radiowaves.left.and.right").font(.system(size: 9, weight: .bold)).foregroundStyle(.white).frame(width: 20, height: 16)
-            .background(DS.live, in: .rect(cornerRadius: 5, style: .continuous)).padding(DS.Space.s).accessibilityHidden(true)
+        Image(systemName: symbol).font(DS.text(9, .bold)).foregroundStyle(DS.ink).frame(width: 20, height: 16)
+            .background(color, in: .rect(cornerRadius: 5, style: .continuous)).padding(DS.Space.s).accessibilityHidden(true)
     }
 }
 struct GroupThread: View {
-    let color: Color, opens: Bool, closes: Bool
+    let color: Color, opens: Bool, closes: Bool, endsRow: Bool
     var body: some View {
         UnevenRoundedRectangle(topLeadingRadius: opens ? 1.5 : 0, bottomLeadingRadius: opens ? 1.5 : 0, bottomTrailingRadius: closes ? 1.5 : 0, topTrailingRadius: closes ? 1.5 : 0)
-            .fill(color).frame(height: 3).padding(.trailing, closes ? 0 : -ShowView.gap)
+            .fill(color).frame(height: 3).padding(.trailing, closes || endsRow ? 0 : -ShowView.gap)
     }
 }
 extension View {
@@ -108,7 +117,7 @@ struct SlideRow: View, Equatable {
                 .overlay { RoundedRectangle(cornerRadius: DS.Radius.s, style: .continuous).strokeBorder(state.live ? DS.live : DS.line, lineWidth: state.live ? 2 : 1) }
             VStack(alignment: .leading, spacing: 3) {
                 if entry.opensGroup { Text(entry.group.name).font(DS.caption).foregroundStyle(DS.ink3) }
-                Text(facts?.text.isEmpty == false ? facts!.text.replacingOccurrences(of: "\n", with: "  ") : "No text").foregroundStyle(facts?.text.isEmpty == false ? DS.ink : DS.ink4).lineLimit(2)
+                Text(facts?.text.isEmpty == false ? facts!.text.replacingOccurrences(of: "\n", with: " / ") : "No text").foregroundStyle(facts?.text.isEmpty == false ? DS.ink : DS.ink4).lineLimit(2)
             }.frame(maxWidth: .infinity, alignment: .leading)
             if let l = i.label { Chip(l.text, color: l.color?.ui) }
             SlideSigns(info: i, facts: facts)

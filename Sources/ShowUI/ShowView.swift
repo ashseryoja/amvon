@@ -45,15 +45,18 @@ private struct ResponderHost: NSViewRepresentable {
 struct ShowHeader: View {
     @ObservedObject var model: ShowModel
     let title: String
-    var body: some View {
+    /// What there is room for: first the size slider goes, then the name of the arrangement.
+    enum Room { case full, medium, small }
+    var body: some View { ViewThatFits(in: .horizontal) { header(.full); header(.medium); header(.small) } }
+    private func header(_ room: Room) -> some View {
         PanelHeader(title, detail: "\(model.entries.count)") {
             if let u = model.liveElsewhere {
                 Button { if let d = try? model.context.documents.document(u) { model.context.documents.current = d } } label: { HStack(spacing: DS.Space.s) { Circle().fill(DS.live).frame(width: 7, height: 7); Text(u.deletingPathExtension().lastPathComponent).lineLimit(1) } }
                     .buttonStyle(.ds(.outline)).help("On air now. Click to go there.").frame(maxWidth: 200)
             }
-            ArrangementMenu(model: model)
+            ArrangementMenu(model: model, isShort: room == .small)
             Segments(model.binding(\.style), [.init(.grid, "Grid", symbol: "square.grid.2x2"), .init(.list, "List", symbol: "list.bullet"), .init(.text, "Text only", symbol: "text.alignleft")], iconsOnly: true)
-            SlimSlider("Slide size", value: model.binding(\.size), in: 120...520).frame(width: 84).help("Slide size")
+            if room == .full { SlimSlider("Slide size", value: model.binding(\.size), in: 120...520).frame(width: 84).help("Slide size") }
             Menu {
                 Toggle("Draw slides in the theme of the current look", isOn: model.binding(\.usesTheme))
                 Toggle("Show background pictures", isOn: model.binding(\.showsMedia))
@@ -83,18 +86,19 @@ struct SlideBoard: View {
     @ObservedObject var model: ShowModel
     var body: some View {
         let o = model.options, theme = model.theme
-        ScrollViewReader { proxy in
+        GeometryReader { area in ScrollViewReader { proxy in
             ScrollView {
                 Group {
                     if o.style == .list {
                         LazyVStack(spacing: 2) { ForEach(model.entries) { e in item(e, vertical: true) { SlideRow(entry: e, facts: model.facts[e.cueID.key], state: state(e), theme: theme, options: o, find: model.findMedia).equatable() } } }.padding(DS.Space.m)
                     } else {
                         let width = o.style == .text ? max(o.size, 200) : o.size
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: width, maximum: width * 1.6), spacing: ShowView.gap, alignment: .top)], spacing: DS.Space.l) {
-                            ForEach(model.entries) { e in item(e, vertical: false) { SlideCell(entry: e, facts: model.facts[e.cueID.key], state: state(e), theme: theme, options: o, find: model.findMedia).equatable() } }
+                        let columns = max(1, Int((area.size.width - 2 * DS.Space.xl + ShowView.gap) / (width + ShowView.gap)))
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(maximum: width * 1.6), spacing: ShowView.gap, alignment: .top), count: columns), spacing: DS.Space.l) {
+                            ForEach(model.entries) { e in item(e, vertical: false) { SlideCell(entry: e, facts: model.facts[e.cueID.key], state: state(e), theme: theme, options: o, find: model.findMedia, endsRow: (e.position + 1) % columns == 0).equatable() } }
                         }.padding(DS.Space.xl)
                     }
-                }.frame(maxWidth: .infinity).background { Color.clear.contentShape(.rect).onTapGesture { model.selection = []; model.window?.makeFirstResponder(model.responder) } }
+                }.frame(maxWidth: .infinity).background { Color.clear.contentShape(.rect).onTapGesture { model.selection = []; model.takeKeys() } }
             }
             .onReceive(model.reveal) { id in withAnimation(DS.Motion.base) { proxy.scrollTo(id) } }
             .onAppear { if let id = model.liveID ?? model.selection.first { proxy.scrollTo(id, anchor: .center) } }
@@ -104,7 +108,7 @@ struct SlideBoard: View {
                 guard let last = model.entries.last, !model.dragged.isEmpty else { return false }
                 model.drop(model.dragged, at: .after(last.id), copying: false); model.dragged = []; return true
             }
-        }
+        } }
     }
     private func state(_ e: SlideEntry) -> CellState {
         let mark: ShowModel.Mark? = switch model.mark { case .before(e.id), .after(e.id), .onto(e.id): model.mark; default: nil }

@@ -40,7 +40,7 @@ private struct SourceList: View {
             head("Libraries") { Button("New library…") { library.newLibrary() }; Button("Add folder…") { library.addFolder() } }
             ForEach(library.libraries) { l in
                 row(l.name, l.isExternal ? "externaldrive" : "folder", .library(l.url), count: nil)
-                    .onDrop(of: [.fileURL], isTargeted: aim(l.url.path)) { p in take(p) { urls in library.move(urls.filter { $0.pathExtension.lowercased() == "pro" }, to: l) } }
+                    .onDrop(of: [.fileURL], isTargeted: aim(l.url.path)) { p in take(p) { library.bring($0, to: l) } }
                     .contextMenu {
                         Button("New presentation…") { library.source = .library(l.url); library.newPresentation() }
                         Button("Show in Finder") { library.reveal([l.url]) }
@@ -55,7 +55,7 @@ private struct SourceList: View {
             ForEach(library.folders, id: \.self) { f in
                 let closed = library.closedFolders.contains(f)
                 Button { if closed { library.closedFolders.remove(f) } else { library.closedFolders.insert(f) } } label: {
-                    HStack(spacing: DS.Space.s) { Image(systemName: closed ? "chevron.right" : "chevron.down").font(.system(size: 9, weight: .medium)).frame(width: 14); Text(f).lineLimit(1) }.dsRow()
+                    HStack(spacing: DS.Space.s) { Image(systemName: closed ? "chevron.right" : "chevron.down").font(DS.text(9, .medium)).frame(width: 14); Text(f).lineLimit(1) }.dsRow()
                 }.buttonStyle(.plain)
                     .onDrop(of: [.text], isTargeted: aim("folder " + f)) { p in takeID(p) { library.movePlaylist($0, before: nil, folder: f) } }
                     .contextMenu { Button("New playlist here…") { library.newPlaylist(in: f) }; Button("Rename folder…") { library.renameFolder(f) }; Button("Remove folder, keep playlists") { library.dissolveFolder(f) } }
@@ -69,8 +69,8 @@ private struct SourceList: View {
     private func playlist(_ p: Playlist) -> some View {
         row(p.name, "list.bullet.rectangle", .playlist(p.id), count: p.items.count)
             .onDrag { NSItemProvider(object: p.id.uuidString as NSString) }
-            .onDrop(of: [.fileURL, .text], isTargeted: aim(p.id.uuidString)) { providers in
-                if providers.contains(where: { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }) { return take(providers) { library.insert($0, in: p.id) } }
+            .onDrop(of: [.fileURL, DropTypes.media, .text], isTargeted: aim(p.id.uuidString)) { providers in
+                if providers.contains(where: { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) || $0.hasItemConformingToTypeIdentifier(DragKind.mediaItem) }) { return take(providers) { library.insert($0, in: p.id) } }
                 return takeID(providers) { library.movePlaylist($0, before: p.id, folder: p.folder) }
             }
             .contextMenu {
@@ -91,7 +91,7 @@ private struct SourceList: View {
     }
     private func key(_ s: LibraryModel.Source) -> String { switch s { case .library(let u): u.path; case .playlist(let i): i.uuidString } }
     private func aim(_ k: String) -> Binding<Bool> { Binding { target == k } set: { target = $0 ? k : target == k ? nil : target } }
-    private func take(_ p: [NSItemProvider], _ f: @escaping ([URL]) -> Void) -> Bool { DropTypes.load(p) { u, _, _ in if !u.isEmpty { f(u) } }; return true }
+    private func take(_ p: [NSItemProvider], _ f: @escaping ([URL]) -> Void) -> Bool { DropTypes.load(p) { u, m, _ in let all = library.dropped(u) + m.map { URL(fileURLWithPath: $0.path) }; if !all.isEmpty { f(all) } }; return true }
     private func takeID(_ p: [NSItemProvider], _ f: @escaping (UUID) -> Void) -> Bool {
         guard let first = p.first else { return false }
         _ = first.loadObject(ofClass: String.self) { s, _ in if let id = s.flatMap(UUID.init) { DispatchQueue.main.async { f(id) } } }
@@ -116,12 +116,12 @@ private struct ContentList: View {
                 HStack(spacing: 0) { SectionLabel("\(p.name) · \(p.items.count)").lineLimit(1); PlusMenu("Add to playlist") { AddToPlaylist(library: library, list: p.id, before: nil) } }.padding(.leading, DS.Space.l).padding(.trailing, DS.Space.s).padding(.top, DS.Space.xs)
                 if p.items.isEmpty {
                     EmptyState("text.badge.plus", "Empty plan", hint: "Drag presentations and media here.") { Button("Add presentations") { show.present(.pick(playlist: p.id, before: nil)) }.buttonStyle(.ds(.primary)) }
-                        .contentShape(.rect).onDrop(of: [.fileURL], isTargeted: nil) { pr in DropTypes.load(pr) { u, _, _ in library.insert(u, in: p.id) }; return true }
+                        .contentShape(.rect).onDrop(of: [.fileURL, DropTypes.media], isTargeted: nil) { pr in DropTypes.load(pr) { u, m, _ in library.insert(library.dropped(u) + m.map { URL(fileURLWithPath: $0.path) }, in: p.id) }; return true }
                 } else { PlaylistRows(library: library, show: show, list: p) }
             } else if let l = library.library {
                 HStack(spacing: 0) { SectionLabel("\(l.name) · \(library.presentations.count)").lineLimit(1); IconButton("plus", "New presentation", size: 28) { library.newPresentation() } }.padding(.leading, DS.Space.l).padding(.trailing, DS.Space.s).padding(.top, DS.Space.xs)
                 if library.presentations.isEmpty { EmptyState("music.note.list", "Empty library", hint: "Create a presentation, or put .pro files into this folder.") { Button("New presentation") { library.newPresentation() }.buttonStyle(.ds(.primary)) } }
-                else { PresentationRows(library: library, show: show) }
+                else { PresentationRows(library: library, show: show).onDrop(of: [.fileURL], isTargeted: nil) { p in DropTypes.load(p) { u, _, _ in if let l = library.library { library.bring(u, to: l) } }; return true } }
             } else { EmptyState("folder", "No library", hint: "Create a library first.") { Button("New library") { library.newLibrary() }.buttonStyle(.ds(.primary)) } }
         }
     }
@@ -181,10 +181,10 @@ private struct PlaylistRows: View {
                 Button { if library.pick(i.id.uuidString, in: order, NSEvent.modifierFlags) { library.open(i, in: list.id) } } label: { PlaylistRow(item: i, selected: library.picked.contains(i.id.uuidString), open: library.openPlace?.item == i.id && library.openPlace?.playlist == list.id, shown: library.shownPlace?.item == i.id && (show.context.live.slide != nil || library.isBetweenPresentations), isMissing: isMissing(i)) }.buttonStyle(.plain)
                     .overlay(alignment: .top) { if target == i.id { Capsule().fill(.white).frame(height: 2).offset(y: -2) } }
                     .onDrag { NSItemProvider(object: i.id.uuidString as NSString) }
-                    .onDrop(of: [.fileURL, .text], isTargeted: Binding { target == i.id } set: { target = $0 ? i.id : target == i.id ? nil : target }) { take($0, before: i.id) }
+                    .onDrop(of: [.fileURL, DropTypes.media, .text], isTargeted: Binding { target == i.id } set: { target = $0 ? i.id : target == i.id ? nil : target }) { take($0, before: i.id) }
                     .contextMenu { menu(i) }
             }
-            Color.clear.frame(height: 36).overlay(alignment: .top) { if atEnd { Capsule().fill(.white).frame(height: 2) } }.contentShape(.rect).onDrop(of: [.fileURL, .text], isTargeted: $atEnd) { take($0, before: nil) }
+            Color.clear.frame(height: 36).overlay(alignment: .top) { if atEnd { Capsule().fill(.white).frame(height: 2) } }.contentShape(.rect).onDrop(of: [.fileURL, DropTypes.media, .text], isTargeted: $atEnd) { take($0, before: nil) }
         }.padding(DS.Space.s) }
     }
     private func isMissing(_ i: PlaylistItem) -> Bool {
@@ -192,7 +192,7 @@ private struct PlaylistRows: View {
     }
     private func take(_ p: [NSItemProvider], before: UUID?) -> Bool {
         if p.contains(where: { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) || $0.hasItemConformingToTypeIdentifier(DragKind.mediaItem) }) {
-            DropTypes.load(p) { u, m, _ in library.insert(u + m.map { URL(fileURLWithPath: $0.path) }, in: list.id, before: before, filling: true) }; return true
+            DropTypes.load(p) { u, m, _ in library.insert(library.dropped(u) + m.map { URL(fileURLWithPath: $0.path) }, in: list.id, before: before, filling: true) }; return true
         }
         guard let first = p.first else { return false }
         _ = first.loadObject(ofClass: String.self) { s, _ in

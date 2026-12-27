@@ -207,7 +207,7 @@ import SwiftUI
     func entry(_ id: String) -> SlideEntry? { entries.first { $0.id == id } }
     func select(_ id: String) { selection = [id]; anchor = id; reveal.send(id) }
     func click(_ id: String, _ m: NSEvent.ModifierFlags, count: Int = 1) {
-        window?.makeFirstResponder(responder); typed = ""
+        takeKeys(); typed = ""
         if m.contains(.command) { if selection.contains(id) { selection.remove(id) } else { selection.insert(id) }; anchor = id }
         else if m.contains(.shift), let a = anchor.flatMap(entry), let b = entry(id) {
             selection = Set(entries[min(a.position, b.position)...max(a.position, b.position)].map(\.id))
@@ -220,6 +220,10 @@ import SwiftUI
     func selectGroup(_ e: SlideEntry) { selection = Set(entries.filter { $0.group.occurrence == e.group.occurrence }.map(\.id)); anchor = selection.count == 1 ? selection.first : e.id }
     func selectAll() { selection = Set(entries.map(\.id)) }
     weak var responder: NSView?
+    /// Gives the keyboard back to the slides, for example after a search.
+    func takeKeys() { if let r = responder, let w = r.window, w === window { w.makeFirstResponder(r) } }
+    /// False while text is being typed or another mode is in front.
+    var hasFocus: Bool { context.ui.mode == "show" && !(window?.firstResponder is NSText) }
     /// Slides a menu or command acts on: the selection when it holds the clicked slide, otherwise only that slide.
     func targets(_ id: String? = nil) -> Set<String> {
         let ids: Set<String> = id.map { selection.contains($0) ? selection : [$0] } ?? selection

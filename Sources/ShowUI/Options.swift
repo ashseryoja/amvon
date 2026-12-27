@@ -19,7 +19,7 @@ struct ShowOptions: Codable, Equatable {
     var slideSize = ProSize(1920, 1080)
     var transition = Transition()
     var previewScreen: UUID?
-    var sourcesHeight = 210.0
+    var sourcesHeight = 270.0
 
     init() {}
     init(from d: Decoder) throws {

@@ -8,15 +8,17 @@ import UniformTypeIdentifiers
 /// Chooses the order of groups in use.
 struct ArrangementMenu: View {
     @ObservedObject var model: ShowModel
+    var isShort = false
     var body: some View {
         let all = model.document?.content.arrangements ?? [], current = model.arrangementID
-        DropMenu(all.first { $0.id == current }?.name ?? "Group order", symbol: "arrow.triangle.swap") {
+        let name = all.first { $0.id == current }?.name ?? "Group order"
+        DropMenu(isShort ? "" : name, symbol: "arrow.triangle.swap") {
             choice("Group order", current == nil) { model.useArrangement(nil) }
             ForEach(all) { a in choice(a.name, a.id == current) { model.useArrangement(a.id) } }
             Divider()
             Button("New arrangement…") { model.askForArrangement() }
             Button(model.showsArrangements ? "Close editor" : "Edit arrangement") { model.showsArrangements.toggle() }
-        }.help("Arrangement: the order in which groups are played")
+        }.help("Arrangement: the order in which groups are played").accessibilityLabel("Arrangement: \(name)")
     }
     private func choice(_ t: String, _ on: Bool, _ f: @escaping () -> Void) -> some View { Button(action: f) { if on { Label(t, systemImage: "checkmark") } else { Text(t) } } }
 }
@@ -71,12 +73,12 @@ struct ArrangementEditor: View {
                 }
                 SectionLabel("Add a group")
                 Flow(spacing: DS.Space.s) {
-                    ForEach(p.groups) { g in Button { model.editArrangement("Add to arrangement") { $0.append(g.id) } } label: { HStack(spacing: 5) { Image(systemName: "plus").font(DS.caption).foregroundStyle(DS.ink3); Chip(g.name, color: g.color?.ui) } }.buttonStyle(.plain).help("Add “\(g.name)” at the end") }
+                    ForEach(p.groups) { g in Button { model.editArrangement("Add to arrangement") { $0.append(g.id) } } label: { AddChip(group: g) }.buttonStyle(.plain).help("Add “\(g.name)” at the end") }
                 }
             } else {
-                Text("Slides play in the order of their groups. Make an arrangement to repeat, skip or reorder groups without copying slides.").font(DS.small).foregroundStyle(DS.ink3)
+                Text("Repeat, skip or reorder groups without copying slides.").font(DS.small).foregroundStyle(DS.ink3)
             }
-        }.padding(DS.Space.l)
+        }.padding(.horizontal, DS.Space.xl).padding(.vertical, DS.Space.l)
     }
     private func playing(_ i: Int, _ p: ProPresentation, _ order: [String]) -> Bool {
         guard let now = model.entries.first(where: { $0.id == model.liveID })?.group.occurrence else { return false }
@@ -90,8 +92,16 @@ private struct GroupChip: View {
         HStack(spacing: DS.Space.s) {
             Circle().fill(group?.color?.ui ?? DS.ink4).frame(width: 7, height: 7)
             Text(group?.name ?? "Missing group").font(DS.small).foregroundStyle(group == nil ? DS.ink4 : DS.ink).lineLimit(1)
-            Button(action: remove) { Image(systemName: "xmark").font(.system(size: 8, weight: .semibold)).foregroundStyle(DS.ink3).frame(width: 14, height: 14).contentShape(.rect) }.buttonStyle(.plain).opacity(hovering ? 1 : 0.35).help("Remove").accessibilityLabel("Remove \(group?.name ?? "group")")
+            Button(action: remove) { Image(systemName: "xmark").font(DS.text(8, .semibold)).foregroundStyle(DS.ink3).frame(width: 14, height: 14).contentShape(.rect) }.buttonStyle(.plain).opacity(hovering ? 1 : 0.35).help("Remove").accessibilityLabel("Remove \(group?.name ?? "group")")
         }.padding(.leading, DS.Space.l).padding(.trailing, DS.Space.m).frame(height: 28).background(DS.raised, in: .capsule).overlay { if playing { Capsule().strokeBorder(DS.live, lineWidth: 1.5) } }.contentShape(.capsule).onHover { hovering = $0 }
+    }
+}
+private struct AddChip: View {
+    let group: ProGroup
+    @State private var hovering = false
+    var body: some View {
+        HStack(spacing: DS.Space.s) { Image(systemName: "plus").font(DS.text(9, .semibold)).foregroundStyle(DS.ink3); Circle().fill(group.color?.ui ?? DS.ink4).frame(width: 7, height: 7); Text(group.name).font(DS.small).foregroundStyle(DS.ink2).lineLimit(1) }
+            .padding(.horizontal, DS.Space.l).frame(height: 28).background(hovering ? DS.raised : .clear, in: .capsule).overlay { Capsule().strokeBorder(DS.line) }.contentShape(.capsule).onHover { hovering = $0 }
     }
 }
 private struct ChipDrop: DropDelegate {

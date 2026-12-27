@@ -166,7 +166,7 @@ struct Thumb: View {
         let key = Thumbnails.key(info, theme, backdrop, width), size = theme?.slide.size ?? info.slide?.size ?? ProSize(16, 9)
         ZStack {
             Color.black
-            if info.slide == nil { Image(systemName: info.badges.first?.symbol ?? "rectangle.dashed").font(.system(size: 20, weight: .light)).foregroundStyle(DS.ink3) }
+            if info.slide == nil { Image(systemName: info.badges.first?.symbol ?? "rectangle.dashed").font(DS.text(20, .light)).foregroundStyle(DS.ink3) }
             else if let img = Thumbnails.shared.ready(key) ?? image { Image(decorative: img, scale: 2).resizable().interpolation(.medium) }
         }.aspectRatio(size.width / max(size.height, 1), contentMode: .fit)
             .task(id: key) {

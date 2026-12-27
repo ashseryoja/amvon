@@ -98,12 +98,12 @@ struct AdvanceSheet: View {
     var body: some View {
         Ask(title: "Auto-advance", button: "Apply", action: { model.setAdvance(seconds, all ? nil : ids, loop: loop) }) {
             VStack(alignment: .leading, spacing: DS.Space.m) {
-                Segments($all, [.init(false, ids.count == 1 ? "This slide" : "\(ids.count) slides"), .init(true, "All slides")]).disabled(ids.isEmpty)
-                Field("Next slide after") { HStack(spacing: DS.Space.s) { TextField("", value: $seconds, format: .number.precision(.fractionLength(0...1))).dsField().multilineTextAlignment(.trailing).frame(width: 70); Text("s").foregroundStyle(DS.ink3) } }
+                if !ids.isEmpty { Segments($all, [.init(false, ids.count == 1 ? "This slide" : "\(ids.count) slides"), .init(true, "All slides")]) }
+                Field(all ? "Every slide stays for" : "Next slide after") { HStack(spacing: DS.Space.s) { NumberField("Seconds", value: $seconds, in: 0.1...86400, digits: 1).frame(width: 70); Text("s").foregroundStyle(DS.ink3) } }
                 Toggle("After the last slide, start again", isOn: $loop)
                 Button("Turn off") { model.setAdvance(nil, all ? nil : ids, loop: false); model.sheet = nil }.buttonStyle(.ds(.outline))
             }
-        }.onChange(of: seconds) { seconds = min(max($1, 0.1), 86400) }
+        }
     }
 }
 /// Waits for one key.
@@ -142,14 +142,28 @@ enum SlideSizes {
 }
 struct SizePicker: View {
     @Binding var size: ProSize
+    @State private var isCustom = false
     var body: some View {
+        let own = isCustom || !SlideSizes.all.contains { $0.1 == size }
         HStack(spacing: DS.Space.s) {
-            DropMenu(SlideSizes.all.contains { $0.1 == size } ? SlideSizes.title(size) : "Custom") { ForEach(SlideSizes.all, id: \.0) { s in Button(s.0) { size = s.1 } } }
-            number(\.width, "Width"); Text("×").foregroundStyle(DS.ink3); number(\.height, "Height")
+            DropMenu(own ? "Custom" : SlideSizes.title(size)) { ForEach(SlideSizes.all, id: \.0) { s in Button(s.0) { isCustom = false; size = s.1 } }; Divider(); Button("Custom") { isCustom = true } }
+            if own { NumberField("Width", value: $size.width, in: 16...16384).frame(width: 64); Text("×").foregroundStyle(DS.ink3); NumberField("Height", value: $size.height, in: 16...16384).frame(width: 64) }
         }
     }
-    private func number(_ k: WritableKeyPath<ProSize, Double>, _ name: String) -> some View {
-        TextField(name, value: Binding { size[keyPath: k] } set: { size[keyPath: k] = min(max($0.rounded(), 16), 16384) }, format: .number.grouping(.never)).dsField().frame(width: 64).accessibilityLabel(name)
+}
+/// Takes a number as it is typed, with a point or a comma, so that a button pressed right after sees it.
+struct NumberField: View {
+    let name: String, range: ClosedRange<Double>, digits: Int
+    @Binding var value: Double
+    @State private var text: String
+    @FocusState private var focused: Bool
+    init(_ name: String, value: Binding<Double>, in range: ClosedRange<Double>, digits: Int = 0) { self.name = name; _value = value; self.range = range; self.digits = digits; _text = State(initialValue: Self.show(value.wrappedValue, digits)) }
+    private static func show(_ v: Double, _ digits: Int) -> String { v.formatted(.number.grouping(.never).precision(.fractionLength(0...digits))) }
+    var body: some View {
+        TextField(name, text: $text).dsField().multilineTextAlignment(.trailing).focused($focused).accessibilityLabel(name)
+            .onChange(of: text) { if let v = Double(text.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)), v.isFinite { let scale = pow(10, Double(digits)); value = min(max((v * scale).rounded() / scale, range.lowerBound), range.upperBound) } }
+            .onChange(of: value) { if !focused { text = Self.show(value, digits) } }
+            .onChange(of: focused) { if !focused { text = Self.show(value, digits) } }
     }
 }
 struct NewPresentationSheet: View {
@@ -203,7 +217,8 @@ struct DropMenu<Content: View>: View {
         Menu { content } label: {
             HStack(spacing: DS.Space.s) {
                 if let symbol { Image(systemName: symbol).font(DS.caption) }
-                Text(title).font(DS.small).lineLimit(1); Image(systemName: "chevron.down").font(.system(size: 8, weight: .medium)).foregroundStyle(DS.ink3)
+                if !title.isEmpty { Text(title).font(DS.small).lineLimit(1) }
+                Image(systemName: "chevron.down").font(DS.text(8, .medium)).foregroundStyle(DS.ink3)
             }.foregroundStyle(DS.ink2).padding(.horizontal, DS.Space.l).frame(height: DS.Height.control).background(DS.raised, in: .capsule).contentShape(.capsule)
         }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
     }

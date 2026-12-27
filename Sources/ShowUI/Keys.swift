@@ -44,8 +44,10 @@ final class SlideResponder: NSView, NSMenuItemValidation {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         guard let w = window else { return }
-        model?.window = w; model?.responder = self
-        DispatchQueue.main.async { [weak self] in if let self, self.window === w, w.firstResponder === w { w.makeFirstResponder(self) } }
+        // A new window hands its keys to the first text field it finds. Here they belong to the slides, or Space would type into the search.
+        let isNew = model?.window == nil
+        model?.window = w; model?.responder = self; w.initialFirstResponder = self
+        DispatchQueue.main.async { [weak self] in if let self, self.window === w, isNew || w.firstResponder === w { w.makeFirstResponder(self) } }
     }
     @objc func cut(_ s: Any?) { model.map { $0.cut($0.targets()) } }
     @objc func copy(_ s: Any?) { model.map { $0.copy($0.targets()) } }

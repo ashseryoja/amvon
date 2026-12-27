@@ -105,7 +105,7 @@ import SwiftUI
             let d = try context.documents.document(url)
             isBetweenPresentations = false; openPlace = place
             d.arrangement = place == nil ? nil : arrangement
-            context.documents.current = d
+            context.documents.current = d; show.takeKeys()
             return true
         } catch { show.report(error); return false }
     }
@@ -166,6 +166,17 @@ import SwiftUI
     }
     func duplicate(_ urls: [URL]) { attempt { let made = try urls.map { try files.duplicate($0) }; picked = Set(made.map(\.path)) } }
     func move(_ urls: [URL], to l: Library) { attempt { for u in urls { _ = try files.move(u, to: l) } } }
+    /// What a drop brings: dragging one of several selected presentations takes all of them.
+    func dropped(_ urls: [URL]) -> [URL] {
+        guard library != nil, picked.count > 1, urls.count == 1, let one = presentations.first(where: { $0.standardizedFileURL == urls[0].standardizedFileURL }), picked.contains(one.path) else { return urls }
+        return presentations.filter { picked.contains($0.path) }
+    }
+    /// Presentations dropped on a library. Those of another library move; files from elsewhere are copied, so the originals stay where they are.
+    func bring(_ urls: [URL], to l: Library) {
+        let homes = Set(libraries.map { $0.url.standardizedFileURL.path }), list = urls.filter { $0.pathExtension.lowercased() == "pro" }
+        guard !list.isEmpty else { return }
+        attempt { for u in list { _ = try homes.contains(u.standardizedFileURL.deletingLastPathComponent().path) ? files.move(u, to: l) : files.duplicate(u, to: l) } }
+    }
     func trash(_ urls: [URL]) {
         guard let first = urls.first else { return }
         let one = urls.count == 1, onAir = urls.contains { $0.standardizedFileURL == context.live.slide?.document }

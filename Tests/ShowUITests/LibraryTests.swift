@@ -44,6 +44,14 @@ import Testing
         let l = c.workspace.libraries.first(where: \.isExternal)!; #expect(c.workspace.presentations(in: l).count == 1)
         files.removeExternal(l); #expect(c.workspace.libraries.allSatisfy { !$0.isExternal }); #expect(FileManager.default.fileExists(atPath: folder.appendingPathComponent("Outside.pro").path))
     }
+    @Test func dropsTakeTheWholeSelectionAndLeaveOutsideFilesAlone() throws {
+        let other = try files.createLibrary("Second"), made = try ["A", "B", "C"].map { try files.create($0, in: main, size: ProSize(1920, 1080)).url }; lib.refresh(); lib.source = .library(main.url)
+        lib.picked = Set(lib.presentations.prefix(2).map(\.path)); #expect(lib.dropped([made[1]]).map(\.lastPathComponent) == ["A.pro", "B.pro"]); #expect(lib.dropped([made[2]]) == [made[2]])
+        lib.bring(lib.dropped([made[0]]), to: other); #expect(c.workspace.presentations(in: other).count == 2); #expect(lib.presentations.map(\.lastPathComponent) == ["C.pro"])
+        let outside = FileManager.default.temporaryDirectory.appendingPathComponent("amvon-\(UUID())"); try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+        let f = outside.appendingPathComponent("C.pro"); try song("C", [("V", ["a"])]).encoded().write(to: f); lib.bring([f, URL(fileURLWithPath: "/x.txt")], to: main)
+        #expect(FileManager.default.fileExists(atPath: f.path)); #expect(lib.presentations.map(\.lastPathComponent).sorted() == ["C 2.pro", "C.pro"])
+    }
     @Test func trashAsksFirstAndKeepsTheFile() async throws {
         let d = try open(song("amvon test \(UUID())", [("V", ["a"])]), in: c); d.edit("Unsaved") { $0.name = "Last words" }
         lib.trash([d.url]); #expect(FileManager.default.fileExists(atPath: d.url.path)); #expect(await wait { model.sheet != nil })
