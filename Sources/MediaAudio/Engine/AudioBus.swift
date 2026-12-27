@@ -11,8 +11,13 @@ final class AudioBus: @unchecked Sendable {
     private var ring = [Float](repeating: 0, count: capacity * 2)
     private var origin: Double?
     private var position = 0
+    /// A line of its own for those who listen while it plays. The recorder reads the first one at its own pace.
+    let live: AudioBus?
+    init(hasLive: Bool = true) { live = hasLive ? AudioBus(hasLive: false) : nil }
 
     var isActive: Bool { lock.withLock { origin != nil } }
+    /// Somebody needs the sound, for a recording or at once.
+    var isWanted: Bool { isActive || live?.isActive == true }
     func begin(at host: Double) { lock.withLock { origin = host; position = 0; for i in ring.indices { ring[i] = 0 } } }
     func end() { lock.withLock { origin = nil } }
     func index(at host: Double) -> Int? { lock.withLock { origin.map { Int(((host - $0) * Self.rate).rounded()) } } }
@@ -51,11 +56,13 @@ final class BusSource: @unchecked Sendable {
     private var converter: AVAudioConverter?
     private var next: Int?
     private var lastGain: Float = 0
+    private let live: BusSource?
     private static let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: AudioBus.rate, channels: 2, interleaved: true)!
-    init(_ b: AudioBus) { bus = b }
+    init(_ b: AudioBus) { bus = b; live = b.live.map(BusSource.init) }
 
     /// Call on `bus.queue`.
     func write(_ block: AVAudioPCMBuffer, host: Double, gain: Float) {
+        live?.write(block, host: host, gain: gain)
         guard bus.isActive else { next = nil; return }
         if converter?.inputFormat != block.format {
             converter = AVAudioConverter(from: block.format, to: Self.format); next = nil
@@ -79,7 +86,7 @@ final class BusSource: @unchecked Sendable {
         bus.add(s, at: at, from: next == nil ? gain : lastGain, to: gain)
         lastGain = gain; next = at + s.count / 2
     }
-    func reset() { next = nil; converter?.reset() }
+    func reset() { live?.reset(); next = nil; converter?.reset() }
     private static func stretch(_ s: [Float], by d: Int) -> [Float] {
         let n = s.count / 2, m = n + d
         guard n > 2, m > 1 else { return s }
@@ -131,7 +138,7 @@ final class PlayerTap: @unchecked Sendable {
     }
     private static func of(_ t: MTAudioProcessingTap) -> PlayerTap { Unmanaged<PlayerTap>.fromOpaque(MTAudioProcessingTapGetStorage(t)).takeUnretainedValue() }
     private func receive(_ list: UnsafeMutablePointer<AudioBufferList>, frames: Int, at time: CMTime) {
-        guard bus.isActive, frames > 0, time.isNumeric, let f = lock.withLock({ format }), let copy = AVAudioPCMBuffer(pcmFormat: f, frameCapacity: AVAudioFrameCount(frames)) else { return }
+        guard bus.isWanted, frames > 0, time.isNumeric, let f = lock.withLock({ format }), let copy = AVAudioPCMBuffer(pcmFormat: f, frameCapacity: AVAudioFrameCount(frames)) else { return }
         copy.frameLength = AVAudioFrameCount(frames)
         for (a, b) in zip(UnsafeMutableAudioBufferListPointer(list), UnsafeMutableAudioBufferListPointer(copy.mutableAudioBufferList)) {
             guard let from = a.mData, let to = b.mData else { return }

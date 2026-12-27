@@ -18,7 +18,7 @@ import ProFormat
     func activate(_ context: AppContext, silent: Bool, cacheFolder: URL? = nil) {
         let e = MediaEngine(context, silent: silent, cacheFolder: cacheFolder), ui = context.ui, media = media, audio = audio
         engine = e
-        context.mediaSurfaces = e; context.playback = e
+        context.mediaSurfaces = e; context.playback = e; context.sound = e.liveSound
         ui.add(.bottom, id: "media", title: "Media", symbol: "photo.on.rectangle", order: 10) { MediaBin(e, media) }
         ui.add(.transport, id: "transport", title: "Playback", symbol: "play", order: 10) { TransportPanel(e) }
         ui.add(.tool, id: "audio", title: "Audio", symbol: "music.note", order: 10) { AudioBin(e, audio) }

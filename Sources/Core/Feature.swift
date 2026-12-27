@@ -11,6 +11,12 @@ import ProFormat
 }
 public extension MediaSurfaceProvider { func isInFront(input id: UUID) -> Bool { false } }
 
+/// Everything Amvon plays, handed on while it plays. Implemented by MediaAudio for outputs that carry sound.
+public protocol SoundSource: AnyObject, Sendable {
+    /// `receive` gets interleaved stereo at 48 kHz on a thread of the source, for as long as somebody keeps the returned object.
+    func listen(_ receive: @escaping @Sendable ([Float]) -> Void) -> AnyObject
+}
+
 /// Shared services handed to every module.
 @MainActor public final class AppContext: ObservableObject {
     public let workspace: Workspace
@@ -20,6 +26,7 @@ public extension MediaSurfaceProvider { func isInFront(input id: UUID) -> Bool {
     public let ui = UIRegistry()
     public weak var mediaSurfaces: MediaSurfaceProvider?
     public weak var playback: PlaybackController?
+    public weak var sound: SoundSource?
     /// Opens the full slide editor on a slide kept outside presentations, such as a prop or a mask. `save` runs after every change. Set by EditorUI.
     public var editSlide: ((_ title: String, _ slide: ProSlide, _ save: @escaping (ProSlide) -> Void) -> Void)?
     /// Opens the small window in which the words of one slide are fixed, over the place where that slide lies on this Mac's screen. It keeps to `room`, the slides, so that nothing beside them is covered. Set by EditorUI.

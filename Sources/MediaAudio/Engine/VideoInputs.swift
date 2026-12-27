@@ -120,7 +120,7 @@ final class InputReceiver: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     func setGain(_ g: Double) { lock.withLock { gain = Float(g) } }
     func captureOutput(_ o: AVCaptureOutput, didOutput s: CMSampleBuffer, from c: AVCaptureConnection) {
         if let b = CMSampleBufferGetImageBuffer(s) { onFrame(b); return }
-        guard bus.isActive, let f = s.formatDescription.map(AVAudioFormat.init(cmAudioFormatDescription:)), let b = AVAudioPCMBuffer(pcmFormat: f, frameCapacity: AVAudioFrameCount(s.numSamples)) else { return }
+        guard bus.isWanted, let f = s.formatDescription.map(AVAudioFormat.init(cmAudioFormatDescription:)), let b = AVAudioPCMBuffer(pcmFormat: f, frameCapacity: AVAudioFrameCount(s.numSamples)) else { return }
         b.frameLength = AVAudioFrameCount(s.numSamples)
         guard CMSampleBufferCopyPCMDataIntoAudioBufferList(s, at: 0, frameCount: Int32(s.numSamples), into: b.mutableAudioBufferList) == noErr else { return }
         let time = clock.map { CMSyncConvertTime(s.presentationTimeStamp, from: $0, to: CMClockGetHostTimeClock()) } ?? s.presentationTimeStamp

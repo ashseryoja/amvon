@@ -38,6 +38,8 @@ struct Notice: Identifiable, Equatable {
     let web = TransportLane(.videoInput)
     private(set) lazy var browser = Browser(self)
     let outputs = AudioDevices(), devices = CaptureDevices(), bus = AudioBus()
+    /// For NDI signals that carry sound.
+    private(set) lazy var liveSound = LiveSound(bus.live ?? bus)
     @Published var notice: Notice?
     /// Tracks chosen to play right after the current one.
     @Published var upNext: [UUID] = []
