@@ -35,6 +35,8 @@ import ProFormat
         ui.addMenu("Media", "Play or pause audio", key: "p", modifiers: a) { [weak e] in e?.perform(.toggle, on: .audio) }
         ui.addMenu("Media", "Previous track", key: left, modifiers: a) { [weak e] in e?.step(-1, on: .audio) }
         ui.addMenu("Media", "Next track", key: right, modifiers: a) { [weak e] in e?.step(1, on: .audio) }
+        ui.addMenu("Media", "Last 30 seconds of audio", key: "e", modifiers: a) { [weak e] in e?.jumpToLast(30, on: .audio) }
+        ui.addMenu("Media", "Next marker in audio", key: "m", modifiers: a) { [weak e] in e?.jumpToNextMarker(on: .audio) }
         ui.addMenu("Media", "Edit selected media…", key: "i", modifiers: v) { [weak e] in if let id = media.anchor ?? audio.anchor { e?.inspect(id) } else { ui.openWindow("media-inspector") } }
         ui.addMenu("Media", "Find missing files…", modifiers: []) { [weak e] in e?.locateAll() }
         ui.addMenu("Media", "Start or stop recording", key: "r", modifiers: v) { [weak e] in e.map { _ = $0.context.commands.run(.record($0.recorder.phase != .recording)) } }

@@ -63,7 +63,7 @@ private struct ItemInspector: View {
     // MARK: Preview
     private var screen: some View {
         ZStack {
-            Color.black
+            DS.bg
             if let f = preview.feed { SurfaceView(feed: f) }
             if let e = preview.problem { Text(e).font(DS.small).foregroundStyle(DS.ink3).multilineTextAlignment(.center).padding() }
             if item.kind == .input, preview.feed == nil, preview.problem == nil { Button("Show picture") { preview.openInput() }.buttonStyle(.ds(.outline)).help("Turns this input on for the preview only") }
@@ -86,7 +86,7 @@ private struct ItemInspector: View {
     }
     private var markers: some View {
         VStack(alignment: .leading, spacing: DS.Space.s) {
-            HStack { SectionLabel("Markers"); IconButton("plus", "Add a marker at \(TimeField.format(preview.position))", size: 26) { let t = preview.position; set { i in var s = i.settings; s.markers.append(MediaMarker(time: t)); s.markers.sort { $0.time < $1.time }; i.settings = s } } }
+            HStack { SectionLabel("Markers"); IconButton("plus", "Add a marker at \(TimeField.format(preview.position))", size: 28) { let t = preview.position; set { i in var s = i.settings; s.markers.append(MediaMarker(time: t)); s.markers.sort { $0.time < $1.time }; i.settings = s } } }
             if item.settings.markers.isEmpty { Text("A marker names a moment and can run a command when it is reached.").font(DS.small).foregroundStyle(DS.ink4) }
             ScrollView {
                 LazyVStack(spacing: DS.Space.s) {
@@ -95,7 +95,7 @@ private struct ItemInspector: View {
                             TimeField(title: "Marker time", value: marker(m, \.time))
                             TextField("Name", text: marker(m, \.name)).dsField().frame(minWidth: 80)
                             CommandChoice(context: engine.context, command: marker(m, \.command))
-                            IconButton("trash", "Delete marker", size: 26) { set { i in var s = i.settings; s.markers.removeAll { $0.id == m.id }; if s.markers.isEmpty { i.markers = [] }; i.settings = s } }
+                            IconButton("trash", "Delete marker", size: 28) { set { i in var s = i.settings; s.markers.removeAll { $0.id == m.id }; if s.markers.isEmpty { i.markers = [] }; i.settings = s } }
                         }
                     }
                 }
@@ -156,10 +156,10 @@ private struct ItemInspector: View {
                     if !settings.presets.isEmpty { Divider(); ForEach(settings.presets) { p in Button(p.name) { set { $0.settings.effects = p.effects } } } }
                     Divider(); Button("Save as preset…") { savingPreset = true }.disabled(e.isNeutral)
                     if !settings.presets.isEmpty { Menu("Delete preset") { ForEach(settings.presets) { p in Button(p.name) { confirmPreset = p } } } }
-                } label: { HStack(spacing: 5) { Text((settings.presets + EffectPreset.builtIn).first { $0.effects == e }?.name ?? "Presets"); Image(systemName: "chevron.down").font(.system(size: 8, weight: .medium)).foregroundStyle(DS.ink3) }.font(DS.small).foregroundStyle(DS.ink).padding(.horizontal, 10).frame(height: 26).background(DS.raised, in: .capsule).contentShape(.capsule) }
+                } label: { HStack(spacing: 5) { Text((settings.presets + EffectPreset.builtIn).first { $0.effects == e }?.name ?? "Presets"); Image(systemName: "chevron.down").font(DS.caption).imageScale(.small).foregroundStyle(DS.ink3) }.font(DS.small).foregroundStyle(DS.ink).padding(.horizontal, 10).frame(height: 28).background(DS.raised, in: .capsule).contentShape(.capsule) }
                     .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().accessibilityLabel("Colour presets")
                     .popover(isPresented: $savingPreset) { NamePrompt(title: "Preset name", name: "") { n in settings.presets.removeAll { $0.name == n }; settings.presets.append(EffectPreset(name: n, effects: e)) } }
-                IconButton("arrow.counterclockwise", "Reset colour", size: 26) { set { $0.settings.effects = MediaEffects() } }.disabled(e.isNeutral)
+                IconButton("arrow.counterclockwise", "Reset colour", size: 28) { set { $0.settings.effects = MediaEffects() } }.disabled(e.isNeutral)
             }
             ValueSlider(title: "Brightness", value: bind(\.settings.effects.brightness), range: -1...1, neutral: 0, scale: 100)
             ValueSlider(title: "Contrast", value: bind(\.settings.effects.contrast), range: 0...2, neutral: 1, suffix: " %", scale: 100)
@@ -232,7 +232,7 @@ struct CommandChoice: View {
             list("Play", w.media.items.flatMap(\.items).map { i in (i.name, i.kind == .input ? .videoInput(i.id) : i.kind == .audio ? .audio(Self.bare(i)) : .media(Self.bare(i))) })
             Divider(); Button("Start recording") { command = .record(true) }; Button("Stop recording") { command = .record(false) }
         } label: {
-            HStack(spacing: 5) { Text(title).lineLimit(1); Image(systemName: "chevron.down").font(.system(size: 8, weight: .medium)).foregroundStyle(DS.ink3) }.font(DS.small).foregroundStyle(command == nil ? DS.ink3 : DS.ink).padding(.horizontal, 10).frame(height: 26).background(DS.raised, in: .capsule).contentShape(.capsule)
+            HStack(spacing: 5) { Text(title).lineLimit(1); Image(systemName: "chevron.down").font(DS.caption).imageScale(.small).foregroundStyle(DS.ink3) }.font(DS.small).foregroundStyle(command == nil ? DS.ink3 : DS.ink).padding(.horizontal, 10).frame(height: 28).background(DS.raised, in: .capsule).contentShape(.capsule)
         }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).frame(maxWidth: 170).fixedSize(horizontal: true, vertical: false).accessibilityLabel("Command").accessibilityValue(title)
     }
     @ViewBuilder private func list(_ t: String, _ all: [(String, Command)]) -> some View { if !all.isEmpty { Menu(t) { ForEach(all.indices, id: \.self) { i in Button(all[i].0) { command = all[i].1 } } } } }

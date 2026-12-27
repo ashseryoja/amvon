@@ -31,8 +31,8 @@ struct Choice<Value: Hashable>: View {
         Menu {
             ForEach(items.indices, id: \.self) { i in Button { value = items[i].0 } label: { if items[i].0 == value { Label(items[i].1, systemImage: "checkmark") } else { Text(items[i].1) } } }
         } label: {
-            HStack(spacing: 5) { Text(items.first { $0.0 == value }?.1 ?? "Choose").lineLimit(1); Image(systemName: "chevron.down").font(.system(size: 8, weight: .medium)).foregroundStyle(DS.ink3) }
-                .font(DS.small).foregroundStyle(DS.ink).padding(.horizontal, 10).frame(minHeight: 26).background(DS.raised, in: .capsule).contentShape(.capsule)
+            HStack(spacing: 5) { Text(items.first { $0.0 == value }?.1 ?? "Choose").lineLimit(1); Image(systemName: "chevron.down").font(DS.caption).imageScale(.small).foregroundStyle(DS.ink3) }
+                .font(DS.small).foregroundStyle(DS.ink).padding(.horizontal, 10).frame(minHeight: 28).background(DS.raised, in: .capsule).contentShape(.capsule)
         }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help(label).accessibilityLabel(label).accessibilityValue(items.first { $0.0 == value }?.1 ?? "")
     }
 }
@@ -56,7 +56,7 @@ struct NumberField: View {
     private var shown: String { value.formatted(.number.precision(.fractionLength(0...digits)).grouping(.never)) + suffix }
     var body: some View {
         TextField("", text: $text).textFieldStyle(.plain).font(DS.small.monospacedDigit()).foregroundStyle(DS.ink).multilineTextAlignment(.trailing).focused($focused)
-            .padding(.horizontal, 7).frame(width: width, height: 24).background(DS.well, in: .rect(cornerRadius: 6)).overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(focused ? DS.line3 : DS.line).allowsHitTesting(false) }
+            .padding(.horizontal, 7).frame(width: width, height: 28).background(DS.well, in: .rect(cornerRadius: DS.Radius.s, style: .continuous)).overlay { RoundedRectangle(cornerRadius: DS.Radius.s, style: .continuous).strokeBorder(focused ? DS.line3 : DS.line).allowsHitTesting(false) }
             .onAppear { text = shown }.onChange(of: value) { if !focused { text = shown } }.onSubmit(commit).onChange(of: focused) { if !focused { commit() } }.accessibilityLabel(title)
     }
     private func commit() {
@@ -78,7 +78,7 @@ struct TimeField: View {
     }
     var body: some View {
         TextField("", text: $text).textFieldStyle(.plain).font(DS.small.monospacedDigit()).foregroundStyle(DS.ink).multilineTextAlignment(.center).focused($focused)
-            .frame(width: 74, height: 24).background(DS.well, in: .rect(cornerRadius: 6)).overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(focused ? DS.line3 : DS.line).allowsHitTesting(false) }
+            .frame(width: 74, height: 28).background(DS.well, in: .rect(cornerRadius: DS.Radius.s, style: .continuous)).overlay { RoundedRectangle(cornerRadius: DS.Radius.s, style: .continuous).strokeBorder(focused ? DS.line3 : DS.line).allowsHitTesting(false) }
             .onAppear { text = Self.format(value) }.onChange(of: value) { if !focused { text = Self.format(value) } }
             .onSubmit(commit).onChange(of: focused) { if !focused { commit() } }.accessibilityLabel(title).help(title)
     }
@@ -97,9 +97,9 @@ struct Scrubber: View {
             ZStack(alignment: .leading) {
                 Capsule().fill(DS.raised).frame(height: 4)
                 Capsule().fill(DS.line2).frame(width: max(0, right - left), height: 4).offset(x: left)
-                Capsule().fill(live ? DS.live : .white).frame(width: max(0, at(p) - left), height: 4).offset(x: left)
+                Capsule().fill(live ? DS.live : DS.ink).frame(width: max(0, at(p) - left), height: 4).offset(x: left)
                 ForEach(markers) { m in Capsule().fill(DS.warn).frame(width: 2, height: 11).offset(x: at(m.time) - 1).help(m.name.isEmpty ? clockText(m.time) : m.name) }
-                Circle().fill(.white).frame(width: 10, height: 10).offset(x: at(p) - 5)
+                Circle().fill(DS.ink).frame(width: 10, height: 10).offset(x: at(p) - 5)
             }.frame(maxHeight: .infinity).contentShape(.rect)
                 .gesture(DragGesture(minimumDistance: 0).onChanged { let t = min(d, max(0, ($0.location.x - 5) / w * d)); dragging = t; seek(t) }.onEnded { _ in DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { dragging = nil } })
         }.frame(height: height).accessibilityElement().accessibilityLabel(label).accessibilityValue(clockText(position)).accessibilityAdjustableAction { seek(position + ($0 == .increment ? 5 : -5)) }
@@ -112,10 +112,10 @@ struct Thumbnail: View {
     @State private var image: CGImage?
     var body: some View {
         ZStack {
-            Color.black
+            DS.bg
             if let image {
                 Image(decorative: image, scale: 1).resizable().aspectRatio(contentMode: item.scaling == .fill ? .fill : .fit).scaleEffect(x: item.settings.flipHorizontal ? -1 : 1, y: item.settings.flipVertical ? -1 : 1)
-            } else { Image(systemName: item.kind == .audio ? "waveform" : item.kind == .input ? "video" : item.kind == .image ? "photo" : "film").font(.system(size: 18, weight: .light)).foregroundStyle(DS.ink4) }
+            } else { Image(systemName: item.kind == .audio ? "waveform" : item.kind == .input ? "video" : item.kind == .image ? "photo" : "film").font(DS.display(18)).foregroundStyle(DS.ink4) }
         }.clipped().task(id: Key(path: item.path, time: item.inPoint, state: catalog.info[item.path])) { image = await catalog.thumbnail(item) }
     }
     private struct Key: Equatable { let path: String, time: Double, state: MediaCatalog.Info? }
@@ -144,7 +144,7 @@ struct NoticeBar: View {
                 Text(n.text).font(DS.small).foregroundStyle(DS.ink2).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                 Spacer(minLength: 0)
                 if let b = n.button { Button(b) { n.action?(); engine.notice = nil }.buttonStyle(.plain).font(DS.small).foregroundStyle(DS.ink).underline() }
-                IconButton("xmark", "Dismiss", size: 20) { engine.notice = nil }
+                IconButton("xmark", "Dismiss", size: 28) { engine.notice = nil }
             }.padding(.horizontal, DS.Space.l).padding(.vertical, DS.Space.m)
         }
     }

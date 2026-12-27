@@ -40,7 +40,7 @@ struct AudioBin: View {
                 Button("New playlist") { model.playlist = engine.library.addPlaylist("Playlist", audio: true); renaming = true }
                 if current != nil { Button("Rename…") { renaming = true }; Button("Delete…", role: .destructive) { removing = true } }
             } label: {
-                HStack(spacing: DS.Space.s) { Text(current?.name ?? "Audio").font(DS.display(13)).tracking(-0.2).lineLimit(1); Image(systemName: "chevron.down").font(.system(size: 9, weight: .medium)).foregroundStyle(DS.ink3) }.foregroundStyle(DS.ink).contentShape(.rect)
+                HStack(spacing: DS.Space.s) { Text(current?.name ?? "Audio").font(DS.display(13)).tracking(-0.2).lineLimit(1); Image(systemName: "chevron.down").font(DS.caption).imageScale(.small).foregroundStyle(DS.ink3) }.foregroundStyle(DS.ink).contentShape(.rect)
             }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize(horizontal: false, vertical: true).accessibilityLabel("Audio playlist")
                 .popover(isPresented: $renaming) { NamePrompt(title: "Playlist name", name: current?.name ?? "") { n in if let c = current { engine.library.change(playlist: c.id) { $0.name = n } } } }
             Spacer(minLength: DS.Space.m)
@@ -82,17 +82,17 @@ struct AudioBin: View {
         let on = lane.item?.id == i.id, info = catalog.info[i.path]
         return HStack(spacing: DS.Space.m) {
             Group {
-                if on { Image(systemName: lane.isPlaying ? "speaker.wave.2.fill" : "pause.fill").font(.system(size: 10)).foregroundStyle(DS.ink) }
+                if on { Image(systemName: lane.isPlaying ? "speaker.wave.2.fill" : "pause.fill").font(DS.caption).foregroundStyle(DS.ink) }
                 else if let q = engine.upNext.firstIndex(of: i.id) { Text("+\(q + 1)").font(DS.caption).foregroundStyle(DS.ink).help("Plays after the current track") }
                 else { Text("\(n)").font(DS.caption.monospacedDigit()).foregroundStyle(DS.ink4) }
             }.frame(width: 20)
             Text(i.name).lineLimit(1).truncationMode(.middle).foregroundStyle(on ? DS.ink : DS.ink2)
             Spacer(minLength: 0)
-            if let p = info?.problem { Image(systemName: "exclamationmark.triangle").font(.system(size: 11)).foregroundStyle(DS.bad).help(p == .missing ? "The file is missing" : "The file cannot be played") }
-            if i.playback != .next { Image(systemName: i.playback == .loop ? "repeat.1" : i.playback.symbol).font(.system(size: 10)).foregroundStyle(DS.ink4).help(i.playback.title) }
+            if let p = info?.problem { Image(systemName: "exclamationmark.triangle").font(DS.caption).foregroundStyle(DS.bad).help(p == .missing ? "The file is missing" : "The file cannot be played") }
+            if i.playback != .next { Image(systemName: i.playback == .loop ? "repeat.1" : i.playback.symbol).font(DS.caption).foregroundStyle(DS.ink4).help(i.playback.title) }
             Text(clockText(info?.duration.map { i.playingTime(of: $0) })).font(DS.small.monospacedDigit()).foregroundStyle(DS.ink3)
         }.dsRow(selected: model.selection.contains(i.id) || on)
-            .overlay(alignment: .top) { if target == i.id { Capsule().fill(.white).frame(height: 2) } }
+            .overlay(alignment: .top) { if target == i.id { Capsule().fill(DS.ink).frame(height: 2) } }
             .onTapGesture { focused = true; if model.click(i, in: list, NSEvent.modifierFlags) { engine.play(i) } }
             .contextMenu { ItemMenu(engine: engine, item: i, ids: model.targets(i), playlists: lists) { remove(model.targets(i)) } }
             .onDrag { MediaDrag.provider(i, moving: model.selection, file: catalog.url(i)) }
@@ -102,7 +102,7 @@ struct AudioBin: View {
     private var footer: some View {
         VStack(spacing: DS.Space.s) {
             HStack(spacing: DS.Space.m) {
-                Image(systemName: settings.value.masterVolume == 0 ? "speaker.slash" : "speaker.wave.2").font(.system(size: 12)).foregroundStyle(DS.ink3).frame(width: 18)
+                Image(systemName: settings.value.masterVolume == 0 ? "speaker.slash" : "speaker.wave.2").font(DS.body).foregroundStyle(DS.ink3).frame(width: 18)
                 SlimSlider("Master volume", value: $settings.value.masterVolume).help("Master volume for media and audio")
                 Text("\(Int((settings.value.masterVolume * 100).rounded())) %").font(DS.caption.monospacedDigit()).foregroundStyle(DS.ink3).frame(width: 40, alignment: .trailing)
             }

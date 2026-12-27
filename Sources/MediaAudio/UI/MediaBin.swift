@@ -63,10 +63,7 @@ struct MediaBin: View {
     // MARK: Playlists
     private var column: some View {
         VStack(spacing: 0) {
-            HStack(spacing: DS.Space.s) {
-                Text("Media").font(DS.display(13)).tracking(-0.2).accessibilityAddTraits(.isHeader); Spacer(minLength: 0)
-                IconButton("plus", "New playlist") { let id = engine.library.addPlaylist("Playlist", audio: false, folder: current?.folder); model.playlist = id; renaming = id }
-            }.padding(.leading, DS.Space.xl).padding(.trailing, DS.Space.m).frame(height: 44)
+            PanelHeader("Media") { IconButton("plus", "New playlist") { let id = engine.library.addPlaylist("Playlist", audio: false, folder: current?.folder); model.playlist = id; renaming = id } }
             ScrollView {
                 LazyVStack(spacing: 1) {
                     row(nil, "All media", "square.grid.2x2")
@@ -80,7 +77,7 @@ struct MediaBin: View {
         }
     }
     private func row(_ id: UUID?, _ title: String, _ symbol: String) -> some View {
-        HStack(spacing: DS.Space.m) { Image(systemName: symbol).font(.system(size: 12)).frame(width: 18); Text(title).lineLimit(1) }.dsRow(selected: model.playlist == id).onTapGesture { model.playlist = id; model.selection = [] }.accessibilityAddTraits(.isButton)
+        HStack(spacing: DS.Space.m) { Image(systemName: symbol).font(DS.body).frame(width: 18); Text(title).lineLimit(1) }.dsRow(selected: model.playlist == id).onTapGesture { model.playlist = id; model.selection = [] }.accessibilityAddTraits(.isButton)
     }
     private func playlistRow(_ p: MediaPlaylist) -> some View {
         HStack { Text(p.name).lineLimit(1); Spacer(minLength: 0); Text("\(p.items.count)").font(DS.caption).foregroundStyle(DS.ink4) }
@@ -109,10 +106,10 @@ struct MediaBin: View {
             if lost > 0, !showsInputs { Button { engine.locateAll() } label: { Label("\(lost) missing", systemImage: "questionmark.folder").font(DS.small).foregroundStyle(DS.bad) }.buttonStyle(.plain).help("Search a folder for missing files") }
             Spacer(minLength: DS.Space.m)
             HStack(spacing: DS.Space.s) {
-                Image(systemName: "magnifyingglass").font(.system(size: 11)).foregroundStyle(DS.ink3)
+                Image(systemName: "magnifyingglass").font(DS.caption).foregroundStyle(DS.ink3)
                 TextField("Search", text: $model.search).textFieldStyle(.plain).font(DS.small)
                 if !model.search.isEmpty { Button { model.search = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(DS.ink3) }.buttonStyle(.plain).help("Clear search").accessibilityLabel("Clear search") }
-            }.padding(.horizontal, 9).frame(minWidth: 70, idealWidth: 150, maxWidth: 170).frame(height: 26).background(DS.well, in: .capsule).overlay { Capsule().strokeBorder(DS.line) }
+            }.padding(.horizontal, 9).frame(minWidth: 70, idealWidth: 150, maxWidth: 170).frame(height: 28).background(DS.well, in: .capsule).overlay { Capsule().strokeBorder(DS.line) }
             Choice("Transition between media", $live.mediaTransition.kind, Core.Transition.Kind.allCases.map { ($0, $0.title) })
             if live.mediaTransition.kind != .cut { NumberField("Transition length in seconds", value: Binding { live.mediaTransition.duration } set: { live.mediaTransition.duration = min(30, max(0, $0)) }, digits: 1, suffix: " s", width: 48) }
             if !settings.value.showsList { SlimSlider("Thumbnail size", value: $settings.value.thumbnailWidth, in: 84...260).frame(width: 64).help("Thumbnail size") }
@@ -158,7 +155,7 @@ struct MediaBin: View {
         engine.post("Removed \(ids.count) \(ids.count == 1 ? "item" : "items") from the bin. The files stay on disk.", error: false, button: "Undo") { [store] in store.items = before }
     }
     private func cell<V: View>(_ i: MediaItem, _ list: [MediaItem], @ViewBuilder _ v: () -> V) -> some View {
-        v().overlay(alignment: .leading) { if target == i.id { Capsule().fill(.white).frame(width: 2).offset(x: -5) } }
+        v().overlay(alignment: .leading) { if target == i.id { Capsule().fill(DS.ink).frame(width: 2).offset(x: -5) } }
             .contentShape(.rect).onTapGesture { focused = true; if model.click(i, in: list, NSEvent.modifierFlags) { engine.play(i) } }
             .contextMenu { ItemMenu(engine: engine, item: i, ids: model.targets(i), playlists: i.kind == .input ? [] : lists) { remove(model.targets(i)) } }
             .onDrag { MediaDrag.provider(i, moving: model.selection, file: catalog.url(i)) }
@@ -173,7 +170,7 @@ struct FolderRows<Content: View>: View {
     let name: String; @ViewBuilder let content: () -> Content
     @State private var open = true
     var body: some View {
-        Button { withAnimation(DS.Motion.base) { open.toggle() } } label: { HStack(spacing: DS.Space.s) { Image(systemName: "chevron.right").font(.system(size: 8, weight: .medium)).rotationEffect(.degrees(open ? 90 : 0)); Text(name).font(DS.caption).lineLimit(1); Spacer(minLength: 0) }.foregroundStyle(DS.ink3).padding(.horizontal, DS.Space.m).frame(height: 26).contentShape(.rect) }
+        Button { withAnimation(DS.Motion.base) { open.toggle() } } label: { HStack(spacing: DS.Space.s) { Image(systemName: "chevron.right").font(DS.caption).imageScale(.small).rotationEffect(.degrees(open ? 90 : 0)); Text(name).font(DS.caption).lineLimit(1); Spacer(minLength: 0) }.foregroundStyle(DS.ink3).padding(.horizontal, DS.Space.m).frame(height: 28).contentShape(.rect) }
             .buttonStyle(.plain).accessibilityLabel("Folder \(name)").accessibilityValue(open ? "Open" : "Closed")
         if open { content() }
     }
@@ -181,7 +178,7 @@ struct FolderRows<Content: View>: View {
 
 struct Badge: View {
     let symbol: String, label: String; var color = DS.ink
-    var body: some View { Image(systemName: symbol).font(.system(size: 9, weight: .medium)).foregroundStyle(color).frame(width: 18, height: 18).background(.black.opacity(0.6), in: .circle).help(label).accessibilityLabel(label) }
+    var body: some View { Image(systemName: symbol).font(DS.caption).imageScale(.small).foregroundStyle(color).frame(width: 18, height: 18).background(DS.bg.opacity(0.6), in: .circle).help(label).accessibilityLabel(label) }
 }
 struct MediaCard: View {
     let item: MediaItem; let engine: MediaEngine; @ObservedObject var catalog: MediaCatalog; let live: Bool, selected: Bool
@@ -202,7 +199,7 @@ struct MediaCard: View {
                     HStack(spacing: 3) {
                         if item.kind == .video || item.playback == .next { Badge(symbol: item.playback.symbol, label: item.playback.title) }
                         Spacer(minLength: 0)
-                        if let d = info?.duration { Text(clockText(item.playingTime(of: d))).font(DS.caption.monospacedDigit()).padding(.horizontal, 6).frame(height: 18).background(.black.opacity(0.6), in: .capsule) }
+                        if let d = info?.duration { Text(clockText(item.playingTime(of: d))).font(DS.caption.monospacedDigit()).padding(.horizontal, 6).frame(height: 18).background(DS.bg.opacity(0.6), in: .capsule) }
                     }
                 }.padding(5)
             }.aspectRatio(16 / 9, contentMode: .fit).opacity(info?.problem == nil ? 1 : 0.6).dsCard(selected: selected, live: live)
@@ -215,14 +212,14 @@ struct MediaRow: View {
     var body: some View {
         let info = catalog.info[item.path]
         HStack(spacing: DS.Space.l) {
-            Thumbnail(item: item, catalog: catalog).frame(width: 44, height: 25).clipShape(.rect(cornerRadius: 4))
+            Thumbnail(item: item, catalog: catalog).frame(width: 44, height: 25).clipShape(.rect(cornerRadius: DS.Radius.s / 2))
             Text(item.name).lineLimit(1).truncationMode(.middle)
             if let p = info?.problem { Text(p == .missing ? "Missing" : "Cannot be played").font(DS.caption).foregroundStyle(DS.bad) }
             Spacer(minLength: 0)
             if live { Chip("On screen", color: DS.live) }
             if item.isForeground { Text("Foreground").font(DS.caption).foregroundStyle(DS.ink3) }
             Text(verbatim: info?.size.map { "\(Int($0.width)) × \(Int($0.height))" } ?? "").font(DS.caption.monospacedDigit()).foregroundStyle(DS.ink4).frame(width: 84, alignment: .trailing)
-            Image(systemName: item.playback.symbol).font(.system(size: 10)).foregroundStyle(DS.ink4).help(item.playback.title).opacity(item.kind == .video ? 1 : 0)
+            Image(systemName: item.playback.symbol).font(DS.caption).foregroundStyle(DS.ink4).help(item.playback.title).opacity(item.kind == .video ? 1 : 0)
             Text(info?.duration.map { clockText(item.playingTime(of: $0)) } ?? "").font(DS.small.monospacedDigit()).foregroundStyle(DS.ink3).frame(width: 52, alignment: .trailing)
         }.dsRow(selected: selected)
     }
@@ -265,7 +262,7 @@ struct InputMenu: View {
             if !known.contains(InputSession.patternID) { Divider(); Button("Test pattern") { engine.library.addInput("Test pattern", device: InputSession.patternID) } }
         } label: {
             if wide { Text("Add input").font(DS.strong).padding(.horizontal, 14).frame(height: DS.Height.control).overlay { Capsule().strokeBorder(DS.line2) }.contentShape(.capsule) }
-            else { Image(systemName: "plus").font(.system(size: 13.5)).foregroundStyle(DS.ink2).frame(width: 30, height: 30).contentShape(.circle) }
+            else { Image(systemName: "plus").font(DS.body).foregroundStyle(DS.ink2).frame(width: 30, height: 30).contentShape(.circle) }
         }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help("Add input").accessibilityLabel("Add input").onAppear { devices.reload() }
     }
 }
