@@ -33,6 +33,7 @@ signals:
     void screenChanged();
 protected:
     void geometryChange(const QRectF &now, const QRectF &before) override;
+    void itemChange(ItemChange change, const ItemChangeData &value) override;
 private:
     struct Private;
     std::unique_ptr<Private> d;
