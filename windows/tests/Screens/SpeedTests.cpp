@@ -1,7 +1,11 @@
 #include "../Render/Bench.h"
 #include "Screens/NDI/SignalOutput.h"
+#include "Screens/Outputs/OutputWindow.h"
+#include "Screens/Outputs/SystemDisplays.h"
 #include <QEventLoop>
 #include <QElapsedTimer>
+#include <QFile>
+#include <QProcess>
 #include <QSGImageNode>
 #include <algorithm>
 #include <atomic>
@@ -54,6 +58,14 @@ class SpeedTests : public QObject {
         e.setTextShadowEnabled(true);
         return makeSlide({e, textBox(QStringLiteral("Small"), words(QStringLiteral("A line below it, number %1").arg(n), QStringLiteral("Helvetica"), 48), {80, 860, 1760, 120})});
     }
+    static bool isServer() { return qEnvironmentVariableIsSet("GITHUB_ACTIONS"); }
+    /// Says it in the log and, on the servers, on the page of the run, where tests that pass say nothing otherwise.
+    static void tell(const QString &s)
+    {
+        qInfo("SPEED %s", qPrintable(s));
+        if (QFile f(qEnvironmentVariable("GITHUB_STEP_SUMMARY")); isServer() && !f.fileName().isEmpty() && f.open(QIODevice::Append)) f.write("- " + s.toUtf8() + "\n");
+    }
+    static double middle(std::vector<double> l) { std::sort(l.begin(), l.end()); return l.empty() ? 0 : l[l.size() / 2]; }
 private slots:
     void aSlideChangesUnderAVideo_data() { QTest::addColumn<int>("outputs"); QTest::newRow("one output") << 1; QTest::newRow("three outputs") << 3; }
     void aSlideChangesUnderAVideo()
@@ -85,14 +97,51 @@ private slots:
             go(600); changes.push_back(std::max(h.most(), set)); least = std::min(least, outs[0]->drawn - start);
         }
         isOver = true; pace.join();
-        std::sort(changes.begin(), changes.end());
-        qInfo("SPEED the main thread is held for %.1f ms at a slide change, %.1f at worst; %.1f with the video alone; at least %d frames drawn of the 30 of a transition and 3 of the video after it", changes[changes.size() / 2], changes.back(), quiet, least);
+        tell(QStringLiteral("signals, %1: the main thread is held for %2 ms at a slide change, %3 at worst; %4 with the video alone; at least %5 frames drawn of the 30 of a transition and 3 of the video after it")
+            .arg(QLatin1String(QTest::currentDataTag())).arg(middle(changes), 0, 'f', 1).arg(*std::max_element(changes.begin(), changes.end()), 0, 'f', 1).arg(quiet, 0, 'f', 1).arg(least));
         for (const auto &o : outs) delete o->surface;
         outs.clear(); p.context.mediaSurfaces = nullptr;
+        if (isServer()) return; // it has no graphics chip, and other tests run beside this one
 #ifdef QT_NO_DEBUG
-        if (outputs == 1) QVERIFY(changes[changes.size() / 2] < 8); // on a computer that does other things at the same time single ones may be longer
+        if (outputs == 1) QVERIFY(middle(changes) < 8); // on a computer that does other things at the same time single ones may be longer
 #endif
         QVERIFY(least >= 31);
+    }
+    /// The same in windows, which wait for their display. They can be tried only where nobody looks at it, so this measures on the Windows servers and sets no limit.
+    void inRealWindows_data() { QTest::addColumn<int>("outputs"); QTest::newRow("one window") << 1; QTest::newRow("three windows") << 3; }
+    void inRealWindows()
+    {
+#ifndef Q_OS_WIN
+        QSKIP("only on the Windows servers, where nobody looks at the display");
+#endif
+        if (!isServer()) QSKIP("only on the servers, where nobody looks at the display");
+        if (qgetenv("QSG_RENDER_LOOP") != "threaded") { // as in the program; it is read once, before the first window
+            QProcess c; auto e = QProcessEnvironment::systemEnvironment(); e.insert(QStringLiteral("QSG_RENDER_LOOP"), QStringLiteral("threaded")); c.setProcessEnvironment(e); c.setProcessChannelMode(QProcess::MergedChannels);
+            c.start(QCoreApplication::applicationFilePath(), {QStringLiteral("SpeedTests"), QStringLiteral("inRealWindows:") + QLatin1String(QTest::currentDataTag())});
+            QVERIFY(c.waitForFinished(60000)); QVERIFY2(c.exitCode() == 0, c.readAll().constData());
+            return;
+        }
+        QFETCH(int, outputs);
+        Film film; Place p; p.context.mediaSurfaces = &film; auto &live = p.live;
+        live.setSlideTransition({Transition::Kind::Dissolve, 0.5});
+        SystemDisplays all; const auto l = all.displays(); QVERIFY(!l.isEmpty());
+        std::vector<std::unique_ptr<OutputWindow>> windows; std::atomic<int> drawn{0};
+        for (int k = 0; k < outputs; ++k) {
+            OutputPlan::Item i; i.key = {p.screen(), k}; i.size = {1920, 1080}; i.place.kind = OutputPlan::Place::Kind::Display; i.place.display = l[0]; i.place.frame = l[0].frame;
+            windows.push_back(std::make_unique<OutputWindow>(i)); windows.back()->open(i, false, {});
+        }
+        connect(windows.back().get(), &QQuickWindow::frameSwapped, this, [&drawn] { ++drawn; }, Qt::DirectConnection);
+        live.setMedia(LiveMedia{MediaItem(), QUuid::createUuid()});
+        const auto change = [&](int n) { LiveSlide s; s.cueID = QString::number(n); s.slide = verse(n); live.setSlide(s); };
+        change(0); go(1000);
+        double quiet = 0; { Hold h; go(700); quiet = h.most(); }
+        std::vector<double> changes, quick; int least = 1000;
+        for (int n = 1; n <= 10; ++n) { const int before = drawn; Hold h; change(n); go(600); changes.push_back(h.most()); least = std::min(least, drawn - before); }
+        for (int n = 11; n <= 20; ++n) { Hold h; change(n); go(150); quick.push_back(h.most()); } // each cuts the transition before it short
+        tell(QStringLiteral("%1, %2 Hz: the main thread is held for %3 ms at a slide change, %4 at worst; %5 while skipping through slides; %6 with the video alone; at least %7 frames in 0.6 s")
+            .arg(QLatin1String(QTest::currentDataTag())).arg(l[0].refresh).arg(middle(changes), 0, 'f', 1).arg(*std::max_element(changes.begin(), changes.end()), 0, 'f', 1).arg(middle(quick), 0, 'f', 1).arg(quiet, 0, 'f', 1).arg(least));
+        QVERIFY(least > 0);
+        windows.clear(); p.context.mediaSurfaces = nullptr;
     }
 };
 AMVON_TEST(SpeedTests)
