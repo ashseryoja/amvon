@@ -50,6 +50,15 @@ enum ScriptureLook {
     private static func whole(_ r: ProRect) -> ProRect { ProRect(r.x.rounded(), r.y.rounded(), r.width.rounded(), r.height.rounded()) }
     static func index(_ p: Part, in s: ProSlide) -> Int? { s.elements.firstIndex { $0.isTextBox && $0.name == p.box } }
 
+    /// What decides how many words fit the box of the verse. Nil: the letters get as small as they have to.
+    struct Room: Equatable { var width, height, size, least, kern: Double, margins: ProInsets, font: String, lines: NSParagraphStyle, capitals: Int, breaks: Int }
+    static func room(_ s: ProSlide?) -> Room? {
+        guard let s, let i = index(.verse, in: s) else { return nil }
+        let e = s.elements[i], f = TextFit(e), a = RichText.baseAttributes(e); guard let least = f.least else { return nil }
+        let p = (a[.paragraphStyle] as? NSParagraphStyle ?? .default).mutableCopy() as! NSMutableParagraphStyle; p.alignment = .left
+        return Room(width: e.frame.width, height: e.frame.height, size: f.size, least: least, kern: a[.kern] as? Double ?? 0, margins: e.margins, font: (a[.font] as? NSFont)?.fontName ?? "", lines: p.copy() as! NSParagraphStyle, capitals: a[.proCaps] as? Int ?? 0, breaks: e.lineTransform.rawValue)
+    }
+
     // MARK: Words
     typealias Attributes = [NSAttributedString.Key: Any]
     static func setText(_ e: inout ProElement, _ s: String) { let a = RichText.baseAttributes(e); RichText.store(NSAttributedString(string: s, attributes: a), in: &e, emptyStyle: a) }

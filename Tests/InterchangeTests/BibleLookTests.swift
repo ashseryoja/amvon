@@ -109,4 +109,37 @@ import Testing
         for p in ScriptureLook.Place.allCases { l.arrange(p); let v = try #require(l.element(.verse)).frame, r = try #require(l.element(.reference)).frame; #expect(v.y + v.height <= r.y && r.y + r.height <= 1080 && v.x == r.x, "\(p)") }
         #expect(try #require(l.element(.verse)).frame.y > 540)
     }
+    /// Letters that must not get smaller: the verse goes on to the next slide, and no word is lost.
+    @Test func whatDoesNotFitGoesOn() async throws {
+        let long = (1...70).map { "word\($0)" }.joined(separator: " "), d = try await Desk(Bible(name: "Long", language: "hy", books: [.init(code: "JHN", name: "Հովհաննես", chapters: [[.init(1, long), .init(2, "Short")]])]), windowed: false); defer { d.close() }
+        d.b.options.longest = 0; let l = d.b.look; l.use(true); l.arrange(.lower); func words() -> String { element(d, "Original").map(Plain.text) ?? "" }
+        d.b.type("ин 1 1", in: .book); d.b.show(); #expect(d.b.air?.parts == 1 && words() == long)
+        // A change that needs no other division does not touch the slide on air.
+        let stamp = d.c.live.slide?.stamp; l.edit(.verse) { TextFit.edit(&$0) { $0.setSmallest(12) } }; d.b.refit(); l.edit(.verse) { ScriptureLook.setColor(&$0, Self.red) }; d.b.refit(); #expect(d.c.live.slide?.stamp == stamp)
+        l.edit(.verse) { TextFit.edit(&$0) { $0.setSmallest(70) } }; d.b.refit(); let parts = try #require(d.b.air?.parts); #expect(parts > 1 && parts < 9 && d.b.air?.part == 1 && d.b.sample(d.b.spot)?.parts == parts)
+        // Every part fits its box on the screen, and together they are the whole verse.
+        var said: [String] = []
+        for k in 1...parts { #expect(d.b.air?.part == k); said.append(words()); let on = Theming.scripture(try #require(d.c.live.scriptureLook), to: try #require(d.c.live.slide?.slide)); #expect(on.elements.filter(\.isTextBox).allSatisfy { !RichText.overflows($0) } && TextFit.shown(on.elements.first { $0.name == "Original" }!) >= 69.9); d.b.step(1) }
+        #expect(said.joined(separator: " ") == long && words() == "Short"); #expect(d.b.extreme(longest: true).verses == 1...1 && d.b.extreme(longest: false).verses == 2...2)
+        // A fixed size works the same. A box too low for one line divides nothing.
+        l.edit(.verse) { TextFit.edit(&$0) { $0.fills = false; $0.size = 40 } }; d.b.type("ин 1 1", in: .book); d.b.show(); let fixed = try #require(d.b.air?.parts); #expect(fixed >= 1 && fixed <= parts)
+        l.edit(.verse) { TextFit.edit(&$0) { $0.size = 900 } }; d.b.show(); #expect(d.b.air?.parts == 1); l.edit(.verse) { TextFit.edit(&$0) { $0.fills = true; $0.setLargest(nil) } }; d.b.show(); #expect(d.b.air?.parts == 1)
+        // Saved files are divided in the same way.
+        l.edit(.verse) { TextFit.edit(&$0) { $0.setSmallest(70) } }; d.b.save(); #expect(try ProPresentation(data: Data(contentsOf: try #require(d.b.saved))).cues.count == parts)
+    }
+    @Test func longChaptersStayQuick() async throws {
+        let verse = "Over the river and under the trees we go, and nobody knows how far it is to the end of the road. ", d = try await Desk(Bible(name: "Long", language: "hy", books: [.init(code: "PSA", name: "Սաղմոս", chapters: [(1...176).map { .init($0, String(repeating: verse, count: 1 + $0 % 3)) }])]), windowed: false); defer { d.close() }
+        let l = d.b.look; l.use(true); l.arrange(.upper); l.edit(.verse) { TextFit.edit(&$0) { $0.fills = false; $0.size = 90 } }
+        d.b.type("սաղմոս 1 1", in: .book); let t = ContinuousClock().measure { d.b.show() }; print("LONGEST CHAPTER, FIXED SIZE", t); #expect(d.b.air != nil && t < .seconds(1.5))
+    }
+    @Test func theWindow() async throws {
+        let d = try await Desk(windowed: false); defer { d.close() }; d.b.type("ин 3 16", in: .book)
+        for (n, own, part, set) in [("window-screen", false, ScriptureLook.Part.verse, { (_: inout TextFit) in }), ("window-verse", true, .verse, { $0.setSmallest(60) }), ("window-reference", true, .reference, { $0.fills = false })] as [(String, Bool, ScriptureLook.Part, (inout TextFit) -> Void)] {
+            d.b.look.use(own); d.b.look.part = part; if own { d.b.look.edit(part) { TextFit.edit(&$0, set) } }
+            let v = NSHostingView(rootView: BibleLookSheet(d.b, fitting: CGSize(width: 1200, height: 760))); v.frame.size = v.fittingSize; for _ in 0..<6 { v.layoutSubtreeIfNeeded(); try await Task.sleep(for: .milliseconds(80)) }
+            #expect(v.fittingSize == CGSize(width: 1152, height: 736), "\(n)")
+            if let dir = ProcessInfo.processInfo.environment["AMVON_PICTURES"] { let r = try #require(v.bitmapImageRepForCachingDisplay(in: v.bounds)); v.cacheDisplay(in: v.bounds, to: r); try r.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir).appendingPathComponent(n + ".png")) }
+        }
+        #expect(BibleLookSheet(d.b, fitting: CGSize(width: 300, height: 200)).size == CGSize(width: 880, height: 560))
+    }
 }

@@ -35,7 +35,10 @@ public struct ChapterSlides: Equatable, Sendable {
 }
 
 public enum Scripture {
-    public static func slides(_ p: Passage, in first: Bible, with second: Bible?, options o: ScriptureOptions) -> [ScriptureSlide] {
+    /// How many times too high texts are for their place; up to 1 they fit.
+    public typealias Excess = ([String]) -> Double
+    /// `excess`: for letters that must not get smaller. What does not fit then goes on the next slide, so no words are lost.
+    public static func slides(_ p: Passage, in first: Bible, with second: Bible?, options o: ScriptureOptions, excess: Excess? = nil) -> [ScriptureSlide] {
         let found = first.verses(p)
         var out: [ScriptureSlide] = [], i = 0
         while i < found.count {
@@ -46,8 +49,13 @@ public enum Scripture {
             i = j
             var boxes = [join(part, o)], titles = [title(part, p.book, first, o)]
             if let second, let other { boxes.append(join(other, o)); titles.append(other.isEmpty ? "" : title(other, p.book, second, o)) }
-            let longest = boxes.map(\.count).max() ?? 0, n = o.longest > 0 ? max(1, Int((Double(longest) / Double(o.longest)).rounded(.up))) : 1
-            let cut = boxes.map { divide($0, n) }
+            let longest = boxes.map(\.count).max() ?? 0; var n = o.longest > 0 ? max(1, Int((Double(longest) / Double(o.longest)).rounded(.up))) : 1
+            var cut = boxes.map { divide($0, n) }
+            if let excess {
+                func worst() -> Double { (0..<(cut.map(\.count).max() ?? 0)).map { k in excess(cut.map { $0.indices.contains(k) ? $0[k] : "" }) }.max() ?? 0 }
+                var w = worst(), tries = 0
+                while w > 1, n < 30, tries < 8 { n = min(30, max(n + 1, Int((Double(n) * w * 0.9).rounded(.up)))); cut = boxes.map { divide($0, n) }; w = worst(); tries += 1 }
+            }
             for k in 0..<(cut.map(\.count).max() ?? 0) { out.append(ScriptureSlide(title: title(part, p.book, first, nil), texts: cut.map { $0.indices.contains(k) ? $0[k] : "" }, references: titles)) }
         }
         return out
@@ -96,7 +104,7 @@ public enum Scripture {
 
     /// A whole chapter as slides, so that the screen can go on from any verse, by the keyboard as well as by a remote.
     /// `chosen`: several verses asked for together stay together. One verse begins a slide of its own.
-    public static func chapter(_ n: Int, of book: String, chosen: ClosedRange<Int>, in first: Bible, with second: Bible?, options o: ScriptureOptions) -> ChapterSlides {
+    public static func chapter(_ n: Int, of book: String, chosen: ClosedRange<Int>, in first: Bible, with second: Bible?, options o: ScriptureOptions, excess: Excess? = nil) -> ChapterSlides {
         let all = first.book(book)?.chapter(n) ?? [], per = max(1, o.versesPerSlide)
         guard !all.isEmpty else { return ChapterSlides() }
         let a = all.firstIndex { ($0.end ?? $0.number) >= chosen.lowerBound } ?? 0, z = max(a, all.lastIndex { $0.number <= chosen.upperBound } ?? a)
@@ -104,7 +112,7 @@ public enum Scripture {
         var out = ChapterSlides()
         for r in pieces(0..<a) + (z > a ? [a..<(z + 1)] + pieces((z + 1)..<all.count) : pieces(a..<all.count)) {
             let from = all[r.lowerBound].number, to = all[r.upperBound - 1].end ?? all[r.upperBound - 1].number; var x = o; x.versesPerSlide = r.count
-            let made = slides(Passage(book: book, ranges: [.init(.init(n, from), .init(n, to))]), in: first, with: second, options: x)
+            let made = slides(Passage(book: book, ranges: [.init(.init(n, from), .init(n, to))]), in: first, with: second, options: x, excess: excess)
             for (i, s) in made.enumerated() { out.slides.append(s); out.places.append(.init(verses: from...max(from, to), part: i + 1, parts: made.count)) }
         }
         return out

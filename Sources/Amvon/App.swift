@@ -122,7 +122,8 @@ func option(_ n: String) -> String? { arguments.firstIndex(of: n).flatMap { argu
     }
     private var edited: NSWindow?, bench: Bench?
     func snapshot(_ path: String) {
-        let w = edited ?? option("--window").flatMap { windows[$0] } ?? windows["main"]!
+        let front = edited ?? option("--window").flatMap { windows[$0] } ?? windows["main"]!, w = front.attachedSheet ?? front
+        w.preventsApplicationTerminationWhenModal = false
         w.displayIfNeeded()
         if let v = w.contentView, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) { v.cacheDisplay(in: v.bounds, to: rep); try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path)) }
         NSApp.terminate(nil)

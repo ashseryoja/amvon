@@ -5,17 +5,17 @@ import ProFormat
 public struct BoxCanvas: View {
     @Binding var slide: ProSlide
     @Binding var selected: String?
-    let isLive: Bool, picture: ProSlide?
+    let isLive: Bool, picture: ProSlide?, width: Double
     @State private var start: (at: CGPoint, frame: ProRect)?
-    /// `picture`: what to draw when the boxes only stand for it.
-    public init(slide: Binding<ProSlide>, selected: Binding<String?>, isLive: Bool, picture: ProSlide? = nil) { _slide = slide; _selected = selected; self.isLive = isLive; self.picture = picture }
+    /// `picture`: what to draw when the boxes only stand for it. `width`: how wide the canvas is drawn at most.
+    public init(slide: Binding<ProSlide>, selected: Binding<String?>, isLive: Bool, picture: ProSlide? = nil, width: Double = 640) { _slide = slide; _selected = selected; self.isLive = isLive; self.picture = picture; self.width = width }
     public var body: some View {
         let size = slide.size
         GeometryReader { g in
             let k = g.size.width / max(size.width, 1)
             ZStack(alignment: .topLeading) {
                 Color.clear.contentShape(.rect).onTapGesture { selected = nil }
-                SlideThumbnail(picture ?? slide, width: 640).allowsHitTesting(false)
+                SlideThumbnail(picture ?? slide, width: width).allowsHitTesting(false)
                 ForEach(slide.elements) { e in
                     let f = e.frame, on = e.id == selected
                     Rectangle().fill(.white.opacity(0.001)).overlay { Rectangle().strokeBorder(on ? .white : DS.line2, style: StrokeStyle(lineWidth: on ? 1.5 : 1, dash: on ? [] : [3, 3])) }

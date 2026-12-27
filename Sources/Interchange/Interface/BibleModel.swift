@@ -13,8 +13,8 @@ import Render
     /// A place that people see now.
     struct Air: Equatable { var spot: Spot, part: Int, parts: Int, index: Int }
     /// A chapter opened as a presentation.
-    private struct Deck { var key: Key, book: String, chapter: Int, together: ClosedRange<Int>?, document: PresentationDocument, places: [ChapterSlides.Place], ids: [String] }
-    private struct Key: Equatable { var bible: String, second: String?, options: ScriptureOptions, theme: ProSlide?, size: ProSize? }
+    private struct Deck { var key: Key, book: String, chapter: Int, together: ClosedRange<Int>?, document: PresentationDocument, slides: [ScriptureSlide], places: [ChapterSlides.Place], ids: [String] }
+    private struct Key: Equatable { var bible: String, second: String?, options: ScriptureOptions, theme: ProSlide?, size: ProSize?, room: ScriptureLook.Room? }
 
     // MARK: State
     @Published private(set) var first: LoadedBible?
@@ -38,7 +38,7 @@ import Render
     @Published private(set) var hit = 0
     @Published var searchesBook = false { didSet { if searchesBook != oldValue { search() } } }
     @Published var saved: URL?
-    /// The right side shows how verses look instead of the preview and the history.
+    /// The window with the look of verses is open over the page.
     @Published var editsLook = false
 
     let model: InterchangeModel // both live as long as the app
@@ -329,9 +329,14 @@ import Render
     func show(_ h: BibleSearch.Hit) { pick(h); show() }
 
     // MARK: On the screen
-    private var key: Key { Key(bible: first?.info.fingerprint ?? "", second: second?.info.fingerprint, options: slideOptions, theme: look.isOwn ? nil : model.ws.themeSlide(options.theme), size: look.used?.size) }
+    private var key: Key { Key(bible: first?.info.fingerprint ?? "", second: second?.info.fingerprint, options: slideOptions, theme: look.isOwn ? nil : model.ws.themeSlide(options.theme), size: look.used?.size, room: ScriptureLook.room(look.used)) }
     /// With a look of its own the reference always has a box.
     private var slideOptions: ScriptureOptions { var o = options; o.look = nil; o.usesLook = nil; if look.used != nil, o.reference != .none { o.reference = .box }; return o }
+    /// With letters that must not get smaller, long verses take as many slides as they need. A box too low for a single line helps nobody, so then nothing is divided.
+    private var excess: Scripture.Excess? {
+        guard let l = look.used, let e = Theming.excess(in: l, across: options.sideBySide), e(["A"]) <= 1 else { return nil }
+        return e
+    }
     /// The screens put the look on by themselves, so a chapter is ready sooner without it, and a change of the look leaves it as it is.
     private var airBuilder: DeckBuilder { guard let l = look.used else { return builder }; var b = DeckBuilder(groups: model.ws.groupColors.items); b.size = l.size; return b }
     private var builder: DeckBuilder { var b = DeckBuilder(theme: model.ws.themeSlide(options.theme), groups: model.ws.groupColors.items); b.look = look.used; return b }
@@ -340,9 +345,9 @@ import Render
         let k = key
         if let i = decks.firstIndex(where: { d in d.key == k && d.book == s.book && d.chapter == s.chapter && d.together == together(s) && d.places.contains { $0.part == 1 && $0.verses.lowerBound == s.verses.lowerBound } }) { let d = decks.remove(at: i); decks.insert(d, at: 0); return d }
         guard let b = first?.bible, let name = b.book(s.book)?.name else { throw CocoaError(.fileNoSuchFile) }
-        let c = Scripture.chapter(s.chapter, of: s.book, chosen: together(s) ?? s.verses.lowerBound...s.verses.lowerBound, in: b, with: second?.bible, options: k.options), title = "\(name) \(s.chapter)"
+        let c = Scripture.chapter(s.chapter, of: s.book, chosen: together(s) ?? s.verses.lowerBound...s.verses.lowerBound, in: b, with: second?.bible, options: k.options, excess: excess), title = "\(name) \(s.chapter)"
         let p = Scripture.presentation(title, [(title, c.slides)], options: k.options, builder: airBuilder, from: (Passage(book: s.book, ranges: [.chapter(s.chapter)]), b))
-        let d = Deck(key: k, book: s.book, chapter: s.chapter, together: together(s), document: try PassageFiles.open(p, context: model.context), places: c.places, ids: p.cues.map(\.id))
+        let d = Deck(key: k, book: s.book, chapter: s.chapter, together: together(s), document: try PassageFiles.open(p, context: model.context), slides: c.slides, places: c.places, ids: p.cues.map(\.id))
         decks = Array(([d] + decks).prefix(6)); return d
     }
     /// Verses asked for together fill a slide of their own. Otherwise slides take as many as the options say.
@@ -377,6 +382,11 @@ import Render
         onAir = d
         if model.context.commands.show(cue: d.ids[i], in: d.document) { place(i) }
     }
+    /// The look changed. The screens follow by themselves, unless the verse on air now needs another number of slides.
+    func refit() {
+        guard let a = air, let on = onAir, on.key != key, let (d, i) = again(a), d.slides[i] != on.slides[a.index] || d.places[i] != on.places[a.index] else { return }
+        renew()
+    }
     /// The slide was changed here, by a remote, or cleared.
     private func follow(_ document: String?, _ cue: String?) {
         guard let d = onAir, document == d.document.url.standardizedFileURL.path, let i = d.ids.firstIndex(where: { $0 == cue }) else { if air != nil { air = nil }; return }
@@ -394,17 +404,21 @@ import Render
     func forgetHistory() { model.options.recentPassages = [] }
 
     /// The chosen verses as they will look, for the slide options.
-    var sample: ProSlide? {
+    var sample: ProSlide? { sample(spot)?.slide }
+    /// The first slide of these verses, and how many they take.
+    func sample(_ spot: Spot) -> (slide: ProSlide, parts: Int)? {
         var o = slideOptions; o.versesPerSlide = max(o.versesPerSlide, spot.verses.count)
-        guard let b = first?.bible, let s = Scripture.slides(passage(spot), in: b, with: second?.bible, options: o).first else { return nil }
-        var d = builder; d.fits = true
-        let slide = Scripture.cue(s, o, d).slide
-        return look.used != nil ? slide : slide.map { Theming.fit(model.ws.themeSlide(model.lookTheme), to: $0) }
+        guard let b = first?.bible else { return nil }
+        let all = Scripture.slides(passage(spot), in: b, with: second?.bible, options: o, excess: excess); var d = builder; d.fits = true
+        guard let s = all.first, let slide = Scripture.cue(s, o, d).slide else { return nil }
+        return (look.used != nil ? slide : Theming.fit(model.ws.themeSlide(model.lookTheme), to: slide), all.count)
     }
+    /// The shortest and the longest verse of the open chapter, to see what limits of the size do.
+    func extreme(longest: Bool) -> Spot { let v = longest ? verses.max { $0.text.count < $1.text.count } : verses.min { $0.text.count < $1.text.count }; return v.map { Spot(book: spot.book, chapter: spot.chapter, verses: $0.number...max($0.number, $0.end ?? 0)) } ?? spot }
     /// The chosen verses as a presentation in the library, to prepare a sermon.
     func save() {
         guard let b = first?.bible else { return }
-        let p = passage(spot), t = b.title(p), s = Scripture.slides(p, in: b, with: second?.bible, options: slideOptions)
+        let p = passage(spot), t = b.title(p), s = Scripture.slides(p, in: b, with: second?.bible, options: slideOptions, excess: excess)
         do { saved = try model.ws.add(Scripture.presentation(t, [(t, s)], options: slideOptions, builder: builder, from: (p, b)), to: model.library); problem = nil } catch { problem = error.localizedDescription }
     }
     func copy() { let t = verses.filter { spot.verses.contains($0.number) }.map(\.text).joined(separator: " "); NSPasteboard.general.clearContents(); NSPasteboard.general.setString("\(t)\n\(title(spot))", forType: .string) }

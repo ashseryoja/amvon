@@ -11,6 +11,7 @@ struct BiblePage: View {
     @State private var hovering = false
     @State private var removing: BibleInfo?
     @State private var showsOptions = false
+    @State private var size = CGSize(width: 1200, height: 760)
     init(_ m: InterchangeModel) { model = m; bible = m.bible; site = m.bible.site }
     private var shelf: [BibleInfo] { model.shelf.list.items }
 
@@ -36,9 +37,10 @@ struct BiblePage: View {
                 Hairline(vertical: true)
                 Group { if bible.isSearching { HitList(bible: bible) } else { VerseColumn(bible: bible) } }.frame(maxWidth: .infinity, maxHeight: .infinity)
                 Hairline(vertical: true)
-                Group { if bible.editsLook { BibleLookColumn(bible) } else { AirColumn(model: model, bible: bible) } }.frame(width: Self.side)
+                AirColumn(model: model, bible: bible).frame(width: Self.side)
             }
-        }
+        }.background { GeometryReader { g in Color.clear.onChange(of: g.size, initial: true) { _, s in size = s } } }
+            .sheet(isPresented: $bible.editsLook) { BibleLookSheet(bible, fitting: size) }.onDisappear { bible.editsLook = false }
     }
     static let books = 220.0, chapters = 92.0, side = 300.0
 
@@ -75,7 +77,7 @@ struct BiblePage: View {
             HStack(spacing: DS.Space.s) { Text("Words in the text").font(DS.caption).foregroundStyle(DS.ink3).padding(.leading, DS.Space.xs); Spacer(minLength: 0) }.accessibilityHidden(true)
             HStack(spacing: 0) {
                 box(.words, "Words in the text", "Find (⌘F)").overlay(alignment: .trailing) { if bible.isSearching { IconButton("xmark.circle.fill", "Close the results (Esc)", tint: DS.ink3, size: 26) { _ = bible.press(#selector(NSResponder.cancelOperation(_:)), in: .words) }.padding(.trailing, 4) } }
-                IconButton("slider.horizontal.3", "Slide options", active: showsOptions) { showsOptions.toggle() }.popover(isPresented: $showsOptions, arrowEdge: .bottom) { ScriptureChoices(model: model, bible: bible) { showsOptions = false; bible.editsLook = true } }.padding(.leading, DS.Space.s)
+                IconButton("slider.horizontal.3", "Slide options", active: showsOptions) { showsOptions.toggle() }.popover(isPresented: $showsOptions, arrowEdge: .bottom) { ScriptureChoices(model: model, bible: bible) { showsOptions = false; DispatchQueue.main.async { bible.editsLook = true } } }.padding(.leading, DS.Space.s)
                 more
             }
         }
