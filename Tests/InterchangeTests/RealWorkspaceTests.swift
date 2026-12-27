@@ -36,3 +36,16 @@ import ProFormat
         #expect(try Tree.fingerprint(source.root) == before)
     }
 }
+
+/// Runs only when AMVON_BIBLE names a copy of a Bible file. Prints counts and book names, never text.
+@Suite(.enabled(if: ProcessInfo.processInfo.environment["AMVON_BIBLE"] != nil)) struct RealBible {
+    @Test func reads() throws {
+        let t = Date(), b = try BibleFile.read(URL(fileURLWithPath: ProcessInfo.processInfo.environment["AMVON_BIBLE"]!))
+        print("BIBLE \(String(format: "%.1f", Date().timeIntervalSince(t))) s", b.language, b.books.count, "books", b.verseCount, "verses; Greek psalms", b.usesGreekPsalms, "codes", b.books.map(\.code).joined(separator: " "))
+        let d = try JSONEncoder().encode(b), t2 = Date(), again = try JSONDecoder().decode(Bible.self, from: d); print("BIBLE load \(String(format: "%.2f", Date().timeIntervalSince(t2))) s, \(d.count >> 20) MB")
+        let t3 = Date(), s = BibleSearch(again); print("BIBLE index \(String(format: "%.2f", Date().timeIntervalSince(t3))) s")
+        let t4 = Date(), r = s.search("Աստված"); print("BIBLE search \(String(format: "%.3f", Date().timeIntervalSince(t4))) s, \(r.total) found"); #expect(r.total > 0)
+        for x in b.books { #expect(ReferenceParser.parse("\(x.name) 1:1", names: b.books.map { ($0.name, $0.code) }).passages.first?.book == x.code) }
+        #expect(b.books.allSatisfy { !$0.chapters.contains(where: \.isEmpty) })
+    }
+}
