@@ -121,10 +121,11 @@ final class PictureRenderer: @unchecked Sendable {
             let f = CIFilter.dissolveTransition(); f.inputImage = CIImage(cvPixelBuffer: a); f.targetImage = CIImage(cvPixelBuffer: b); f.time = Float(t)
             image = f.outputImage ?? CIImage(cvPixelBuffer: b)
         }
-        image = image.oriented(job.orientation)
+        // The size belongs to the picture as stored, so square the pixels before turning it.
         if let s = job.size, s.width > 0, s.height > 0, image.extent.height > 0, abs(image.extent.width / image.extent.height / (s.width / s.height) - 1) > 0.01 {
             image = image.transformed(by: CGAffineTransform(scaleX: s.width / s.height * image.extent.height / image.extent.width, y: 1))
         }
+        image = image.oriented(job.orientation)
         image = image.transformed(by: CGAffineTransform(translationX: -image.extent.minX, y: -image.extent.minY))
         image = Self.apply(job.effects, to: image)
         var backdrop: CVPixelBuffer?

@@ -13,7 +13,7 @@ extension CMTime { init(_ s: Double) { self.init(seconds: s, preferredTimescale:
     private(set) var isPrimed = false
     /// When and where it was told to start; nil while it waits.
     private(set) var start: (media: Double, host: Double)?
-    private var serial = 0
+    private var serial = 0, stopped = false, watch: NSKeyValueObservation?, release: (() -> Void)?
 
     init(_ f: MediaFile, bus: AudioBus?) {
         item = AVPlayerItem(asset: f.asset)
@@ -36,10 +36,19 @@ extension CMTime { init(_ s: Double) { self.init(seconds: s, preferredTimescale:
     }
     /// Throws when the file turns out to be unplayable.
     func ready() async throws {
-        for await s in item.publisher(for: \.status).values {
-            if s == .readyToPlay { return }
-            if s == .failed { throw item.error ?? PlaybackError.damaged }
+        let status = await withCheckedContinuation { (c: CheckedContinuation<AVPlayerItem.Status, Never>) in
+            var waiting = true
+            // An async sequence of the status can lose a change that arrives between two requests; an observer cannot.
+            watch = item.observe(\.status, options: [.initial, .new]) { [weak self] i, _ in
+                DispatchQueue.main.async { MainActor.assumeIsolated {
+                    let s = self?.stopped == false ? i.status : .failed
+                    guard waiting, s != .unknown else { return }
+                    waiting = false; self?.watch = nil; self?.release = nil; c.resume(returning: s)
+                } }
+            }
+            release = { if waiting { waiting = false; c.resume(returning: .failed) } }
         }
+        if status == .failed { throw item.error ?? PlaybackError.damaged }
     }
     func prime(at t: Double) async {
         serial += 1; let mine = serial
@@ -57,7 +66,7 @@ extension CMTime { init(_ s: Double) { self.init(seconds: s, preferredTimescale:
         tap?.started(media: media, host: host)
     }
     func pause() { serial += 1; player.cancelPendingPrerolls(); player.rate = 0; start = nil; tap?.stopped() }
-    func stop() { pause(); frame = nil; if let output { item.remove(output) }; item.audioMix = nil; player.replaceCurrentItem(with: nil) }
+    func stop() { stopped = true; watch = nil; release?(); release = nil; pause(); frame = nil; if let output { item.remove(output) }; item.audioMix = nil; player.replaceCurrentItem(with: nil) }
     var time: Double { let t = item.currentTime().seconds; return t.isFinite ? t : 0 }
     /// Host time at which the player reaches `media`.
     func host(when media: Double) -> Double? {
@@ -291,7 +300,8 @@ struct MediaFile {
     private func armStill() { stillLeft = item.playback == .next ? max(0.5, item.settings.stillDuration ?? 10) : nil; stillEnds = phase == .playing ? stillLeft.map { hostNow() + $0 } : nil }
     /// Called for every screen refresh.
     func pull(_ host: Double) {
-        guard file?.video != nil, let v = voice, !stopped else { return }
+        // While loading, the player still stands at the start of the file and not at the in point.
+        guard file?.video != nil, let v = voice, !stopped, phase != .loading else { return }
         if phase == .playing { advance(host) }
         if let s = spare, let b = s.start, host >= b.host, overlap > 0, voice === v {
             _ = v.fetch(host); _ = s.fetch(host)
