@@ -1,4 +1,5 @@
 #pragma once
+#include "Core/Models.h"
 #include "ElementStyle.h"
 #include <QFont>
 #include <QMap>
@@ -186,12 +187,15 @@ struct TextFit {
     bool isEven = true;
     TextFit() = default;
     explicit TextFit(const ProElement &e);
+    /// Boxes of stage layouts keep the same in fields of their own.
+    explicit TextFit(const StageLayoutSpec::Box &b);
     /// The smallest the letters can get. Nothing: as small as they have to be.
     std::optional<double> least() const { return fills ? smallest : std::optional<double>(size); }
     /// Limits never cross: the one just changed pushes the other.
     void setSmallest(std::optional<double> v) { smallest = v; if (v && largest && *largest < *v) largest = v; }
     void setLargest(std::optional<double> v) { largest = v; if (v && smallest && *smallest > *v) smallest = v; }
     void put(ProElement &e) const;
+    void put(StageLayoutSpec::Box &b) const;
     static void edit(ProElement &e, const std::function<void(TextFit &)> &change);
     /// How big the biggest letters are now.
     static double shown(const ProElement &e);

@@ -136,10 +136,4 @@ bool TextLayout::overflows(const ProElement &e)
     return l.height > l.area.height() + 1;
 }
 
-// MARK: Size
-TextFit::TextFit(const ProElement &e) { size = RichText::baseStyle(e).character.size; }
-void TextFit::put(ProElement &e) const { auto t = RichText::styled(e); t.apply(0, t.length(), [&](TextStyle &s) { s.character.size = size; }); t.store(e); }
-void TextFit::edit(ProElement &e, const std::function<void(TextFit &)> &change) { TextFit f(e); const auto old = f; change(f); if (!(f == old)) f.put(e); }
-double TextFit::shown(const ProElement &e) { const TextLayout l(e); return l.text.isEmpty() ? TextFit(e).size : l.text.biggest(); }
-
 } // namespace amvon

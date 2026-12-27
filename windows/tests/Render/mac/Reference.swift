@@ -7,6 +7,7 @@ import Render
 //   read <file.rtf>…         what the Mac app reads in RTF, as JSON beside each file
 //   check <file.rtf>…        the same, printed
 //   samples <folder>         RTF with every style, written by the Mac itself
+//   themes <file.json>       slides in the look of others, and sizes that fill a box
 //   styles <file.json>       objects with styles RTF cannot hold: what is read, shown and written again
 
 func number(_ v: Double) -> Any { let r = (v * 1000).rounded() / 1000; return r == r.rounded() ? Int(r) as Any : r }
@@ -101,6 +102,40 @@ case "styles":
     add("empty", object(NSAttributedString())); add("empty with everything", object(NSAttributedString()) { e in var o = ProElement(name: "", frame: ProRect(0, 0, 1, 1)); RichText.store(rich, in: &o); e.raw.edit([1, 13, 3]) { $0 = o.raw.at(1, 13, 3)!; $0.set(13, messages: []) } })
     var bare = ProElement(name: "bare", frame: ProRect(0, 0, 10, 10)); bare.raw.edit([1, 13]) { $0.set(9, int: 1) }; add("bare", bare)
     let missing = text("missing"); missing.addAttribute(.proMissingFont, value: "Nobody-BoldItalic", range: missing.fullRange); add("missing font", object(missing))
+    try! lines(cases).write(toFile: files.first!, atomically: true, encoding: .utf8)
+case "themes":
+    var cases: [[String: Any]] = []
+    func text(_ s: String, _ font: String = "Georgia", _ size: Double = 60, _ color: ProColor = .white, _ d: [NSAttributedString.Key: Any] = [:]) -> NSMutableAttributedString { NSMutableAttributedString(string: s, attributes: RichText.attributes(font: font, size: size, color: color).merging(d) { $1 }) }
+    var count = 0
+    func box(_ name: String, _ s: NSAttributedString, _ f: ProRect, _ change: (inout ProElement) -> Void = { _ in }) -> ProElement { var e = ProElement(name: name, frame: f, rtf: Data()); RichText.store(s, in: &e, emptyStyle: text("x").attributes(at: 0, effectiveRange: nil)); count += 1; e.id = String(format: "%08d-0000-4000-8000-000000000000", count); change(&e); return e }
+    func shape(_ name: String, _ f: ProRect, _ kind: Int = 1) -> ProElement { var e = ProElement(name: name, frame: f); e.raw.set(4, int: kind); count += 1; e.id = String(format: "%08d-0000-4000-8000-000000000000", count); e.fillEnabled = true; return e }
+    func slide(_ size: ProSize, _ e: [ProElement]) -> ProSlide { var s = ProSlide(size: size); s.elements = e; s.id = "00000000-0000-4000-8000-000000000000"; return s }
+    func out(_ s: ProSlide) -> [String: Any] { ["size": [s.size.width, s.size.height], "order": s.buildOrder, "elements": s.elements.map { ["raw": $0.raw.encoded().base64EncodedString(), "text": dump(RichText.styled($0))] as [String: Any] }] }
+    func add(_ name: String, _ theme: ProSlide, _ s: ProSlide) { cases.append(["name": name, "theme": theme.raw.encoded().base64EncodedString(), "slide": s.raw.encoded().base64EncodedString(), "apply": out(Theming.apply(theme, to: s)), "fit": out(Theming.fit(theme, to: s)), "scripture": out(Theming.scripture(theme, to: s))]) }
+    let hd = ProSize(1920, 1080), small = ProSize(1024, 768)
+    let first = box("Armenian", text("Sample", "Georgia", 108, .white, [.proCaps: 1]), ProRect(100, 100, 1700, 500)) { $0.verticalAlignment = .bottom; $0.shadowEnabled = true; $0.smallestText = 30; $0.textScaling = .fontDown; $0.buildIn = ProBuild(id: "BUILD-A") }
+    let second = box("Original", text("Sample", "Arial", 42, ProColor(1, 1, 0)), ProRect(0, 1190, 1920, 300)) { $0.textScaling = .fontUp }
+    let back = shape("Back", ProRect(0, 0, 1920, 1080)); var both = slide(hd, [second, back, first]); both.buildOrder = ["BUILD-A"]
+    let partly = text("one two three four", "Arial", 80); partly.addAttribute(.foregroundColor, value: NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1), range: NSRange(location: 4, length: 3)); partly.addAttribute(.font, value: NSFont(name: "Arial-BoldMT", size: 80)!, range: NSRange(location: 8, length: 5)); partly.addAttribute(.underlineStyle, value: 1, range: NSRange(location: 14, length: 4))
+    add("names in any order", both, slide(small, [box("original", text("a a a"), ProRect(0, 0, 500, 200)), box("ARMENIAN", partly, ProRect(0, 200, 500, 200))]))
+    add("without names", both, slide(small, [box("", text("first words"), ProRect(0, 0, 500, 200)), box("Foo", text("second words that are longer than the others"), ProRect(0, 200, 500, 200))]))
+    add("one too many", both, slide(small, [box("Armenian", text("a"), ProRect(0, 0, 500, 200)), box("Original", text("b"), ProRect(0, 200, 500, 200)), box("Third", text("c", "Arial", 33), ProRect(512, 384, 100, 100)), shape("Old", ProRect(1, 1, 1, 1)), shape("Picture", ProRect(10, 10, 100, 100), 2)]))
+    add("side by side", both, slide(small, [box("A", text("some words"), ProRect(0, 0, 500, 200)), box("B", text("others"), ProRect(512, 0, 500, 200)) { $0.buildOut = ProBuild(id: "BUILD-B") }]))
+    let verse = box(Theming.verse, text("Verse", "Georgia-Bold", 90), ProRect(100, 100, 1700, 700)) { $0.textScaling = .fontDown; $0.smallestText = 50; $0.margins = ProInsets(left: 20, right: 40, top: 10, bottom: 30) }, reference = box(Theming.reference, text("Reference", "Arial", 40, ProColor(0.5, 0.5, 0.5)), ProRect(100, 850, 1700, 150))
+    var bible = slide(hd, [back, verse, reference]); bible.background = ProColor(0, 0, 0.5); bible.drawsBackground = true
+    add("verse", bible, slide(hd, [box(Theming.reference, text("John 1:1"), ProRect(0, 0, 100, 100)), box("English", text("In the beginning"), ProRect(0, 0, 900, 500)), box("Russian", text("В начале было"), ProRect(960, 0, 900, 500))]))
+    add("verse in three", bible, slide(hd, [box("English", text("In the beginning"), ProRect(0, 0, 900, 500)), box("Russian", text("В"), ProRect(960, 0, 900, 500)), box("Third", text(""), ProRect(960, 0, 900, 500))]))
+    let long = String(repeating: "All the words of a long verse. ", count: 14)
+    cases.append(["name": "excess", "theme": bible.raw.encoded().base64EncodedString(), "texts": [["short"], [long], [long, "short one"], ["", long]], "excess": [["short"], [long], [long, "short one"], ["", long]].map { Theming.excess(in: bible)!($0) }, "across": [["short"], [long], [long, "short one"], ["", long]].map { Theming.excess(in: bible, across: true)!($0) }])
+    // Sizes that fill the box
+    for m in ProElement.Scaling.allCases { for even in [true, false] {
+        let s = text("size of words", "Georgia", 60); if !even { s.addAttribute(.font, value: NSFont(name: "Georgia", size: 33)!, range: NSRange(location: 0, length: 4)) }
+        let e = box("a", s, ProRect(0, 0, 900, 300)) { $0.textScaling = m; if m == .fontDown { $0.smallestText = 20 } }
+        func after(_ f: (inout TextFit) -> Void) -> [String: Any] { var x = e; TextFit.edit(&x, f); return ["raw": x.raw.encoded().base64EncodedString(), "text": dump(RichText.styled(x))] }
+        let f = TextFit(e); func n(_ v: Double?) -> Any { v.map { $0 as Any } ?? NSNull() }
+        cases.append(["name": "size \(m.rawValue) \(even)", "element": e.raw.encoded().base64EncodedString(), "fills": f.fills, "size": f.size, "smallest": n(f.smallest), "largest": n(f.largest), "isEven": f.isEven,
+            "after": [after { $0.size = 90; $0.fills = false }, after { $0.fills = true; $0.setLargest(50) }, after { $0.fills = true; $0.setSmallest(70) }, after { $0.fills = true; $0.setLargest(nil); $0.setSmallest(nil) }, after { $0.isEven = true }]])
+    } }
     try! lines(cases).write(toFile: files.first!, atomically: true, encoding: .utf8)
 default: print("read | check | samples | styles")
 }
