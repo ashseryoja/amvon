@@ -44,6 +44,7 @@ jobs:
           path: windows/build
           key: build-${{ github.sha }}-${{ github.run_attempt }}
       - name: Put the program together
+        id: package
         run: |
           call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
           powershell -NoProfile -File scripts\package.ps1 -Qt C:\Qt\%QT%\msvc2022_64 || exit /b 1
@@ -53,7 +54,7 @@ jobs:
           set QSG_RHI_PREFER_SOFTWARE_RENDERER=1
           ctest --test-dir build --output-on-failure -j 4
       - name: Pictures of the program
-        if: success() || failure()
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         run: powershell -NoProfile -File scripts\pictures.ps1
       - uses: actions/upload-artifact@v4
         if: always()

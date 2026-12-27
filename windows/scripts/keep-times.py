@@ -7,8 +7,8 @@ book = os.path.join(build, "times.json")
 try: old = json.load(open(book))
 except (OSError, ValueError): old = {}
 new, kept = {}, 0
-for top in ("CMakeLists.txt", "src", "packaging", "tests", "cmake"):
-    for folder, _, files in os.walk(top) if os.path.isdir(top) else [(".", [], [top])]:
+for top in ("CMakeLists.txt", "src", "packaging", "tests"):
+    for folder, _, files in os.walk(top) if os.path.isdir(top) else [("", [], [top])]:
         for name in files:
             path = os.path.join(folder, name)
             digest = hashlib.sha256(open(path, "rb").read()).hexdigest()
