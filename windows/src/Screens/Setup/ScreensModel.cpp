@@ -1,5 +1,7 @@
 #include "ScreensModel.h"
 #include "Render/LiveValues.h"
+#include "Render/SlideParts.h"
+#include <QLocale>
 #include <QJSEngine>
 #include <QPointer>
 
@@ -25,6 +27,15 @@ ScreensModel::ScreensModel(AppContext *c, OutputController *o, LookController *l
     masksPage = std::make_unique<MasksPage>(this);
 }
 ScreensModel::~ScreensModel() = default;
+QVariantMap ScreensModel::speed() const
+{
+    const auto s = RenderStatistics::summary();
+    const QString none = QStringLiteral("Nothing drawn yet");
+    const auto ms = [](double v) { return QLocale(QLocale::English).toString(v, 'f', 1); };
+    return {{QStringLiteral("draw"), s.count ? ms(s.slowestDraw) + QStringLiteral(" ms, in the background") : none},
+            {QStringLiteral("main"), s.count ? ms(s.slowestMain) + QStringLiteral(" ms of a 16.7 ms frame") : none},
+            {QStringLiteral("isLate"), s.count && s.slowestMain > 16.7}};
+}
 void ScreensModel::open(const QString &s) { setSection(s); context->ui()->openWindow(QStringLiteral("screens")); }
 
 QString ScreensModel::free(const QString &base, const QStringList &used)

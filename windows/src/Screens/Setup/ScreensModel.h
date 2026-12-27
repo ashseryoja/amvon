@@ -28,6 +28,8 @@ class ScreensModel : public QObject {
     Q_PROPERTY(bool turnsOnAudience READ turnsOnAudience WRITE setTurnsOnAudience NOTIFY settingsChanged)
     Q_PROPERTY(bool turnsOnStage READ turnsOnStage WRITE setTurnsOnStage NOTIFY settingsChanged)
     Q_PROPERTY(bool controlsSlides READ controlsSlides WRITE setControlsSlides NOTIFY settingsChanged)
+    /// {draw, main, isLate}: how long drawing takes, in words. The page asks for it once a second while it is seen.
+    Q_PROPERTY(QVariantMap speed READ speed NOTIFY speedChanged)
 public:
     ScreensModel(AppContext *context, OutputController *outputs, LookController *looks, Store<ScreensPreferences> *preferences, QObject *parent = nullptr);
     ~ScreensModel() override;
@@ -69,6 +71,9 @@ public:
     bool controlsSlides() const { return settings().controlsSlidesFromOutputs; }
     void setControlsSlides(bool v) { editSettings([&](auto &s) { s.controlsSlidesFromOutputs = v; }); }
 
+    QVariantMap speed() const;
+    Q_INVOKABLE void measureSpeed() { emit speedChanged(); }
+
     // Screens
     QUuid addScreen(bool isStage);
     QUuid addScreen(bool isStage, const Destination &to, const ScreenSpec::Arrangement &arrangement = {}, const std::optional<ProSize> &size = std::nullopt);
@@ -82,6 +87,7 @@ signals:
     void sectionChanged();
     void identifyingChanged();
     void settingsChanged();
+    void speedChanged();
 private:
     QStringList screenNames() const;
     QString where = QStringLiteral("screens");

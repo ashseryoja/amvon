@@ -1,3 +1,4 @@
+#include "Render/SlideParts.h"
 #include "Room.h"
 #include "Render/LiveValues.h"
 #include "Screens/Module.h"
@@ -281,6 +282,19 @@ private slots:
         r.model.setTurnsOnStage(true);
         r.model.setControlsSlides(false);
         QVERIFY(r.preferences.items()[0].turnsOnStage && !r.preferences.items()[0].controlsSlidesFromOutputs && !r.preferences.items()[0].turnsOnAudience);
+    }
+    void settingsTellHowLongDrawingTakes()
+    {
+        Room r;
+        RenderStatistics::reset();
+        QCOMPARE(r.model.speed().value(QStringLiteral("draw")).toString(), QStringLiteral("Nothing drawn yet"));
+        RenderStatistics::drew(0.0234); RenderStatistics::blocked(0.002);
+        QCOMPARE(r.model.speed().value(QStringLiteral("draw")).toString(), QStringLiteral("23.4 ms, in the background"));
+        QCOMPARE(r.model.speed().value(QStringLiteral("main")).toString(), QStringLiteral("2.0 ms of a 16.7 ms frame"));
+        QVERIFY(!r.model.speed().value(QStringLiteral("isLate")).toBool());
+        RenderStatistics::blocked(0.03);
+        QVERIFY(r.model.speed().value(QStringLiteral("isLate")).toBool());
+        RenderStatistics::reset();
     }
 };
 AMVON_TEST(ScreensPageTests)
