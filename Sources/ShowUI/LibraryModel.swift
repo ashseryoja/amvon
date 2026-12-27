@@ -161,6 +161,7 @@ import SwiftUI
             let d = try context.documents.document(url)
             isBetweenPresentations = false; openPlace = place
             d.arrangement = place == nil ? nil : arrangement
+            if context.ui.mode == "browser" { context.ui.mode = "show" } // the slides stand where the page was
             context.documents.current = d; show.takeKeys()
             return true
         } catch { show.report(error); return false }

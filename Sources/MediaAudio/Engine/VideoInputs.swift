@@ -40,6 +40,8 @@ enum CaptureAccess {
     func setLevel(_ l: Double) { level = l; monitor?.volume = silent ? 0 : Float(item.volume * l); receiver?.setGain(item.volume * l) }
 
     func start() async {
+        // The browser brings its own pictures.
+        if item.path == Browser.path { phase = .running; return }
         if item.path == Self.patternID {
             let p = PatternSource { [weak self] b in DispatchQueue.main.async { MainActor.assumeIsolated { self?.feed.push(.buffer(b)) } } }
             pattern = p; p.start(); phase = .running; return

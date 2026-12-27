@@ -8,20 +8,18 @@ struct TransportPanel: View {
     @ObservedObject var video: TransportLane
     @ObservedObject var audio: TransportLane
     @ObservedObject var announcements: TransportLane
-    init(_ e: MediaEngine) { engine = e; video = e.video; audio = e.audio; announcements = e.announcements }
+    @ObservedObject var web: TransportLane
+    init(_ e: MediaEngine) { engine = e; video = e.video; audio = e.audio; announcements = e.announcements; web = e.web }
     var body: some View {
         // Still pictures of announcements have nothing to steer; their slides show which one is up.
-        let announces = announcements.item?.kind == .video
+        let lanes = [(web, web.item != nil), (video, video.item != nil), (announcements, announcements.item?.kind == .video), (audio, audio.item != nil)].filter(\.1).map(\.0)
         VStack(spacing: 0) {
-            if video.item == nil, audio.item == nil, !announces {
+            if lanes.isEmpty {
                 HStack(spacing: DS.Space.m) {
                     Image(systemName: "play.circle").font(DS.body); Text("Nothing is playing").font(DS.small); Spacer(minLength: 0); RecordControl(engine: engine, recorder: engine.recorder)
                 }.foregroundStyle(DS.ink3).padding(.leading, DS.Space.xl).padding(.trailing, DS.Space.m).frame(height: 44)
             } else {
-                if video.item != nil { LaneView(engine: engine, lane: video) }
-                if announces { if video.item != nil { Hairline() }; LaneView(engine: engine, lane: announcements) }
-                if video.item != nil || announces, audio.item != nil { Hairline() }
-                if audio.item != nil { LaneView(engine: engine, lane: audio) }
+                ForEach(lanes, id: \.layer) { l in if l !== lanes.first { Hairline() }; LaneView(engine: engine, lane: l) }
                 Hairline()
                 HStack { Spacer(minLength: 0); RecordControl(engine: engine, recorder: engine.recorder) }.padding(.horizontal, DS.Space.m).frame(height: 44)
             }
@@ -39,12 +37,12 @@ struct LaneView: View {
             let layer = lane.layer, jump = settings.value.jump, runs = lane.duration != nil
             VStack(spacing: 2) {
                 HStack(spacing: DS.Space.m) {
-                    Image(systemName: layer == .announcements ? "megaphone" : item.kind == .audio ? "music.note" : item.kind == .image ? "photo" : "film").font(DS.caption).foregroundStyle(DS.ink3).frame(width: 14)
+                    Image(systemName: layer == .videoInput ? "globe" : layer == .announcements ? "megaphone" : item.kind == .audio ? "music.note" : item.kind == .image ? "photo" : "film").font(DS.caption).foregroundStyle(DS.ink3).frame(width: 14)
                     Text(item.name).font(DS.strong).lineLimit(1).truncationMode(.middle)
                     Spacer(minLength: 0)
-                    if item.playback != .stop, layer != .audio || engine.dj.current == nil { Image(systemName: item.playback.symbol).font(DS.caption).foregroundStyle(DS.ink3).help(item.playback.title) }
+                    if item.playback != .stop, layer != .videoInput, layer != .audio || engine.dj.current == nil { Image(systemName: item.playback.symbol).font(DS.caption).foregroundStyle(DS.ink3).help(item.playback.title) }
                     IconButton("slider.horizontal.3", "Edit “\(item.name)”", size: 28) { engine.inspect(item.id) }.opacity(engine.library.item(item.id) == nil ? 0 : 1).disabled(engine.library.item(item.id) == nil)
-                    IconButton("xmark", layer == .announcements ? "Clear announcements" : item.kind == .audio ? "Clear audio" : "Clear media", size: 28) { engine.context.commands.run(.clear(layer)) }
+                    IconButton("xmark", layer == .videoInput ? "Take the page off the screen" : layer == .announcements ? "Clear announcements" : item.kind == .audio ? "Clear audio" : "Clear media", size: 28) { engine.context.commands.run(.clear(layer)) }
                 }.frame(height: 28)
                 if let back = lane.back {
                     HStack(spacing: DS.Space.m) {

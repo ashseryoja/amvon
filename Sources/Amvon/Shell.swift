@@ -12,12 +12,13 @@ struct Shell: View {
     @AppStorage("bottomHeight") private var bottom = 216.0
     @Environment(\.accessibilityReduceMotion) private var still
     init(_ c: AppContext) { context = c; ui = c.ui }
+    /// With the library, the preview and the bins around.
+    private var show: Bool { ui.mode == "show" || ui.mode == "browser" }
 
     var body: some View {
         VStack(spacing: 0) {
             bar
             HStack(spacing: 0) {
-                let show = ui.mode == "show"
                 if show, !ui.entries(.sidebar).isEmpty {
                     VStack(spacing: 8) { ForEach(ui.entries(.sidebar)) { $0.view().frame(maxWidth: .infinity, maxHeight: .infinity).dsPanel() } }.frame(width: sidebar)
                     ResizeGap($sidebar, in: 190...420)
@@ -42,14 +43,21 @@ struct Shell: View {
             }.padding([.horizontal, .bottom], 8)
         }.background(Ground()).ignoresSafeArea().tint(.white).foregroundStyle(DS.ink).font(DS.body).preferredColorScheme(.dark)
             .animation(still ? nil : DS.Motion.base, value: ui.mode)
-            .background(SmallestSize(width: ui.mode == "show" ? sidebar + tools + 452 : 960, height: max(560, bottom + 300)))
+            .background(SmallestSize(width: show ? sidebar + tools + 452 : 960, height: max(560, bottom + 300)))
     }
     private var bar: some View {
-        HStack(spacing: DS.Space.m) {
+        MiddleLayout(gap: DS.Space.m) { left; HStack(spacing: DS.Space.m) { ForEach(ui.entries(.center)) { $0.view() } }; right }.padding(.trailing, DS.Space.l).frame(height: 48)
+    }
+    private var left: some View {
+        let modes = ui.entries(.mode).filter { $0.order < 100 }
+        return HStack(spacing: DS.Space.m) {
             Color.clear.frame(width: 68, height: 1) // window buttons
-            if ui.entries(.mode).count > 1 { Segments($ui.mode, ui.entries(.mode).map { .init($0.id, $0.title, symbol: $0.symbol) }) }
+            if modes.count > 1 { Segments($ui.mode, modes.map { .init($0.id, $0.title, symbol: $0.symbol) }) }
             ForEach(ui.entries(.toolbar)) { $0.view() }
-            Spacer(minLength: DS.Space.m)
+        }
+    }
+    private var right: some View {
+        HStack(spacing: DS.Space.m) {
             let windows = ui.entries(.window), few = windows.filter { $0.order <= 50 }, rest = windows.filter { $0.order > 50 && $0.order < 200 }
             ForEach(few) { w in IconButton(w.symbol, w.title) { ui.openWindow(w.id) } }
             if !rest.isEmpty {
@@ -59,7 +67,7 @@ struct Shell: View {
             IconButton("gearshape", "Settings") { ui.openWindow("settings") }
             Hairline(vertical: true).frame(height: 18)
             Air(title: "Audience", context.live, \.audienceEnabled); Air(title: "Stage", context.live, \.stageEnabled)
-        }.padding(.trailing, DS.Space.l).frame(height: 48)
+        }
     }
     @ViewBuilder private var toolPanel: some View {
         let all = ui.entries(.tool)
@@ -70,6 +78,21 @@ struct Shell: View {
                 current.view().id(current.id).frame(maxWidth: .infinity, maxHeight: .infinity)
             }.dsPanel()
         } else { Spacer(minLength: 0) }
+    }
+}
+/// Left, middle and right: the middle stands in the middle of the window as long as the sides leave room for it.
+struct MiddleLayout: Layout {
+    let gap: Double
+    func sizeThatFits(proposal p: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let all = subviews.map { $0.sizeThatFits(.unspecified) }
+        return CGSize(width: p.width ?? all.reduce(0) { $0 + $1.width } + 2 * gap, height: p.height ?? all.map(\.height).max() ?? 0)
+    }
+    func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard subviews.count == 3 else { return }
+        let middle = subviews[1].sizeThatFits(.unspecified).width, right = subviews[2].sizeThatFits(.unspecified).width, room = max(0, b.width - middle - right - 2 * gap), left = min(room, subviews[0].sizeThatFits(ProposedViewSize(width: room, height: b.height)).width)
+        subviews[0].place(at: CGPoint(x: b.minX, y: b.midY), anchor: .leading, proposal: ProposedViewSize(width: left, height: b.height))
+        subviews[1].place(at: CGPoint(x: min(max(b.midX - middle / 2, b.minX + left + gap), b.maxX - right - gap - middle), y: b.midY), anchor: .leading, proposal: .unspecified)
+        subviews[2].place(at: CGPoint(x: b.maxX, y: b.midY), anchor: .trailing, proposal: ProposedViewSize(width: right, height: b.height))
     }
 }
 /// Keeps the window large enough for its panels.

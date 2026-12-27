@@ -21,6 +21,8 @@ struct MediaSettings: Codable, Equatable {
     var thumbnailWidth = 132.0, showsList = false
     /// The column with the playlists is folded away.
     var hidesLists = false
+    /// Where the browser looks for words that are no address.
+    var webSearch = WebSearch.youtube
     var recording = RecordingSettings()
     /// Keys of the DJ panel that belong to no playlist.
     var djKeys: [String: KeyShortcut] = [DJKeys.Action.next.rawValue: KeyShortcut(45, .control), DJKeys.Action.stop.rawValue: KeyShortcut(29, .control)]
@@ -32,7 +34,7 @@ struct MediaSettings: Codable, Equatable {
         crossfade = try v(.crossfade, n.crossfade); fadeIn = try v(.fadeIn, n.fadeIn); fadeOut = try v(.fadeOut, n.fadeOut)
         importScaling = try v(.importScaling, n.importScaling); importPlayback = try v(.importPlayback, n.importPlayback)
         importForeground = try v(.importForeground, n.importForeground); audioPlayback = try v(.audioPlayback, n.audioPlayback); transition = try v(.transition, n.transition)
-        thumbnailWidth = try v(.thumbnailWidth, n.thumbnailWidth); showsList = try v(.showsList, n.showsList); hidesLists = try v(.hidesLists, n.hidesLists); recording = try v(.recording, n.recording); djKeys = try v(.djKeys, n.djKeys)
+        thumbnailWidth = try v(.thumbnailWidth, n.thumbnailWidth); showsList = try v(.showsList, n.showsList); hidesLists = try v(.hidesLists, n.hidesLists); webSearch = try v(.webSearch, n.webSearch); recording = try v(.recording, n.recording); djKeys = try v(.djKeys, n.djKeys)
     }
 }
 

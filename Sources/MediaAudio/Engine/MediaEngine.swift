@@ -34,6 +34,9 @@ struct Notice: Identifiable, Equatable {
 @MainActor final class MediaEngine: NSObject, ObservableObject, MediaSurfaceProvider, PlaybackController {
     let context: AppContext, settings: SettingsBox, catalog: MediaCatalog, library: MediaLibrary, recorder: Recorder
     let video = TransportLane(.media), audio = TransportLane(.audio), announcements = TransportLane(.announcements)
+    /// The web page on air.
+    let web = TransportLane(.videoInput)
+    private(set) lazy var browser = Browser(self)
     let outputs = AudioDevices(), devices = CaptureDevices(), bus = AudioBus()
     @Published var notice: Notice?
     /// Tracks chosen to play right after the current one.
@@ -53,6 +56,7 @@ struct Notice: Identifiable, Equatable {
     private var movesOn = false
     private var sessions: [UUID: InputSession] = [:], sessionUsers: [UUID: Int] = [:], liveInput: UUID?
     private let clock = FrameClock(), silent: Bool
+    var isSilent: Bool { silent }
     private var bag: Set<AnyCancellable> = [], restart = false, lastPublish = 0.0, previews: [ObjectIdentifier: MediaPlayback] = [:]
 
     init(_ c: AppContext, silent: Bool = false, cacheFolder: URL? = nil) {
@@ -129,9 +133,12 @@ struct Notice: Identifiable, Equatable {
                 if goBack(on: layer) { return true }
             }
             live[keyPath: place] = LiveMedia(r)
+            // The web page lies above it and would hide it.
+            if !announces, live.videoInput == Browser.id { live.videoInput = nil }
             // Something shown for its own sake replaces the words.
             if r.isForeground { if announces { live.announcement = nil } else { live.slide = nil } }
             return true
+        case .videoInput(Browser.id): browser.show(); return true
         case .videoInput(let id):
             guard library.inputs.contains(where: { $0.id == id }) else { post("This video input is no longer in the list."); return true }
             live.videoInput = id; return true
@@ -149,13 +156,14 @@ struct Notice: Identifiable, Equatable {
     /// A slide takes over from something that was shown for its own sake, unless the slide brought it.
     private func shown(_ cue: ProCue, _ slide: KeyPath<LiveState, LiveSlide?>, _ media: ReferenceWritableKeyPath<LiveState, LiveMedia?>) {
         guard context.live[keyPath: slide]?.cueID == cue.id, !cue.actions.contains(where: { $0.media != nil && $0.isEnabled }) else { return }
+        if media == \.media, context.live.videoInput == Browser.id { context.live.videoInput = nil }
         let layer: OutputLayer = media == \.announcementMedia ? .announcements : .media
         if before[layer]?.media.item.isForeground == true { forget(layer) }
         if context.live[keyPath: media]?.item.isForeground == true, !goBack(on: layer) { context.live[keyPath: media] = nil }
     }
 
     // MARK: Following what is on air
-    private var pictureFade: Double { let t = context.live.mediaTransition; return t.kind == .cut ? 0 : max(0, t.duration) }
+    var pictureFade: Double { let t = context.live.mediaTransition; return t.kind == .cut ? 0 : max(0, t.duration) }
     /// `place` is the main picture or the one of the announcements.
     private func pictureChanged(_ new: LiveMedia?, _ place: ReferenceWritableKeyPath<MediaEngine, MediaPlayback?>) {
         let old = self[keyPath: place], d = pictureFade, layer: OutputLayer = place == \.announced ? .announcements : .media
@@ -303,7 +311,7 @@ struct Notice: Identifiable, Equatable {
     }
     /// Starts an input, or joins it when it already runs. Balance with `release(input:)`.
     @discardableResult func hold(input id: UUID) -> InputSession? {
-        guard let i = library.inputs.first(where: { $0.id == id }) else { return nil }
+        guard let i = id == Browser.id ? Browser.item : library.inputs.first(where: { $0.id == id }) else { return nil }
         sessionUsers[id, default: 0] += 1
         if let s = sessions[id] { return s }
         let s = InputSession(i, bus: bus, silent: silent)
@@ -337,11 +345,13 @@ struct Notice: Identifiable, Equatable {
     // MARK: Transport
     private func playing(_ l: OutputLayer) -> MediaPlayback? { switch l { case .media: picture; case .audio: sound; case .announcements: announced; default: nil } }
     func playback(_ layer: OutputLayer) -> PlaybackStatus? {
+        if layer == .videoInput, web.item != nil, let d = web.duration { return PlaybackStatus(position: web.position, duration: d, isPlaying: web.isPlaying) }
         guard let p = playing(layer), !p.isStill else { return nil }
         if case .failed = p.phase { return nil }
         return PlaybackStatus(position: p.position, duration: p.duration, isPlaying: p.isPlaying)
     }
     @discardableResult func perform(_ action: PlaybackAction, on layer: OutputLayer) -> Bool {
+        if layer == .videoInput { return browser.perform(action) }
         guard let p = playing(layer) else { return false }
         if case .failed = p.phase { return false }
         switch action {
@@ -354,7 +364,7 @@ struct Notice: Identifiable, Equatable {
         publish(force: true)
         return true
     }
-    func jumpToLast(_ seconds: Double, on layer: OutputLayer) { if let p = playing(layer), p.duration != nil { p.seek(max(p.inPoint, p.outPoint - seconds)); publish(force: true) } }
+    func jumpToLast(_ seconds: Double, on layer: OutputLayer) { if layer == .videoInput { if let d = web.duration { browser.perform(.seek(d - seconds)) } } else if let p = playing(layer), p.duration != nil { p.seek(max(p.inPoint, p.outPoint - seconds)); publish(force: true) } }
     func jumpToNextMarker(on layer: OutputLayer) { if let p = playing(layer), let m = p.item.settings.markers.filter({ $0.time > p.position + 0.05 }).min(by: { $0.time < $1.time }) { p.seek(m.time); publish(force: true) } }
     func step(_ d: Int, on layer: OutputLayer) {
         guard let p = playing(layer) else { return }
@@ -387,10 +397,13 @@ struct Notice: Identifiable, Equatable {
         // A looping background has no end worth counting down to.
         let v = picture.flatMap { p in p.item.playback == .loop && !p.item.isForeground && p.item.settings.loopCount == nil ? nil : p.phase == .ended ? 0 : p.remaining }
         let a = sound.flatMap { $0.phase == .ended ? 0 : $0.remaining }
-        let live = context.live
-        if live.videoRemaining != whole(v) { live.videoRemaining = whole(v) }
+        let live = context.live, left = web.item == nil ? v : web.remaining
+        if live.videoRemaining != whole(left) { live.videoRemaining = whole(left) }
         if live.audioRemaining != whole(a) { live.audioRemaining = whole(a) }
     }
+
+    /// The page on air has a new time or name.
+    func webChanged() { publish() }
 
     // MARK: Sound settings
     /// The chosen device while it is connected, otherwise the system's.

@@ -48,12 +48,12 @@ import ProFormat
 
 /// Where modules place their interface. The app shell only lays these out.
 @MainActor public final class UIRegistry: ObservableObject {
-    public enum Slot: String, CaseIterable, Sendable { case mode, sidebar, bottom, preview, transport, tool, settings, window, toolbar }
+    public enum Slot: String, CaseIterable, Sendable { case mode, sidebar, bottom, preview, transport, tool, settings, window, toolbar, center }
     public struct Entry: Identifiable { public let id: String; public let slot: Slot; public let title: String; public let symbol: String; public let order: Int; public let view: () -> AnyView }
     public struct MenuItem: Identifiable { public let id: String; public let menu: String; public let title: String; public let key: String; public let modifiers: NSEvent.ModifierFlags; public let action: () -> Void }
     @Published public private(set) var entries: [Entry] = []
     @Published public private(set) var menuItems: [MenuItem] = []
-    /// Selected main mode: "show", "edit" or "reflow".
+    /// Selected main mode: "show", "edit", "reflow" or "browser", which takes the place of the slides and leaves the panels around them.
     @Published public var mode = "show"
     @Published public var tool: String?
     /// Set by the shell; opens a `.window` entry by id.

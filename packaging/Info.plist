@@ -14,6 +14,7 @@
   <key>LSApplicationCategoryType</key><string>public.app-category.video</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
+  <key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoadsInWebContent</key><true/><key>NSAllowsLocalNetworking</key><true/></dict>
   <key>NSCameraUsageDescription</key><string>Shows cameras and capture devices you choose on your screens and in recordings.</string>
   <key>NSMicrophoneUsageDescription</key><string>Adds the sound input you choose to recordings and reads timecode from it.</string>
   <key>NSLocalNetworkUsageDescription</key><string>Lets phones and other devices control Amvon when you turn on network control or OSC.</string>

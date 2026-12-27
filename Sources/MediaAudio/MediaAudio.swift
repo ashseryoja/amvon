@@ -24,6 +24,9 @@ import ProFormat
         ui.add(.tool, id: "audio", title: "Audio", symbol: "music.note", order: 10) { AudioBin(e, audio) }
         let model = DJModel(e); dj = model
         ui.add(.tool, id: "dj", title: "DJ", symbol: "headphones", order: 15) { DJPanel(model) }
+        // The order keeps it out of the choice of modes: it has a button of its own in the middle.
+        ui.add(.mode, id: "browser", title: "Browser", symbol: "globe", order: 100) { BrowserView(e) }
+        ui.add(.center, id: "browser", title: "Browser", symbol: "globe", order: 10) { BrowserButton(ui: ui, browser: e.browser) }
         ui.add(.window, id: "media-inspector", title: "Media inspector", symbol: "slider.horizontal.below.rectangle", order: 60) { MediaInspector(e) }
         ui.add(.settings, id: "audio", title: "Audio", symbol: "speaker.wave.2", order: 30) { AudioSettings(e) }
         ui.add(.settings, id: "media", title: "Media", symbol: "photo.on.rectangle", order: 31) { MediaSettingsPage(context.workspace, e.settings) }
@@ -36,6 +39,8 @@ import ProFormat
         ui.addMenu("Media", "Last 30 seconds of media", key: "e", modifiers: v) { [weak e] in e?.jumpToLast(30, on: .media) }
         ui.addMenu("Media", "Next marker in media", key: "m", modifiers: v) { [weak e] in e?.jumpToNextMarker(on: .media) }
         ui.addMenu("Media", "Go back to the media before", key: "b", modifiers: v) { [weak e] in guard let e else { return }; if e.announcements.back != nil { e.goBack(on: .announcements) } else if e.video.back != nil { e.goBack(on: .media) } }
+        ui.addMenu("Media", "Show the web page on screen or take it off", key: "b", modifiers: [.command, .control]) { [weak e] in e?.browser.toggle() }
+        ui.addMenu("Media", "Play or pause the web video", modifiers: []) { [weak e] in e?.perform(.toggle, on: .videoInput) }
         ui.addMenu("Media", "Play or pause audio", key: "p", modifiers: a) { [weak e] in e?.perform(.toggle, on: .audio) }
         ui.addMenu("Media", "Previous track", key: left, modifiers: a) { [weak e] in e?.step(-1, on: .audio) }
         ui.addMenu("Media", "Next track", key: right, modifiers: a) { [weak e] in e?.step(1, on: .audio) }
