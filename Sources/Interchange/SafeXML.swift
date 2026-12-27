@@ -56,9 +56,8 @@ public enum XMLStream {
         p.delegate = delegate
         guard p.parse() else { throw Failure.damaged }
     }
-    /// Looks at the start of the file in the encodings XML may use there.
-    private static func definesEntities(_ d: Data) -> Bool {
-        let head = d.prefix(1 << 20)
+    /// Looks in the encodings XML may use. The declaration can be hidden behind a long comment, so the whole file is searched.
+    private static func definesEntities(_ head: Data) -> Bool {
         let mark = Array("<!ENTITY".utf8)
         return head.range(of: Data(mark)) != nil || head.range(of: Data(mark.flatMap { [$0, 0] })) != nil || head.range(of: Data(mark.flatMap { [0, $0] })) != nil
     }
