@@ -1,4 +1,7 @@
 #include "Interchange/Backup.h"
+#include "Interchange/Settings.h"
+#include <QJsonDocument>
+#include <QJsonObject>
 #include "Interchange/Bible/BibleShelf.h"
 #include "Interchange/Zip.h"
 #include "Core/Documents.h"
@@ -37,6 +40,20 @@ QSet<QString> all(const QList<backups::Part> &l) { QSet<QString> s; for (const a
 class BackupTests : public QObject {
     Q_OBJECT
 private slots:
+    void settingsSurviveUnknownAndMissingFields()
+    {
+        InterchangeSettings o;
+        QVERIFY(json::read(QJsonValue(QJsonDocument::fromJson(R"({"backupLimit":5,"future":1,"backupSchedule":"sometimes"})").object()), o));
+        QCOMPARE(o.backupLimit, 5);
+        QVERIFY(o.backupSchedule == InterchangeSettings::Schedule::Daily);
+        QVERIFY(o.lyrics == LyricOptions());
+        InterchangeSettings x, back;
+        x.lyrics.twoLanguages = true;
+        x.exports.format = ExportOptions::Format::Pdf;
+        x.scripture.versesPerSlide = 3;
+        QVERIFY(json::read(json::write(x), back));
+        QVERIFY(back == x);
+    }
     void aBackupHoldsTheWorkspace()
     {
         const Scratch s;

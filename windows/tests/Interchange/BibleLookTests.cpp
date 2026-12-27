@@ -1,4 +1,5 @@
 #include "Desk.h"
+#include "Interchange/Bible/ScriptureLook.h"
 #include "Render/RichText.h"
 #include "Render/SlideRenderer.h"
 
@@ -15,6 +16,41 @@ class BibleLookTests : public QObject {
     static Bible oneBook(const QString &long_) { Bible b; b.name = u"Long"_s; b.abbreviation = u"L"_s; b.language = u"hy"_s; b.books = {{u"JHN"_s, u"Հովհաննես"_s, {{{1, long_}, {2, u"Short"_s}}}}}; return b; }
     static QString numbered(int n) { QStringList l; for (int i = 1; i <= n; ++i) l.append(u"word%1"_s.arg(i)); return l.join(u' '); }
 private slots:
+    void eachPartOnItsOwn()
+    {
+        namespace sl = scripturelook; using P = sl::Part;
+        const auto s = sl::standard({1920, 1080}, songStyle(oneSeen()));
+        const auto l = s.elements(); const auto v = l.value(sl::index(P::Verse, s)), r = l.value(sl::index(P::Reference, s)); QVERIFY(sl::index(P::Verse, s) >= 0 && sl::index(P::Reference, s) >= 0);
+        // It begins in the place and the font of the style, the reference smaller and under the words.
+        const auto a = v.frame(), b = r.frame(); QVERIFY(a.x == 90 && a.y == 0 && a.width == 1735 && b.x == 90 && b.width == 1735); QVERIFY(a.y + a.height <= b.y && b.y + b.height <= 451);
+        const auto x = RichText::baseStyle(v).character, y = RichText::baseStyle(r).character; QCOMPARE(x.font, y.font); QVERIFY(x.size > y.size); QVERIFY(v.id() != r.id());
+        ProElement e = r;
+        sl::setFamily(e, u"Arial"_s); sl::setSize(e, 40); sl::setTraits(e, false, true); sl::setShadow(e, true);
+        sl::change(e, [](TextStyle &t) { t.character.color = ProColor(QColor(Qt::red)); t.character.caps = ProElement::Capitalization::AllCaps; t.paragraph.alignment = ProElement::Alignment::Right; t.paragraph.lineHeightMultiple = 1.2; });
+        auto t = RichText::baseStyle(e);
+        QCOMPARE(fontbook::familyOf(t.character.font), u"Arial"_s); QCOMPARE(t.character.size, 40.0); QVERIFY(!fontbook::isBold(t.character.font) && fontbook::isItalic(t.character.font)); QCOMPARE(t.character.color, ProColor(QColor(Qt::red)));
+        QCOMPARE(t.character.caps, ProElement::Capitalization::AllCaps); QCOMPARE(t.paragraph.alignment, ProElement::Alignment::Right); QCOMPARE(t.paragraph.lineHeightMultiple, 1.2); QVERIFY(e.textShadowEnabled() && e.textShadow().opacity > 0); QCOMPARE(RichText::plain(e), u"Reference"_s);
+        sl::setTraits(e, true, {}); t = RichText::baseStyle(e); QVERIFY(fontbook::isBold(t.character.font) && fontbook::isItalic(t.character.font));
+        // Without any style there is a plain one on the whole screen.
+        const auto bare = sl::standard({1280, 720}, {}); const auto k = bare.elements(); QCOMPARE(bare.size(), ProSize(1280, 720)); QCOMPARE(k.size(), 2); QCOMPARE(k[0].name(), u"Verse"_s); QCOMPARE(k[1].name(), u"Reference"_s); QVERIFY(k[1].frame().y > 500 && k[1].frame().y + k[1].frame().height < 720);
+    }
+    void fromTheSlideEditor()
+    {
+        auto names = [](const ProSlide &s) { QStringList o; for (const auto &e : s.elements()) o.append(e.name()); return o; };
+        auto s = scripturelook::standard({1920, 1080}, {});
+        ProElement bar(u"Line"_s, ProRect{0, 800, 1920, 4}); bar.setFillEnabled(true);
+        auto l = s.elements(); l.removeLast(); l.prepend(bar); s.setElements(l); s.setDrawsBackground(true); s.setBackground(ProColor(QColor(Qt::red)));
+        const auto look = scripturelook::repaired(s); QCOMPARE(names(look), QStringList({u"Line"_s, u"Verse"_s, u"Reference"_s})); QCOMPARE(scripturelook::repaired(look), look);
+        // Shapes and background go under the words once, however often the look is put on.
+        DeckBuilder b; b.setLook(look); ScriptureOptions o; o.reference = ScriptureOptions::Reference::Box;
+        ScriptureSlide two; two.title = u"t"_s; two.texts = QStringList{u"words"_s, u"other words"_s}; two.references = QStringList{u"Here 1:1"_s, u"There 1:1"_s};
+        ProSlide slide = *scripture::cue(two, o, b).slide();
+        for (int i = 0; i < 2; ++i) { slide = theming::scripture(look, slide); QCOMPARE(names(slide), QStringList({u"Line"_s, u"Original"_s, u"Armenian"_s, u"Reference"_s})); QVERIFY(slide.drawsBackground()); QCOMPARE(slide.background(), ProColor(QColor(Qt::red))); }
+        // Two translations share the place of the verse, one above the other.
+        const auto e = slide.elements(); const auto v = look.elements()[1].frame(), x = e[1].frame(), y = e[2].frame();
+        QVERIFY(x.y == v.y && x.y + x.height < y.y && qAbs(y.y + y.height - v.y - v.height) < 1); QCOMPARE(plain::text(e[3]), u"Here 1:1 · There 1:1"_s); QCOMPARE(e[3].frame(), look.elements()[2].frame());
+        for (int i = 1; i < 4; ++i) QCOMPARE(e[i].textScaling(), ProElement::Scaling::FontDown);
+    }
     void onTheScreen()
     {
         Desk d(gardenText(), false); Screen on(dress(d)); auto &look = *d.b.look;

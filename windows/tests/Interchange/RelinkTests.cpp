@@ -1,5 +1,6 @@
 #include "Interchange/Media/Relink.h"
 #include "Core/Documents.h"
+#include "Interchange/Report.h"
 #include "Songs.h"
 
 using namespace amvon;
@@ -123,6 +124,22 @@ private slots:
         const auto before = content(l.one);
         QVERIFY(relinker::apply({{scan.missing()[0].id(), l.here}}, scan, &c.c, u"x"_s, stop).cancelled);
         QCOMPARE(content(l.one), before);
+    }
+    void copiesFollowThePolicy()
+    {
+        using Outcome = safecopy::Outcome; using Result = safecopy::Result;
+        const Scratch s;
+        const QString a = s.write(u"a/x.txt"_s, QByteArray("new")), b = s.write(u"b/x.txt"_s, QByteArray("old")), folder = s(u"b"_s), backups = s(u"backups"_s), second = s(u"b/x 2.txt"_s);
+        QCOMPARE(safecopy::copy(a, folder, {}, ConflictPolicy::Skip, backups), (Result{Outcome::Kept, b}));
+        QCOMPARE(content(b), QByteArray("old"));
+        QCOMPARE(safecopy::copy(a, folder, {}, ConflictPolicy::KeepBoth, backups), (Result{Outcome::Copied, second}));
+        // A second run does not add a third one.
+        QCOMPARE(safecopy::copy(a, folder, {}, ConflictPolicy::KeepBoth, backups), (Result{Outcome::Identical, second}));
+        QCOMPARE(safecopy::copy(a, folder, {}, ConflictPolicy::Replace, backups), (Result{Outcome::Replaced, b}));
+        QCOMPARE(content(b), QByteArray("new"));
+        const auto kept = s.files(u"backups"_s);
+        QCOMPARE(kept.size(), 1);
+        QCOMPARE(content(s(u"backups/"_s + kept[0])), QByteArray("old"));
     }
 };
 AMVON_TEST(RelinkTests)
