@@ -2,25 +2,29 @@
 #include "Core/Feature.h"
 #include "OutputPlan.h"
 #include "Preferences.h"
-#include "TestPattern.h"
+#include "Presenter.h"
+#include <QSet>
+#include <unordered_map>
+#include <utility>
 
 namespace amvon {
 
-/// Whether others in the network can see a signal, and how many do.
-struct SignalState {
-    enum class State { Starting, Failed, Sending };
-    State state = State::Starting;
-    QString name;
-    int receivers = 0;
-    bool operator==(const SignalState &) const = default;
+/// Hears the answer to a question asked in QML.
+class CoverAnswerEar : public QObject {
+    Q_OBJECT
+public:
+    using QObject::QObject;
+    std::function<void(const QString &)> done;
+public slots:
+    void hear(const QString &answer) { if (const auto f = std::exchange(done, nullptr)) f(answer); }
 };
-
+struct KeyHash { size_t operator()(const OutputPlan::Key &k) const noexcept { return qHash(k); } };
 /// Keeps the real output windows in step with the screens, the displays and the Audience and Stage switches.
-// First version, without windows: session win-outputs completes it. The setup pages use the names below.
 class OutputController : public QObject {
     Q_OBJECT
 public:
-    OutputController(AppContext *context, Displays *source, QObject *parent = nullptr);
+    /// Without a presenter nothing ever appears: for pictures of the program and tests.
+    OutputController(AppContext *context, Displays *source, QObject *parent = nullptr, std::unique_ptr<OutputPresenter> presenter = {});
     ~OutputController() override;
     static OutputController *instance();
     static Store<ScreensPreferences> *preferences();
@@ -36,6 +40,14 @@ public:
     /// Lets the operator change their mind from the setup window.
     void askAgain(quint32 display);
     void turnEverythingOff();
+    /// Takes everything away before the program ends, so that receivers hear at once that a signal is gone.
+    void finish();
+    enum class CoverAnswer { Cover, Window, KeepFree };
+    /// Displays showing one of the operator's windows.
+    std::function<QSet<quint32>()> occupied;
+    /// Asks before covering such a display. The answer may come later; until then the output stays off.
+    std::function<void(const DisplayInfo &, std::function<void(CoverAnswer)>)> ask;
+    bool isKeepingAwake() const { return awake != nullptr; }
     /// Called when outputs were turned on but no screen has anywhere to go.
     std::function<void()> needsSetup;
 
@@ -53,8 +65,23 @@ signals:
     void identifyingChanged();
     void signalStatesChanged();
 private:
+    void schedule();
+    void switched(bool on);
+    void confirmCovering(const DisplayInfo &d);
+    void userClosed(const OutputPlan::Key &k);
+    bool handle(const QKeyEvent &e);
+    QSet<quint32> operatorDisplays() const;
+    void askInFront(const DisplayInfo &d, std::function<void(CoverAnswer)> done);
     AppContext *context;
     Displays *source;
+    std::unique_ptr<OutputPresenter> presenter;
+    struct Open { std::unique_ptr<ShownOutput> output; OutputPlan::Place::Kind kind; };
+    std::unordered_map<OutputPlan::Key, Open, KeyHash> windows;
+    QSet<quint32> allowed, asking, declined;
+    QSet<OutputPlan::Key> dismissed;
+    std::shared_ptr<void> awake;
+    bool isScheduled = false, isApplying = false;
+    int labelled = 0;
     QList<DisplayInfo> found;
     OutputPlan now, all;
     QHash<QUuid, TestPattern> patterns;
