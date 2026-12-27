@@ -3,6 +3,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QJsonValue>
+#include <QMap>
 #include <QUuid>
 #include <memory>
 
@@ -105,6 +106,19 @@ template<class T> struct Codec<QList<T>> {
         if (!j.isArray()) return false;
         QList<T> r;
         for (const auto &x : j.toArray()) { T t{}; if (!json::read(QJsonValue(x), t)) return false; r.append(std::move(t)); }
+        v = std::move(r);
+        return true;
+    }
+};
+/// Swift writes dictionaries with words for keys as objects.
+template<class T> struct Codec<QMap<QString, T>> {
+    static QJsonValue write(const QMap<QString, T> &v) { QJsonObject o; for (auto i = v.begin(); i != v.end(); ++i) o.insert(i.key(), json::write(i.value())); return o; }
+    static bool read(const QJsonValue &j, QMap<QString, T> &v)
+    {
+        if (!j.isObject()) return false;
+        const auto o = j.toObject();
+        QMap<QString, T> r;
+        for (auto i = o.begin(); i != o.end(); ++i) { T t{}; if (!json::read(QJsonValue(i.value()), t)) return false; r.insert(i.key(), std::move(t)); }
         v = std::move(r);
         return true;
     }
