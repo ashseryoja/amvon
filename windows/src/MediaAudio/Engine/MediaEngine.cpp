@@ -1,5 +1,6 @@
 #include "MediaEngine.h"
 #include "Core/System.h"
+#include "MediaAudio/Browser/Browser.h"
 #include "MediaAudio/Pick.h"
 #include <QGuiApplication>
 #include <QMediaDevices>
@@ -29,7 +30,7 @@ void SoundOutputs::reload()
 MediaItem MediaEngine::browserItem() { MediaItem i(QStringLiteral("Browser"), InputSession::browserPath, MediaItem::Kind::Input); i.id = browserID; i.scaling = MediaScaling::Fit; return i; }
 
 MediaEngine::MediaEngine(AppContext *c, bool silent, const QString &cacheFolder)
-    : context(c), settings(c->workspace()), catalog(c, cacheFolder), library(c, &settings, &catalog), mixer(silent), recorder(std::make_unique<Recorder>(c, &mixer)), dj(this)
+    : context(c), settings(c->workspace()), catalog(c, cacheFolder), library(c, &settings, &catalog), mixer(silent), recorder(std::make_unique<Recorder>(c, &mixer)), dj(this), browser(std::make_unique<Browser>(this))
 {
     auto *live = c->live();
     recorder->onError = [this](const QString &t) { post(t); };
@@ -59,6 +60,7 @@ void MediaEngine::finish()
     // Quitting must not cut a recording short.
     recorder->finishNow();
     isOver = true;
+    browser->finish();
     settings.save();
     clock.stop(); wants.stop();
     for (const auto &p : audible() + previews) p->stop();
@@ -133,6 +135,7 @@ bool MediaEngine::handle(const Command &c)
         return true;
     }
     case Command::Kind::VideoInput: {
+        if (c.id == browserID) { browser->show(); return true; }
         const auto all = library.inputs();
         if (std::none_of(all.begin(), all.end(), [&](const auto &i) { return i.id == c.id; })) { post(QStringLiteral("This video input is no longer in the list.")); return true; }
         live->setVideoInput(c.id);
@@ -442,6 +445,7 @@ std::optional<PlaybackStatus> MediaEngine::playback(OutputLayer layer) const
 }
 bool MediaEngine::perform(const PlaybackAction &a, OutputLayer layer)
 {
+    if (layer == OutputLayer::VideoInput) return browser->perform(a);
     const auto p = playing(layer);
     if (!p || p->phase() == Phase::Failed) return false;
     switch (a.kind) {
@@ -454,7 +458,11 @@ bool MediaEngine::perform(const PlaybackAction &a, OutputLayer layer)
     wake(); publish();
     return true;
 }
-void MediaEngine::jumpToLast(double seconds, OutputLayer layer) { if (const auto p = playing(layer); p && p->duration()) { p->seek(std::max(p->inPoint(), p->outPoint() - seconds)); publish(); } }
+void MediaEngine::jumpToLast(double seconds, OutputLayer layer)
+{
+    if (layer == OutputLayer::VideoInput) { if (web.hasLength()) browser->perform({PlaybackAction::Kind::Seek, web.length() - seconds}); return; }
+    if (const auto p = playing(layer); p && p->duration()) { p->seek(std::max(p->inPoint(), p->outPoint() - seconds)); publish(); }
+}
 void MediaEngine::jumpToNextMarker(OutputLayer layer)
 {
     const auto p = playing(layer);

@@ -39,6 +39,8 @@ private:
     static void views(UIRegistry *ui)
     {
         const auto view = [](const char *name) { return QUrl(QStringLiteral("qrc:/qt/qml/Amvon/MediaAudio/%1.qml").arg(QLatin1String(name))); };
+        ui->add("mode", QStringLiteral("browser"), QStringLiteral("Browser"), QStringLiteral("globe"), view("BrowserPage"), 100);
+        ui->add("center", QStringLiteral("browser"), QStringLiteral("Browser"), QStringLiteral("globe"), view("BrowserButton"), 10);
         ui->add("bottom", QStringLiteral("media"), QStringLiteral("Media"), QStringLiteral("photo.on.rectangle"), view("MediaBin"), 10);
         ui->add("transport", QStringLiteral("transport"), QStringLiteral("Playback"), QStringLiteral("play"), view("TransportPanel"), 10);
         ui->add("tool", QStringLiteral("audio"), QStringLiteral("Audio"), QStringLiteral("music.note"), view("AudioBin"), 10);
@@ -62,6 +64,9 @@ private:
         add(QStringLiteral("Last 30 seconds of media"), "Ctrl+End", [e] { e->jumpToLast(30, media); });
         add(QStringLiteral("Next marker in media"), "Ctrl+;", [e] { e->jumpToNextMarker(media); });
         add(QStringLiteral("Go back to the media before"), "Ctrl+Shift+B", [e] { if (!e->announcements.back().isEmpty()) e->goBack(OutputLayer::Announcements); else if (!e->video.back().isEmpty()) e->goBack(media); });
+        add(QStringLiteral("-"), {}, {});
+        add(QStringLiteral("Show the web page on screen or take it off"), "Ctrl+Shift+W", [e] { e->browser->toggle(); });
+        add(QStringLiteral("Play or pause the web video"), {}, [e] { e->perform({K::Toggle}, OutputLayer::VideoInput); });
         add(QStringLiteral("-"), {}, {});
         add(QStringLiteral("Play or pause audio"), "Ctrl+Shift+P", [e] { e->perform({K::Toggle}, audio); });
         add(QStringLiteral("Previous track"), "Ctrl+Shift+J", [e] { e->step(-1, audio); });

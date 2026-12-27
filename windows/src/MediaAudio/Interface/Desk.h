@@ -1,5 +1,6 @@
 #pragma once
 #include "Bin.h"
+#include "MediaAudio/Browser/Browser.h"
 #include "DJDesk.h"
 #include "Inspector.h"
 #include "MediaAudio/Engine/Recorder.h"
@@ -22,6 +23,9 @@ class MediaDesk : public QObject {
     Q_PROPERTY(amvon::TransportLane *audio READ audioLane CONSTANT)
     Q_PROPERTY(amvon::TransportLane *announcements READ announcementLane CONSTANT)
     Q_PROPERTY(amvon::TransportLane *web READ webLane CONSTANT)
+    Q_PROPERTY(amvon::Browser *browser READ browser CONSTANT)
+    /// Its place among the video inputs.
+    Q_PROPERTY(QString browserInput READ browserInput CONSTANT)
     /// The message at the top of the bins: {text, isError, button}, or nothing.
     Q_PROPERTY(QVariantMap notice READ notice NOTIFY noticeChanged)
     /// Tracks chosen to play after the current one.
@@ -59,6 +63,8 @@ public:
     TransportLane *audioLane() { return &engine->audio; }
     TransportLane *announcementLane() { return &engine->announcements; }
     TransportLane *webLane() { return &engine->web; }
+    Browser *browser() { return engine->browser.get(); }
+    static QString browserInput() { return text(MediaEngine::browserID); }
     QVariantMap notice() const;
     QStringList upNext() const { QStringList r; for (const auto &i : engine->upNext()) r.append(text(i)); return r; }
     QVariantList outputs() const;

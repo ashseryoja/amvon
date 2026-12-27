@@ -7,6 +7,8 @@
 
 namespace amvon {
 
+class Browser;
+
 /// A message for the operator. It never appears on an output.
 struct Notice {
     int id = 0;
@@ -61,6 +63,8 @@ public:
     /// Playlists that start with one key and give way to each other.
     DJ dj;
     TransportLane video{OutputLayer::Media}, audio{OutputLayer::Audio}, announcements{OutputLayer::Announcements};
+    /// A web page, for the operator and as a video input.
+    const std::unique_ptr<Browser> browser;
     /// The web page on air.
     TransportLane web{OutputLayer::VideoInput};
     /// Its place among the inputs.

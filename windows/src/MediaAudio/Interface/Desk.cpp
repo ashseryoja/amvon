@@ -12,6 +12,7 @@ MediaDesk::MediaDesk(MediaEngine *e) : engine(e), bin(e, Bin::Kind::Media), trac
 {
     one = this;
     fields();
+    e->browser->firstKeys = [this](const KeyShortcut &k, bool isRepeat) { return dj.keys.trigger(k, isRepeat); };
     connect(&e->settings, &SettingsBox::changed, this, [this] { settings.refresh(); emit outputsChanged(); emit codecsChanged(); });
     connect(&e->context->workspace()->mediaRules, &StoreBase::changed, this, [this] { settings.refresh(); });
     connect(e->context->live(), &LiveState::transitionsChanged, this, [this] { settings.refresh(); });
@@ -20,7 +21,7 @@ MediaDesk::MediaDesk(MediaEngine *e) : engine(e), bin(e, Bin::Kind::Media), trac
     connect(&e->outputs, &SoundOutputs::changed, this, &MediaDesk::outputsChanged);
     connect(&e->context->workspace()->screens, &StoreBase::changed, this, [this] { emit screensChanged(); settings.refresh(); });
 }
-MediaDesk::~MediaDesk() { if (one == this) one = nullptr; }
+MediaDesk::~MediaDesk() { engine->browser->firstKeys = {}; if (one == this) one = nullptr; }
 MediaDesk *MediaDesk::instance() { return one; }
 MediaDesk *MediaDesk::create(QQmlEngine *, QJSEngine *) { QJSEngine::setObjectOwnership(one, QJSEngine::CppOwnership); return one; }
 
