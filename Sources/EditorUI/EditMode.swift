@@ -192,7 +192,7 @@ struct InspectorColumn: View {
                     case .build: BuildInspector(editor: editor)
                     case .slide: SlideInspector(editor: editor)
                     }
-                }.padding(DS.Space.l).disabled(editor.slideID == nil || !empty && editor.selected.allSatisfy(\.isLocked) && tab != .shape && tab != .build)
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(DS.Space.l).disabled(editor.slideID == nil || !empty && editor.selected.allSatisfy(\.isLocked) && tab != .shape && tab != .build)
             }
             Hairline().overlay { ResizeGap($height, in: 90...520, vertical: false, inverted: true) }.zIndex(1)
             ObjectList(editor: editor).frame(height: height)

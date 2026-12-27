@@ -107,10 +107,10 @@ struct TextInspector: View {
         PropertyGroup("Alignment") {
             HStack(spacing: DS.Space.s) {
                 Segments(Binding(get: { shared(runs) { TextStyle.paragraph($0).alignment } ?? .natural }, set: { v in editor.style("Alignment", paragraphs: true) { TextStyle.paragraph(&$0) { $0.alignment = v } } }),
-                         [.init(NSTextAlignment.left, "Left", symbol: "text.alignleft"), .init(.center, "Centre", symbol: "text.aligncenter"), .init(.right, "Right", symbol: "text.alignright"), .init(.justified, "Justified", symbol: "text.justify")], iconsOnly: true)
+                         [.init(NSTextAlignment.left, "Left", symbol: "text.alignleft"), .init(.center, "Centre", symbol: "text.aligncenter"), .init(.right, "Right", symbol: "text.alignright"), .init(.justified, "Justified", symbol: "text.justify")], iconsOnly: true, inset: 6)
                 Spacer(minLength: 0)
                 Segments(Binding(get: { editor.common(\.verticalAlignment) }, set: { v in if let v { editor.applySelected("Vertical alignment") { $0.verticalAlignment = v } } }),
-                         [.init(ProElement.VerticalAlignment.top, "Top", symbol: "align.vertical.top"), .init(.middle, "Middle", symbol: "align.vertical.center"), .init(.bottom, "Bottom", symbol: "align.vertical.bottom")], iconsOnly: true)
+                         [.init(ProElement.VerticalAlignment.top, "Top", symbol: "align.vertical.top"), .init(.middle, "Middle", symbol: "align.vertical.center"), .init(.bottom, "Bottom", symbol: "align.vertical.bottom")], iconsOnly: true, inset: 6)
             }
         }
     }

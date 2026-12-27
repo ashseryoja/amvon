@@ -25,6 +25,7 @@ import Render
         await photograph("i-slide", CGSize(width: 292, height: 900), ScrollView { SlideInspector(editor: e).padding(DS.Space.l) })
         e.selection = [main.id]
         await photograph("i-text", CGSize(width: 292, height: 1100), ScrollView { TextInspector(editor: e).padding(DS.Space.l) })
+        for w in [292.0, 270] { await photograph("i-column-\(Int(w))", CGSize(width: w, height: 700), InspectorColumn(editor: e)) }
         e.selection = [star.id]; await photograph("i-shape-folded", CGSize(width: 292, height: 1000), ScrollView { ShapeInspector(editor: e).padding(DS.Space.l) }); e.selection = [main.id]
         unfold(true); e.applySelected("Prepare") { $0.textShadowEnabled = true; $0.lineBackground.isEnabled = true; $0.scroller.isEnabled = true; $0.lineTransform = .replaceReturns }
         e.style("List", paragraphs: true) { TextStyle.setList(.decimal, start: 3, &$0) }; e.style("Outline") { $0[.strokeWidth] = -3.0; $0[.proFill] = ProTextFill.gradient(ProGradient(stops: [.init(.white, 0), .init(ProColor(0.3, 0.7, 1), 1)]), acrossSlide: false) }; e.commit()

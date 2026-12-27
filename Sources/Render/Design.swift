@@ -149,17 +149,18 @@ public struct IconButton: View {
 public struct Segments<Value: Hashable>: View {
     public struct Item { let value: Value, title: String, symbol: String?
         public init(_ value: Value, _ title: String, symbol: String? = nil) { self.value = value; self.title = title; self.symbol = symbol } }
-    let items: [Item], iconsOnly: Bool
+    let items: [Item], iconsOnly: Bool, inset: Double
     @Binding var selection: Value
     @Namespace private var space
-    public init(_ selection: Binding<Value>, _ items: [Item], iconsOnly: Bool = false) { _selection = selection; self.items = items; self.iconsOnly = iconsOnly }
+    /// `inset`: the room on both sides of a name or icon; less of it where two of these share a narrow row.
+    public init(_ selection: Binding<Value>, _ items: [Item], iconsOnly: Bool = false, inset: Double = 10) { _selection = selection; self.items = items; self.iconsOnly = iconsOnly; self.inset = inset }
     public var body: some View {
         HStack(spacing: 2) {
             ForEach(items, id: \.value) { i in
                 let on = selection == i.value
                 Button { withAnimation(DS.Motion.base) { selection = i.value } } label: {
                     HStack(spacing: 5) { if let s = i.symbol { Image(systemName: s).font(.system(size: 11, weight: .medium)) }; if !iconsOnly || i.symbol == nil { Text(i.title).font(DS.small.weight(.medium)).lineLimit(1) } }
-                        .foregroundStyle(on ? .black : DS.ink2).padding(.horizontal, 10).frame(minHeight: 24)
+                        .foregroundStyle(on ? .black : DS.ink2).padding(.horizontal, inset).frame(minHeight: 24)
                         .background { if on { Capsule().fill(.white).matchedGeometryEffect(id: "pill", in: space) } }.contentShape(.rect)
                 }.buttonStyle(.plain).help(i.title).accessibilityLabel(i.title).accessibilityAddTraits(on ? .isSelected : [])
             }
