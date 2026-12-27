@@ -26,6 +26,15 @@ public:
         auto *c = engine->context;
         c->mediaSurfaces = nullptr; c->playback = nullptr; c->sound = nullptr;
     }
+    ~MediaAudioModule() override
+    {
+        // The windows go after the modules, and their pages look at this until the end.
+        auto *pages = engine ? qvariant_cast<QObject *>(engine->context->property("engine")) : nullptr;
+        if (!pages) return;
+        struct Kept { std::unique_ptr<MediaEngine> engine; std::unique_ptr<mediaui::MediaDesk> desk; };
+        const auto kept = std::make_shared<Kept>(Kept{std::move(engine), std::move(desk)});
+        QObject::connect(pages, &QObject::destroyed, [kept] { kept->desk.reset(); kept->engine.reset(); });
+    }
 private:
     static void views(UIRegistry *ui)
     {
