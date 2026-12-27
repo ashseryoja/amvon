@@ -3,6 +3,7 @@
 #include "System.h"
 #include "AppWindows.h"
 #include "modules.h"
+#include <functional>
 #include <QDir>
 #include <QFileInfo>
 #include <QGuiApplication>
@@ -10,6 +11,7 @@
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QLockFile>
+#include <QQuickItem>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QStyleHints>
@@ -131,6 +133,8 @@ int main(int argc, char **argv)
     if (!main) return 1;
     if (const auto s = option("--size").split(u'x'); s.size() == 2) main->resize(s[0].toInt(), s[1].toInt());
     if (option("--size") == QStringLiteral("max") && !quiet) main->showMaximized();
+    // A window that is never shown does not tell its contents how big it is; menus and windows over the page ask for that.
+    if (quiet) main->contentItem()->setSize(main->size());
     QObject::connect(main, &QWindow::visibleChanged, &app, [&](bool visible) { if (!visible && !quiet) app.quit(); });
     if (const QString id = option("--window"); !id.isEmpty()) windows.open(id);
 
@@ -158,9 +162,11 @@ int main(int argc, char **argv)
         QTimer::singleShot(int(1000 * (option("--wait").isEmpty() ? 2.0 : option("--wait").toDouble())), &app, [&, path] {
             const QString id = option("--window");
             auto *w = windows.window(id.isEmpty() ? QStringLiteral("main") : id);
-            if (w) w->grabWindow(); // Of several pictures that are new in the very first frame Qt draws one: the second frame has them all.
-            const bool ok = w && w->grabWindow().save(path);
-            app.exit(ok ? 0 : 1);
+            if (!w) return app.exit(1);
+            // A window nobody sees is laid out only when it is drawn: do it before, so that thumbnails learn their size and are ready.
+            const std::function<void(QQuickItem *)> lay = [&](QQuickItem *i) { for (auto *c : i->childItems()) lay(c); i->ensurePolished(); };
+            for (int n = 0; n < 3; ++n) lay(w->contentItem());
+            QTimer::singleShot(400, w, [&app, w, path] { app.exit(w->grabWindow().save(path) ? 0 : 1); });
         });
 
     const int result = app.exec();
