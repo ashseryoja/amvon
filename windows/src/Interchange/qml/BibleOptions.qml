@@ -42,7 +42,7 @@ ColumnLayout {
     Field {
         visible: !root.own; title: "Text boxes"
         RowLayout {
-            Layout.preferredWidth: 200; spacing: DS.space.s
+            Layout.fillWidth: false; Layout.preferredWidth: 200; spacing: DS.space.s
             component Name: TextBox { property string name; Layout.fillWidth: true; Layout.preferredWidth: 1; text: root.o[name] || ""; onTextEdited: Bible.setOption(name, text); Tip { text: "A theme styles boxes by these names"; shown: parent.hovered && !parent.activeFocus } }
             Name { name: "firstBox"; placeholderText: "First" }
             Name { visible: root.two; name: "secondBox"; placeholderText: "Second" }

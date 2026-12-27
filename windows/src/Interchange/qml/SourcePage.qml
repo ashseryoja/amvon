@@ -67,7 +67,7 @@ Item {
                     SectionLabel { text: "How" }
                     Field { title: "If it is already in Amvon"; Segments { items: Pages.policies; value: root.source.policy; onPicked: v => root.source.policy = v } }
                     Text { Layout.fillWidth: true; text: root.source.policyHelp; font: DS.small; color: DS.ink3; wrapMode: Text.Wrap }
-                    component Switch: Toggle { visible: text !== ""; Layout.fillWidth: true; Layout.preferredHeight: 20 }
+                    component Switch: Toggle { visible: text !== ""; Layout.fillWidth: true; Layout.preferredHeight: 18 }
                     Switch { text: root.source.media; checked: root.source.copiesMedia; onToggled: root.source.copiesMedia = checked }
                     Switch { text: root.source.hasLooks ? "Switch to the look in use there" : ""; checked: root.source.usesLiveLook; onToggled: root.source.usesLiveLook = checked }
                     Switch { text: root.source.macros; checked: root.source.createsMacros; onToggled: root.source.createsMacros = checked }

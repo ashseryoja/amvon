@@ -58,7 +58,7 @@ Item {
                             DropMenu { text: String(root.o.perPage); tip: "Slides per page"; menu: DSMenu { Repeater { model: [1, 3, 6, 9, 12]; DSMenuItem { required property int modelData; text: String(modelData); checkable: true; checked: modelData === root.o.perPage; onTriggered: Interchange.set("export.perPage", modelData) } } } }
                         }
                         Field { visible: options.f === "png" || options.f === "pdf" && root.o.perPage === 1; title: "Width"; Segments { items: [1280, 1920, 3840].map(w => ({ value: w, title: String(w) })); value: root.o.width; onPicked: v => Interchange.set("export.width", v) } }
-                        component Switch: Toggle { property string name; Layout.fillWidth: true; Layout.preferredHeight: 20; checked: root.o[name]; onToggled: Interchange.set("export." + name, checked) }
+                        component Switch: Toggle { property string name; Layout.fillWidth: true; Layout.preferredHeight: 18; checked: root.o[name]; onToggled: Interchange.set("export." + name, checked) }
                         Switch { visible: options.f === "text" || options.f === "pdf" && root.o.perPage > 1; text: "Group names"; name: "groupNames" }
                         Switch { visible: options.f !== "text"; text: "Style of the main screen"; name: "usesLook"; Tip { text: "As the main screen shows them in the current look, instead of their own style"; shown: parent.hovered } }
                         Switch { visible: options.f !== "text"; text: "Background pictures"; name: "includesMedia" }

@@ -14,7 +14,7 @@ ColumnLayout {
         SectionLabel { text: "Automatic backups" }
         Field { title: "How often"; Segments { items: Pages.schedules; value: root.o.backupSchedule; onPicked: v => Interchange.set("backupSchedule", v) } }
         Field { visible: root.o.backupSchedule !== "off"; title: "Keep the last"; Counter { label: "Automatic backups to keep"; value: root.o.backupLimit; from: 1; to: 100; onPicked: v => Interchange.set("backupLimit", v) } }
-        Toggle { Layout.fillWidth: true; Layout.preferredHeight: 20; text: "Include pictures, videos and sounds"; checked: root.o.backupIncludesMedia; onToggled: Interchange.set("backupIncludesMedia", checked) }
+        Toggle { Layout.fillWidth: true; Layout.preferredHeight: 18; text: "Include pictures, videos and sounds"; checked: root.o.backupIncludesMedia; onToggled: Interchange.set("backupIncludesMedia", checked) }
         Field {
             title: "Folder"
             DropMenu {

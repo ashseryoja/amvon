@@ -309,7 +309,10 @@ Report bundles::read(const QString &path, const std::optional<QString> &library,
                 d->edit(u"Relink media"_s, [&](ProPresentation &x) { medialink::replace(x, target); });
                 if (!d->save()) throw Failure(Failure::Kind::Disk, d->error());
             });
-            const auto r = safecopy::copy(t, ws.librariesPath() + u'/' + files::safeName(library.value_or(s.library)), {}, policy, ws.backupsPath());
+            // A folder with a point in front is hidden, and its songs would seem lost.
+            QString shelf = files::safeName(library.value_or(s.library));
+            while (shelf.startsWith(u'.')) shelf.remove(0, 1);
+            const auto r = safecopy::copy(t, ws.librariesPath() + u'/' + files::safeName(shelf), {}, policy, ws.backupsPath());
             songs.insert(s.entry, r.path);
             switch (r.outcome) {
             case safecopy::Outcome::Copied: ++copied; break;

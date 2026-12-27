@@ -273,6 +273,7 @@ private slots:
         const auto all = fingerprint(s()).keys().filter(u"a.pro"_s);
         QCOMPARE(all.size(), 1);
         QVERIFY2(all[0].startsWith(b.ws.librariesPath()), qPrintable(all[0]));
+        QCOMPARE(b.ws.presentations(b.ws.libraries().value(0)).size(), 1); // and to be seen
         m.themes = {u"../../Themes"_s};
         QCOMPARE(wrong(zipped(s, {{u"Presentations/a.pro"_s, song(u"a"_s).encoded()}, {u"manifest.json"_s, m.encoded()}}, u"e.amvonbundle"_s)), Failure(Kind::UnsafePath, u"../../Themes"_s));
         m.themes = {};
