@@ -1,5 +1,6 @@
 #include "Module.h"
 #include "AutoAdvance.h"
+#include "Bench.h"
 #include "Desk.h"
 #include "Menus.h"
 #include "ShowKeys.h"
@@ -33,6 +34,7 @@ void ShowUI::activate(AppContext *context)
     model->setAdvance(advance.get());
     // Asked first of all, before the menus: a key of the slides goes before a shortcut without Ctrl.
     QObject::connect(model.get(), &ShowModel::windowChanged, keys.get(), [k = keys.get()] { qGuiApp->removeEventFilter(k); qGuiApp->installEventFilter(k); });
+    if (qEnvironmentVariableIsSet("AMVON_BENCH")) QObject::connect(model.get(), &ShowModel::windowChanged, model.get(), [m = model.get()] { if (m->window) new Bench(m); }, Qt::SingleShotConnection);
     auto *ui = context->ui();
     ui->add("mode", QStringLiteral("show"), QStringLiteral("Show"), QStringLiteral("play.rectangle"), page("ShowMode"), 1);
     ui->add("sidebar", QStringLiteral("library"), QStringLiteral("Library"), QStringLiteral("books.vertical"), page("Sidebar"), 1);

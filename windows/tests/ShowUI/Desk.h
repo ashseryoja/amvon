@@ -7,22 +7,54 @@
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
+#include <QQuickRenderControl>
+#include <QQuickRenderTarget>
 #include <QQuickWindow>
+#include <rhi/qrhi.h>
 
 namespace amvon::tests {
+
+/// Draws a window into a picture nobody looks at, step by step, so that every step can be timed.
+struct Easel {
+    QQuickRenderControl control;
+    std::unique_ptr<QRhiTexture> texture;
+    std::unique_ptr<QRhiRenderBuffer> depth;
+    std::unique_ptr<QRhiTextureRenderTarget> target;
+    std::unique_ptr<QRhiRenderPassDescriptor> pass;
+    bool begin(QQuickWindow &w, const QSize &size)
+    {
+        if (!control.initialize()) return false;
+        auto *rhi = w.rhi();
+        texture.reset(rhi->newTexture(QRhiTexture::RGBA8, size, 1, QRhiTexture::RenderTarget));
+        depth.reset(rhi->newRenderBuffer(QRhiRenderBuffer::DepthStencil, size, 1));
+        if (!texture->create() || !depth->create()) return false;
+        target.reset(rhi->newTextureRenderTarget({QRhiColorAttachment(texture.get()), depth.get()}));
+        pass.reset(target->newCompatibleRenderPassDescriptor());
+        target->setRenderPassDescriptor(pass.get());
+        if (!target->create()) return false;
+        w.setRenderTarget(QQuickRenderTarget::fromRhiRenderTarget(target.get()));
+        return true;
+    }
+    /// What the main thread does for a frame.
+    void prepare() { control.polishItems(); control.beginFrame(); control.sync(); }
+    /// What the thread that draws does.
+    void draw() { control.render(); control.endFrame(); }
+    void end() { control.invalidate(); target.reset(); pass.reset(); depth.reset(); texture.reset(); }
+};
 
 /// The pages of this module in a window nobody sees, with a mouse and a keyboard of its own.
 struct Desk {
     Place p{false};
     std::unique_ptr<FeatureModule> module = makeShowUI();
     QQmlEngine engine;
+    Easel *easel;
     QQuickWindow window;
     QStringList warnings;
     std::unique_ptr<QObject> view;
     ShowModel *m = nullptr;
 
     /// `page`: QML that fills the window, with the pages of this module at hand.
-    explicit Desk(const QByteArray &page, const QSize &size, const std::function<void(AppContext &)> &prepare = {})
+    explicit Desk(const QByteArray &page, const QSize &size, const std::function<void(AppContext &)> &prepare = {}, Easel *on = nullptr) : easel(on), window(on ? &on->control : nullptr)
     {
         static const bool ready = [] { Fonts::load(); QAccessible::setActive(true); return true; }(); // buttons say their names only when somebody listens
         Q_UNUSED(ready)
@@ -35,12 +67,13 @@ struct Desk {
         window.setGeometry({{0, 0}, size});
         window.contentItem()->setSize(size); // a window that is never shown is not told its size
         window.setColor(Qt::black);
+        if (easel && !easel->begin(window, size)) qFatal("no graphics");
         show(page);
         QFocusEvent in(QEvent::FocusIn, Qt::ActiveWindowFocusReason);
         QCoreApplication::sendEvent(&window, &in);
         settle();
     }
-    ~Desk() { view.reset(); module->finish(); module.reset(); }
+    ~Desk() { view.reset(); if (easel) easel->end(); module->finish(); module.reset(); }
     void show(const QByteArray &page)
     {
         view.reset();
@@ -64,7 +97,14 @@ struct Desk {
     }
     static QByteArray panel(const QByteArray &page) { return "Item { Panel { anchors { fill: parent; margins: 10 } " + page + " } }"; }
 
-    QImage draw() { QCoreApplication::processEvents(); auto i = window.grabWindow(); QCoreApplication::processEvents(); return i; }
+    QImage draw()
+    {
+        QCoreApplication::processEvents();
+        if (easel) { easel->prepare(); easel->draw(); QCoreApplication::processEvents(); return {}; }
+        auto i = window.grabWindow();
+        QCoreApplication::processEvents();
+        return i;
+    }
     static QString nameOf(QQuickItem *i) { auto *a = QAccessible::queryAccessibleInterface(i); return a ? a->text(QAccessible::Name) : QString(); }
     static void walk(QQuickItem *i, const std::function<void(QQuickItem *)> &f) { if (!i->isVisible()) return; f(i); for (auto *c : i->childItems()) walk(c, f); }
     QList<QQuickItem *> visible() const { QList<QQuickItem *> l; walk(window.contentItem(), [&](QQuickItem *i) { l.append(i); }); return l; }
