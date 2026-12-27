@@ -4,3 +4,17 @@ settings --window settings
 desktop --mode show --open test --slide 2 --size 960x640
 desktop-settings --window settings
 desktop-maximized --mode show --open test --size max
+edit --mode edit --open test --slide 1
+bible --mode bible
+browser --mode browser
+quick-edit --mode show --open test --slide 1 --do "Quick edit"
+screens --window screens
+looks --window screens --section looks
+stage-layouts --window screens --section stage
+themes --window themes
+import --window interchange
+live-tools --window live-tools
+timeline --window timeline
+sound --window settings --page audio
+network --window settings --page network
+desktop-browser --mode browser --size 1000x640
