@@ -14,21 +14,23 @@ TextField {
     signal changed(real value)
     implicitWidth: 72; implicitHeight: DS.height.control
     leftPadding: DS.space.m; rightPadding: unit ? units.implicitWidth + 12 : DS.space.m; topPadding: 0; bottomPadding: 0
-    verticalAlignment: TextInput.AlignVCenter
+    horizontalAlignment: TextInput.AlignRight; verticalAlignment: TextInput.AlignVCenter
     font: DS.body; color: DS.ink; placeholderTextColor: DS.ink4; selectionColor: "#ffffff"; selectedTextColor: "#000000"; selectByMouse: true
-    function show(v) { return isNaN(v) ? "" : String(Number(v.toFixed(decimals))) }
+    function show(v) { return isNaN(v) ? "" : String(Number(v.toFixed(decimals))).replace(".", Qt.locale().decimalPoint) }
+    /// Comma or point, whatever this country writes.
+    function read(t) { return Number(t.trim().replace(",", ".")) }
     function put(v) { const n = Math.max(from, Math.min(to, v)); text = show(n); if (n !== value) changed(n) }
     function finish() {
-        const t = text.trim().replace(",", ".")
+        const t = text.trim()
         if (t === "" && optional) { if (!isNaN(value)) changed(NaN); return }
-        const v = Number(t)
+        const v = read(t)
         if (t === "" || isNaN(v)) text = show(value); else put(v)
     }
     Binding { target: root; property: "text"; value: root.show(root.value); when: !root.activeFocus; restoreMode: Binding.RestoreNone }
     onActiveFocusChanged: if (activeFocus) selectAll()
     onEditingFinished: finish()
-    Keys.onUpPressed: e => put((Number(text) || 0) + step * (e.modifiers & Qt.ShiftModifier ? 10 : 1))
-    Keys.onDownPressed: e => put((Number(text) || 0) - step * (e.modifiers & Qt.ShiftModifier ? 10 : 1))
+    Keys.onUpPressed: e => put((read(text) || 0) + step * (e.modifiers & Qt.ShiftModifier ? 10 : 1))
+    Keys.onDownPressed: e => put((read(text) || 0) - step * (e.modifiers & Qt.ShiftModifier ? 10 : 1))
     background: Rectangle {
         radius: DS.radius.s; color: DS.well; border.color: root.activeFocus ? DS.line3 : DS.line
         Text { id: units; visible: root.unit !== ""; anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter } text: root.unit; font: DS.small; color: DS.ink3 }
