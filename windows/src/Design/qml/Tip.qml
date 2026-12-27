@@ -6,7 +6,15 @@ ToolTip {
     id: root
     property bool shown: false
     property string key
-    visible: shown && text !== ""
+    /// Once the control was pressed the tip stays away until the pointer comes again, so it does not lie over the menu that opened.
+    property bool spent: false
+    readonly property Connections watch: Connections {
+        target: root.parent; ignoreUnknownSignals: true
+        function onPressed() { root.spent = true }
+        function onHoveredChanged() { if (!root.parent.hovered) root.spent = false }
+        function onExited() { root.spent = false }
+    }
+    visible: shown && !spent && text !== ""
     delay: 600
     padding: 0
     margins: 6
