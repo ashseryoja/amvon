@@ -25,6 +25,8 @@ public enum DS {
 
     /// Unbounded, for names of places: windows, panels, empty states. Never for controls.
     public static func display(_ size: Double = 20) -> Font { Font(DSFonts.display(size)) }
+    /// The font file behind `display`, for pages that are drawn elsewhere, such as the web remote.
+    public static var displayFontFile: URL { DSFonts.resources.appendingPathComponent("Unbounded.ttf") }
     /// Interface text: Garet when it is installed on this Mac, otherwise the system font slightly widened.
     public static func text(_ size: Double = 13, _ weight: Font.Weight = .regular) -> Font {
         DSFonts.hasGaret ? .custom("Garet-Book", fixedSize: size) : .system(size: size, weight: weight).width(Font.Width(0.09))
