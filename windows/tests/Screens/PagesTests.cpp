@@ -241,17 +241,17 @@ private slots:
         Desk d("stage");
         auto *p = d.r.model.stage();
         p->chooseBox(p->boxes()->at(1)["id"].toString());
-        p->putBox("fills", true); p->putBox("smallest", 100); p->putBox("largest", 200); d.fade();
+        p->setFit({{"fills", true}}); p->setFit({{"smallest", 100}}); p->setFit({{"largest", 200}}); d.fade();
         d.drag(d.centre(d.find("Biggest size: 200")), {500, 0}); // to the end: no limit
-        QVERIFY(std::isnan(p->box()["largest"].toDouble()));
+        QVERIFY(p->box()["fit"].toMap()["largest"].isNull());
         d.drag(d.centre(d.find("Smallest size: 100")), {20, 0});
-        const double v = p->box()["smallest"].toDouble();
+        const double v = p->box()["fit"].toMap()["smallest"].toDouble();
         QVERIFY(v > 115 && v < 150);
         d.find("Smallest size: " + QString::number(v))->forceActiveFocus(Qt::TabFocusReason);
         d.key(Qt::Key_Right);
-        QCOMPARE(p->box()["smallest"].toDouble(), v + 5);
+        QCOMPARE(p->box()["fit"].toMap()["smallest"].toDouble(), v + 5);
         QVERIFY(d.click("Fixed size")); d.fade();
-        QVERIFY(!p->box()["fills"].toBool());
+        QVERIFY(!p->box()["fit"].toMap()["fills"].toBool());
         QCOMPARE(d.warnings, QStringList());
     }
     void typedWordsReachTheLayout()

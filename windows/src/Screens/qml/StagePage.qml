@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import Amvon.Design
+import Amvon.Render
 import Amvon.Screens
 
 /// What the people on stage see: the layouts, one of them with its boxes, and the settings of the chosen box.
@@ -101,7 +102,7 @@ RowLayout {
                 SectionLabel { Layout.topMargin: DS.space.m; text: "Text" }
                 FontChoice { Layout.fillWidth: true; family: root.box.family || ""; families: root.page.families; onPicked: f => root.page.putBox("family", f) }
                 Choice { visible: (root.box.faces || []).length > 1; Layout.fillWidth: true; label: "Style"; name: "boxFace"; current: { for (const f of root.box.faces || []) if (f.value === root.box.face) return f.title; return "Regular" } }
-                SizeFields { Layout.fillWidth: true; fit: root.box; onPut: (f, v) => root.page.putBox(f, v) }
+                TextFitFields { Layout.fillWidth: true; fit: root.box.fit; onTaken: c => root.page.setFit(c) }
                 Field { title: "Colour"; ColorWell { label: "Colour"; color: root.box.color || "#ffffff"; onPicked: c => root.page.putBox("color", c) } }
                 Segments { iconsOnly: true; items: [{ value: 0, title: "Left", symbol: "text.alignleft" }, { value: 2, title: "Centre", symbol: "text.aligncenter" }, { value: 1, title: "Right", symbol: "text.alignright" }]; value: root.box.alignment; onPicked: v => root.page.putBox("alignment", v) }
             }

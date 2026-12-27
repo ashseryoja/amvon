@@ -1,4 +1,5 @@
 #include "StagePage.h"
+#include "Render/Fields.h"
 #include "Render/LiveValues.h"
 #include "Screens/Setup/ScreensModel.h"
 #include <cmath>
@@ -101,14 +102,12 @@ void StagePage::refresh()
             const auto &f = b.frame;
             if (b.content.type != Type::StageMessage) boxes.append({id, {{"id", id}, {"name", name}, {"x", f.x}, {"y", f.y}, {"width", f.width}, {"height", f.height}, {"note", isEmpty(values.value(b.content)) ? name : QString()}}});
             if (b.id != chosenBox) continue;
-            const auto fit = fitOf(b);
             const QString family = fontbook::familyOf(b.font);
             QVariantList faces;
             QString face;
             for (const auto &x : fontbook::faces(family)) { faces.append(QVariantMap{{"title", x.title}, {"value", x.name}}); if (x.name == b.font || family + u' ' + x.title == b.font) face = x.name; }
-            const auto limit = [](const std::optional<double> &v) { return v.value_or(std::nan("")); };
             boxMap = {{"id", id}, {"title", name}, {"isTyped", b.content.type == Type::Text}, {"text", b.content.text}, {"showsWords", showsWords(b.content)}, {"family", family.isEmpty() ? b.font : family}, {"face", face}, {"faces", faces},
-                      {"fills", fit.fills}, {"size", fit.size}, {"smallest", limit(fit.smallest)}, {"largest", limit(fit.largest)}, {"color", b.color.color()}, {"alignment", b.alignment},
+                      {"fit", textfit::map(fitOf(b))}, {"color", b.color.color()}, {"alignment", b.alignment},
                       {"x", f.x}, {"y", f.y}, {"width", f.width}, {"height", f.height}, {"isFirst", i == 0}, {"isLast", i + 1 == now->boxes.size()}};
         }
     }
@@ -179,16 +178,11 @@ void StagePage::insert(const Content &c)
         l.boxes.append(b);
     });
 }
+void StagePage::setFit(const QVariantMap &change) { editBox(chosenBox, [&](Box &b) { auto f = fitOf(b); textfit::take(f, change); putFit(b, f); }); }
 void StagePage::putBox(const QString &f, const QVariant &v)
 {
     const double d = v.toDouble();
-    const auto fit = [&](const std::function<void(TextFit &)> &change) { editBox(chosenBox, [&](Box &b) { auto x = fitOf(b); change(x); putFit(b, x); }); };
-    const auto limit = std::isnan(d) ? std::nullopt : std::optional(qBound(1.0, d, 2000.0));
-    if (f == u"fills") fit([&](TextFit &x) { x.fills = v.toBool(); });
-    else if (f == u"size") fit([&](TextFit &x) { if (limit) { x.size = *limit; x.fills = false; } });
-    else if (f == u"smallest") fit([&](TextFit &x) { x.setSmallest(limit); });
-    else if (f == u"largest") fit([&](TextFit &x) { x.setLargest(limit); });
-    else editBox(chosenBox, [&](Box &b) {
+    editBox(chosenBox, [&](Box &b) {
         if (f == u"text") { if (b.content.type == Type::Text) b.content.text = v.toString(); }
         else if (f == u"family") { const auto faces = fontbook::faces(v.toString()); b.font = v.toString(); for (const auto &x : faces) if (b.font == v.toString() || x.title == u"Regular") b.font = x.name; }
         else if (f == u"face") b.font = v.toString();

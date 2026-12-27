@@ -57,7 +57,9 @@ public:
     Q_INVOKABLE void removeBox(const QString &id);
     Q_INVOKABLE void duplicateBox();
     Q_INVOKABLE void shiftBox(int by);
-    /// Changes the chosen box, by a name in `box`. An open limit of the size is NaN.
+    /// One change of `TextFitFields`: {fills}, {size}, {smallest} or {largest}.
+    Q_INVOKABLE void setFit(const QVariantMap &change);
+    /// Changes the chosen box, by a name in `box`.
     Q_INVOKABLE void putBox(const QString &field, const QVariant &value);
 signals:
     void changed();

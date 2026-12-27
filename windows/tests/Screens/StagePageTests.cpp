@@ -95,17 +95,17 @@ private slots:
         auto *p = r.model.stage();
         p->chooseBox(p->boxes()->at(0)["id"].toString());
         const auto now = [&] { return r.ws.stageLayouts.items()[0].boxes[0]; };
-        p->putBox("size", 60);
+        p->setFit({{"size", 60}});
         QVERIFY(!now().fitsText && now().size == 60);
-        p->putBox("fills", true);
-        p->putBox("largest", 90);
-        p->putBox("smallest", 120); // pushes the other limit
-        QCOMPARE(p->box()["largest"].toDouble(), 120.0);
+        p->setFit({{"fills", true}});
+        p->setFit({{"largest", 90}});
+        p->setFit({{"smallest", 120}}); // pushes the other limit
+        QCOMPARE(p->box()["fit"].toMap()["largest"].toDouble(), 120.0);
         QCOMPARE(now().smallest, 120.0);
-        p->putBox("largest", std::nan(""));
-        QVERIFY(std::isnan(p->box()["largest"].toDouble()));
+        p->setFit({{"largest", QVariant()}});
+        QVERIFY(p->box()["fit"].toMap()["largest"].isNull());
         QCOMPARE(now().growsText, true);
-        p->putBox("smallest", std::nan(""));
+        p->setFit({{"smallest", QVariant()}});
         QVERIFY(!now().smallest);
         // What the page writes is what it reads.
         for (const auto &b : r.ws.stageLayouts.items()[0].boxes) { auto c = b; setup::putFit(c, setup::fitOf(b)); QCOMPARE(c, b); }
