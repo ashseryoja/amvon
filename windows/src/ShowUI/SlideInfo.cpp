@@ -100,6 +100,7 @@ SlideFacts facts(const SlideInfo &i, const std::optional<ThemeLook> &theme, bool
             m.setUrl(QUrl::fromLocalFile(*file));
             setScaling(m, PictureScaling::Fill);
             ProElement e(QString(), {0, 0, canvas.width, canvas.height});
+            e.setFillEnabled(true);
             fillWith(e, m);
             auto all = shown.elements();
             all.prepend(e);

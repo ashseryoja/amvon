@@ -1,6 +1,7 @@
 #include "Sample.h"
 #include "Core/SlideActions.h"
 #include "Render/LiveValues.h"
+#include "Render/SlideRenderer.h"
 #include "ShowUI/ClearList.h"
 #include <QMimeData>
 
@@ -283,6 +284,19 @@ private slots:
         settle();
         QCOMPARE(place->announced(), QStringLiteral("new"));
         QVERIFY(!place->live.slide());
+    }
+    void thePictureOfASlideLiesBehindItsWords()
+    {
+        m->attach({*mediafiles::item(picture(place->folder.path() + QStringLiteral("/p.png")))}, place->at("a").id);
+        const auto &all = d->content().cues;
+        const SlideInfo info(*std::find_if(all.begin(), all.end(), [&](const ProCue &q) { return q.id() == id("a"); }));
+        const auto find = [this](const ProMedia &media) { return place->context.resolve(media); };
+        const auto corner = [&](bool shown) {
+            const auto f = slidework::facts(info, {}, shown, find);
+            return SlideRenderer().draw(f.picture.value_or(*info.slide), QSize(320, 180)).pixelColor(3, 3);
+        };
+        QVERIFY(corner(true).alpha() == 255 && corner(true).lightness() > 0);
+        QVERIFY(corner(false).alpha() == 0);
     }
     void sizeAndEndOfMediaOnSlides()
     {
