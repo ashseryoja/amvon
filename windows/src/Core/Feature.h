@@ -86,6 +86,8 @@ public:
     Q_INVOKABLE void activate(const QString &menuItem);
     /// Opens a `window` entry, "settings" or "main" by id.
     Q_INVOKABLE void openWindow(const QString &id) { emit windowRequested(id); }
+    /// Asked before the menus while a shortcut is looked up: what has the keyboard, for example the canvas of the editor, may take it. True when it did.
+    std::function<bool(const KeyShortcut &s, bool typing)> keysFirst;
     /// What Ctrl+F does in a mode that has something of its own to search, by its id. Elsewhere it looks for songs.
     QHash<QString, std::function<void()>> finders;
 signals:

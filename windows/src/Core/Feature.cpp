@@ -36,6 +36,7 @@ QString UIRegistry::use(const KeyShortcut &s, const QString &owner) const
 bool UIRegistry::trigger(const KeyShortcut &s, bool typing)
 {
     if (KeyShortcut::isRecording || (typing && !s.worksWhileTyping())) return false;
+    if (keysFirst && keysFirst(s, typing)) return true;
     for (const auto &i : std::as_const(items))
         if (i.action && i.key.matches(s) && (!i.isEnabled || i.isEnabled())) { const auto run = i.action; run(); return true; }
     return false;
