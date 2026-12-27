@@ -1,6 +1,7 @@
 #include "LetterRows.h"
 #include "Render/Fields.h"
 #include <cmath>
+#include <algorithm>
 
 namespace amvon::editor {
 

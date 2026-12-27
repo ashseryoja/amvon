@@ -135,7 +135,7 @@ void CanvasItem::paintKnob(QPainter *p, const QPointF &at, bool round, bool fill
     p->setPen(QPen(filled ? QColor::fromRgbF(0, 0, 0, 0.6f) : color("ink"), 1));
     if (round) p->drawEllipse(r); else p->drawRoundedRect(r, 2, 2);
 }
-static QFont small(int size, QFont::Weight weight = QFont::Medium)
+static QFont smallFont(int size, QFont::Weight weight = QFont::Medium)
 {
     QFont f(Fonts::text());
     f.setPixelSize(size); f.setWeight(weight);
@@ -144,7 +144,7 @@ static QFont small(int size, QFont::Weight weight = QFont::Medium)
 }
 void CanvasItem::paintChip(QPainter *p, const QString &t, const QPointF &at) const
 {
-    const QFont f = small(11);
+    const QFont f = smallFont(11);
     const QFontMetricsF m(f);
     QRectF r(at.x() + 14, at.y() + 16, m.horizontalAdvance(t) + 16, m.height() + 8);
     r.moveLeft(qMin(r.left(), width() - r.width() - 4)); r.moveTop(qMin(r.top(), height() - r.height() - 4));
@@ -156,7 +156,7 @@ void CanvasItem::paintChip(QPainter *p, const QString &t, const QPointF &at) con
 }
 void CanvasItem::paintObjects(QPainter *p) const
 {
-    const QFont f = small(10);
+    const QFont f = smallFont(10);
     const QFontMetricsF m(f);
     p->setFont(f);
     auto *typing = e->typing();
@@ -228,7 +228,7 @@ void CanvasItem::paintRulers(QPainter *p) const
     double step = 5000;
     for (const double s : {10., 20., 50., 100., 200., 500., 1000., 2000.}) if (s * k >= 52) { step = s; break; }
     const double minor = step / 5;
-    const QFont f = small(9, QFont::Normal);
+    const QFont f = smallFont(9, QFont::Normal);
     const QFontMetricsF m(f);
     p->setFont(f);
     const auto ticks = [&](bool vertical) {
@@ -352,7 +352,7 @@ void CanvasItem::down(const QPointF &v, int clicks, Qt::KeyboardModifiers m)
         }
         const auto all = handles();
         const std::pair<Handle, QPointF> *best = nullptr;
-        for (const auto &h : all) if (const double far = distance(h.second, v); far < 9 && (!best || far < distance(best->second, v))) best = &h;
+        for (const auto &h : all) if (const double away = distance(h.second, v); away < 9 && (!best || away < distance(best->second, v))) best = &h;
         if (best) {
             const Handle h = best->first;
             if (qAbs(h.dx) == 2) { drag = End{h.dx < 0 ? 0 : 1, e->slide()}; return; }
@@ -452,7 +452,7 @@ void CanvasItem::drags(const Marquee &d, const QPointF &, const QPointF &p, Qt::
     }
     e->select(s);
 }
-void CanvasItem::drags(const Move &d, const QPointF &, const QPointF &p, Qt::KeyboardModifiers m, bool isFree, double near)
+void CanvasItem::drags(const Move &d, const QPointF &, const QPointF &p, Qt::KeyboardModifiers m, bool isFree, double within)
 {
     double x = p.x() - d.at.x(), y = p.y() - d.at.y();
     const bool straight = m & Qt::ShiftModifier;
@@ -462,8 +462,8 @@ void CanvasItem::drags(const Move &d, const QPointF &, const QPointF &p, Qt::Key
     if (!isFree) {
         const auto t = targets(ids);
         const QRectF b = d.box.translated(x, y);
-        if (!straight || x != 0) { const auto s = geometry::snap({b.left(), b.center().x(), b.right()}, t.x, t.grid, near); x += s.shift; snapX = s.line; }
-        if (!straight || y != 0) { const auto s = geometry::snap({b.top(), b.center().y(), b.bottom()}, t.y, t.grid, near); y += s.shift; snapY = s.line; }
+        if (!straight || x != 0) { const auto s = geometry::snap({b.left(), b.center().x(), b.right()}, t.x, t.grid, within); x += s.shift; snapX = s.line; }
+        if (!straight || y != 0) { const auto s = geometry::snap({b.top(), b.center().y(), b.bottom()}, t.y, t.grid, within); y += s.shift; snapY = s.line; }
     }
     if (!snapX) x = std::round(d.box.left() + x) - d.box.left();
     if (!snapY) y = std::round(d.box.top() + y) - d.box.top();
@@ -474,7 +474,7 @@ void CanvasItem::drags(const Move &d, const QPointF &, const QPointF &p, Qt::Key
     e->preview(QStringLiteral("Move"), s);
     readout = QStringLiteral("X %1   Y %2").arg(number(d.box.left() + x), number(d.box.top() + y));
 }
-void CanvasItem::drags(const Resize &d, const QPointF &, const QPointF &p, Qt::KeyboardModifiers m, bool isFree, double near)
+void CanvasItem::drags(const Resize &d, const QPointF &, const QPointF &p, Qt::KeyboardModifiers m, bool isFree, double within)
 {
     auto all = d.was.elements();
     QSet<QString> ids;
@@ -486,8 +486,8 @@ void CanvasItem::drags(const Resize &d, const QPointF &, const QPointF &p, Qt::K
     const auto &h = d.handle;
     if (!isFree && d.turn == 0) {
         const auto t = targets(ids);
-        if (h.dx) { const auto s = geometry::snap({q.x()}, t.x, t.grid, near); q.rx() += s.shift; snapX = s.line; }
-        if (h.dy && !(ratio && h.dx && snapX)) { const auto s = geometry::snap({q.y()}, t.y, t.grid, near); q.ry() += s.shift; snapY = s.line; }
+        if (h.dx) { const auto s = geometry::snap({q.x()}, t.x, t.grid, within); q.rx() += s.shift; snapX = s.line; }
+        if (h.dy && !(ratio && h.dx && snapX)) { const auto s = geometry::snap({q.y()}, t.y, t.grid, within); q.ry() += s.shift; snapY = s.line; }
     }
     QRectF f = geometry::resize(d.box, d.turn, h, q, ratio, m & Qt::AltModifier);
     if (d.turn == 0 && !ratio) { // whole numbers read better; edges on a snap line stay on it
@@ -514,7 +514,7 @@ void CanvasItem::drags(const Rotate &d, const QPointF &, const QPointF &p, Qt::K
     e->preview(QStringLiteral("Rotate"), s);
     readout = number(a) + QStringLiteral("°");
 }
-void CanvasItem::drags(const End &d, const QPointF &, const QPointF &p, Qt::KeyboardModifiers m, bool isFree, double near)
+void CanvasItem::drags(const End &d, const QPointF &, const QPointF &p, Qt::KeyboardModifiers m, bool isFree, double within)
 {
     const auto list = movable();
     const auto old = list.isEmpty() ? std::nullopt : element(d.was, list.first().id());
@@ -528,7 +528,7 @@ void CanvasItem::drags(const End &d, const QPointF &, const QPointF &p, Qt::Keyb
         q = fixed + QPointF(std::cos(a), std::sin(a)) * len;
     } else if (!isFree) {
         const auto t = targets({old->id()});
-        const auto a = geometry::snap({q.x()}, t.x + QList{fixed.x()}, t.grid, near), b = geometry::snap({q.y()}, t.y + QList{fixed.y()}, t.grid, near);
+        const auto a = geometry::snap({q.x()}, t.x + QList{fixed.x()}, t.grid, within), b = geometry::snap({q.y()}, t.y + QList{fixed.y()}, t.grid, within);
         q += QPointF(a.shift, b.shift); snapX = a.line; snapY = b.line;
     }
     ProSlide s = d.was;
@@ -536,7 +536,7 @@ void CanvasItem::drags(const End &d, const QPointF &, const QPointF &p, Qt::Keyb
     e->preview(QStringLiteral("Move line end"), s);
     readout = number(distance(q, fixed));
 }
-void CanvasItem::drags(const Guide &d, const QPointF &, const QPointF &p, Qt::KeyboardModifiers, bool isFree, double near)
+void CanvasItem::drags(const Guide &d, const QPointF &, const QPointF &p, Qt::KeyboardModifiers, bool isFree, double within)
 {
     ProSlide s = e->slide();
     auto list = guides(s);
@@ -546,7 +546,7 @@ void CanvasItem::drags(const Guide &d, const QPointF &, const QPointF &p, Qt::Ke
             const auto t = targets({});
             auto l = g.isVertical ? t.x : t.y;
             l.removeAll(g.position);
-            at += geometry::snap({at}, l, t.grid, near).shift;
+            at += geometry::snap({at}, l, t.grid, within).shift;
         }
         g.position = std::round(at);
         readout = number(g.position);
@@ -563,7 +563,7 @@ void CanvasItem::drawsPen(const QPointF &v, const QPointF &p)
     d.outX = p.x(); d.outY = p.y(); d.inX = 2 * d.x - p.x(); d.inY = 2 * d.y - p.y();
 }
 void CanvasItem::drags(const Freehand &d, const QPointF &, const QPointF &p, Qt::KeyboardModifiers, bool, double) { drag = Freehand{d.points + QList{p}}; }
-void CanvasItem::drags(const Point &d, const QPointF &, const QPointF &p, Qt::KeyboardModifiers m, bool isFree, double near)
+void CanvasItem::drags(const Point &d, const QPointF &, const QPointF &p, Qt::KeyboardModifiers m, bool isFree, double within)
 {
     const auto x = element(d.was, d.id);
     if (!x) return;
@@ -572,7 +572,7 @@ void CanvasItem::drags(const Point &d, const QPointF &, const QPointF &p, Qt::Ke
     QPointF t = p;
     if (!isFree && d.part == 0) {
         const auto g = targets({d.id});
-        const auto a = geometry::snap({t.x()}, g.x, g.grid, near), b = geometry::snap({t.y()}, g.y, g.grid, near);
+        const auto a = geometry::snap({t.x()}, g.x, g.grid, within), b = geometry::snap({t.y()}, g.y, g.grid, within);
         t += QPointF(a.shift, b.shift); snapX = a.line; snapY = b.line;
     }
     const QPointF u = inOutline(*x, t);
@@ -651,8 +651,8 @@ std::optional<CanvasItem::Near> CanvasItem::nearest(const ProElement &x, const Q
     for (qsizetype i = 0; i < count; ++i) for (int n = 1; n < 24; ++n) {
         const double t = n / 24.0;
         const auto m = bezier(pts[i], pts[(i + 1) % pts.size()], t).middle;
-        const double far = distance(toView(onSlide(x, m.x, m.y)), v);
-        if (far < (best ? best->far : 10)) best = Near{int(i), t, far};
+        const double away = distance(toView(onSlide(x, m.x, m.y)), v);
+        if (away < (best ? best->away : 10)) best = Near{int(i), t, away};
     }
     return best;
 }
@@ -669,24 +669,24 @@ bool CanvasItem::points(const QString &id, const QPointF &v, int clicks)
         for (const auto &[part, h] : ends) if ((h.x() != q.x || h.y() != q.y) && distance(at(h.x(), h.y()), v) < 8) { drag = Point{*activePoint, part, e->slide(), id}; return true; }
     }
     int best = -1;
-    for (int i = 0; i < pts.size(); ++i) if (const double far = distance(at(pts[i].x, pts[i].y), v); far < 9 && (best < 0 || far < distance(at(pts[best].x, pts[best].y), v))) best = i;
+    for (int i = 0; i < pts.size(); ++i) if (const double away = distance(at(pts[i].x, pts[i].y), v); away < 9 && (best < 0 || away < distance(at(pts[best].x, pts[best].y), v))) best = i;
     if (best >= 0) {
         activePoint = best;
         if (clicks == 2) toggleCurve(best); else drag = Point{best, 0, e->slide(), id};
         touch();
         return true;
     }
-    const auto near = nearest(x, v);
-    if (clicks == 2 && near) {
-        const auto j = (near->index + 1) % pts.size();
-        const auto c = bezier(pts[near->index], pts[j], near->t);
-        pts[near->index] = c.a; pts[j] = c.b; pts.insert(near->index + 1, c.middle);
-        activePoint = near->index + 1;
+    const auto within = nearest(x, v);
+    if (clicks == 2 && within) {
+        const auto j = (within->index + 1) % pts.size();
+        const auto c = bezier(pts[within->index], pts[j], within->t);
+        pts[within->index] = c.a; pts[j] = c.b; pts.insert(within->index + 1, c.middle);
+        activePoint = within->index + 1;
         e->apply(QStringLiteral("Add point"), [&](ProSlide &s) { editElement(s, id, [&](ProElement &one) { setPath(one, pts, isPathClosed(x)); }); });
         e->commit();
         return true;
     }
-    if (near) return true;
+    if (within) return true;
     if (const auto other = hit(v); !other || other->id() != id) { e->setTool(SlideEditor::Tool::Select); return false; }
     return true;
 }

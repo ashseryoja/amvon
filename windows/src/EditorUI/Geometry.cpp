@@ -69,14 +69,14 @@ static QList<QPointF> thin(const QList<QPointF> &p, double tolerance)
     if (p.size() < 3) return p;
     const QPointF a = p.first(), b = p.last();
     const double len = qMax(distance(a, b), 1e-6);
-    double far = 0;
+    double away = 0;
     qsizetype at = 0;
     for (qsizetype i = 0; i < p.size(); ++i) {
         const QPointF q = p[i];
         const double d = distance(a, b) < 1e-6 ? distance(q, a) : std::abs((b.x() - a.x()) * (a.y() - q.y()) - (a.x() - q.x()) * (b.y() - a.y())) / len;
-        if (d > far) { far = d; at = i; }
+        if (d > away) { away = d; at = i; }
     }
-    if (far <= tolerance) return {a, b};
+    if (away <= tolerance) return {a, b};
     auto head = thin(p.first(at + 1), tolerance);
     head.removeLast();
     return head + thin(p.sliced(at), tolerance);

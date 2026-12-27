@@ -2,6 +2,7 @@
 #include "SlideEditor.h"
 #include <QColor>
 #include <QQmlPropertyMap>
+#include <cmath>
 
 namespace amvon::editor {
 

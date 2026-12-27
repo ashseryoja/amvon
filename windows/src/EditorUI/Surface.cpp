@@ -248,6 +248,21 @@ struct Nodes : QSGNode {
     bool hasCaret = false;
 };
 }
+/// `scale`: pixels of the picture for one point.
+static QImage rounded(QImage i, double radius, double scale)
+{
+    if (radius <= 0 || i.isNull()) return i;
+    if (i.format() != QImage::Format_ARGB32_Premultiplied) i = i.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    i.setDevicePixelRatio(1);
+    const QRectF all(i.rect());
+    QPainterPath corners;
+    corners.addRect(all); corners.addRoundedRect(all, radius * scale, radius * scale);
+    QPainter p(&i);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setCompositionMode(QPainter::CompositionMode_DestinationOut);
+    p.fillPath(corners, Qt::black);
+    return i;
+}
 QSGNode *SlideSurface::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
 {
     auto *n = static_cast<Nodes *>(old);
@@ -279,10 +294,10 @@ QSGNode *SlideSurface::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
         checker(&p, QRectF(QPointF(), seen.size()), color("bg"), color("raised"));
         p.end();
         t.setDevicePixelRatio(1);
-        n->tiles->setTexture(window()->createTextureFromImage(t));
+        n->tiles->setTexture(window()->createTextureFromImage(rounded(t, round, d)));
     }
     n->tiles->setRect(clear ? seen : QRectF());
-    if (newPicture) { if (!picture.isNull()) n->slide->setTexture(window()->createTextureFromImage(picture)); newPicture = false; }
+    if (newPicture) { if (!picture.isNull()) n->slide->setTexture(window()->createTextureFromImage(shown.region.size() == shown.full ? rounded(picture, round, shown.density) : picture)); newPicture = false; }
     // The last picture stands in while one for another zoom is drawn.
     const double f = shown.full.width() > 0 ? r.width() / shown.full.width() : 1;
     n->slide->setRect(picture.isNull() ? QRectF() : QRectF(r.topLeft() + shown.region.topLeft() * f, shown.region.size() * f));

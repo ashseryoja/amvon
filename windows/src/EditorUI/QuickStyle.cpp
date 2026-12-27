@@ -2,6 +2,7 @@
 #include "LetterRows.h"
 #include "Themes.h"
 #include <QGuiApplication>
+#include <algorithm>
 
 namespace amvon::editor {
 

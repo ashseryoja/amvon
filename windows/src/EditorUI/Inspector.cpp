@@ -4,6 +4,7 @@
 #include <QFileInfo>
 #include <QTimer>
 #include <cmath>
+#include <algorithm>
 
 namespace amvon::editor {
 

@@ -7,6 +7,7 @@
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QtMath>
+#include <cmath>
 
 namespace amvon::editor {
 

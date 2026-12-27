@@ -47,7 +47,7 @@ Popup {
             id: words
             x: 8; y: 38; width: root.slideWidth; height: root.slideHeight
             focus: true
-            design: DS; editor: root.editor
+            design: DS; editor: root.editor; radius: DS.radius.s
             Accessible.role: Accessible.Grouping; Accessible.name: "Words of the slide"
             onEscaped: root.closeWanted()
             onMenuWanted: menu.popup()

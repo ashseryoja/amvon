@@ -29,8 +29,8 @@ void setFamily(TextStyle &s, const QString &family)
     int best = 1000;
     QString name;
     for (const auto &f : fontbook::faces(family)) {
-        const int far = (fontbook::isItalic(f.name) != italic ? 100 : 0) + (fontbook::isBold(f.name) != bold ? 50 : 0) + std::abs(weight(f.name) - heavy) + (f.title.contains(QStringLiteral("Condensed"), Qt::CaseInsensitive) ? 5 : 0);
-        if (far < best) { best = far; name = f.name; }
+        const int away = (fontbook::isItalic(f.name) != italic ? 100 : 0) + (fontbook::isBold(f.name) != bold ? 50 : 0) + std::abs(weight(f.name) - heavy) + (f.title.contains(QStringLiteral("Condensed"), Qt::CaseInsensitive) ? 5 : 0);
+        if (away < best) { best = away; name = f.name; }
     }
     if (!name.isEmpty()) s.character.font = name;
 }

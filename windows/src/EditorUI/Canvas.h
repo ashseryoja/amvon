@@ -102,16 +102,16 @@ private:
     struct Freehand { QList<QPointF> points; };
     struct Point { int index = 0, part = 0; ProSlide was; QString id; };
     using Drag = std::variant<std::monostate, Press, Marquee, Pan, Move, Resize, Rotate, End, Guide, Pen, Freehand, Point>;
-    void drags(const Press &d, const QPointF &v, const QPointF &p, Qt::KeyboardModifiers m, bool isFree, double near);
-    void drags(const Marquee &d, const QPointF &v, const QPointF &p, Qt::KeyboardModifiers m, bool isFree, double near);
-    void drags(const Pan &d, const QPointF &v, const QPointF &p, Qt::KeyboardModifiers m, bool isFree, double near);
-    void drags(const Move &d, const QPointF &v, const QPointF &p, Qt::KeyboardModifiers m, bool isFree, double near);
-    void drags(const Resize &d, const QPointF &v, const QPointF &p, Qt::KeyboardModifiers m, bool isFree, double near);
-    void drags(const Rotate &d, const QPointF &v, const QPointF &p, Qt::KeyboardModifiers m, bool isFree, double near);
-    void drags(const End &d, const QPointF &v, const QPointF &p, Qt::KeyboardModifiers m, bool isFree, double near);
-    void drags(const Guide &d, const QPointF &v, const QPointF &p, Qt::KeyboardModifiers m, bool isFree, double near);
-    void drags(const Freehand &d, const QPointF &v, const QPointF &p, Qt::KeyboardModifiers m, bool isFree, double near);
-    void drags(const Point &d, const QPointF &v, const QPointF &p, Qt::KeyboardModifiers m, bool isFree, double near);
+    void drags(const Press &d, const QPointF &v, const QPointF &p, Qt::KeyboardModifiers m, bool isFree, double within);
+    void drags(const Marquee &d, const QPointF &v, const QPointF &p, Qt::KeyboardModifiers m, bool isFree, double within);
+    void drags(const Pan &d, const QPointF &v, const QPointF &p, Qt::KeyboardModifiers m, bool isFree, double within);
+    void drags(const Move &d, const QPointF &v, const QPointF &p, Qt::KeyboardModifiers m, bool isFree, double within);
+    void drags(const Resize &d, const QPointF &v, const QPointF &p, Qt::KeyboardModifiers m, bool isFree, double within);
+    void drags(const Rotate &d, const QPointF &v, const QPointF &p, Qt::KeyboardModifiers m, bool isFree, double within);
+    void drags(const End &d, const QPointF &v, const QPointF &p, Qt::KeyboardModifiers m, bool isFree, double within);
+    void drags(const Guide &d, const QPointF &v, const QPointF &p, Qt::KeyboardModifiers m, bool isFree, double within);
+    void drags(const Freehand &d, const QPointF &v, const QPointF &p, Qt::KeyboardModifiers m, bool isFree, double within);
+    void drags(const Point &d, const QPointF &v, const QPointF &p, Qt::KeyboardModifiers m, bool isFree, double within);
     void drawsPen(const QPointF &v, const QPointF &p);
 
     double ruler() const { return o->showsRulers() ? 20 : 0; }
@@ -124,7 +124,7 @@ private:
     void finishPen(bool closed);
     /// Handles a click while points are being edited; false when it hit nothing of the outline.
     bool points(const QString &id, const QPointF &v, int clicks);
-    struct Near { int index; double t, far; };
+    struct Near { int index; double t, away; };
     std::optional<Near> nearest(const ProElement &e, const QPointF &v) const;
     void toggleCurve(int i);
     bool deletePoint();

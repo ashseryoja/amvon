@@ -1,6 +1,7 @@
 #include "PropertySheet.h"
 #include <QKeyEvent>
 #include <QSettings>
+#include <algorithm>
 
 namespace amvon::editor {
 

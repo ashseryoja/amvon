@@ -3,6 +3,7 @@
 #include "Inspector.h"
 #include <QClipboard>
 #include <QGuiApplication>
+#include <algorithm>
 
 namespace amvon::editor {
 

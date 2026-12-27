@@ -33,7 +33,7 @@ ColumnLayout {
         // Letters chosen while typing have a size of their own; the rest is about the whole box.
         NumberField { visible: root.now.isPart === true; sheet: root.sheet; key: "letterSize"; caption: "Size"; label: "Size of the chosen letters"; from: 1; to: 2000 }
         TextFitFields { visible: root.now.isPart !== true; Layout.fillWidth: true; fit: root.now.fit; onTaken: c => root.sheet.set("fit", c) }
-        Check { visible: root.now.isPart !== true && !!root.now.fit && root.now.fit.known === true && root.now.fit.fills === false; sheet: root.sheet; key: "grows"; text: "Box grows with the text" }
+        Check { visible: root.now.isPart !== true && !!root.now.fit && root.now.fit.fills === false; sheet: root.sheet; key: "grows"; text: "Box grows with the text" }
     }
     PropertyGroup {
         title: "Letter colour"

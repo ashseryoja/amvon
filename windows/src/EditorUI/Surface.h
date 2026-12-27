@@ -27,6 +27,8 @@ class SlideSurface : public QQuickItem {
     Q_PROPERTY(amvon::editor::SlideEditor *editor READ editor WRITE setEditor NOTIFY editorChanged)
     /// The design's colours: `design: DS`.
     Q_PROPERTY(QObject *design MEMBER design NOTIFY designChanged)
+    /// Rounds the corners of a slide that is seen whole.
+    Q_PROPERTY(double radius MEMBER round)
     // As text fields have them. The first is nothing while nothing is typed, so the shell knows whether keys are letters.
     Q_PROPERTY(QVariant cursorPosition READ cursorPosition NOTIFY typed)
     Q_PROPERTY(bool readOnly READ readOnly CONSTANT)
@@ -122,6 +124,7 @@ private:
     void blink();
     void startCaret();
     QObject *design = nullptr;
+    double round = 0;
     Key shown, asked;
     QImage picture, over;
     bool isDrawing = false, newPicture = false, newOver = false, dirtyOver = true, caretOn = true;

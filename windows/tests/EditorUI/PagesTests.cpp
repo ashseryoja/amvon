@@ -100,6 +100,14 @@ private slots:
         if (tab == "build" && !chosen.isEmpty()) { x.sheet->set("appear", true); x.sheet->set("disappear", true); }
         x.p->settle(); x.p->settle();
         x.p->picture(QStringLiteral("i-") + QString::fromLatin1(QTest::currentDataTag()));
+        // Nothing that belongs to the panel is left out, however narrow it is.
+        static const QHash<QString, QStringList> rows{
+            {"slide", {"Background", "Use on all slides", "Transition", "Theme", "Notes", "Size of all slides", "Scale objects with it", "Default transition"}},
+            {"text", {"Font", "Bold", "Bigger text", "Fixed size", "Fill the box", "Text size", "Box grows with the text", "Letter colour", "Cut out", "Alignment", "Justified", "Letter outline", "Outline only", "Text shadow", "Spacing and margins", "Line height", "Left margin", "Lines", "Bar behind the lines", "List", "Scrolling", "Repeat", "Live text"}},
+            {"shape", {"Position and size", "Keep proportions", "Mirror left to right", "Fill slide", "Opacity", "Fill", "Outline", "Shadow", "Shape", "Soft edge", "Visibility"}},
+            {"build", {"Appear", "Disappear", "Order"}}};
+        if (tab == "shape" && chosen == QList{2}) QVERIFY(x.p->has("How conditions combine"));
+        if (chosen.size() < 2) for (const auto &row : rows[tab]) if (!(tab == "build" && chosen.isEmpty())) QVERIFY2(x.p->has(row) || x.p->says(row), qPrintable(row));
         NO_COMPLAINTS(*x.p);
     }
     void toolsAddObjects()
