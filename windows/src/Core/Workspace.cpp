@@ -9,7 +9,13 @@
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QStandardPaths>
+#include <QCoreApplication>
+#include <QPointer>
 #include <QThread>
+#include <chrono>
+#include <condition_variable>
+#include <mutex>
+#include <thread>
 
 namespace amvon {
 
@@ -98,11 +104,43 @@ Workspace::Workspace(const QString &r, QObject *parent)
     screens.save(); looks.save(); clearGroups.save();
     reloadLibraries();
 }
-void Workspace::reloadLibraries()
+/// What is known of a linked folder. Asking for one on a network drive that is gone takes up to a minute, so a thread of its own asks.
+struct Workspace::Folder {
+    std::mutex lock;
+    std::condition_variable answered;
+    bool asking = false, isThere = false;
+    bool isSlow = false, isAwaited = false; // the last answer took long; the list was made without waiting for this one
+};
+static constexpr std::chrono::milliseconds patience{400};
+bool Workspace::isThere(const QString &path)
+{
+    auto &f = folders[path];
+    if (!f) f = std::make_shared<Folder>();
+    std::unique_lock l(f->lock);
+    if (!f->asking) {
+        f->asking = true;
+        std::thread([f, path, self = QPointer(this)] {
+            const auto began = std::chrono::steady_clock::now();
+            const bool there = QFileInfo(path).isDir();
+            const std::scoped_lock l(f->lock);
+            const bool news = f->isAwaited && there != f->isThere;
+            f->isSlow = std::chrono::steady_clock::now() - began > patience;
+            f->asking = f->isAwaited = false; f->isThere = there;
+            f->answered.notify_all();
+            // Nobody waited for it any more: the list is made again from what is known now.
+            if (news && qApp) QMetaObject::invokeMethod(qApp, [self] { if (self) self->list([w = self.data()](const QString &p) { const auto k = w->folders.value(p); if (!k) return false; const std::scoped_lock l(k->lock); return k->isThere; }); }, Qt::QueuedConnection);
+        }).detach();
+    }
+    if (!f->isSlow) f->answered.wait_for(l, patience, [&] { return !f->asking; });
+    f->isSlow = f->isAwaited = f->asking;
+    return f->isThere;
+}
+void Workspace::reloadLibraries() { list([this](const QString &p) { return isThere(p); }); }
+void Workspace::list(const std::function<bool(const QString &)> &isThere)
 {
     QList<Library> l;
     for (const auto &i : QDir(librariesPath()).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot)) l.append({i.fileName(), i.absoluteFilePath(), false});
-    for (const QString &p : externalLibraries.items()) if (QFileInfo(p).isDir()) l.append({QFileInfo(p).fileName(), files::standard(p), true});
+    for (const QString &p : externalLibraries.items()) if (isThere(p)) l.append({QFileInfo(p).fileName(), files::standard(p), true});
     std::sort(l.begin(), l.end(), [](const Library &a, const Library &b) { return files::before(a.name, b.name); });
     if (l == found) return;
     found = l;

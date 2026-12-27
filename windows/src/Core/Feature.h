@@ -138,6 +138,8 @@ public:
 
     LookSpec look() const;
     /// Finds the file behind a media reference: its stored path first, then the same place in this user's folders, then the workspace media folder by name.
+    /// The folder of this user that a path in a file is relative to, by the number the format gives it (`ProMedia::relativeRoot`).
+    static QString folder(int relativeRoot);
     std::optional<QString> resolve(const ProMedia &m) const;
     std::optional<QString> resolve(const QUrl &u) const;
     std::optional<MediaItem> mediaItem(const ProMedia &m) const;

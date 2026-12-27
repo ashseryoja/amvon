@@ -35,7 +35,8 @@ Item {
                 value: App.ui.mode
                 onPicked: v => App.ui.mode = v
             }
-            Repeater { model: root.slots.toolbar; Loader { required property var modelData; source: modelData.view } }
+            // A piece that is of no use now leaves no gap.
+            Repeater { model: root.slots.toolbar; Loader { required property var modelData; source: modelData.view; visible: item?.useful ?? true } }
         }
         // In the middle of the window as long as the sides leave room for it.
         RowLayout {

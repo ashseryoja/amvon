@@ -55,6 +55,7 @@ Item {
                     id: picture
                     y: cell.lead; width: parent.width; height: Math.round(width * cell.ratio)
                     selected: cell.isShown; opacity: cell.isOn ? 1 : 0.32
+                    Rectangle { anchors.fill: parent; radius: DS.radius.m; color: DS.bg }
                     SlideThumbnail { anchors.fill: parent; radius: DS.radius.m; slide: cell.slide }
                 }
                 RowLayout {

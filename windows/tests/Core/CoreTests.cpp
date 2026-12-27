@@ -181,6 +181,27 @@ private slots:
         QVERIFY(p.context.commands()->run(Command::macro("other", "M"))); // it calls itself: the depth ends it
         QCOMPARE(p.context.live()->props(), QList{b.id});
     }
+    void linkedFolders()
+    {
+        QTemporaryDir d;
+        Workspace w(d.filePath("Main"));
+        QDir().mkpath(d.filePath("Songs of others"));
+        const auto linked = [&] { QStringList l; for (const auto &x : w.libraries()) if (x.isExternal) l.append(x.name); return l; };
+        w.externalLibraries.set({d.filePath("Songs of others"), d.filePath("Nowhere")});
+        w.reloadLibraries();
+        QCOMPARE(linked(), QStringList{"Songs of others"});
+        QVERIFY(QDir().rmdir(d.filePath("Songs of others")) && QDir().mkpath(d.filePath("Nowhere")));
+        w.reloadLibraries();
+        QCOMPARE(linked(), QStringList{"Nowhere"});
+    }
+    void foldersThatMediaPathsStartFrom()
+    {
+        using S = QStandardPaths;
+        const auto at = [](int root) { return AppContext::folder(root); };
+        QCOMPARE(at(2), S::writableLocation(S::HomeLocation)); QCOMPARE(at(3), S::writableLocation(S::DocumentsLocation)); QCOMPARE(at(4), S::writableLocation(S::DownloadLocation));
+        QCOMPARE(at(5), S::writableLocation(S::MusicLocation)); QCOMPARE(at(6), S::writableLocation(S::PicturesLocation)); QCOMPARE(at(7), S::writableLocation(S::MoviesLocation));
+        QCOMPARE(at(11), S::writableLocation(S::DesktopLocation)); QVERIFY(at(0).isEmpty() && at(1).isEmpty() && at(99).isEmpty());
+    }
     void shortcuts()
     {
         const KeyShortcut s("Ctrl+Shift+A");

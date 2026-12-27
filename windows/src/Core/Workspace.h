@@ -1,4 +1,7 @@
 #pragma once
+#include <memory>
+#include <functional>
+#include <QHash>
 #include "Models.h"
 #include "Store.h"
 #include <qqmlregistration.h>
@@ -77,6 +80,10 @@ signals:
     void librariesChanged();
 private:
     QList<Library> found;
+    struct Folder;
+    QHash<QString, std::shared_ptr<Folder>> folders;
+    bool isThere(const QString &folder);
+    void list(const std::function<bool(const QString &)> &isThere);
 };
 
 } // namespace amvon

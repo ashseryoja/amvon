@@ -8,7 +8,8 @@ import Amvon.LiveTools
 Item {
     id: root
     readonly property int count: Tools.problems.count
-    visible: count > 0
+    readonly property bool useful: count > 0
+    visible: useful
     implicitWidth: count > 0 ? badge.implicitWidth : 0; implicitHeight: DS.height.control
     onCountChanged: if (count === 0) list.close()
     AbstractButton {

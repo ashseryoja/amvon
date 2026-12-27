@@ -96,15 +96,20 @@ std::optional<QString> AppContext::resolve(const QUrl &u) const
     const QString local = ws->mediaPath() + u'/' + QFileInfo(path).fileName();
     return QFileInfo(local).isFile() ? std::optional(local) : std::nullopt;
 }
+QString AppContext::folder(int relativeRoot)
+{
+    using S = QStandardPaths;
+    static const QHash<int, S::StandardLocation> places{{2, S::HomeLocation}, {3, S::DocumentsLocation}, {4, S::DownloadLocation}, {5, S::MusicLocation}, {6, S::PicturesLocation}, {7, S::MoviesLocation}, {11, S::DesktopLocation}};
+    const auto p = places.constFind(relativeRoot);
+    return p == places.constEnd() ? QString() : S::writableLocation(*p);
+}
 std::optional<QString> AppContext::resolve(const ProMedia &m) const
 {
     const auto u = m.url();
     if (u && (!u->isLocalFile() || QFileInfo::exists(u->toLocalFile()))) return resolve(*u);
     // A file from another computer or user: the same place below this user's own folders.
     if (const auto r = m.relativePath()) {
-        using S = QStandardPaths;
-        static const QHash<int, S::StandardLocation> places{{2, S::HomeLocation}, {3, S::DesktopLocation}, {4, S::DocumentsLocation}, {5, S::DownloadLocation}, {6, S::MusicLocation}, {7, S::PicturesLocation}, {8, S::MoviesLocation}};
-        if (const auto p = places.constFind(m.relativeRoot()); p != places.constEnd()) { const QString f = S::writableLocation(*p) + u'/' + *r; if (QFileInfo(f).isFile()) return files::standard(f); }
+        if (const QString place = folder(m.relativeRoot()); !place.isEmpty()) { const QString f = place + u'/' + *r; if (QFileInfo(f).isFile()) return files::standard(f); }
     }
     return u ? resolve(*u) : std::nullopt;
 }
