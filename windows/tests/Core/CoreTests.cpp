@@ -191,8 +191,12 @@ private slots:
 #ifdef Q_OS_WIN
         QCOMPARE(s.title(), QStringLiteral("Ctrl+Shift+A"));
         QVERIFY(s.matches(QKeyEvent(QEvent::KeyPress, 0x0424, Qt::ControlModifier | Qt::ShiftModifier, 0x1E, 0x41, 0))); // the same key with a Russian keyboard
-        QVERIFY(KeyShortcut(0, KeyShortcut::Control).matches(KeyShortcut(0, KeyShortcut::Command)));
+        QVERIFY(!KeyShortcut(18, KeyShortcut::Control).matches(KeyShortcut(18, KeyShortcut::Command)));
+        QVERIFY(KeyShortcut(18, KeyShortcut::Control).matches(QKeyEvent(QEvent::KeyPress, Qt::Key_1, Qt::ControlModifier | Qt::AltModifier)));
+        QVERIFY(!KeyShortcut(18, KeyShortcut::Control).worksWhileTyping()); // AltGr
 #endif
+        QCOMPARE(KeyShortcut(18, KeyShortcut::Control).windowsTitle(), QStringLiteral("Ctrl+Alt+1"));
+        QCOMPARE(KeyShortcut(18, KeyShortcut::Command).windowsTitle(), QStringLiteral("Ctrl+1"));
     }
     void menus()
     {

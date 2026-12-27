@@ -26,12 +26,15 @@ struct KeyShortcut {
     bool isFunctionKey() const;
     /// Bare letters and digits stay free: they start song groups and pick slides.
     bool isAllowed() const;
-    bool worksWhileTyping() const { return isFunctionKey() || modifiers & (Command | Control); }
+    bool worksWhileTyping() const;
     /// "A", "F5", "Left".
     QString keyName() const;
     /// The way this computer writes shortcuts: "Ctrl+Alt+A" on Windows, "⌥⌘A" on a Mac.
     QString title() const;
-    /// The same key pressed: on Windows both ⌘ and ⌃ of a shortcut made on a Mac are Ctrl.
+    /// The modifiers as Windows has them: ⌘ is Ctrl, ⌥ is Alt, and ⌃, which Windows does not have, is Ctrl+Alt. So ⌃1 and ⌘1 of a Mac stay two shortcuts.
+    static quint32 onWindows(quint32 modifiers);
+    QString windowsTitle() const;
+    /// The same key pressed, with the modifiers this computer has.
     bool matches(const KeyShortcut &o) const;
     bool matches(const QKeyEvent &e) const { return matches(KeyShortcut(e)); }
 

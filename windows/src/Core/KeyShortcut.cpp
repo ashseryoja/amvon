@@ -75,10 +75,31 @@ bool KeyShortcut::isFunctionKey() const { const auto *k = byPosition(keyCode); r
 bool KeyShortcut::isAllowed() const { return keyCode != 53 && byPosition(keyCode) && (isFunctionKey() || modifiers & (Command | Control | Option)); }
 QString KeyShortcut::keyName() const { const auto *k = byPosition(keyCode); return k ? QString::fromLatin1(k->name) : QString(); }
 QString KeyShortcut::character() const { const auto *k = byPosition(keyCode); return k && !k->name[1] ? QString::fromLatin1(k->name) : QString(); }
-QString KeyShortcut::title() const
+quint32 KeyShortcut::onWindows(quint32 m) { return m & Control ? (m & Shift) | Command | Option : m; }
+bool KeyShortcut::worksWhileTyping() const
+{
+#ifndef Q_OS_MACOS
+    // Ctrl+Alt is what AltGr sends, and AltGr types letters on many keyboards.
+    if ((onWindows(modifiers) & (Command | Option)) == (Command | Option) && !isFunctionKey()) return false;
+#endif
+    return isFunctionKey() || modifiers & (Command | Control);
+}
+QString KeyShortcut::windowsTitle() const
 {
     if (!isValid()) return {};
+    const quint32 m = onWindows(modifiers);
+    QString t;
+    if (m & Command) t += QStringLiteral("Ctrl+");
+    if (m & Option) t += QStringLiteral("Alt+");
+    if (m & Shift) t += QStringLiteral("Shift+");
+    const QString n = keyName();
+    static const QHash<QString, QString> names{{"Return", "Enter"}, {"Escape", "Esc"}, {"Left", "←"}, {"Right", "→"}, {"Up", "↑"}, {"Down", "↓"}, {"Page Up", "PgUp"}, {"Page Down", "PgDn"}, {"Delete", "Del"}};
+    return t + names.value(n, n);
+}
+QString KeyShortcut::title() const
+{
 #ifdef Q_OS_MACOS
+    if (!isValid()) return {};
     static const QHash<QString, QString> signs{{"Return", "↩"}, {"Tab", "⇥"}, {"Backspace", "⌫"}, {"Delete", "⌦"}, {"Left", "←"}, {"Right", "→"}, {"Up", "↑"}, {"Down", "↓"}, {"Home", "↖"}, {"End", "↘"}, {"Page Up", "⇞"}, {"Page Down", "⇟"}, {"Escape", "⎋"}};
     QString t;
     if (modifiers & Control) t += u'⌃';
@@ -88,13 +109,7 @@ QString KeyShortcut::title() const
     const QString n = keyName();
     return t + signs.value(n, n);
 #else
-    QString t;
-    if (modifiers & (Command | Control)) t += QStringLiteral("Ctrl+");
-    if (modifiers & Option) t += QStringLiteral("Alt+");
-    if (modifiers & Shift) t += QStringLiteral("Shift+");
-    const QString n = keyName();
-    static const QHash<QString, QString> names{{"Return", "Enter"}, {"Escape", "Esc"}, {"Left", "←"}, {"Right", "→"}, {"Up", "↑"}, {"Down", "↓"}, {"Page Up", "PgUp"}, {"Page Down", "PgDn"}, {"Delete", "Del"}};
-    return t + names.value(n, n);
+    return windowsTitle();
 #endif
 }
 bool KeyShortcut::matches(const KeyShortcut &o) const
@@ -103,8 +118,7 @@ bool KeyShortcut::matches(const KeyShortcut &o) const
 #ifdef Q_OS_MACOS
     return modifiers == o.modifiers;
 #else
-    auto same = [](quint32 m) { return m & Control ? (m & ~quint32(Control)) | Command : m; };
-    return same(modifiers) == same(o.modifiers);
+    return onWindows(modifiers) == onWindows(o.modifiers);
 #endif
 }
 QJsonValue KeyShortcut::toJson() const { return QJsonObject{{"keyCode", keyCode}, {"modifiers", qint64(modifiers)}}; }

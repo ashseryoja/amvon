@@ -55,7 +55,7 @@ QVariantList UIRegistry::menus() const
     QVariantList r;
     for (const auto &n : std::as_const(names)) {
         QVariantList l;
-        for (const auto &i : items) if (i.menu == n) l.append(QVariantMap{{"id", i.id}, {"title", i.title}, {"key", i.key.title()}, {"enabled", !i.isEnabled || i.isEnabled()}});
+        for (const auto &i : items) if (i.menu == n) l.append(QVariantMap{{"id", i.id}, {"title", i.title}, {"key", i.key.title()}, {"windowsKey", i.key.windowsTitle()}, {"enabled", !i.isEnabled || i.isEnabled()}});
         if (!l.isEmpty()) r.append(QVariantMap{{"menu", n}, {"items", l}});
     }
     return r;

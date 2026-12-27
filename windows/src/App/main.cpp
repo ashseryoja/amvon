@@ -25,7 +25,7 @@
 //   --open <text>              open the first presentation whose name contains the text;  --slide <n>  also present its slide n
 //   --tool <id>, --page <id>   choose a tool in the right column, or a page in settings;  --wait <seconds>  before the snapshot
 //   --size <w>x<h>             size of the main window, or `max`
-//   --menus                    print the menus and any shortcut used twice, then quit
+//   --menus                    print the menus with the shortcuts of Windows and any used twice, then quit
 //   --do <menu item>           run a menu item by its title once everything is open
 //   --snapshot <file.png>      draw the front window to a picture and quit; nothing appears on the screen or on outputs
 using namespace amvon;
@@ -50,7 +50,7 @@ static void printMenus(const UIRegistry &ui)
         std::printf("%s\n", qPrintable(m.toMap()["menu"].toString()));
         for (const auto &i : m.toMap()["items"].toList()) {
             const auto o = i.toMap();
-            const QString key = o["key"].toString(), title = o["title"].toString();
+            const QString key = o["windowsKey"].toString(), title = o["title"].toString();
             std::printf("  %-40s %s\n", qPrintable(title), qPrintable(key));
             if (!key.isEmpty()) { if (used.contains(key)) { std::printf("  !! %s is used by “%s” too\n", qPrintable(key), qPrintable(used[key])); ++twice; } used.insert(key, title); }
         }

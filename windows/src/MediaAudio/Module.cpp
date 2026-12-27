@@ -74,7 +74,7 @@ private:
         add(QStringLiteral("Last 30 seconds of audio"), "Ctrl+Shift+End", [e] { e->jumpToLast(30, audio); });
         add(QStringLiteral("Next marker in audio"), "Ctrl+Shift+;", [e] { e->jumpToNextMarker(audio); });
         add(QStringLiteral("-"), {}, {});
-        add(QStringLiteral("Edit selected media…"), "Ctrl+Shift+I", [d] { d->editSelected(); });
+        add(QStringLiteral("Edit selected media…"), "Ctrl+Shift+M", [d] { d->editSelected(); });
         add(QStringLiteral("Show or hide the list of playlists"), "Ctrl+\\", [e] { e->settings.edit([](MediaSettings &s) { s.hidesLists = !s.hidesLists; }); });
         add(QStringLiteral("Find missing files…"), {}, [e] { e->locateAll(); });
         add(QStringLiteral("Start or stop recording"), "Ctrl+Shift+R", [e] { e->context->commands()->run(Command::record(e->recorder->phase() != Recorder::Phase::Recording)); });
