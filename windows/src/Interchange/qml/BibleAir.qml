@@ -42,13 +42,13 @@ Item {
             }
         }
         Hairline {}
-        PanelHeader { title: "History"; IconButton { visible: list.count > 0; symbol: "trash"; label: "Clear the history"; onClicked: Bible.forgetHistory() } }
+        PanelHeader { title: "History"; IconButton { visible: Bible.history.count > 0; symbol: "trash"; label: "Clear the history"; onClicked: Bible.forgetHistory() } }
         Item {
             Layout.fillWidth: true; Layout.fillHeight: true
-            EmptyState { anchors.fill: parent; visible: list.count === 0; symbol: "clock"; title: "Nothing shown yet"; hint: "Type a book, Tab, chapter, Tab, verse, ↩ to the screen." }
+            EmptyState { anchors.fill: parent; visible: Bible.history.count === 0; symbol: "clock"; title: "Nothing shown yet"; hint: "Type a book, Tab, chapter, Tab, verse, ↩ to the screen." }
             BibleRows {
                 id: list
-                anchors.fill: parent; topMargin: 0; visible: count > 0
+                anchors.fill: parent; topMargin: 0; visible: Bible.history.count > 0
                 model: Bible.history
                 Accessible.role: Accessible.List; Accessible.name: "History"
                 delegate: ListRow {

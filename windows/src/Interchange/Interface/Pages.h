@@ -343,6 +343,8 @@ public:
     InterchangeModel &model;
     BackupKeeper keeper;
     Q_INVOKABLE amvon::Job *job(const QString &page);
+    /// Ends every task under way.
+    void stop() { for (auto *j : std::as_const(jobs)) j->cancel(); }
     const QString &page() const { return id; }
     void setPage(const QString &v);
     /// Opens the window on a page.

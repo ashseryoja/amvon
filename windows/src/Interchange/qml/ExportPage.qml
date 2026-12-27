@@ -78,10 +78,10 @@ Item {
         ColumnLayout {
             spacing: 0
             TextBox { Layout.fillWidth: true; Layout.margins: DS.space.m; text: root.exports.search; placeholderText: "Search"; Accessible.name: placeholderText; onTextEdited: root.exports.search = text }
-            EmptyState { visible: list.count === 0; Layout.fillWidth: true; Layout.fillHeight: true; symbol: "books.vertical"; title: root.exports.empty ? "No presentations yet" : "Nothing found"; hint: root.exports.empty ? "Import or create one first." : "Try another word." }
+            EmptyState { visible: root.exports.songs.count === 0; Layout.fillWidth: true; Layout.fillHeight: true; symbol: "books.vertical"; title: root.exports.empty ? "No presentations yet" : "Nothing found"; hint: root.exports.empty ? "Import or create one first." : "Try another word." }
             ListView {
                 id: list
-                visible: count > 0; Layout.fillWidth: true; Layout.fillHeight: true
+                visible: root.exports.songs.count > 0; Layout.fillWidth: true; Layout.fillHeight: true
                 leftMargin: DS.space.m; rightMargin: DS.space.m; bottomMargin: DS.space.m; spacing: 2; clip: true; boundsBehavior: Flickable.StopAtBounds
                 model: root.exports.songs
                 ScrollBar.vertical: SlimScrollBar {}
@@ -103,7 +103,7 @@ Item {
     Component {
         id: playlists
         Item {
-            EmptyState { anchors.fill: parent; visible: rows.count === 0; symbol: "list.bullet"; title: "No playlists yet"; hint: "Make one in the show view." }
+            EmptyState { anchors.fill: parent; visible: root.exports.playlists.length === 0; symbol: "list.bullet"; title: "No playlists yet"; hint: "Make one in the show view." }
             ListView {
                 id: rows
                 anchors.fill: parent

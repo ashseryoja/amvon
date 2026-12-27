@@ -69,6 +69,7 @@ public:
         model->bible->look->flush();
         model->settings.flush();
         model->shelf.list.flush();
+        pages->stop();
         work::waitForAll();
         // Windows look at both until the last moment, so they go after them.
         if (auto *engine = model->context->property("engine").value<QObject *>()) QObject::connect(engine, &QObject::destroyed, [m = model.release(), p = pages.release()] { delete p; delete m; });

@@ -453,13 +453,13 @@ QString MediaModel::note() const
 }
 void MediaModel::relink()
 {
-    if (!scan) return;
+    if (!scan || pages->job(u"media"_s)->isRunning()) return;
     pages->job(u"media"_s)->run(u"Relinking"_s, [s = *scan, m = map, c = pages->model.context](const ProgressReport &p, const StopSign &sign) -> std::optional<Report> { return relinker::apply(m, s, c, u"Relink media"_s, sign, p); });
     drop();
 }
 void MediaModel::gather()
 {
-    if (!scan) return;
+    if (!scan || pages->job(u"media"_s)->isRunning()) return;
     pages->job(u"media"_s)->run(u"Copying media"_s, [s = *scan, c = pages->model.context](const ProgressReport &p, const StopSign &sign) -> std::optional<Report> { return relinker::gather(s, c, sign, p); });
     drop();
 }
