@@ -76,9 +76,9 @@ import ProFormat
         (try? Data(contentsOf: themesURL.appendingPathComponent(name).appendingPathComponent("Theme"))).flatMap { try? ProTheme(data: $0) }
     }
     public func themeNames() -> [String] {
-        let base = themesURL.standardizedFileURL.path + "/"
-        guard let e = FileManager.default.enumerator(at: themesURL.standardizedFileURL, includingPropertiesForKeys: nil) else { return [] }
-        return e.compactMap { ($0 as? URL).flatMap { $0.lastPathComponent == "Theme" ? $0.deletingLastPathComponent().path.replacingOccurrences(of: base, with: "") : nil } }.sorted()
+        // Relative paths, because the absolute ones change their beginning when the folder is reached through a link.
+        guard let e = FileManager.default.enumerator(atPath: themesURL.path) else { return [] }
+        return e.compactMap { ($0 as? String).flatMap { $0.hasSuffix("/Theme") ? String($0.dropLast(6)) : nil } }.sorted()
     }
     public func themeSlide(_ ref: ThemeReference?) -> ProSlide? { ref.flatMap { r in theme(r.theme)?.slides.first { $0.id == r.slideID }?.slide } }
 
