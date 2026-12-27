@@ -43,7 +43,7 @@ Card {
     }
     // The handle lies over everything, also outside of the slide.
     Rectangle {
-        readonly property var o: root.edit.index >= 0 ? root.edit.objects[root.edit.index] : null
+        readonly property var o: root.edit.selected !== "" ? root.edit.objects[root.edit.index] : null
         visible: o !== null && o !== undefined
         x: visible ? Math.min(root.width, (o.x + o.width) * root.k) - 6 : 0; y: visible ? Math.min(root.height, (o.y + o.height) * root.k) - 6 : 0
         width: 11; height: 11; radius: 5.5; color: DS.ink

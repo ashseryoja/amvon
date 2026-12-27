@@ -26,7 +26,7 @@ ColumnLayout {
     ScrollColumn {
         Layout.fillWidth: true; Layout.fillHeight: true
         spacing: DS.space.m; inset: DS.space.l
-        SlideCanvas { edit: look; Layout.fillWidth: true; Layout.bottomMargin: DS.space.s }
+        SlideCanvas { edit: look; Layout.fillWidth: true; Layout.topMargin: DS.space.s - DS.space.l; Layout.bottomMargin: DS.space.s }
         ElementFields { visible: look.index >= 0; edit: look }
         SectionLabel { text: "Time"; Layout.topMargin: DS.space.m }
         TimerStyleFields { edit: style; isNarrow: true }
