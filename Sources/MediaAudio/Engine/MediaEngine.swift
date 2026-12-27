@@ -1,0 +1,350 @@
+import AppKit
+import AVFoundation
+import Combine
+import Core
+import Render
+import ProFormat
+
+/// A message for the operator. It never appears on an output.
+struct Notice: Identifiable, Equatable {
+    let id = UUID(); var text: String; var isError = true; var button: String?; var action: (() -> Void)?
+    static func == (a: Notice, b: Notice) -> Bool { a.id == b.id }
+}
+
+/// What the transport shows for one layer.
+@MainActor final class TransportLane: ObservableObject {
+    let layer: OutputLayer
+    @Published var item: MediaItem?
+    @Published var position = 0.0
+    @Published var duration: Double?
+    @Published var end = 0.0
+    @Published var phase = MediaPlayback.Phase.paused
+    init(_ l: OutputLayer) { layer = l }
+    var isPlaying: Bool { phase == .playing || phase == .loading }
+    var remaining: Double? { duration == nil ? nil : max(0, end - position) }
+    var nextMarker: MediaMarker? { item?.settings.markers.filter { $0.time > position + 0.05 }.min { $0.time < $1.time } }
+}
+
+/// Owns everything that plays. Follows `LiveState`, so slides, macros, the network and the bins all work the same way.
+@MainActor final class MediaEngine: NSObject, ObservableObject, MediaSurfaceProvider, PlaybackController {
+    let context: AppContext, settings: SettingsBox, catalog: MediaCatalog, library: MediaLibrary, recorder: Recorder
+    let video = TransportLane(.media), audio = TransportLane(.audio)
+    let outputs = AudioDevices(), devices = CaptureDevices(), bus = AudioBus()
+    @Published var notice: Notice?
+    /// Tracks chosen to play right after the current one.
+    @Published var upNext: [UUID] = []
+    /// Item shown in the inspector.
+    @Published var inspected: UUID?
+
+    private(set) var picture: MediaPlayback?, sound: MediaPlayback?
+    private var leaving: [MediaPlayback] = []
+    private var sessions: [UUID: InputSession] = [:], sessionUsers: [UUID: Int] = [:], liveInput: UUID?
+    private let clock = FrameClock(), silent: Bool
+    private var bag: Set<AnyCancellable> = [], restart = false, lastPublish = 0.0, previews: [ObjectIdentifier: MediaPlayback] = [:]
+
+    init(_ c: AppContext, silent: Bool = false, cacheFolder: URL? = nil) {
+        context = c; self.silent = silent
+        settings = SettingsBox(c.workspace); catalog = MediaCatalog(c, cacheFolder: cacheFolder)
+        library = MediaLibrary(c, settings: settings, catalog: catalog); recorder = Recorder(context: c, bus: bus)
+        super.init()
+        let live = c.live
+        live.mediaTransition = settings.value.transition
+        // These arrive just before the value changes, so players are ready when the outputs ask for their layers.
+        live.$media.dropFirst().sink { [weak self] in self?.pictureChanged($0) }.store(in: &bag)
+        live.$audio.dropFirst().sink { [weak self] in self?.soundChanged($0) }.store(in: &bag)
+        live.$videoInput.dropFirst().removeDuplicates().sink { [weak self] in self?.inputChanged($0) }.store(in: &bag)
+        live.$mediaTransition.dropFirst().removeDuplicates().sink { [weak self] in self?.settings.value.transition = $0 }.store(in: &bag)
+        c.workspace.media.$items.dropFirst().sink { [weak self] in self?.binChanged($0) }.store(in: &bag)
+        c.didShow.sink { [weak self] in self?.shown($0.1) }.store(in: &bag)
+        settings.$value.dropFirst().sink { [weak self] in self?.applySettings($0) }.store(in: &bag)
+        outputs.$outputs.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in self?.deviceListChanged() }.store(in: &bag)
+        NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification).sink { [weak self] _ in MainActor.assumeIsolated { guard let self else { return }; self.catalog.refresh(self.library.all.flatMap(\.items)) } }.store(in: &bag)
+        NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification).sink { [weak self] _ in MainActor.assumeIsolated { self?.finishBeforeQuit() } }.store(in: &bag)
+        recorder.onError = { [weak self] in self?.post($0) }
+        recorder.beforeFrame = { [weak self] in self?.frame($0) }
+        clock.onFrame = { [weak self] in self?.frame($0) }; clock.onTick = { [weak self] in self?.tick($0) }
+        c.commands.register { [weak self] in self?.handle($0) ?? false }
+        if live.media != nil { pictureChanged(live.media) }
+        if live.audio != nil { soundChanged(live.audio) }
+        if live.videoInput != nil { inputChanged(live.videoInput) }
+    }
+
+    func post(_ text: String, error: Bool = true, button: String? = nil, action: (() -> Void)? = nil) {
+        let n = Notice(text: text, isError: error, button: button, action: action)
+        notice = n
+        DispatchQueue.main.asyncAfter(deadline: .now() + (error ? 12 : 6)) { [weak self] in if self?.notice?.id == n.id { self?.notice = nil } }
+    }
+
+    // MARK: Commands
+    /// Plays from the bin. Clicking what already plays starts it again.
+    func play(_ i: MediaItem) {
+        restart = true; defer { restart = false }
+        switch i.kind { case .audio: context.commands.run(.audio(i)); case .input: context.commands.run(.videoInput(i.id)); default: context.commands.run(.media(i)) }
+    }
+    private func handle(_ c: Command) -> Bool {
+        let live = context.live
+        switch c {
+        case .media(let m), .audio(let m):
+            var r = library.resolved(m)
+            if r.kind == .input { live.videoInput = r.id; return true }
+            guard let u = catalog.url(r) else {
+                // What is on air stays there: an empty screen would be worse than the old picture.
+                post("“\(r.name)” was not found, so nothing changed on screen.", button: library.item(r.id) == nil ? nil : "Locate…") { [weak self] in self?.locate(r.id) }
+                catalog.refresh([r]); return true
+            }
+            r.path = u.path
+            if r.kind == .audio { live.audio = LiveMedia(r); return true }
+            if !restart, !r.isForeground, let now = live.media, now.item.path == r.path, let p = picture, p.phase == .playing || p.phase == .loading {
+                // Every slide of a song may carry the same background. It keeps running.
+                if now.item != r { live.media?.item = r }
+                return true
+            }
+            live.media = LiveMedia(r)
+            // Something shown for its own sake replaces the words.
+            if r.isForeground { live.slide = nil }
+            return true
+        case .videoInput(let id):
+            guard library.inputs.contains(where: { $0.id == id }) else { post("This video input is no longer in the list."); return true }
+            live.videoInput = id; return true
+        case .record(let on):
+            if on { do { try recorder.start(settings.value.recording) } catch { post(error.localizedDescription) } } else { Task { await stopRecording() } }
+            return true
+        default: return false
+        }
+    }
+    func stopRecording() async {
+        guard let u = await recorder.stop() else { return }
+        post("Recording saved as “\(u.lastPathComponent)”.", error: false, button: "Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([u]) }
+    }
+    /// A slide takes over from something that was shown for its own sake, unless the slide brought it.
+    private func shown(_ cue: ProCue) {
+        guard let m = context.live.media, m.item.isForeground, context.live.slide?.cueID == cue.id, !cue.actions.contains(where: { $0.media != nil && $0.isEnabled }) else { return }
+        context.live.media = nil
+    }
+
+    // MARK: Following what is on air
+    private var pictureFade: Double { let t = context.live.mediaTransition; return t.kind == .cut ? 0 : max(0, t.duration) }
+    private func pictureChanged(_ new: LiveMedia?) {
+        if let new, new.stamp == picture?.stamp { picture?.update(new.item); publish(force: true); return }
+        let old = picture, d = pictureFade
+        old.map { retire($0, over: $0.item.settings.fadeOut ?? d, visible: d) }
+        guard let new else { picture = nil; publish(force: true); return }
+        let p = make(new, volume: settings.value.masterVolume)
+        p.lead = { [weak self] in self?.pictureFade ?? 0 }
+        picture = p
+        begin(p, fadeIn: new.item.settings.fadeIn ?? d, still: d < 0.2)
+    }
+    private func soundChanged(_ new: LiveMedia?) {
+        if let new, new.stamp == sound?.stamp { sound?.update(new.item); publish(force: true); return }
+        let s = settings.value, old = sound, crossing = old != nil && old?.phase != .ended && new != nil
+        old.map { retire($0, over: $0.item.settings.fadeOut ?? (new == nil ? s.fadeOut : s.crossfade), visible: 0) }
+        guard let new else { sound = nil; publish(force: true); return }
+        let p = make(new, volume: s.masterVolume)
+        p.lead = { [weak self] in self?.settings.value.crossfade ?? 0 }
+        sound = p
+        begin(p, fadeIn: new.item.settings.fadeIn ?? (crossing ? s.crossfade : s.fadeIn), still: false)
+    }
+    private func make(_ m: LiveMedia, volume: Double) -> MediaPlayback {
+        let p = MediaPlayback(m, bus: bus, silent: silent)
+        p.master = volume; p.device = outputDevice
+        p.onChange = { [weak self, weak p] in guard let self, let p else { return }; self.changed(p) }
+        p.onEnd = { [weak self, weak p] early in guard let self, let p else { return false }; return self.ended(p, early: early) }
+        p.onMarker = { [weak self] m in if let c = m.command { self?.context.commands.run(c) } }
+        return p
+    }
+    private func begin(_ p: MediaPlayback, fadeIn: Double, still: Bool) {
+        p.fade(from: fadeIn > 0.01 ? 0 : 1, to: 1, over: fadeIn)
+        clock.run(true)
+        p.load(catalog.url(p.item), stillNow: still)
+        publish(force: true)
+    }
+    /// Lets the old item run on under the transition, then releases it.
+    private func retire(_ p: MediaPlayback, over d: Double, visible: Double) {
+        p.onEnd = { _ in false }; p.onMarker = { _ in }
+        leaving.append(p)
+        p.fade(to: 0, over: d)
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(d, visible) + 0.15) { [weak self] in p.stop(); self?.leaving.removeAll { $0 === p } }
+    }
+    private func changed(_ p: MediaPlayback) {
+        if case .failed(let why) = p.phase, p === picture || p === sound {
+            post("“\(p.item.name)” cannot be played. \(why)", button: library.item(p.item.id) == nil ? nil : "Locate…") { [weak self] in self?.locate(p.item.id) }
+            catalog.refresh([p.item])
+        }
+        publish(force: true)
+    }
+    private func ended(_ p: MediaPlayback, early: Bool) -> Bool {
+        guard p === picture || p === sound else { return false }
+        if p.item.playback == .next {
+            if p === sound, let id = upNext.first, let i = library.item(id) { upNext.removeFirst(); play(i); return true }
+            if let n = library.next(after: p.item.id), n.id != p.item.id || !early { play(n); return true }
+        }
+        guard !early else { return false }
+        if p === sound { DispatchQueue.main.async { [weak self] in if self?.sound === p { self?.context.live.audio = nil } } }
+        else if p.item.settings.clearsAtEnd { DispatchQueue.main.async { [weak self] in if self?.picture === p { self?.context.live.media = nil } } }
+        return false
+    }
+    /// Edits in the bin reach what is on air at once.
+    private func binChanged(_ lists: [MediaPlaylist]) {
+        let live = context.live
+        func fresh(_ m: LiveMedia?) -> MediaItem? {
+            guard let m, var i = lists.lazy.flatMap(\.items).first(where: { $0.id == m.item.id }) else { return nil }
+            i.path = m.item.path; i.isForeground = m.item.isForeground
+            return i == m.item ? nil : i
+        }
+        if let i = fresh(live.media) { live.media?.item = i }
+        if let i = fresh(live.audio) { live.audio?.item = i }
+        for i in lists.flatMap(\.items) where i.kind == .input { sessions[i.id]?.update(i) }
+    }
+
+    // MARK: Pictures for outputs
+    func makeLayer(for media: LiveMedia) -> CALayer? {
+        guard let p = [picture].compactMap({ $0 }).first(where: { $0.stamp == media.stamp }) ?? leaving.first(where: { $0.stamp == media.stamp }) else { return nil }
+        return p.feed.makeLayer(holding: pictureFade < 0.2 ? leaving.last { $0.feed.shown != nil }?.feed.shown : nil)
+    }
+    func makeLayer(forInput id: UUID) -> CALayer? { sessions[id]?.feed.makeLayer() }
+
+    // MARK: Video inputs
+    private func inputChanged(_ id: UUID?) {
+        guard id != liveInput else { return }
+        if let old = liveInput { let d = pictureFade; release(input: old, after: d + 0.15) }
+        liveInput = id
+        if let id, let s = hold(input: id) { s.setLevel(settings.value.masterVolume) }
+    }
+    /// Starts an input, or joins it when it already runs. Balance with `release(input:)`.
+    @discardableResult func hold(input id: UUID) -> InputSession? {
+        guard let i = library.inputs.first(where: { $0.id == id }) else { return nil }
+        sessionUsers[id, default: 0] += 1
+        if let s = sessions[id] { return s }
+        let s = InputSession(i, bus: bus, silent: silent)
+        s.device = outputDevice; s.setLevel(0); sessions[id] = s
+        s.$phase.dropFirst().sink { [weak self] p in
+            guard let self, case .failed(let why) = p else { return }
+            self.post(why)
+            // Take a dead input off the air so the layers below show again.
+            DispatchQueue.main.async { if self.context.live.videoInput == id { self.context.live.videoInput = nil } }
+        }.store(in: &bag)
+        Task { await s.start() }
+        return s
+    }
+    func release(input id: UUID, after d: Double = 0) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + d) { [weak self] in
+            guard let self, let n = self.sessionUsers[id] else { return }
+            if n > 1 { self.sessionUsers[id] = n - 1; if self.liveInput != id { self.sessions[id]?.setLevel(0) }; return }
+            self.sessionUsers[id] = nil; self.sessions.removeValue(forKey: id)?.stop()
+        }
+    }
+    func session(_ id: UUID) -> InputSession? { sessions[id] }
+
+    // MARK: Previews
+    /// A silent copy for the inspector. Release it with `endPreview`.
+    func preview(_ i: MediaItem) -> MediaPlayback {
+        let p = MediaPlayback(LiveMedia(i), bus: nil, silent: true, autoplay: false)
+        previews[ObjectIdentifier(p)] = p; clock.run(true); p.load(catalog.url(i)); return p
+    }
+    func endPreview(_ p: MediaPlayback) { p.stop(); previews[ObjectIdentifier(p)] = nil }
+
+    // MARK: Transport
+    private func playing(_ l: OutputLayer) -> MediaPlayback? { l == .media ? picture : l == .audio ? sound : nil }
+    func playback(_ layer: OutputLayer) -> PlaybackStatus? {
+        guard let p = playing(layer), !p.isStill else { return nil }
+        if case .failed = p.phase { return nil }
+        return PlaybackStatus(position: p.position, duration: p.duration, isPlaying: p.isPlaying)
+    }
+    @discardableResult func perform(_ action: PlaybackAction, on layer: OutputLayer) -> Bool {
+        guard let p = playing(layer) else { return false }
+        if case .failed = p.phase { return false }
+        switch action {
+        case .play: p.play()
+        case .pause: p.pause()
+        case .toggle: p.isPlaying ? p.pause() : p.play()
+        case .seek(let t): guard !p.isStill, t.isFinite else { return false }; p.seek(t)
+        case .skip(let d): guard !p.isStill, d.isFinite else { return false }; p.seek(max(p.inPoint, min(p.position + d, p.outPoint - 0.05)))
+        }
+        publish(force: true)
+        return true
+    }
+    func jumpToLast(_ seconds: Double, on layer: OutputLayer) { if let p = playing(layer), p.duration != nil { p.seek(max(p.inPoint, p.outPoint - seconds)); publish(force: true) } }
+    func jumpToNextMarker(on layer: OutputLayer) { if let p = playing(layer), let m = p.item.settings.markers.filter({ $0.time > p.position + 0.05 }).min(by: { $0.time < $1.time }) { p.seek(m.time); publish(force: true) } }
+    func step(_ d: Int, on layer: OutputLayer) {
+        guard let p = playing(layer) else { return }
+        // Like on any player: back first returns to the start of the track.
+        if d < 0, p.position - p.inPoint > 3 { p.seek(p.inPoint); return }
+        if d > 0, layer == .audio, let id = upNext.first, let i = library.item(id) { upNext.removeFirst(); play(i); return }
+        if let n = library.next(after: p.item.id, step: d) { play(n) }
+    }
+
+    // MARK: Clock
+    private var audible: [MediaPlayback] { [picture, sound].compactMap { $0 } + leaving }
+    private func frame(_ host: Double) { for p in audible { p.pull(host) }; for p in previews.values { p.pull(host) } }
+    private func tick(_ now: Double) {
+        audible.forEach { $0.tick(now) }; previews.values.forEach { $0.tick(now) }
+        if now - lastPublish > 0.1 { publish() }
+        if audible.isEmpty, previews.isEmpty { clock.run(false) }
+    }
+    private func publish(force: Bool = false) {
+        lastPublish = hostNow()
+        for (lane, p) in [(video, picture), (audio, sound)] {
+            func set<T: Equatable>(_ k: ReferenceWritableKeyPath<TransportLane, T>, _ v: T) { if lane[keyPath: k] != v { lane[keyPath: k] = v } }
+            set(\.item, p?.item); set(\.duration, p?.isStill == true ? nil : p?.duration); set(\.phase, p?.phase ?? .paused)
+            set(\.position, p?.position ?? 0); set(\.end, p.map { $0.duration == nil ? 0 : $0.outPoint } ?? 0)
+        }
+        // Outputs redraw whenever LiveState changes, so tell it only when the shown second changes.
+        func whole(_ v: Double?) -> Double? { v.map { $0.rounded(.up) } }
+        // A looping background has no end worth counting down to.
+        let v = picture.flatMap { p in p.item.playback == .loop && !p.item.isForeground && p.item.settings.loopCount == nil ? nil : p.phase == .ended ? 0 : p.remaining }
+        let a = sound.flatMap { $0.phase == .ended ? 0 : $0.remaining }
+        let live = context.live
+        if live.videoRemaining != whole(v) { live.videoRemaining = whole(v) }
+        if live.audioRemaining != whole(a) { live.audioRemaining = whole(a) }
+    }
+
+    // MARK: Sound settings
+    /// The chosen device while it is connected, otherwise the system's.
+    private var outputDevice: String? { settings.value.outputDevice.flatMap { d in outputs.outputs.contains { $0.id == d } ? d : nil } }
+    private func applySettings(_ s: MediaSettings) {
+        for p in [picture, sound].compactMap({ $0 }) where p.master != s.masterVolume { p.master = s.masterVolume }
+        if let id = liveInput { sessions[id]?.setLevel(s.masterVolume) }
+        DispatchQueue.main.async { [weak self] in self?.applyDevice() }
+        if context.live.mediaTransition != s.transition { DispatchQueue.main.async { [weak self] in if let self, self.context.live.mediaTransition != self.settings.value.transition { self.context.live.mediaTransition = self.settings.value.transition } } }
+    }
+    private func applyDevice() {
+        let d = outputDevice
+        for p in audible where p.device != d { p.device = d }
+        for s in sessions.values where s.device != d { s.device = d }
+    }
+    private func deviceListChanged() {
+        if let d = settings.value.outputDevice, !outputs.outputs.contains(where: { $0.id == d }), audible.contains(where: { $0.device == d }) { post("The chosen audio device was disconnected. Sound now goes to \(outputs.defaultName).") }
+        applyDevice()
+    }
+
+    // MARK: Files
+    func locate(_ id: UUID) {
+        guard let i = library.item(id) else { return }
+        let p = NSOpenPanel(); p.message = "Choose the file for “\(i.name)”."; p.prompt = "Use this file"
+        p.allowedContentTypes = i.kind == .audio ? [.audio] : i.kind == .image ? [.image] : [.movie, .video]
+        if p.runModal() == .OK, let u = p.url { library.relink(id, to: u) }
+    }
+    func locateAll() {
+        let p = NSOpenPanel(); p.canChooseDirectories = true; p.canChooseFiles = false; p.message = "Choose a folder to search for missing files. Folders inside it are searched too."; p.prompt = "Search"
+        guard p.runModal() == .OK, let u = p.url else { return }
+        Task { let before = library.missing().count, n = await library.relinkMissing(in: u); post(n == before ? "All \(n) missing files were found." : "Found \(n) of \(before) missing files.", error: n == 0) }
+    }
+    func add(_ urls: [URL], to playlist: UUID?, before other: UUID? = nil) {
+        Task {
+            let r = await library.add(urls, to: playlist, before: other)
+            var t: [String] = []
+            if !r.failed.isEmpty { t.append("Could not copy \(r.failed.prefix(3).joined(separator: ", "))\(r.failed.count > 3 ? " and \(r.failed.count - 3) more" : "").") }
+            if !r.skipped.isEmpty { t.append("Not a picture, video or sound: \(r.skipped.prefix(3).joined(separator: ", "))\(r.skipped.count > 3 ? " and \(r.skipped.count - 3) more" : "").") }
+            if r.elsewhere > 0 { t.append("\(r.elsewhere) \(r.elsewhere == 1 ? "file" : "files") went to the other bin, where that kind belongs.") }
+            if !t.isEmpty { post(t.joined(separator: " "), error: !r.failed.isEmpty || r.added.isEmpty) }
+        }
+    }
+    /// Quitting must not cut a recording short.
+    private func finishBeforeQuit() {
+        settings.save()
+        guard recorder.phase != .idle else { return }
+        Task { await recorder.stop() }
+        let limit = Date(timeIntervalSinceNow: 5)
+        while recorder.phase != .idle, Date() < limit { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05)) }
+    }
+}

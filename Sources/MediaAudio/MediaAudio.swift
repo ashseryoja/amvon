@@ -5,6 +5,38 @@ import ProFormat
 
 @MainActor public final class MediaAudioModule: FeatureModule {
     public static let title = "MediaAudio"
+    private(set) var engine: MediaEngine?
+    private let media = BinModel(), audio = BinModel()
     public init() {}
-    public func activate(_ context: AppContext) {}
+
+    public func activate(_ context: AppContext) {
+        let env = ProcessInfo.processInfo
+        // Snapshots and checks run beside the user's work: no sound then.
+        activate(context, silent: env.environment["AMVON_SILENT"] != nil || env.arguments.contains("--snapshot"))
+    }
+    func activate(_ context: AppContext, silent: Bool, cacheFolder: URL? = nil) {
+        let e = MediaEngine(context, silent: silent, cacheFolder: cacheFolder), ui = context.ui, media = media, audio = audio
+        engine = e
+        context.mediaSurfaces = e; context.playback = e
+        ui.add(.bottom, id: "media", title: "Media", symbol: "photo.on.rectangle", order: 10) { MediaBin(e, media) }
+        ui.add(.transport, id: "transport", title: "Playback", symbol: "play", order: 10) { TransportPanel(e) }
+        ui.add(.tool, id: "audio", title: "Audio", symbol: "music.note", order: 10) { AudioBin(e, audio) }
+        ui.add(.window, id: "media-inspector", title: "Media inspector", symbol: "slider.horizontal.below.rectangle", order: 60) { MediaInspector(e) }
+        ui.add(.settings, id: "audio", title: "Audio", symbol: "speaker.wave.2", order: 30) { AudioSettings(e) }
+        ui.add(.settings, id: "media", title: "Media", symbol: "photo.on.rectangle", order: 31) { MediaSettingsPage(settings: e.settings) }
+        ui.add(.settings, id: "recording", title: "Recording", symbol: "record.circle", order: 32) { RecordingSettingsPage(e) }
+
+        let left = String(UnicodeScalar(NSLeftArrowFunctionKey)!), right = String(UnicodeScalar(NSRightArrowFunctionKey)!), v: NSEvent.ModifierFlags = [.command, .option], a: NSEvent.ModifierFlags = [.command, .option, .shift]
+        ui.addMenu("Media", "Play or pause media", key: "p", modifiers: v) { [weak e] in e?.perform(.toggle, on: .media) }
+        ui.addMenu("Media", "Jump back in media", key: left, modifiers: v) { [weak e] in e.map { _ = $0.perform(.skip(-$0.settings.value.jump), on: .media) } }
+        ui.addMenu("Media", "Jump forward in media", key: right, modifiers: v) { [weak e] in e.map { _ = $0.perform(.skip($0.settings.value.jump), on: .media) } }
+        ui.addMenu("Media", "Last 30 seconds of media", key: "e", modifiers: v) { [weak e] in e?.jumpToLast(30, on: .media) }
+        ui.addMenu("Media", "Next marker in media", key: "m", modifiers: v) { [weak e] in e?.jumpToNextMarker(on: .media) }
+        ui.addMenu("Media", "Play or pause audio", key: "p", modifiers: a) { [weak e] in e?.perform(.toggle, on: .audio) }
+        ui.addMenu("Media", "Previous track", key: left, modifiers: a) { [weak e] in e?.step(-1, on: .audio) }
+        ui.addMenu("Media", "Next track", key: right, modifiers: a) { [weak e] in e?.step(1, on: .audio) }
+        ui.addMenu("Media", "Edit selected media…", key: "i", modifiers: v) { [weak e] in if let id = media.anchor ?? audio.anchor { e?.inspect(id) } else { ui.openWindow("media-inspector") } }
+        ui.addMenu("Media", "Find missing files…", modifiers: []) { [weak e] in e?.locateAll() }
+        ui.addMenu("Media", "Start or stop recording", key: "r", modifiers: v) { [weak e] in e.map { _ = $0.context.commands.run(.record($0.recorder.phase != .recording)) } }
+    }
 }

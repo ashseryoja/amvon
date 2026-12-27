@@ -1,0 +1,179 @@
+import Foundation
+import UniformTypeIdentifiers
+import Core
+
+/// Changes to the media and audio playlists of the workspace.
+@MainActor final class MediaLibrary {
+    let context: AppContext, settings: SettingsBox, catalog: MediaCatalog
+    private var bags: [UUID: [UUID]] = [:]
+    init(_ c: AppContext, settings: SettingsBox, catalog: MediaCatalog) { context = c; self.settings = settings; self.catalog = catalog }
+
+    var all: [MediaPlaylist] { get { context.workspace.media.items } set { context.workspace.media.items = newValue } }
+    func playlists(audio: Bool) -> [MediaPlaylist] { all.filter { $0.isAudio == audio && $0.id != MediaPlaylist.inputsID } }
+    var inputs: [MediaItem] { all.flatMap(\.items).filter { $0.kind == .input } }
+    func item(_ id: UUID?) -> MediaItem? { id.flatMap { id in all.lazy.flatMap(\.items).first { $0.id == id } } }
+    func playlist(of id: UUID) -> MediaPlaylist? { all.first { $0.items.contains { $0.id == id } } }
+
+    // MARK: Playlists
+    @discardableResult func addPlaylist(_ name: String, audio: Bool, folder: String? = nil) -> UUID {
+        var p = MediaPlaylist(name: unique(name, audio), isAudio: audio); p.folder = folder
+        all.append(p); return p.id
+    }
+    private func unique(_ n: String, _ audio: Bool) -> String {
+        let taken = Set(playlists(audio: audio).map(\.name)); var out = n, i = 2
+        while taken.contains(out) { out = "\(n) \(i)"; i += 1 }
+        return out
+    }
+    func change(playlist id: UUID, _ f: (inout MediaPlaylist) -> Void) { if let i = all.firstIndex(where: { $0.id == id }) { f(&all[i]) } }
+    func removePlaylist(_ id: UUID) { all.removeAll { $0.id == id } }
+    func movePlaylist(_ id: UUID, before other: UUID?) {
+        guard id != other, let i = all.firstIndex(where: { $0.id == id }) else { return }
+        var list = all; let p = list.remove(at: i)
+        list.insert(p, at: other.flatMap { o in list.firstIndex { $0.id == o } } ?? list.count); all = list
+    }
+
+    // MARK: Items
+    func change(_ ids: Set<UUID>, _ f: (inout MediaItem) -> Void) {
+        var list = all
+        for p in list.indices { for i in list[p].items.indices where ids.contains(list[p].items[i].id) { f(&list[p].items[i]) } }
+        if list != all { all = list }
+    }
+    func remove(_ ids: Set<UUID>) { var list = all; for p in list.indices { list[p].items.removeAll { ids.contains($0.id) } }; all = list }
+    /// Moves items, keeping their order, in front of `other` or to the end of the playlist.
+    func move(_ ids: Set<UUID>, to playlist: UUID, before other: UUID? = nil) {
+        guard let target = all.first(where: { $0.id == playlist }) else { return }
+        var list = all
+        let moved = list.flatMap(\.items).filter { ids.contains($0.id) && ($0.kind == .audio) == target.isAudio }
+        guard !moved.isEmpty else { return }
+        let gone = Set(moved.map(\.id))
+        // If the place itself is being moved, use the next item that stays.
+        var anchor = other
+        if let o = other, gone.contains(o), let i = target.items.firstIndex(where: { $0.id == o }) { anchor = target.items[i...].first { !gone.contains($0.id) }?.id }
+        for p in list.indices { list[p].items.removeAll { gone.contains($0.id) } }
+        let t = list.firstIndex { $0.id == playlist }!
+        list[t].items.insert(contentsOf: moved, at: anchor.flatMap { a in list[t].items.firstIndex { $0.id == a } } ?? list[t].items.count)
+        all = list
+    }
+    func duplicate(_ ids: Set<UUID>) {
+        var list = all
+        for p in list.indices { list[p].items = list[p].items.flatMap { i -> [MediaItem] in guard ids.contains(i.id) else { return [i] }; var c = i; c.id = UUID(); c.name += " copy"; return [i, c] } }
+        all = list
+    }
+
+    /// The version kept in the bin: same item, otherwise same file. A slide or macro then needs only the path.
+    func resolved(_ m: MediaItem) -> MediaItem {
+        if var i = item(m.id) { i.isForeground = m.isForeground; return i }
+        let path = catalog.url(m)?.standardizedFileURL.path ?? m.path
+        if let i = all.lazy.flatMap(\.items).first(where: { $0.path == m.path || $0.path == path }), i.kind == m.kind { return i }
+        var out = m
+        // An unknown sound is an effect or a track that belongs to a slide: once is enough.
+        if m.kind == .audio, m.playback == .loop, m.options == nil { out.playback = .stop }
+        return out
+    }
+
+    // MARK: What follows
+    /// The next item in the same playlist that can play, honouring shuffle and repeat. Nil at the end.
+    func next(after id: UUID, step: Int = 1) -> MediaItem? {
+        guard let p = playlist(of: id) else { return nil }
+        let usable = p.items.filter { $0.kind != .input && ($0.id == id || !catalog.isMissing($0)) }
+        if p.shuffles == true {
+            // Every item comes once before any comes again.
+            var bag = (bags[p.id] ?? usable.map(\.id).shuffled()).filter { b in b != id && usable.contains { $0.id == b } }
+            if bag.isEmpty, p.repeats == true { bag = usable.map(\.id).filter { $0 != id }.shuffled(); if bag.isEmpty { return usable.first } }
+            guard let n = bag.first else { bags[p.id] = nil; return nil }
+            bags[p.id] = Array(bag.dropFirst())
+            return usable.first { $0.id == n }
+        }
+        guard let i = usable.firstIndex(where: { $0.id == id }) else { return nil }
+        let j = i + step
+        if usable.indices.contains(j) { return usable[j] }
+        return p.repeats == true ? (step > 0 ? usable.first : usable.last) : nil
+    }
+
+    // MARK: Import
+    struct ImportResult: Equatable { var added: [UUID] = []; var skipped: [String] = []; var failed: [String] = []; var elsewhere = 0 }
+    nonisolated static func kind(of u: URL) -> MediaItem.Kind? {
+        guard let t = (try? u.resourceValues(forKeys: [.contentTypeKey]).contentType) ?? UTType(filenameExtension: u.pathExtension) else { return nil }
+        return t.conforms(to: .image) ? .image : t.conforms(to: .audio) ? .audio : t.conforms(to: .audiovisualContent) ? .video : nil
+    }
+    /// Folders are opened; files that are not media are listed as skipped.
+    nonisolated static func files(_ urls: [URL]) -> [URL] {
+        urls.flatMap { u -> [URL] in
+            guard (try? u.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])).map({ $0.isDirectory == true && $0.isPackage != true }) == true else { return [u] }
+            let e = FileManager.default.enumerator(at: u, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles, .skipsPackageDescendants])
+            return (e?.compactMap { $0 as? URL } ?? []).filter { kind(of: $0) != nil }.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+        }
+    }
+    /// Copies a file next to the others of the workspace. On the same disk macOS shares the space with the original.
+    nonisolated static func bring(_ u: URL, into folder: URL) throws -> URL {
+        let fm = FileManager.default
+        if u.standardizedFileURL.path.hasPrefix(folder.standardizedFileURL.path + "/") { return u }
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        let base = u.deletingPathExtension().lastPathComponent
+        var to = folder.appendingPathComponent(u.lastPathComponent), n = 2
+        while fm.fileExists(atPath: to.path) {
+            if fm.contentsEqual(atPath: to.path, andPath: u.path) { return to }
+            to = folder.appendingPathComponent("\(base) \(n)").appendingPathExtension(u.pathExtension); n += 1
+        }
+        try fm.copyItem(at: u, to: to)
+        return to
+    }
+    /// Adds files to a playlist. Sound goes to audio playlists and pictures to media playlists, wherever they were dropped.
+    @discardableResult func add(_ urls: [URL], to playlist: UUID?, before other: UUID? = nil) async -> ImportResult {
+        var r = ImportResult(), pictures: [MediaItem] = [], sounds: [MediaItem] = []
+        let s = settings.value, folder = context.workspace.mediaURL
+        for u in Self.files(urls) {
+            guard let kind = Self.kind(of: u) else { r.skipped.append(u.lastPathComponent); continue }
+            do {
+                let at = s.copiesFiles ? try await Task.detached(priority: .userInitiated) { try Self.bring(u, into: folder) }.value : u
+                var i = MediaItem(name: u.deletingPathExtension().lastPathComponent, path: at.path, kind: kind)
+                i.scaling = s.importScaling; i.isForeground = kind != .audio && s.importForeground; i.playback = kind == .audio ? s.audioPlayback : s.importPlayback
+                if kind == .audio { sounds.append(i) } else { pictures.append(i) }
+            } catch { r.failed.append(u.lastPathComponent) }
+        }
+        for (list, audio) in [(pictures, false), (sounds, true)] where !list.isEmpty {
+            let wanted = all.first { $0.id == playlist && $0.isAudio == audio && $0.id != MediaPlaylist.inputsID }?.id
+            if wanted == nil, playlist != nil { r.elsewhere += list.count }
+            let target = wanted ?? playlists(audio: audio).first?.id ?? addPlaylist(audio ? "Music" : "Backgrounds", audio: audio)
+            change(playlist: target) { p in p.items.insert(contentsOf: list, at: (wanted == nil ? nil : other).flatMap { o in p.items.firstIndex { $0.id == o } } ?? p.items.count) }
+            r.added += list.map(\.id)
+        }
+        return r
+    }
+
+    // MARK: Missing files
+    func missing() -> [MediaItem] { all.flatMap(\.items).filter { $0.kind != .input && catalog.url($0) == nil } }
+    /// Points an item, and every other one that used the same file, to a new place.
+    func relink(_ id: UUID, to u: URL) {
+        guard let old = item(id)?.path else { return }
+        change(Set(all.flatMap(\.items).filter { $0.path == old }.map(\.id))) { $0.path = u.path }
+        catalog.refresh(all.flatMap(\.items))
+    }
+    /// Files in a folder that match missing ones by name. The same kind is required; an exact name wins over a different extension.
+    nonisolated static func matches(for items: [MediaItem], in folder: URL) -> [String: URL] {
+        var exact: [String: URL] = [:], loose: [String: URL] = [:]
+        for u in files([folder]) { exact[u.lastPathComponent.lowercased()] = exact[u.lastPathComponent.lowercased()] ?? u; let b = u.deletingPathExtension().lastPathComponent.lowercased(); loose[b] = loose[b] ?? u }
+        var out: [String: URL] = [:]
+        for i in items {
+            let u = URL(fileURLWithPath: i.path)
+            if let hit = exact[u.lastPathComponent.lowercased()] ?? loose[u.deletingPathExtension().lastPathComponent.lowercased()], kind(of: hit) == i.kind { out[i.path] = hit }
+        }
+        return out
+    }
+    @discardableResult func relinkMissing(in folder: URL) async -> Int {
+        let lost = missing()
+        let found = await Task.detached(priority: .userInitiated) { Self.matches(for: lost, in: folder) }.value
+        change(Set(lost.filter { found[$0.path] != nil }.map(\.id))) { if let u = found[$0.path] { $0.path = u.path } }
+        catalog.refresh(all.flatMap(\.items))
+        return lost.filter { found[$0.path] != nil }.count
+    }
+
+    // MARK: Inputs
+    @discardableResult func addInput(_ name: String, device: String) -> UUID {
+        if let i = inputs.first(where: { $0.path == device }) { return i.id }
+        if !all.contains(where: { $0.id == MediaPlaylist.inputsID }) { var p = MediaPlaylist(name: "Video inputs"); p.id = MediaPlaylist.inputsID; all.append(p) }
+        var i = MediaItem(name: name, path: device, kind: .input); i.scaling = .fit
+        change(playlist: MediaPlaylist.inputsID) { $0.items.append(i) }
+        return i.id
+    }
+}
