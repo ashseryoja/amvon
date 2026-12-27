@@ -35,7 +35,7 @@ ColumnLayout {
             Accessible.role: Accessible.ListItem; Accessible.name: row.name; Accessible.selected: selected
             onClicked: { forceActiveFocus(); Setup.screens.choose(row.id) }
             onSelectedChanged: if (selected && root.activeFocus) forceActiveFocus()
-            activeFocusOnTab: row.selected
+            activeFocusOnTab: row.selected || activeFocus
             Keys.onUpPressed: root.step(-1)
             Keys.onDownPressed: root.step(1)
             Keys.onDeletePressed: Setup.screens.askDelete(row.id, row.name)

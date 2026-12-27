@@ -17,6 +17,7 @@ RowLayout {
         Layout.preferredWidth: 226; Layout.maximumWidth: 226; Layout.fillHeight: true
         title: "Masks"; model: root.page.masks; rowMenu: "mask"
         IconMenu { symbol: "plus"; label: "Add a mask"; name: "newMask" }
+        trailing: Symbol { visible: !!parent.row.used; name: "square.3.layers.3d"; size: 14; color: DS.ink3; HoverHandler { id: over } Tip { text: "Used in a Look"; shown: over.hovered } }
         onPicked: id => root.page.choose(id)
         onRemoved: (id, name) => root.remove(id, name)
     }
@@ -60,10 +61,10 @@ RowLayout {
         ColumnLayout {
             visible: !root.hasPart; spacing: DS.space.m; Layout.fillWidth: true
             SectionLabel { text: "Used on" }
-            Repeater {
+            ColumnLayout { spacing: 0; Layout.fillWidth: true; Repeater {
                 model: root.page.screens
-                Toggle { required property var row; Layout.fillWidth: true; text: row.name; checked: row.on; onToggled: { root.page.use(row.id, checked); checked = Qt.binding(() => row.on) } }
-            }
+                Toggle { required property var row; Layout.fillWidth: true; implicitHeight: 18 + DS.space.s; text: row.name; checked: row.on; onToggled: { root.page.use(row.id, checked); checked = Qt.binding(() => row.on) } }
+            } }
             Text { Layout.fillWidth: true; text: "This changes the Look in use, “" + root.page.lookName + "”."; font: DS.caption; color: DS.ink3; wrapMode: Text.Wrap }
             SectionLabel { visible: root.page.parts.count > 0; Layout.topMargin: DS.space.m; text: "Parts" }
             Repeater { model: root.page.parts; ListRow { required property var row; Layout.leftMargin: -DS.space.s; Layout.rightMargin: -DS.space.s; focusPolicy: Qt.TabFocus; text: row.name; Accessible.name: row.name; onClicked: root.page.choosePart(row.id) } }

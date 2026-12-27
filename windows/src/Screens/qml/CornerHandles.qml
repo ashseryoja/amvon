@@ -19,7 +19,8 @@ Item {
             id: knob
             required property int index
             readonly property point place: root.at(index)
-            width: 14; height: 14; radius: 7; color: DS.ink; border.color: activeFocus ? DS.live : Qt.rgba(0, 0, 0, 0.5)
+            width: 14; height: 14; radius: 7; color: DS.ink; border.color: Qt.rgba(0, 0, 0, 0.5)
+            Rectangle { visible: knob.activeFocus; anchors.centerIn: parent; width: 20; height: 20; radius: 10; color: "transparent"; border.color: DS.ink }
             x: Math.max(7, Math.min(root.width - 7, place.x)) - 7; y: Math.max(7, Math.min(root.height - 7, place.y)) - 7
             activeFocusOnTab: true
             Accessible.role: Accessible.Grip; Accessible.name: root.names[index] + " corner"

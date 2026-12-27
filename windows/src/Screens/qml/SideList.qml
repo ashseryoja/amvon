@@ -28,6 +28,7 @@ ColumnLayout {
         bottomMargin: DS.space.m
         boundsBehavior: Flickable.StopAtBounds
         activeFocusOnTab: true
+        Accessible.role: Accessible.List; Accessible.name: root.title
         keyNavigationEnabled: false
         ScrollBar.vertical: SlimScrollBar {}
         WheelScroll { flickable: list }

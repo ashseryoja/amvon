@@ -20,7 +20,7 @@ RowLayout {
             id: live
             Layout.margins: DS.space.m
             text: "Live"; selected: !!root.look.isLive
-            activeFocusOnTab: selected
+            activeFocusOnTab: selected || activeFocus
             Accessible.role: Accessible.ListItem; Accessible.name: "Live: " + root.page.live.name + (root.page.live.edited ? ", changed" : ""); Accessible.selected: selected
             onClicked: { forceActiveFocus(); root.page.choose("") }
             Keys.onDownPressed: if (root.page.presets.count > 0) { root.page.choose(root.page.presets.at(0).id); presets.take() }

@@ -35,15 +35,16 @@ ColumnLayout {
         function set(big, v) { v = Math.round(v); root.put(big ? "largest" : "smallest", big ? (v >= root.highest ? NaN : Math.max(root.lowest, v)) : (v <= root.lowest ? NaN : Math.min(root.highest, v))) }
         visible: !!root.fit.fills; Layout.fillWidth: true; implicitHeight: 18
         Rectangle { y: 7.5; width: parent.width; height: 3; radius: 1.5; color: DS.line2 }
-        Rectangle { x: 6 + line.a * (line.width - 12); y: 7.5; width: Math.max(0, line.z - line.a) * (line.width - 12); height: 3; radius: 1.5; color: DS.ink }
+        Rectangle { x: 6 + line.low * (line.width - 12); y: 7.5; width: Math.max(0, line.high - line.low) * (line.width - 12); height: 3; radius: 1.5; color: DS.ink }
         Repeater {
             model: [false, true]
             Rectangle {
                 id: knob
                 required property bool modelData
                 readonly property real value: { const v = modelData ? root.fit.largest : root.fit.smallest; return v === undefined ? NaN : v }
-                x: (modelData ? line.z : line.a) * (line.width - 12); y: 3; width: 12; height: 12; radius: 6
-                color: isNaN(value) ? DS.bg : DS.ink; border.color: activeFocus ? DS.live : DS.ink; border.width: 1.5
+                x: (modelData ? line.high : line.low) * (line.width - 12); y: 3; width: 12; height: 12; radius: 6
+                color: isNaN(value) ? DS.bg : DS.ink; border.color: DS.ink; border.width: 1.5
+                Rectangle { visible: knob.activeFocus; anchors.centerIn: parent; width: 18; height: 18; radius: 9; color: "transparent"; border.color: DS.line3 }
                 scale: grip.grabbed === modelData ? 1.2 : 1
                 activeFocusOnTab: true
                 Accessible.role: Accessible.Slider; Accessible.name: (modelData ? "Biggest size: " : "Smallest size: ") + (isNaN(value) ? "no limit" : value)
@@ -58,7 +59,7 @@ ColumnLayout {
             anchors.fill: parent; preventStealing: true
             function at(x) {
                 const t = Math.max(0, Math.min(1, (x - 6) / Math.max(1, line.width - 12)))
-                if (grabbed === null) grabbed = Math.abs(t - line.z) < Math.abs(t - line.a) || (Math.abs(t - line.z) === Math.abs(t - line.a) && t > line.z)
+                if (grabbed === null) grabbed = Math.abs(t - line.high) < Math.abs(t - line.low) || (Math.abs(t - line.high) === Math.abs(t - line.low) && t > line.high)
                 line.set(grabbed, root.lowest + t * (root.highest - root.lowest))
             }
             onPressed: m => at(m.x)

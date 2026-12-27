@@ -68,7 +68,7 @@ void ScreensPage::refresh()
         const int chosen = output();
         for (const auto &r : parts) {
             const QString name = title(now->outputs[r.index], o->displays());
-            boxes.append({QString::number(r.index), {{"index", r.index}, {"name", name}, {"label", parts.size() == 1 ? name : QStringLiteral("%1. %2").arg(r.index + 1).arg(name)}, {"selected", r.index == chosen}}});
+            boxes.append({QString::number(r.index), {{"index", r.index}, {"name", name}, {"label", parts.size() == 1 ? name : QStringLiteral("%1. %2").arg(r.index + 1).arg(name)}, {"selected", r.index == chosen}, {"part", r.region}}});
         }
         const bool on = now->isStage ? model->context->live()->stageEnabled() : model->context->live()->audienceEnabled();
         for (const auto &p : o->check().problems) {

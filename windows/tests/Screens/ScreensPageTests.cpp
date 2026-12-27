@@ -249,6 +249,32 @@ private slots:
         QCOMPARE(open(true), 3);
         QCOMPARE(open(false), 0);
     }
+    void menusLeadToThePagesAndHaveTheirOwnShortcuts()
+    {
+        Place place;
+        OutputController o(&place.context, nullptr);
+        Store<ScreensPreferences> p(place.ws.settingsPath("screens-preferences"), {ScreensPreferences()});
+        LookController looks(&place.context, &p);
+        addSetupPages(&place.context);
+        auto *ui = place.context.ui();
+        QCOMPARE(ui->entries("window").size(), 1);
+        QCOMPARE(ui->entries("window")[0].toMap()["id"].toString(), "screens");
+        QCOMPARE(ui->entries("settings").size(), 1);
+        QCOMPARE(ui->entries("toolbar").size(), 1);
+        const auto run = [&](const QString &title) { for (const auto &i : ui->menuItems()) if (i.title == title) { const auto a = i.action; a(); return true; } return false; };
+        QSignalSpy window(ui, &UIRegistry::windowRequested);
+        for (const auto *t : {"Configure screens…", "Edit Looks…", "Edit stage layouts…", "Edit masks…"}) QVERIFY(run(QString::fromUtf8(t)));
+        QCOMPARE(window.size(), 4);
+        const auto id = looks.create();
+        looks.rename(id, "Talk");
+        place.ws.looks.flush();
+        QCoreApplication::processEvents();
+        QVERIFY(run("Use Look “Talk”")); // the menu follows the list
+        QCOMPARE(place.live.look(), id);
+        QList<std::pair<int, quint32>> used;
+        for (const auto &i : ui->menuItems()) if (i.key.isValid()) { const std::pair<int, quint32> k(i.key.keyCode, i.key.modifiers); QVERIFY2(!used.contains(k), qPrintable(i.title)); used.append(k); }
+        QVERIFY(used.size() >= 4);
+    }
     void settingsAreKept()
     {
         Room r;

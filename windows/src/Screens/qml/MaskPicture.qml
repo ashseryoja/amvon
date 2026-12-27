@@ -7,9 +7,10 @@ import Amvon.Render
 Item {
     id: root
     property var slide
-    Rectangle { anchors.fill: parent; radius: DS.radius.s; color: DS.ink4 }
+    // One pixel smaller than the mask, so that rounding leaves no light edge beside a cover.
+    Rectangle { anchors { fill: parent; margins: 1 } radius: DS.radius.s; color: DS.ink4 }
     Shape {
-        anchors.fill: parent; clip: true
+        anchors { fill: parent; margins: 1 } clip: true
         ShapePath {
             strokeColor: DS.line3; strokeWidth: 4; fillColor: "transparent"
             PathMultiline { paths: { const l = []; for (let x = -root.height; x < root.width; x += 14) l.push([Qt.point(x, root.height), Qt.point(x + root.height, 0)]); return l } }

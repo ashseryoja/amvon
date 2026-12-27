@@ -18,6 +18,7 @@ ColumnLayout {
     }
     GridLayout {
         visible: !!root.t.cornersEnabled
+        Layout.fillWidth: false
         columns: 2; columnSpacing: 2 * DS.space.xxl; rowSpacing: DS.space.l
         Repeater {
             model: [[0, "Top left"], [1, "Top right"], [3, "Bottom left"], [2, "Bottom right"]]

@@ -3,6 +3,7 @@
 #include "Screens/Looks/LookController.h"
 #include "Screens/Looks/MaskArt.h"
 #include "Screens/Setup/ScreensModel.h"
+#include <algorithm>
 
 // A made-up hall for the tests of the setup pages: displays that are plugged in and out by hand, and everything the window "Screens" stands on.
 

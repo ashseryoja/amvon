@@ -31,16 +31,17 @@ Columns {
     ]
     second: [
         Field { visible: root.isDisplay; title: "Fills"; Choice { implicitWidth: 150; label: "Part of the display"; name: "part"; current: root.t.part || "" } },
-        Field {
-            visible: root.isDisplay && !!root.t.isOwnPart; title: "Left, top, width, height, %"
+        Text { visible: root.isDisplay && !!root.t.isOwnPart; Layout.fillWidth: true; text: "Left, top, width, height, %"; font: DS.body; color: DS.ink2; elide: Text.ElideRight },
+        RowLayout {
+            visible: root.isDisplay && !!root.t.isOwnPart; Layout.fillWidth: false; Layout.alignment: Qt.AlignRight; spacing: DS.space.s
             Repeater {
                 model: [["Left", "partLeft", 0], ["Top", "partTop", 0], ["Width", "partWidth", 2], ["Height", "partHeight", 2]]
-                Num { required property var modelData; implicitWidth: 46; label: modelData[0]; from: modelData[2]; to: 100; decimals: 1; value: root.t[modelData[1]] || 0; onChanged: v => root.page.put(modelData[1], v) }
+                Num { required property var modelData; implicitWidth: 54; label: modelData[0]; from: modelData[2]; to: 100; decimals: 1; value: root.t[modelData[1]] || 0; onChanged: v => root.page.put(modelData[1], v) }
             }
         },
         GridLayout {
             visible: root.isDisplay && !root.t.isOwnPart && !root.t.isWhole
-            Layout.alignment: Qt.AlignRight; Layout.preferredWidth: 150; Layout.preferredHeight: 84
+            Layout.fillWidth: false; Layout.alignment: Qt.AlignRight; Layout.preferredWidth: 150; Layout.preferredHeight: 84
             columns: root.t.partColumns || 1; rowSpacing: 2; columnSpacing: 2
             Repeater {
                 model: root.isDisplay && !root.t.isOwnPart && !root.t.isWhole ? root.t.partColumns * root.t.partRows : 0
