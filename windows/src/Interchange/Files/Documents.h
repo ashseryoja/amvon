@@ -2,6 +2,7 @@
 #include "Interchange/DeckBuilder.h"
 #include "Interchange/Work.h"
 #include "Interchange/Zip.h"
+#include <QFileInfo>
 #include <QImage>
 #include <QStringList>
 
@@ -50,5 +51,7 @@ private:
     bool done = false;
 };
 void writeFile(const QString &path, const QByteArray &data);
+/// Every file in a folder and the folders inside it. Hidden ones are left out, with everything a hidden folder holds.
+void filesBelow(const QString &folder, const std::function<bool(const QFileInfo &)> &goOn);
 
 } // namespace amvon

@@ -1,8 +1,8 @@
 #include "MediaLink.h"
+#include "Interchange/Files/Documents.h"
 #include "Core/Workspace.h"
 #include "Render/SystemPicture.h"
 #include <QDir>
-#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QImageReader>
@@ -178,6 +178,15 @@ QString atHome(const MediaReference &r)
     return n ? root(n) + u'/' + m.captured(3) : root(2) + u'/' + m.captured(2) + u'/' + m.captured(3);
 }
 
+std::optional<MediaReference> reference(const WireMessage &m) { const auto u = location(m); return u ? std::optional(described(m, *u)) : std::nullopt; }
+QString here(const MediaReference &r)
+{
+    const QString own = r.path();
+    if (own.isEmpty() || QFileInfo::exists(own)) return own.isEmpty() ? own : files::standard(own);
+    const QString home = atHome(r);
+    return !home.isEmpty() && QFileInfo::exists(home) ? home : own;
+}
+
 } // namespace medialink
 
 // MARK: Files
@@ -273,15 +282,14 @@ std::optional<mediafacts::Film> mediafacts::film(const QString &path)
 
 void MediaSearch::add(const QString &folder, const StopSign &sign)
 {
-    QDirIterator i(folder, QDir::Files | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
-    while (i.hasNext()) {
-        const QFileInfo f = i.nextFileInfo();
-        if (sign.isOn()) return;
-        if (f.fileName().startsWith(u'.') || mediaKind(f.suffix()) == MediaKind::Other) continue;
-        ++count;
-        names[key(f.fileName())].append(f.filePath());
-        stems[key(f.completeBaseName())].append(f.filePath());
-    }
+    filesBelow(folder, [&](const QFileInfo &f) {
+        if (mediaKind(f.suffix()) != MediaKind::Other) {
+            ++count;
+            names[key(f.fileName())].append(f.filePath());
+            stems[key(f.completeBaseName())].append(f.filePath());
+        }
+        return !sign.isOn();
+    });
 }
 QList<MediaSearch::Match> MediaSearch::matches(const MediaReference &r) const
 {

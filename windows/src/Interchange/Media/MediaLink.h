@@ -47,6 +47,10 @@ QString resolve(const QUrl &u, const QString &mediaFolder);
 QString root(int number);
 /// The same folders below the home of this user, for a path of another computer: “/Users/anna/Movies/a.mp4” is “C:/Users/Boris/Videos/a.mp4” here. Empty if the path is not in anybody's home.
 QString atHome(const MediaReference &r);
+/// A stored location as a reference. Nothing if this message is none.
+std::optional<MediaReference> reference(const WireMessage &location);
+/// Where the file is on this computer: its own place or the same one below this user's home. If it is in neither, its own place as it was written.
+QString here(const MediaReference &r);
 }
 
 /// What a media file says about itself in its first bytes.

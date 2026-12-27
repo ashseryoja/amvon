@@ -4,6 +4,7 @@
 #include "Interchange/Xml.h"
 #include <QBuffer>
 #include <QDir>
+#include <QDirListing>
 #include <QFile>
 #include <QFileInfo>
 #include <QUuid>
@@ -12,6 +13,11 @@ using namespace Qt::StringLiterals;
 
 namespace amvon {
 
+void filesBelow(const QString &folder, const std::function<bool(const QFileInfo &)> &goOn)
+{
+    using F = QDirListing::IteratorFlag;
+    for (const auto &f : QDirListing(folder, F::Recursive | F::FilesOnly)) if (!f.fileName().startsWith(u'.') && !goOn(f.fileInfo())) return;
+}
 void writeFile(const QString &path, const QByteArray &data) { QString error; if (!files::write(path, data, &error)) throw Failure(Failure::Kind::Disk, error); }
 
 // MARK: Text
