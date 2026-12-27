@@ -17,7 +17,7 @@ public:
     int count() const { return int(list.size()); }
     const QList<Row> &rows() const { return list; }
     void setRows(const QList<Row> &next);
-    int indexOf(const QString &key) const { for (int i = 0; i < count(); ++i) if (list[i].key == key) return i; return -1; }
+    Q_INVOKABLE int indexOf(const QString &key) const { for (int i = 0; i < count(); ++i) if (list[i].key == key) return i; return -1; }
     Q_INVOKABLE QString keyAt(int row) const { return row >= 0 && row < count() ? list[row].key : QString(); }
     Q_INVOKABLE QVariant value(const QString &key, const QString &role) const;
 
