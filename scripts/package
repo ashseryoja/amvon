@@ -7,7 +7,8 @@ bin=$(ls -d .build/release(N) .build/*/release(N) .build/out/Products/Release(N)
 work=$(mktemp -d ${TMPDIR:-/tmp}/amvon-package.XXXXXX); app=$work/Amvon.app/Contents
 mkdir -p $app/MacOS $app/Resources
 cp $bin/Amvon $app/MacOS/; cp -R $bin/Amvon_Render.bundle $app/Resources/; cp packaging/Info.plist $app/
-SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk swiftc packaging/icon.swift -o $work/icon
+sdk=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk; [ -d $sdk ] && export SDKROOT=$sdk
+swiftc packaging/icon.swift -o $work/icon
 $work/icon $work/Amvon.iconset; iconutil -c icns $work/Amvon.iconset -o $app/Resources/Amvon.icns
 strip -x $app/MacOS/Amvon 2>/dev/null || true
 codesign --force --deep --sign - $work/Amvon.app 2>/dev/null; codesign --verify --deep --strict $work/Amvon.app
