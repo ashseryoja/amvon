@@ -15,10 +15,10 @@ DSMenu {
     function fill(list) {
         while (count > 0) { const i = itemAt(0), m = i ? i.subMenu : null; if (m) { removeMenu(m); m.destroy() } else { takeItem(0).destroy() } }
         for (const r of list) {
-            if (r.kind === "line") addItem(line.createObject(root))
-            else if (r.kind === "head") addItem(head.createObject(root, { text: r.title }))
+            if (r.kind === "line") addItem(line.createObject(root.contentItem))
+            else if (r.kind === "head") addItem(head.createObject(root.contentItem, { text: r.title }))
             else if (r.kind === "menu") addMenu(tree().createObject(root, { title: r.title, symbol: r.symbol, enabled: r.enabled, rows: r.items }))
-            else addItem(item.createObject(root, { text: r.title, symbol: r.symbol, dot: r.dot, enabled: r.enabled, danger: r.danger, checkable: r.checkable, checked: r.checked, code: r.id }))
+            else addItem(item.createObject(root.contentItem, { text: r.title, symbol: r.symbol, dot: r.dot, enabled: r.enabled, danger: r.danger, checkable: r.checkable, checked: r.checked, code: r.id }))
         }
     }
     function tree() { return Qt.createComponent("MenuTree.qml") }

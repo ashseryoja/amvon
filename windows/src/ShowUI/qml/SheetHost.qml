@@ -48,7 +48,7 @@ Item {
     Component {
         id: confirmPart
         Sheet {
-            heading: host.sheet.title; button: host.sheet.button; cancels: !host.sheet.isAlert; danger: host.sheet.isDanger
+            heading: host.sheet.title; button: host.sheet.button; cancels: !host.sheet.isAlert; confirms: true
             onAccepted: Show.answer()
             Text { Layout.fillWidth: true; text: host.sheet.text; font: DS.small; color: DS.ink2; wrapMode: Text.Wrap }
         }
@@ -108,7 +108,7 @@ Item {
             onAccepted: { const n = title.text.trim(), t = target, s = size; Show.dismiss(); Show.library.create(n, t, s) }
             onOpened: title.forceActiveFocus()
             TextBox { id: title; Layout.fillWidth: true; placeholderText: "Name"; Accessible.name: "Name" }
-            Field { title: "Library"; Select { implicitWidth: 180; items: Show.library.libraryNames.map(l => ({ value: l.path, title: l.name })); value: fresh.target; placeholder: "None"; onPicked: v => fresh.target = v } }
+            Field { title: "Library"; Choice { items: Show.library.libraryNames.map(l => ({ value: l.path, title: l.name })); value: fresh.target; placeholder: "None"; onPicked: v => fresh.target = v } }
             Field { title: "Slide size"; SizePicker { size: fresh.size; onChanged: s => fresh.size = s } }
         }
     }
@@ -124,10 +124,10 @@ Item {
             contentItem: ColumnLayout {
                 spacing: DS.space.l
                 Text { Layout.fillWidth: true; Layout.margins: DS.space.xxl; Layout.bottomMargin: 0; text: host.sheet.title; font: DS.display(15); color: DS.ink; elide: Text.ElideRight }
-                TextBox { id: words; Layout.fillWidth: true; Layout.leftMargin: DS.space.xxl; Layout.rightMargin: DS.space.xxl; symbol: "magnifyingglass"; placeholderText: "Search songs and words"; Accessible.name: placeholderText; onTextEdited: Show.library.findForPick(text); onAccepted: if (pick.rows.length) found.add(0); Keys.onDownPressed: found.forceActiveFocus(Qt.TabFocusReason) }
+                TextBox { id: words; Layout.fillWidth: true; Layout.leftMargin: DS.space.xxl; Layout.rightMargin: DS.space.xxl; placeholderText: "Search songs and words"; Accessible.name: placeholderText; onTextEdited: Show.library.findForPick(text); onAccepted: if (pick.rows.length) found.add(0); Keys.onDownPressed: found.forceActiveFocus(Qt.TabFocusReason) }
                 SideListView {
                     id: found
-                    Layout.fillWidth: true; Layout.fillHeight: true; Layout.leftMargin: DS.space.l; Layout.rightMargin: DS.space.l
+                    Layout.fillWidth: true; Layout.fillHeight: true; Layout.leftMargin: DS.space.xxl - DS.space.s; Layout.rightMargin: DS.space.xxl - DS.space.s
                     topMargin: 0; bottomMargin: 0
                     model: pick.rows
                     function add(i) { const p = pick.rows[i].path; Show.library.addPicked(p); const a = Object.assign({}, pick.added); a[p] = true; pick.added = a }

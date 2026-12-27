@@ -904,7 +904,7 @@ QVariantMap ShowModel::sheetMap() const
     if (question.kind == Sheet::Kind::None) return {};
     const auto *list = question.playlist.isNull() ? nullptr : lib->playlist(question.playlist);
     return {{QStringLiteral("kind"), QString::fromLatin1(names[int(question.kind)])}, {QStringLiteral("title"), list ? QStringLiteral("Add to “%1”").arg(list->name) : question.title}, {QStringLiteral("text"), question.text},
-            {QStringLiteral("button"), question.button}, {QStringLiteral("hint"), question.hint}, {QStringLiteral("isAlert"), question.isAlert}, {QStringLiteral("isDanger"), question.isDanger}, {QStringLiteral("key"), question.key ? ProKey::name(*question.key).value_or(QString()) : QString()}};
+            {QStringLiteral("button"), question.button}, {QStringLiteral("hint"), question.hint}, {QStringLiteral("isAlert"), question.isAlert}, {QStringLiteral("key"), question.key ? ProKey::name(*question.key).value_or(QString()) : QString()}};
 }
 void ShowModel::answer(const QVariant &value)
 {

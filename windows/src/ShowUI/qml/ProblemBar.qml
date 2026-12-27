@@ -10,7 +10,7 @@ Rectangle {
     color: Qt.rgba(DS.warn.r, DS.warn.g, DS.warn.b, 0.10)
     RowLayout {
         id: line
-        anchors { fill: parent; leftMargin: DS.space.xl; rightMargin: DS.space.l; topMargin: DS.space.m; bottomMargin: DS.space.m }
+        anchors { fill: parent; leftMargin: DS.space.l; rightMargin: DS.space.l; topMargin: DS.space.m; bottomMargin: DS.space.m }
         spacing: DS.space.m
         Symbol { name: "exclamationmark.triangle"; size: 16; color: DS.warn }
         Text { Layout.fillWidth: true; text: Show.problem; font: DS.small; color: DS.ink; wrapMode: Text.Wrap; Accessible.role: Accessible.AlertMessage }

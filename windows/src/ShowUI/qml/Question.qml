@@ -11,7 +11,8 @@ Modal {
     property string button: "OK"
     property bool ready: true
     property bool cancels: true
-    property bool danger: false
+    /// Nothing to fill in: the keyboard starts at the button.
+    property bool confirms: false
     default property alias parts: inside.data
     signal accepted()
     width: 340
@@ -27,7 +28,7 @@ Modal {
             Layout.fillWidth: true; Layout.leftMargin: DS.space.xxl; Layout.rightMargin: DS.space.xxl; Layout.bottomMargin: DS.space.xxl; spacing: DS.space.m
             Item { Layout.fillWidth: true }
             DSButton { visible: root.cancels; text: "Cancel"; onClicked: root.close() }
-            DSButton { text: root.button; kind: root.danger ? "danger" : "primary"; enabled: root.ready; focus: root.danger || !root.cancels; onClicked: root.accepted() }
+            DSButton { text: root.button; kind: "primary"; enabled: root.ready; focus: root.confirms; onClicked: root.accepted() }
         }
     }
 }

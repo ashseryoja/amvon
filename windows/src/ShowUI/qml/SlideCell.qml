@@ -41,7 +41,7 @@ Item {
         id: cell
         x: root.board.margin + root.column * (root.board.cell + root.board.gap - root.board.pitch)
         width: root.board.cell
-        Rectangle { id: card; width: parent.width; height: root.board.isText ? root.board.wordsHeight : Math.round(width / root.shape); radius: DS.radius.m; color: root.board.isText ? DS.card : DS.bg }
+        Rectangle { id: card; opacity: root.isOn ? 1 : 0.32; width: parent.width; height: root.board.isText ? root.board.wordsHeight : Math.round(width / root.shape); radius: DS.radius.m; color: root.board.isText ? DS.card : DS.bg }
         Loader {
             width: card.width; height: card.height; opacity: root.isOn ? 1 : 0.32
             sourceComponent: root.board.isText ? wordsPart : root.symbol ? signPart : picturePart

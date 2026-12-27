@@ -120,6 +120,8 @@ struct Place {
     SlideEntry at(const QString &w) const { for (const auto &e : model->entries()) if (wordsOf(e.info->cue) == w) return e; return {}; }
     QString shown() const { QStringList l; for (const auto &e : model->entries()) l.append(wordsOf(e.info->cue)); return l.join(u','); }
 };
+/// Fills a workspace with neutral content of our own for looking at the pages: the same as the tests of the Mac app make.
+void fill(AppContext &c);
 /// Lets changes that arrive on the next turn of the loop arrive.
 inline void settle(int ms = 5) { QTest::qWait(ms); }
 

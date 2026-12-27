@@ -24,8 +24,13 @@ Item {
             Item {
                 id: picture
                 anchors.centerIn: parent; width: Math.min(parent.width, parent.height * frame.aspect); height: width / frame.aspect
-                OutputView { anchors.fill: parent; screenID: root.screen.id || ""; Accessible.role: Accessible.Graphic; Accessible.name: "Preview of " + root.screen.name }
-                Corners { anchors.fill: parent }
+                OutputView {
+                    anchors.fill: parent
+                    layer.enabled: true
+                    layer.effect: ShaderEffect { property size size: Qt.size(picture.width, picture.height); property real radius: DS.radius.m; fragmentShader: "qrc:/amvon/showui/round.frag.qsb" }
+                    screenID: root.screen.id || ""
+                    Accessible.role: Accessible.Graphic; Accessible.name: "Preview of " + root.screen.name
+                }
                 Rectangle { anchors.fill: parent; radius: DS.radius.m; color: "transparent"; border.color: DS.line }
             }
         }

@@ -354,7 +354,7 @@ void LibraryModel::buildFound()
         s.name = h.name;
         s.symbol = h.slide ? QStringLiteral("Slide %1").arg(h.slide) : QString();
         s.detail = h.snippet;
-        s.picked = !open.isEmpty() && key(h.path) == open;
+        s.open = !open.isEmpty() && key(h.path) == open;
         r.append(s);
     }
     found->setRows(r);

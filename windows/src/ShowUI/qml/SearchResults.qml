@@ -23,7 +23,7 @@ Item {
             required property string symbol
             required property string detail
             required property bool open
-            width: ListView.view.width - 2 * DS.space.s; height: detail ? 48 : 34
+            width: ListView.view.width - 2 * DS.space.s; height: detail ? 43 : DS.height.row
             selected: open
             Accessible.name: [name, symbol, detail].filter(s => s).join(", ")
             onClicked: Show.library.clickFound(index)

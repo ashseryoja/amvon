@@ -16,9 +16,9 @@ Item {
         Item {
             visible: root.isPlaylist || root.isLibrary
             Layout.fillWidth: true; Layout.topMargin: DS.space.xs; implicitHeight: 28
-            Text { anchors { left: parent.left; leftMargin: DS.space.l + DS.space.xs; right: parent.right; rightMargin: 40; verticalCenter: parent.verticalCenter } text: Show.library.heading; font: DS.caption; color: DS.ink3; elide: Text.ElideMiddle; Accessible.role: Accessible.Heading }
-            MenuButton { visible: root.isPlaylist; anchors { right: parent.right; rightMargin: DS.space.s + DS.space.xs; verticalCenter: parent.verticalCenter } size: 28; symbol: "plus"; label: "Add to playlist"; menu: "addToPlaylist" }
-            IconButton { visible: root.isLibrary; anchors { right: parent.right; rightMargin: DS.space.s + DS.space.xs; verticalCenter: parent.verticalCenter } size: 28; symbol: "plus"; label: "New presentation"; onClicked: Show.library.newPresentation() }
+            Text { anchors { left: parent.left; leftMargin: DS.space.l; right: parent.right; rightMargin: 40; verticalCenter: parent.verticalCenter } text: Show.library.heading; font: DS.caption; color: DS.ink3; elide: Text.ElideMiddle; Accessible.role: Accessible.Heading }
+            MenuButton { visible: root.isPlaylist; anchors { right: parent.right; rightMargin: DS.space.s; verticalCenter: parent.verticalCenter } size: 28; symbol: "plus"; label: "Add to playlist"; menu: "addToPlaylist" }
+            IconButton { visible: root.isLibrary; anchors { right: parent.right; rightMargin: DS.space.s; verticalCenter: parent.verticalCenter } size: 28; symbol: "plus"; label: "New presentation"; onClicked: Show.library.newPresentation() }
         }
         Item {
             Layout.fillWidth: true; Layout.fillHeight: true

@@ -144,7 +144,7 @@ private slots:
     {
         auto *d = place->open(brief("S", "V:a"));
         lib->trash({d->path()});
-        QVERIFY(m->sheet().kind == Sheet::Kind::Confirm && m->sheet().isDanger);
+        QVERIFY(m->sheet().kind == Sheet::Kind::Confirm);
         QVERIFY(QFileInfo::exists(d->path()));
         m->dismiss();
         QVERIFY(QFileInfo::exists(d->path()));
