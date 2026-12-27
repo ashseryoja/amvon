@@ -104,12 +104,12 @@ void ShowUI::addMenus(AppContext *context)
     ui->addMenu(slides, QStringLiteral("Previous slide"), "Ctrl+Left", [ui, m, run] { if (ui->mode() == u"bible") run->run(Command::previousSlide()); else m->step(-1); });
     ui->addMenu(slides, QStringLiteral("Show selected slide"), "Ctrl+Return", [m] { if (m->hasFocus()) m->showSelected(); else desk::beep(); });
     ui->addMenu(slides, QStringLiteral("Show selected slide as announcement"), "Ctrl+Shift+Return", [m] { if (m->hasFocus()) m->showSelected(true); else desk::beep(); });
-    ui->addMenu(slides, QStringLiteral("Switch between main slides and announcements"), "Ctrl+Shift+A", [m, lib] { if (auto *d = m->document()) lib->setAnnouncement(!m->announces(), {d->path()}); else desk::beep(); }, [ui] { return ui->mode() != u"bible"; });
+    ui->addMenu(slides, QStringLiteral("Switch between main slides and announcements"), "Ctrl+Shift+O", [m, lib] { if (auto *d = m->document()) lib->setAnnouncement(!m->announces(), {d->path()}); else desk::beep(); }, [ui] { return ui->mode() != u"bible"; });
     ui->addMenu(slides, QStringLiteral("-"), {}, {});
     ui->addMenu(slides, QStringLiteral("Quick edit"), "Ctrl+E", [m] { m->quickEdit(); });
     ui->addMenu(slides, QStringLiteral("Add slide"), "Ctrl+Shift+Insert", [m] { m->addSlide(); });
     ui->addMenu(slides, QStringLiteral("Duplicate slides"), "Ctrl+D", chosen([m](const Cues &c) { m->duplicate(c); }), isShow);
-    ui->addMenu(slides, QStringLiteral("Enable or disable slides"), "Ctrl+Shift+E", chosen([m](const Cues &c) { m->toggleEnabled(c); }), isShow);
+    ui->addMenu(slides, QStringLiteral("Enable or disable slides"), "Ctrl+Shift+U", chosen([m](const Cues &c) { m->toggleEnabled(c); }), isShow);
     ui->addMenu(slides, QStringLiteral("Delete slides"), {}, chosen([m](const Cues &c) { m->remove(c); }), isShow);
     ui->addMenu(slides, QStringLiteral("-"), {}, {});
     ui->addMenu(slides, QStringLiteral("Edit arrangements"), "Ctrl+R", [ui, m] { ui->setMode(QStringLiteral("show")); m->setShowsArrangements(!m->showsArrangements()); });
