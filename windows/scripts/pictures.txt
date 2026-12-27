@@ -1,3 +1,5 @@
 # name, options of the program (see src/App/main.cpp)
 main --mode show --open test --slide 2
 settings --window settings
+desktop --mode show --open test --slide 2 --size 960x640
+desktop-settings --window settings

@@ -10,6 +10,7 @@ Item {
     id: root
     property real buttonsLeft: 0
     property real buttonsRight: 0
+    function openMenu() { menuButton.clicked(); mainMenu.currentIndex = 0 }
     property var slots: read()
     function read() { const r = {}; for (const s of ["mode", "sidebar", "bottom", "preview", "transport", "tool", "window", "toolbar", "center"]) r[s] = App.ui.entries(s); return r }
     Connections { target: App.ui; function onEntriesChanged() { root.slots = root.read() } function onNotice(text, isError) { notice.show(text, isError) } }

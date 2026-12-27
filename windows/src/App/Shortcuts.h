@@ -10,11 +10,14 @@ public:
     explicit Shortcuts(AppContext *c, QObject *parent = nullptr) : QObject(parent), context(c) {}
     /// True while words are being typed in this window.
     static bool isTyping(QObject *window);
+signals:
+    /// Alt by itself or F10, as in every Windows program.
+    void menuWanted();
 protected:
     bool eventFilter(QObject *o, QEvent *e) override;
 private:
     AppContext *context;
-    bool resending = false;
+    bool resending = false, onlyAlt = false;
 };
 
 } // namespace amvon

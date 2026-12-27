@@ -1,5 +1,6 @@
 #include "Design/Fonts.h"
 #include "Shortcuts.h"
+#include "System.h"
 #include "AppWindows.h"
 #include "modules.h"
 #include <QDir>
@@ -10,6 +11,8 @@
 #include <QLocalSocket>
 #include <QLockFile>
 #include <QSettings>
+#include <QStandardPaths>
+#include <QStyleHints>
 #include <QTimer>
 #include <cstdio>
 
@@ -60,11 +63,13 @@ int main(int argc, char **argv)
 #ifdef Q_OS_MACOS
     if (quiet) qputenv("QT_MAC_DISABLE_FOREGROUND_APPLICATION_TRANSFORM", "1");
 #endif
+    if (!quiet) platform::prepare();
     QCoreApplication::setOrganizationName(QStringLiteral("Amvon"));
     QCoreApplication::setApplicationName(QStringLiteral("Amvon"));
     QCoreApplication::setApplicationVersion(QStringLiteral(AMVON_VERSION));
     QGuiApplication app(argc, argv);
     arguments = QCoreApplication::arguments();
+    QGuiApplication::styleHints()->setColorScheme(Qt::ColorScheme::Dark);
     QGuiApplication::setWindowIcon(QIcon(QStringLiteral(":/amvon/icon.png")));
     QGuiApplication::setQuitOnLastWindowClosed(false); // the main window decides
 
@@ -83,12 +88,14 @@ int main(int argc, char **argv)
         if (s.waitForConnected(1500)) {
             QStringList paths;
             for (const auto &a : arguments.mid(1)) if (a.endsWith(QStringLiteral(".pro"), Qt::CaseInsensitive)) paths.append(files::standard(a));
+            platform::allowOthersToFront();
             s.write(paths.join(u'\n').toUtf8() + '\n');
             s.waitForBytesWritten(1500);
             return 0;
         }
     }
 
+    if (!quiet) platform::keepProblems(root + QStringLiteral("/Settings/Amvon/Problems"));
     Fonts::load();
 #ifdef Q_OS_WIN
     QQuickWindow::setTextRenderType(QQuickWindow::NativeTextRendering);
@@ -115,6 +122,7 @@ int main(int argc, char **argv)
     ui->addMenu(QStringLiteral("File"), QStringLiteral("Quit"), "Ctrl+Q", [&windows] { if (auto *w = windows.window(QStringLiteral("main"))) w->close(); });
     ui->addMenu(QStringLiteral("Window"), QStringLiteral("Close window"), "Ctrl+W", [] { if (auto *w = QGuiApplication::focusWindow()) w->close(); });
     Shortcuts shortcuts(&context);
+    QObject::connect(&shortcuts, &Shortcuts::menuWanted, &app, [&windows] { if (auto *w = windows.window(QStringLiteral("main"))) { w->requestActivate(); QMetaObject::invokeMethod(w, "openMenu"); } });
     app.installEventFilter(&shortcuts);
 
     if (const QString m = option("--mode"); !m.isEmpty()) ui->setMode(m);

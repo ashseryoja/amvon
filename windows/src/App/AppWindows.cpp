@@ -1,7 +1,32 @@
 #include "AppWindows.h"
+#include "System.h"
+#include <QGuiApplication>
 #include <QQmlComponent>
+#include <QScreen>
 
 namespace amvon {
+
+/// A remembered place may be on a monitor that is gone, or larger than the one that is there now.
+static void bringOntoScreen(QQuickWindow *w)
+{
+    const QRect r = w->geometry();
+    QScreen *best = nullptr;
+    int most = 0;
+    for (auto *s : QGuiApplication::screens()) { const QRect i = s->availableGeometry().intersected(r); const int n = i.width() * i.height(); if (n > most) { most = n; best = s; } }
+    // The bar has to be within reach, not just a corner of the window.
+    const bool reachable = best && best->availableGeometry().intersects(QRect(r.x() + 80, r.y(), qMax(1, r.width() - 160), 48));
+    if (!best) best = QGuiApplication::primaryScreen();
+    if (!best) return;
+    const QRect a = best->availableGeometry();
+    const QSize size = r.size().boundedTo(a.size()).expandedTo(w->minimumSize().boundedTo(a.size()));
+    if (w->minimumWidth() > a.width()) w->setMinimumWidth(a.width());
+    if (w->minimumHeight() > a.height()) w->setMinimumHeight(a.height());
+    if (reachable && size == r.size()) return;
+    QRect to(QPoint(), size);
+    if (reachable) to.moveTo(qBound(a.left(), r.x(), a.right() - size.width() + 1), qBound(a.top(), r.y(), a.bottom() - size.height() + 1));
+    else to.moveCenter(a.center());
+    w->setGeometry(to);
+}
 
 Windows::Windows(AppContext *c, QQmlApplicationEngine *e, bool visible, QObject *parent) : QObject(parent), context(c), engine(e), visible(visible)
 {
@@ -28,7 +53,7 @@ QQuickWindow *Windows::open(const QString &id)
     if (!w) { for (const auto &e : component.errors()) qWarning().noquote() << e.toString(); return nullptr; }
     static_cast<QObject *>(w)->setParent(this);
     all.insert(id, w);
-    if (visible) { w->show(); w->requestActivate(); }
+    if (visible) { bringOntoScreen(w); platform::dress(w); w->show(); w->requestActivate(); }
     return w;
 }
 

@@ -14,6 +14,11 @@ bool Shortcuts::isTyping(QObject *window)
 }
 bool Shortcuts::eventFilter(QObject *o, QEvent *e)
 {
+#ifndef Q_OS_MACOS
+    if (e->type() == QEvent::MouseButtonPress || e->type() == QEvent::Wheel || e->type() == QEvent::FocusOut) onlyAlt = false;
+    else if (e->type() == QEvent::KeyPress) { const auto *k = static_cast<QKeyEvent *>(e); if (!k->isAutoRepeat()) onlyAlt = k->key() == Qt::Key_Alt && !(k->modifiers() & ~Qt::AltModifier); }
+    else if (e->type() == QEvent::KeyRelease && onlyAlt && !KeyShortcut::isRecording && static_cast<QKeyEvent *>(e)->key() == Qt::Key_Alt) { onlyAlt = false; emit menuWanted(); return true; }
+#endif
     if (e->type() != QEvent::KeyPress || resending || !qobject_cast<QQuickWindow *>(o)) return false;
     auto *k = static_cast<QKeyEvent *>(e);
     if (k->key() == Qt::Key_Control || k->key() == Qt::Key_Shift || k->key() == Qt::Key_Alt || k->key() == Qt::Key_Meta) return false;
@@ -32,7 +37,9 @@ bool Shortcuts::eventFilter(QObject *o, QEvent *e)
         return true;
     }
     // The page gets its own keys first when it asks for them, for example an open list or the slides.
-    return !k->isAutoRepeat() || s.modifiers == 0 || s.modifiers == KeyShortcut::Command ? context->ui()->trigger(s, typing) : false;
+    if ((!k->isAutoRepeat() || s.modifiers == 0 || s.modifiers == KeyShortcut::Command) && context->ui()->trigger(s, typing)) return true;
+    if (k->key() == Qt::Key_F10 && k->modifiers() == Qt::NoModifier && !k->isAutoRepeat()) { emit menuWanted(); return true; }
+    return false;
 }
 
 } // namespace amvon
