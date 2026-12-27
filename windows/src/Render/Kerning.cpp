@@ -93,10 +93,9 @@ std::shared_ptr<const Kerning> Kerning::of(const QString &name)
 {
     const auto d = drawn(name);
     if (d.coordinates.isEmpty()) return nullptr;
-    const auto r = raw(name);
     auto o = std::make_shared<Tables>();
-    o->gpos.d = r.fontTable("GPOS"); o->gdef.d = r.fontTable("GDEF");
-    const Table axes{r.fontTable("fvar")}, bends{r.fontTable("avar")}, head{r.fontTable("head")};
+    o->gpos.d = table(name, "GPOS"); o->gdef.d = table(name, "GDEF");
+    const Table axes{table(name, "fvar")}, bends{table(name, "avar")}, head{table(name, "head")};
     if (o->gpos.d.isEmpty() || o->gdef.u16(2) < 3 || !(o->store = o->gdef.u32(14))) return nullptr;
     if (const int em = head.u16(18)) o->em = em;
     // From the units of the font's axes to -1…1, then along its bends.

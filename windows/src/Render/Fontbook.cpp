@@ -1,12 +1,17 @@
 #include "Fontbook.h"
+#include "Design/Fonts.h"
 #include <QPainterPath>
+#include <QFile>
 #include <QFontDatabase>
 #include <QGuiApplication>
 #include <QMutex>
 #include <QSet>
 #include <QThreadStorage>
 #include <QtEndian>
+#include <algorithm>
 #include <atomic>
+#include <cmath>
+#include <initializer_list>
 #include <mutex>
 
 namespace amvon::fontbook {
@@ -77,11 +82,12 @@ QString nameOf(const QByteArray &t, int wanted)
 }
 
 // MARK: Installed fonts
-struct Installed { QString name, full, family, style; QStringList others; int weight = 400; bool isItalic = false, isNarrow = false; QList<double> coordinates; QList<quint32> axes; };
-/// `axes`, `coordinates`: said as well where one file has all weights, because the name of a face alone does not set them everywhere.
-QFont named(const QString &family, const QString &style, int weight, bool italic, const QList<quint32> &axes = {}, const QList<double> &coordinates = {})
+/// `family`, `style`: how people know the face. `face`, `faceStyle`, `faceWeight`: under what `QFontDatabase` gives it. The two differ for fonts with all weights in one file:
+/// there every weight is the same face with other numbers for its axes, because Windows takes such a file apart into families as it likes ("Unbounded Variable Black").
+struct Installed { QString name, full, family, style, face, faceStyle; int faceWeight = 400; QStringList others; int weight = 400; bool isItalic = false, isNarrow = false; QList<double> coordinates; QList<quint32> axes; };
+QFont named(const QString &face, const QString &style, int weight, bool italic, const QList<quint32> &axes = {}, const QList<double> &coordinates = {})
 {
-    QFont f(family);
+    QFont f(face);
     f.setStyleName(style); f.setWeight(QFont::Weight(qBound(1, weight, 1000))); f.setItalic(italic);
     f.setPixelSize(designSize); f.setHintingPreference(QFont::PreferNoHinting);
     // Missing signs are looked for by `fontFor`; Qt would answer with whatever comes first.
@@ -89,33 +95,55 @@ QFont named(const QString &family, const QString &style, int weight, bool italic
     for (qsizetype i = 0; i < qMin(axes.size(), coordinates.size()); ++i) if (const auto tag = QFont::Tag::fromValue(axes[i])) f.setVariableAxis(*tag, float(coordinates[i]));
     return f;
 }
-Installed measured(const QString &family, const QString &style)
+QFont named(const Drawn &d) { return named(d.face, d.faceStyle, d.faceWeight, d.isItalic, d.axes, d.coordinates); }
+
+/// A table of the font that comes with the program, from its own file.
+QByteArray ownTable(const char *tag)
 {
-    Installed o;
-    o.family = family; o.style = style; o.weight = QFontDatabase::weight(family, style); o.isItalic = QFontDatabase::italic(family, style) || style.contains(QLatin1String("Oblique"), Qt::CaseInsensitive) || style.contains(QLatin1String("Italic"), Qt::CaseInsensitive);
-    o.isNarrow = style.contains(QLatin1String("Condensed"), Qt::CaseInsensitive) || style.contains(QLatin1String("Narrow"), Qt::CaseInsensitive) || style.contains(QLatin1String("Compressed"), Qt::CaseInsensitive);
-    const auto r = QRawFont::fromFont(named(family, style, o.weight, o.isItalic));
-    const auto names = r.fontTable("name"), axes = r.fontTable("fvar");
-    o.name = nameOf(names, 6); o.full = nameOf(names, 4);
-    if (axes.isEmpty()) return o;
-    // One file with all weights: the names of its faces stand in a table of their own.
-    const QString own = o.name, prefix = nameOf(names, 25), wanted = key(style);
+    static const QByteArray file = [] { QFile f(QStringLiteral(":/amvon/fonts/Unbounded.ttf")); return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray(); }();
+    for (int n = 0; n < u16(file, 4); ++n) {
+        const qsizetype at = 12 + n * 16;
+        if (file.mid(at, 4) == tag) return file.mid(qsizetype(qFromBigEndian<quint32>(file.constData() + at + 8)), qsizetype(qFromBigEndian<quint32>(file.constData() + at + 12)));
+    }
+    return {};
+}
+QString familyIn(const QByteArray &names) { const auto s = nameOf(names, 16); return s.isEmpty() ? nameOf(names, 1) : s; }
+bool says(const QString &style, std::initializer_list<const char *> words) { return std::any_of(words.begin(), words.end(), [&](const char *w) { return style.contains(QLatin1String(w), Qt::CaseInsensitive); }); }
+bool isSlanted(const QString &style) { return says(style, {"Oblique", "Italic"}); }
+bool isTight(const QString &style) { return says(style, {"Condensed", "Narrow", "Compressed"}); }
+
+/// The faces of a file with all weights, as the file itself lists them: their names, and where each sets the axes. `from` is any of its faces that Qt knows.
+QList<Installed> facesIn(const QByteArray &names, const QByteArray &axes, const Installed &from)
+{
     const int first = u16(axes, 4), axisCount = u16(axes, 8), axisSize = u16(axes, 10), count = u16(axes, 12), size = u16(axes, 14);
     const auto fixed = [&](qsizetype at) { return double(qint32(quint32(u16(axes, at)) << 16 | quint32(u16(axes, at + 2)))) / 65536; };
-    for (int a = 0; a < axisCount; ++a) { o.axes.append(quint32(u16(axes, first + a * axisSize)) << 16 | quint32(u16(axes, first + a * axisSize + 2))); o.coordinates.append(fixed(first + a * axisSize + 8)); }
-    bool found = false;
-    for (int n = 0; n < count && !found; ++n) {
+    const QString own = nameOf(names, 6), prefix = nameOf(names, 25);
+    Installed usual = from;
+    usual.axes.clear(); usual.coordinates.clear();
+    for (int a = 0; a < axisCount; ++a) { const qsizetype at = first + a * axisSize; usual.axes.append(quint32(u16(axes, at)) << 16 | quint32(u16(axes, at + 2))); usual.coordinates.append(fixed(at + 8)); }
+    QList<Installed> l;
+    for (int n = 0; n < count; ++n) {
         const qsizetype at = first + axisCount * axisSize + n * size;
-        const QString title = nameOf(names, u16(axes, at));
-        if (key(title) != wanted && !(wanted == u"regular" && title.isEmpty())) continue;
-        found = true;
+        const QString given = nameOf(names, u16(axes, at)), title = given.isEmpty() ? QStringLiteral("Regular") : given, last = QString(title).remove(u' ');
+        Installed o = usual;
+        o.name = own; o.style = title; o.full = from.family + u' ' + title;
         for (int a = 0; a < axisCount; ++a) o.coordinates[a] = fixed(at + 4 + a * 4);
-        const QString last = QString(title).remove(u' ');
-        if (size >= 4 + axisCount * 4 + 2) if (const auto s = nameOf(names, u16(axes, at + 4 + axisCount * 4)); !s.isEmpty()) { if (o.name != s) o.others.append(own + u'_' + last); o.name = s; }
-        if (o.name == own && wanted != u"regular" && !own.endsWith(u'-' + last)) { o.name = (prefix.isEmpty() ? own.section(u'-', 0, 0) : prefix) + u'-' + last; o.others.append(own + u'_' + last); }
-        o.full = family + u' ' + title;
+        // Where the file gives a face no name for programs, the Mac makes one: "Skia-Regular_Light-Extended". Files hold that one. Others are made the way Adobe describes it: "Skia-LightExtended".
+        const QString said = size >= 4 + axisCount * 4 + 2 ? nameOf(names, u16(axes, at + 4 + axisCount * 4)) : QString();
+        const QString made = own + u'_' + QString(title).replace(u' ', u'-');
+        if (!said.isEmpty()) o.name = said; else if (key(title) != u"regular" && !own.endsWith(u'-' + last)) o.name = made;
+        if (o.name != own) o.others = QStringList{made, own + u'_' + last, (prefix.isEmpty() ? own.section(u'-', 0, 0) : prefix) + u'-' + last};
+        o.isItalic = from.isItalic || isSlanted(title); o.isNarrow = isTight(title);
+        // Old fonts of the Mac count weights from 0 to 3; there the system knows better.
+        o.weight = QFontDatabase::styles(from.face).contains(title) ? QFontDatabase::weight(from.face, title) : from.weight;
+        for (int a = 0; a < axisCount; ++a) if (const double most = fixed(first + a * axisSize + 12); most > 10) {
+            if (o.axes[a] == 0x77676874) o.weight = qRound(o.coordinates[a]);
+            if (o.axes[a] == 0x77647468) o.isNarrow = o.isNarrow || o.coordinates[a] < 90;
+        }
+        l.append(o);
     }
-    return o;
+    if (l.isEmpty()) { usual.name = own; l.append(usual); }
+    return l;
 }
 
 class Book {
@@ -124,7 +152,7 @@ public:
     std::atomic_int generation{0};
 
     QStringList families() { QMutexLocker l(&lock); start(); return keys.values(); }
-    QList<Installed> faces(const QString &family) { QMutexLocker l(&lock); return load(family); }
+    QList<Installed> faces(const QString &family) { QMutexLocker l(&lock); start(); return load(family); }
     bool hasFamily(const QString &family) { QMutexLocker l(&lock); start(); return keys.contains(key(family)); }
     std::optional<Installed> find(const QString &name)
     {
@@ -149,16 +177,21 @@ public:
     }
     Drawn drawn(const QString &name)
     {
-        { QMutexLocker l(&lock); start(); if (const auto i = pictured.constFind(name); i != pictured.constEnd()) return *i; }
+        int then = 0;
+        { QMutexLocker l(&lock); start(); then = startedFor; if (const auto i = pictured.constFind(name); i != pictured.constEnd()) return *i; }
         const Drawn d = work(name);
         QMutexLocker l(&lock);
-        pictured.insert(name, d);
+        if (startedFor == then) pictured.insert(name, d);
         return d;
     }
 
 private:
     QMutex lock;
-    bool isStarted = false, isListed = false;
+    /// The `generation` all below belongs to.
+    int startedFor = -1;
+    bool isListed = false;
+    /// The family of the font that comes with the program.
+    QString own;
     QHash<QString, QStringList> places;
     /// Short name → name of every family.
     QMap<QString, QString> keys;
@@ -168,22 +201,71 @@ private:
 
     void start()
     {
-        if (isStarted) return;
-        isStarted = true;
+        static std::once_flag once;
+        // Only counted here and done with at the next question: whoever tells this holds a lock of Qt that others wait for while they hold ours.
+        std::call_once(once, [this] { if (auto *app = qobject_cast<QGuiApplication *>(QCoreApplication::instance())) QObject::connect(app, &QGuiApplication::fontDatabaseChanged, app, [this] { ++generation; }, Qt::DirectConnection); });
+        const int now = generation;
+        if (startedFor == now) return;
+        startedFor = now; isListed = false;
+        places.clear(); keys.clear(); loaded.clear(); known.clear(); pictured.clear(); own.clear();
         // Fonts of single pixels, which Windows still has, cannot be drawn large.
         static const QSet<QString> pixels{QStringLiteral("Courier"), QStringLiteral("Fixedsys"), QStringLiteral("MS Sans Serif"), QStringLiteral("MS Serif"), QStringLiteral("Modern"), QStringLiteral("Roman"), QStringLiteral("Script"), QStringLiteral("Small Fonts"), QStringLiteral("System"), QStringLiteral("Terminal")};
         for (const auto &f : QFontDatabase::families()) if (!f.startsWith(u'.') && !f.startsWith(u'@') && !(isWindows && pixels.contains(f))) if (auto &k = keys[key(f)]; k.isEmpty()) k = f;
-        static std::once_flag once;
-        std::call_once(once, [this] {
-            if (auto *app = qobject_cast<QGuiApplication *>(QCoreApplication::instance()))
-                QObject::connect(app, &QGuiApplication::fontDatabaseChanged, app, [this] { QMutexLocker l(&lock); isStarted = isListed = false; places.clear(); keys.clear(); loaded.clear(); known.clear(); pictured.clear(); ++generation; }, Qt::DirectConnection);
-        });
+        if (Fonts::display().isEmpty()) return;
+        // Ours is one family, whatever the system makes of it.
+        own = familyIn(ownTable("name"));
+        const QString k = key(own);
+        if (k.isEmpty()) return;
+        for (auto i = keys.begin(); i != keys.end();) if (i.key().startsWith(k)) i = keys.erase(i); else ++i;
+        keys.insert(k, own);
     }
     const QList<Installed> &load(const QString &family)
     {
-        auto i = loaded.find(family);
-        if (i == loaded.end()) { QList<Installed> l; for (const auto &s : QFontDatabase::styles(family)) if (const auto f = measured(family, s); !f.name.isEmpty() || !f.full.isEmpty()) l.append(f); i = loaded.insert(family, l); }
-        return *i;
+        if (const auto i = loaded.constFind(family); i != loaded.constEnd()) return *i;
+        QList<Installed> l;
+        if (!own.isEmpty() && family == own) return *loaded.insert(family, facesIn(ownTable("name"), ownTable("fvar"), some(Fonts::display(), own)));
+        struct File { QByteArray names, axes; Installed from; };
+        QHash<QString, File> files;
+        QStringList order;
+        for (const auto &s : QFontDatabase::styles(family)) {
+            if (isWindows && !QFontDatabase::isSmoothlyScalable(family, s)) continue;
+            Installed o;
+            o.family = o.face = family; o.style = o.faceStyle = s; o.weight = o.faceWeight = QFontDatabase::weight(family, s); o.isItalic = QFontDatabase::italic(family, s) || isSlanted(s); o.isNarrow = isTight(s);
+            const auto r = QRawFont::fromFont(named(family, s, o.weight, o.isItalic));
+            const auto names = r.fontTable("name"), axes = r.fontTable("fvar");
+            o.name = nameOf(names, 6); o.full = nameOf(names, 4);
+            if (axes.isEmpty()) { l.append(o); continue; }
+            // Of the faces of one file the one nearest to regular stands for all: the system thickens a light face that is asked to be bold.
+            const auto i = files.find(o.name);
+            if (i == files.end()) { files.insert(o.name, {names, axes, o}); order.append(o.name); } else if (std::abs(o.weight - 400) < std::abs(i->from.weight - 400)) i->from = o;
+        }
+        for (const auto &name : std::as_const(order)) {
+            auto &f = files[name];
+            // "Bahnschrift Light" is what Windows calls a part of the family "Bahnschrift" for old programs.
+            const QString base = familyIn(f.names), b = key(base), k = key(family);
+            const bool isPart = !b.isEmpty() && k != b && k.startsWith(b) && keys.contains(b);
+            if (isPart) f.from.family = keys.value(b);
+            auto all = facesIn(f.names, f.axes, f.from);
+            if (isPart) {
+                const QString rest = k.mid(b.size());
+                for (const bool exactly : {true, false}) {
+                    QList<Installed> fitting;
+                    for (const auto &x : std::as_const(all)) if (exactly ? key(x.style) == rest : key(x.style).startsWith(rest)) fitting.append(x);
+                    if (!fitting.isEmpty()) { all = fitting; break; }
+                }
+            }
+            l += all;
+        }
+        return *loaded.insert(family, l);
+    }
+    /// The face of a family that is nearest to regular, under the family name `shown`.
+    static Installed some(const QString &family, const QString &shown)
+    {
+        Installed o;
+        o.family = shown; o.face = family;
+        int least = 1 << 20;
+        for (const auto &s : QFontDatabase::styles(family)) if (const int w = QFontDatabase::weight(family, s); std::abs(w - 400) < least) { least = std::abs(w - 400); o.style = o.faceStyle = s; o.weight = o.faceWeight = w; }
+        return o;
     }
     static bool matches(const Installed &f, const QString &name) { return f.name.compare(name, Qt::CaseInsensitive) == 0 || f.others.contains(name, Qt::CaseInsensitive); }
     std::optional<Installed> search(const QString &name)
@@ -200,6 +282,10 @@ private:
             return nullptr;
         };
         if (const auto *x = look(close)) return *x;
+        // The family may be longer than the name says: "Inter-Bold" of "Inter Variable".
+        QStringList longer;
+        if (const auto stem = key(name.section(u'-', 0, 0)); stem.size() > 3) for (auto i = keys.lowerBound(stem); i != keys.end() && i.key().startsWith(stem); ++i) if (!close.contains(*i)) longer.append(*i);
+        if (const auto *x = look(longer)) return *x;
         if (const auto i = keys.constFind(k); i != keys.constEnd()) {
             const Installed *usual = nullptr;
             for (const auto &x : load(*i)) if (!usual || std::abs(x.weight - 400) + (x.isItalic ? 500 : 0) + (x.isNarrow ? 500 : 0) < std::abs(usual->weight - 400) + (usual->isItalic ? 500 : 0) + (usual->isNarrow ? 500 : 0)) usual = &x;
@@ -249,9 +335,10 @@ double averageWidth(const QRawFont &r)
     for (const auto &p : a) sum += p.x();
     return a.isEmpty() ? 0 : sum / double(a.size());
 }
+QByteArray tableOf(const Drawn &d, const QRawFont &r, const char *tag) { const auto t = r.fontTable(tag); return t.isEmpty() && !Fonts::display().isEmpty() && d.face == Fonts::display() ? ownTable(tag) : t; }
 void measure(Drawn &d, const QRawFont &r)
 {
-    const auto head = r.fontTable("head"), hhea = r.fontTable("hhea"), post = r.fontTable("post"), os2 = r.fontTable("OS/2");
+    const auto head = tableOf(d, r, "head"), hhea = tableOf(d, r, "hhea"), post = tableOf(d, r, "post"), os2 = tableOf(d, r, "OS/2");
     const double em = u16(head, 18) ? u16(head, 18) : designSize;
     if (hhea.size() >= 10) { d.ascent = s16(hhea, 4) / em; d.descent = std::abs(s16(hhea, 6)) / em; d.leading = qMax(0, s16(hhea, 8)) / em; }
     if (d.ascent == 0 && d.descent == 0) { if (os2.size() >= 74) { d.ascent = s16(os2, 68) / em; d.descent = std::abs(s16(os2, 70)) / em; d.leading = qMax(0, s16(os2, 72)) / em; } else { d.ascent = r.ascent() / designSize; d.descent = r.descent() / designSize; d.leading = r.leading() / designSize; } }
@@ -260,11 +347,11 @@ void measure(Drawn &d, const QRawFont &r)
     d.strikeHeight = d.underlineHeight;
     if (u16(os2, 0) >= 2 && os2.size() >= 88 && s16(os2, 86) > 0) d.strike = s16(os2, 86) / em / 2; else if (const auto x = r.glyphIndexesForString(QStringLiteral("x")); !x.isEmpty()) d.strike = -r.pathForGlyph(x.first()).boundingRect().top() / designSize / 2;
 }
-Drawn from(const Installed &f) { Drawn d; d.family = f.family; d.style = f.style; d.name = f.name; d.weight = f.weight; d.isItalic = f.isItalic; d.coordinates = f.coordinates; d.axes = f.axes; return d; }
+Drawn from(const Installed &f) { Drawn d; d.family = f.family; d.style = f.style; d.face = f.face; d.faceStyle = f.faceStyle; d.faceWeight = f.faceWeight; d.name = f.name; d.weight = f.weight; d.isItalic = f.isItalic; d.coordinates = f.coordinates; d.axes = f.axes; return d; }
 
 Drawn Book::work(const QString &name)
 {
-    if (const auto f = find(name)) { Drawn d = from(*f); d.isExact = true; measure(d, QRawFont::fromFont(named(d.family, d.style, d.weight, d.isItalic, d.axes, d.coordinates))); return d; }
+    if (const auto f = find(name)) { Drawn d = from(*f); d.isExact = true; measure(d, QRawFont::fromFont(named(d))); return d; }
     const Wish w = read(name);
     QStringList families{w.family};
     const QString k = key(w.family);
@@ -282,7 +369,7 @@ Drawn Book::work(const QString &name)
     if (!found) { for (const auto &f : this->families()) if (const auto b = best(f, w.weight, w.isItalic); b) { found = b; break; } }
     if (!found) return {};
     Drawn d = from(*found);
-    const auto r = QRawFont::fromFont(named(d.family, d.style, d.weight, d.isItalic, d.axes, d.coordinates));
+    const auto r = QRawFont::fromFont(named(d));
     measure(d, r);
     if (w.isItalic && !d.isItalic) d.slant = 0.2;
     if (w.fact) {
@@ -295,7 +382,7 @@ Drawn Book::work(const QString &name)
 
 // MARK: For the layout
 Drawn drawn(const QString &name) { return Book::shared().drawn(name); }
-QFont design(const QString &name) { const auto d = drawn(name); return named(d.family, d.style, d.weight, d.isItalic, d.axes, d.coordinates); }
+QFont design(const QString &name) { const auto d = drawn(name); return named(d); }
 QRawFont raw(const QString &name)
 {
     const int now = generation();
@@ -305,6 +392,7 @@ QRawFont raw(const QString &name)
     if (i == all.end()) i = all.insert(name, QRawFont::fromFont(design(name)));
     return *i;
 }
+QByteArray table(const QString &name, const char *tag) { return tableOf(drawn(name), raw(name), tag); }
 int generation() { return Book::shared().generation; }
 QString fontFor(const QString &name, char32_t c, bool isPicture)
 {

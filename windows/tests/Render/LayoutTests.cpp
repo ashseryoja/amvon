@@ -23,6 +23,8 @@ private slots:
     {
         QFETCH(QJsonObject, o);
         const TextLayout l(element(o));
+        // The font that comes with the program is there or something is wrong.
+        for (const auto &r : l.text.runs) if (r.style.character.font.startsWith(QLatin1String("Unbounded"))) QVERIFY(fontbook::isInstalled(r.style.character.font));
         for (const auto &r : l.text.runs) if (!fontbook::isInstalled(r.style.character.font)) QSKIP("needs a font this computer does not have");
         QCOMPARE(l.text.text, o["text"].toString());
         const auto lent = o["lent"].toObject();

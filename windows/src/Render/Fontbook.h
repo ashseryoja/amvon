@@ -1,5 +1,6 @@
 #pragma once
 #include "RichText.h"
+#include <QByteArray>
 #include <QHash>
 #include <QRawFont>
 #include <QStringList>
@@ -11,8 +12,11 @@
 namespace amvon::fontbook {
 
 struct Drawn {
-    /// The installed face, as `QFontDatabase` calls it, and its PostScript name.
+    /// The installed face, as people know it, and its PostScript name.
     QString family, style, name;
+    /// The same as `QFontDatabase` finds it. Of a font with all weights in one file it may be any face: `coordinates` say the rest.
+    QString face, faceStyle;
+    int faceWeight = 400;
     int weight = 400;
     bool isItalic = false;
     /// The font itself is installed.
@@ -23,6 +27,7 @@ struct Drawn {
     double ascent = 0.9, descent = 0.2, leading = 0;
     /// Where a font with all weights in one file is set: a number for each of its axes. Empty for others.
     QList<double> coordinates;
+    /// The tags of the axes, in the same order.
     QList<quint32> axes;
     double underline = -0.1, underlineHeight = 0.05, strike = 0.25, strikeHeight = 0.05;
 };
@@ -34,6 +39,8 @@ inline constexpr int designSize = 1000;
 QFont design(const QString &postScriptName);
 /// Belongs to the calling thread.
 QRawFont raw(const QString &postScriptName);
+/// A table of its file.
+QByteArray table(const QString &postScriptName, const char *tag);
 /// The font itself, or another installed one that has a sign it lacks. `isPicture`: the sign asks for its coloured form.
 QString fontFor(const QString &postScriptName, char32_t c, bool isPicture = false);
 
