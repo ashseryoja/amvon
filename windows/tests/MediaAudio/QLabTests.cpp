@@ -67,7 +67,7 @@ QByteArray write(const Part &top)
         case Node::No: out += char(0x08); break;
         case Node::Text: out += words(p->text); break;
         case Node::Data: out += head(4, p->data.size()) + p->data; break;
-        case Node::Link: out += char(0x83); out += big(quint64(p->number), 4); break;
+        case Node::Link: out += '\x83'; out += big(quint64(p->number), 4); break;
         case Node::List: out += head(10, p->list.size()); for (const auto &x : p->list) out += big(quint64(place[x.get()]), 4); break;
         default: out += head(13, p->map.size()); for (const auto &x : p->map) out += big(quint64(keys[x.first]), 4); for (const auto &x : p->map) out += big(quint64(place[x.second.get()]), 4);
         }
