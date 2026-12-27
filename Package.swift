@@ -1,0 +1,21 @@
+// swift-tools-version:6.0
+import PackageDescription
+
+// One module per area of responsibility. Feature modules depend on Core and Render, never on each other.
+let features = ["ShowUI", "EditorUI", "Screens", "MediaAudio", "LiveTools", "Automation", "Interchange"]
+
+let package = Package(
+    name: "Amvon",
+    platforms: [.macOS(.v14)],
+    products: [.executable(name: "Amvon", targets: ["Amvon"])],
+    targets: [
+        .target(name: "ProFormat"),
+        .target(name: "Core", dependencies: ["ProFormat"]),
+        .target(name: "Render", dependencies: ["Core"]),
+    ] + features.map { .target(name: $0, dependencies: ["Core", "Render", "ProFormat"]) } + [
+        .executableTarget(name: "Amvon", dependencies: ["Core", "Render"] + features.map { .init(stringLiteral: $0) }),
+        .testTarget(name: "ProFormatTests", dependencies: ["ProFormat"]),
+        .testTarget(name: "CoreTests", dependencies: ["Core", "Render"]),
+    ] + features.map { .testTarget(name: $0 + "Tests", dependencies: [.init(stringLiteral: $0), "Core", "Render"]) },
+    swiftLanguageModes: [.v5]
+)

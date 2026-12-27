@@ -1,0 +1,67 @@
+import SwiftUI
+import Combine
+import ProFormat
+
+/// Supplies pictures for the media and video-input layers. Implemented by MediaAudio; every output asks for its own layer.
+@MainActor public protocol MediaSurfaceProvider: AnyObject {
+    func makeLayer(for media: LiveMedia) -> CALayer?
+    func makeLayer(forInput id: UUID) -> CALayer?
+}
+
+/// Shared services handed to every module.
+@MainActor public final class AppContext: ObservableObject {
+    public let workspace: Workspace
+    public let documents: DocumentStore
+    public let live = LiveState()
+    public private(set) lazy var commands = CommandCenter(self)
+    public let ui = UIRegistry()
+    public weak var mediaSurfaces: MediaSurfaceProvider?
+    public let didShow = PassthroughSubject<(PresentationDocument, ProCue), Never>()
+    /// Sent when next/previous runs past a presentation; the value is the direction. Playlists use it to continue.
+    public let reachedEnd = PassthroughSubject<Int, Never>()
+    public init(workspace: Workspace) { self.workspace = workspace; documents = DocumentStore(backups: workspace.backupsURL); live.lookID = workspace.looks.items.first?.id }
+    public var look: LookSpec { workspace.looks.items.first { $0.id == live.lookID } ?? workspace.looks.items.first ?? LookSpec(name: "Default") }
+
+    /// Finds the file behind a media reference: its stored path first, then the workspace media folder by name.
+    public func resolve(_ url: URL?) -> URL? {
+        guard let url else { return nil }
+        if !url.isFileURL || FileManager.default.fileExists(atPath: url.path) { return url }
+        let local = workspace.mediaURL.appendingPathComponent(url.lastPathComponent)
+        return FileManager.default.fileExists(atPath: local.path) ? local : nil
+    }
+    public func mediaItem(_ m: ProMedia) -> MediaItem? {
+        guard let url = resolve(m.url) else { return nil }
+        let kind: MediaItem.Kind = m.content == .audio ? .audio : m.content == .video ? .video : .image
+        return MediaItem(name: url.deletingPathExtension().lastPathComponent, path: url.path, kind: kind)
+    }
+}
+
+/// One area of responsibility. `activate` registers command handlers, views and menu items.
+@MainActor public protocol FeatureModule: AnyObject {
+    static var title: String { get }
+    init()
+    func activate(_ context: AppContext)
+}
+
+/// Where modules place their interface. The app shell only lays these out.
+@MainActor public final class UIRegistry: ObservableObject {
+    public enum Slot: String, CaseIterable, Sendable { case mode, sidebar, bottom, preview, transport, tool, settings, window, toolbar }
+    public struct Entry: Identifiable { public let id: String; public let slot: Slot; public let title: String; public let symbol: String; public let order: Int; public let view: () -> AnyView }
+    public struct MenuItem: Identifiable { public let id: String; public let menu: String; public let title: String; public let key: String; public let modifiers: NSEvent.ModifierFlags; public let action: () -> Void }
+    @Published public private(set) var entries: [Entry] = []
+    @Published public private(set) var menuItems: [MenuItem] = []
+    /// Selected main mode: "show", "edit" or "reflow".
+    @Published public var mode = "show"
+    @Published public var tool: String?
+    /// Set by the shell; opens a `.window` entry by id.
+    public var openWindow: (String) -> Void = { _ in }
+    public func add<V: View>(_ slot: Slot, id: String, title: String, symbol: String, order: Int = 100, @ViewBuilder view: @escaping () -> V) {
+        entries.removeAll { $0.id == id && $0.slot == slot }
+        entries.append(Entry(id: id, slot: slot, title: title, symbol: symbol, order: order, view: { AnyView(view()) }))
+        entries.sort { ($0.order, $0.title) < ($1.order, $1.title) }
+    }
+    public func addMenu(_ menu: String, _ title: String, key: String = "", modifiers: NSEvent.ModifierFlags = .command, action: @escaping () -> Void) {
+        menuItems.append(MenuItem(id: menu + "/" + title, menu: menu, title: title, key: key, modifiers: modifiers, action: action))
+    }
+    public func entries(_ slot: Slot) -> [Entry] { entries.filter { $0.slot == slot } }
+}

@@ -1,0 +1,117 @@
+import Foundation
+import ProFormat
+
+/// Output layers, top to bottom.
+public enum OutputLayer: String, Codable, CaseIterable, Sendable { case mask, messages, props, announcements, slide, media, videoInput, audio }
+
+public enum MediaScaling: String, Codable, CaseIterable, Sendable { case fit, fill, stretch, fitWithBlur }
+public enum PlaybackMode: String, Codable, CaseIterable, Sendable { case stop, loop, next }
+
+public struct Transition: Codable, Hashable, Sendable {
+    public enum Kind: String, Codable, CaseIterable, Sendable { case cut, dissolve, fadeThroughBlack, slideLeft, slideRight, slideUp, slideDown, zoom, wipe }
+    public var kind: Kind; public var duration: Double
+    public init(_ kind: Kind = .dissolve, duration: Double = 0.3) { self.kind = kind; self.duration = duration }
+}
+
+public struct Library: Identifiable, Hashable, Sendable { public var name: String; public var url: URL; public var isExternal: Bool; public var id: URL { url }
+    public init(name: String, url: URL, isExternal: Bool = false) { self.name = name; self.url = url; self.isExternal = isExternal } }
+
+public struct PlaylistItem: Codable, Identifiable, Hashable, Sendable {
+    public enum Content: Codable, Hashable, Sendable { case header(ProColor), presentation(path: String, arrangement: String?), media(path: String), placeholder }
+    public var id = UUID(); public var name: String; public var content: Content
+    public init(name: String, content: Content) { self.name = name; self.content = content }
+}
+public struct Playlist: Codable, Identifiable, Hashable, Sendable {
+    public var id = UUID(); public var name: String; public var items: [PlaylistItem] = []; public var folder: String?
+    public init(name: String) { self.name = name }
+}
+public struct MediaItem: Codable, Identifiable, Hashable, Sendable {
+    public enum Kind: String, Codable, Sendable { case image, video, audio, input }
+    public var id = UUID(); public var name: String; public var path: String; public var kind: Kind
+    public var scaling: MediaScaling = .fill; public var playback: PlaybackMode = .loop
+    public var inPoint: Double = 0; public var outPoint: Double?; public var volume: Double = 1; public var isForeground = false; public var markers: [Double] = []
+    public init(name: String, path: String, kind: Kind) { self.name = name; self.path = path; self.kind = kind }
+}
+public struct MediaPlaylist: Codable, Identifiable, Hashable, Sendable {
+    public var id = UUID(); public var name: String; public var items: [MediaItem] = []; public var isAudio: Bool
+    public init(name: String, isAudio: Bool = false) { self.name = name; self.isAudio = isAudio }
+}
+
+public struct TimerSpec: Codable, Identifiable, Hashable, Sendable {
+    public enum Kind: Codable, Hashable, Sendable { case countdown(seconds: Double), until(secondsFromMidnight: Double), elapsed(from: Double, to: Double?) }
+    public var id = UUID(); public var name: String; public var kind: Kind; public var allowsOverrun = false
+    public init(name: String, kind: Kind) { self.name = name; self.kind = kind }
+}
+public struct MessageSpec: Codable, Identifiable, Hashable, Sendable {
+    /// Text with `{token}` placeholders. Tokens named `timer:<uuid>` and `clock` are live.
+    public var id = UUID(); public var name: String; public var template: String; public var autoClearAfter: Double?; public var themeSlide: ThemeReference?
+    public init(name: String, template: String) { self.name = name; self.template = template }
+}
+public struct PropSpec: Codable, Identifiable, Hashable, Sendable {
+    /// `slide` holds an encoded ProSlide, so props use the same editor and renderer as slides.
+    public var id = UUID(); public var name: String; public var slide: Data; public var collection = "Default"; public var transition = Transition(); public var autoClearAfter: Double?
+    public init(name: String, slide: Data) { self.name = name; self.slide = slide }
+}
+
+/// Everything a slide, macro, calendar entry, timeline cue, MIDI note or network call can do.
+public enum Command: Codable, Hashable, Sendable {
+    case clear(OutputLayer), clearAll, clearGroup(UUID), look(UUID), stageLayout(screen: UUID, layout: UUID), macro(id: String, name: String)
+    case timer(UUID, TimerCommand), message(UUID, tokens: [String: String]), hideMessage(UUID), prop(UUID, on: Bool)
+    case media(MediaItem), audio(MediaItem), videoInput(UUID), slide(presentation: String, cue: String), nextSlide, previousSlide
+    case timeline(presentation: String, play: Bool), record(Bool), midi([UInt8]), stageMessage(String)
+    public enum TimerCommand: String, Codable, Sendable { case start, stop, reset }
+}
+public struct MacroSpec: Codable, Identifiable, Hashable, Sendable {
+    /// String identifier, because .pro files refer to macros by theirs.
+    public var id = UUID().uuidString; public var name: String; public var color = ProColor(0.4, 0.4, 0.45); public var symbol = "square.stack.3d.up"
+    public var collection = "Default"; public var commands: [Command] = []
+    public init(name: String) { self.name = name }
+}
+public struct ClearGroupSpec: Codable, Identifiable, Hashable, Sendable {
+    public var id = UUID(); public var name: String; public var symbol = "xmark.circle.fill"; public var layers: Set<OutputLayer>; public var stopsTimelines = true
+    public init(name: String, layers: Set<OutputLayer>) { self.name = name; self.layers = layers }
+}
+
+public struct ThemeReference: Codable, Hashable, Sendable { public var theme: String; public var slideID: String
+    public init(theme: String, slideID: String) { self.theme = theme; self.slideID = slideID } }
+
+public struct OutputTarget: Codable, Hashable, Sendable {
+    public enum Kind: Codable, Hashable, Sendable { case none, display(id: UInt32, name: String), window, ndi(name: String), syphon(name: String) }
+    public var kind: Kind = .none; public var frame = ProRect(0, 0, 1, 1); public var delayFrames = 0
+    /// Corner offsets in unit space: top-left, top-right, bottom-right, bottom-left.
+    public var corners: [ProSize] = Array(repeating: ProSize(0, 0), count: 4); public var cornersEnabled = false
+    public var red = 0.0, green = 0.0, blue = 0.0, gamma = 0.0, black = 0.0; public var alphaKey = false
+    public init() {}
+}
+public struct ScreenSpec: Codable, Identifiable, Hashable, Sendable {
+    public enum Arrangement: Codable, Hashable, Sendable { case single, mirror, grid(rows: Int, columns: Int), edgeBlend(overlap: Double) }
+    public var id = UUID(); public var name: String; public var isStage: Bool; public var size = ProSize(1920, 1080); public var arrangement = Arrangement.single
+    public var outputs: [OutputTarget] = [OutputTarget()]; public var background = ProColor.black; public var stageLayout: UUID?
+    public init(name: String, isStage: Bool = false) { self.name = name; self.isStage = isStage }
+}
+public struct LookSpec: Codable, Identifiable, Hashable, Sendable {
+    public struct Screen: Codable, Hashable, Sendable {
+        public var layers = Set(OutputLayer.allCases).subtracting([.mask]); public var theme: ThemeReference?; public var mask: UUID?
+        public init() {}
+    }
+    public var id = UUID(); public var name: String; public var screens: [UUID: Screen] = [:]; public var transition = Transition(.dissolve, duration: 1)
+    public init(name: String) { self.name = name }
+    public func screen(_ id: UUID) -> Screen { screens[id] ?? Screen() }
+}
+public struct MaskSpec: Codable, Identifiable, Hashable, Sendable { public var id = UUID(); public var name: String; public var slide: Data
+    public init(name: String, slide: Data) { self.name = name; self.slide = slide } }
+public struct StageLayoutSpec: Codable, Identifiable, Hashable, Sendable {
+    public enum Content: Codable, Hashable, Sendable {
+        case text(String), currentSlideText, nextSlideText, currentSlideImage, nextSlideImage, currentNotes, nextNotes, clock, timer(UUID)
+        case videoCountdown, audioCountdown, stageMessage, screenPreview(UUID), groupName, slideCount, presentationName, chordChart, timecode, captureStatus
+    }
+    public struct Box: Codable, Identifiable, Hashable, Sendable {
+        public var id = UUID(); public var content: Content; public var frame: ProRect; public var font = "Helvetica Neue"; public var size = 80.0
+        public var color = ProColor.white; public var alignment = ProElement.Alignment.center.rawValue; public var fitsText = true
+        public init(_ content: Content, frame: ProRect) { self.content = content; self.frame = frame }
+    }
+    public var id = UUID(); public var name: String; public var size = ProSize(1920, 1080); public var background = ProColor.black; public var boxes: [Box] = []
+    public init(name: String) { self.name = name }
+}
+public struct NamedColor: Codable, Hashable, Sendable { public var name: String; public var color: ProColor; public var key: String?
+    public init(_ name: String, _ color: ProColor, key: String? = nil) { self.name = name; self.color = color; self.key = key } }
