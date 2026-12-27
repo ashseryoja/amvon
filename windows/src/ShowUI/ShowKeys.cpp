@@ -6,7 +6,7 @@
 
 namespace amvon {
 
-namespace pos { enum { A = 0, X = 7, C = 8, V = 9, Space = 49, Right = 124, Down = 125, PageDown = 121, Left = 123, Up = 126, PageUp = 116, Home = 115, Return = 36, Enter = 76, Escape = 53, Backspace = 51, Delete = 117 }; }
+namespace pos { enum { A = 0, Z = 6, X = 7, C = 8, V = 9, Space = 49, Right = 124, Down = 125, PageDown = 121, Left = 123, Up = 126, PageUp = 116, Home = 115, Return = 36, Enter = 76, Escape = 53, Backspace = 51, Delete = 117 }; }
 
 bool ShowKeys::eventFilter(QObject *o, QEvent *e) { return e->type() == QEvent::KeyPress && o == model->window && take(static_cast<QKeyEvent *>(e)); }
 
@@ -17,10 +17,13 @@ bool ShowKeys::take(QKeyEvent *e)
 {
     if (model->context->ui()->mode() != u"show" || KeyShortcut::isRecording || model->sheet().kind != Sheet::Kind::None || !model->hasFocus()) return false;
     const auto *item = model->window->activeFocusItem();
-    if (isInPopup(item)) return false;
+    // A list or a button reached with Tab has the keyboard for itself.
+    if (isInPopup(item) || (item && item->property("takesKeys").toBool())) return false;
     const KeyShortcut s(*e);
     if (!s.isValid()) return false;
     if (s.modifiers & ~quint32(KeyShortcut::Shift)) {
+        // Many people know Ctrl+Shift+Z for it.
+        if (s.modifiers == (KeyShortcut::Command | KeyShortcut::Shift) && s.keyCode == pos::Z && model->document() && model->context->ui()->use(s).isEmpty()) { model->document()->redo(); return true; }
         // Unless a shortcut of the user's is on that key.
         if (s.modifiers != KeyShortcut::Command || !model->context->ui()->use(s).isEmpty()) return false;
         return clip(s.keyCode);
@@ -39,6 +42,12 @@ bool ShowKeys::clip(int code)
     case pos::A: if (!model->count()) return false; model->selectAll(); return true;
     default: return false;
     }
+}
+QString ShowKeys::name(int code)
+{
+    static const QHash<int, QString> pad = [] { QHash<int, QString> h; const int codes[] = {82, 83, 84, 85, 86, 87, 88, 89, 91, 92}; for (int i = 0; i < 10; ++i) h.insert(codes[i], QString::number(i)); return h; }();
+    const QString c = pad.value(code, KeyShortcut(code, 0).character());
+    return c.size() == 1 && ((c[0] >= u'A' && c[0] <= u'Z') || (c[0] >= u'0' && c[0] <= u'9')) ? c : QString();
 }
 bool ShowKeys::press(int code, bool shift)
 {
@@ -61,11 +70,9 @@ bool ShowKeys::press(int code, bool shift)
     default: break;
     }
     if (shift) return false;
-    static const QHash<int, QString> pad = [] { QHash<int, QString> h; const int codes[] = {82, 83, 84, 85, 86, 87, 88, 89, 91, 92}; for (int i = 0; i < 10; ++i) h.insert(codes[i], QString::number(i)); return h; }();
-    const QString c = pad.value(code, KeyShortcut(code, 0).character());
-    if (c.size() != 1) return false;
-    if (c[0] >= u'A' && c[0] <= u'Z') return model->press(c);
-    if (c[0] < u'0' || c[0] > u'9') return false;
+    const QString c = name(code);
+    if (c.isEmpty()) return false;
+    if (c[0] >= u'A') return model->press(c);
     if (model->typed().isEmpty() && std::any_of(model->entries().begin(), model->entries().end(), [&](const SlideEntry &e) { return e.info->hotKey == c; })) return model->press(c);
     model->type(c);
     return true;

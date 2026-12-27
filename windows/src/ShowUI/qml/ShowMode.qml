@@ -1,25 +1,53 @@
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Layouts
 import Amvon.Core
 import Amvon.Design
-import Amvon.Render
 import Amvon.ShowUI
 
-GridView {
-    id: grid
-    anchors.fill: parent; anchors.margins: DS.space.l
-    model: SlideModel { id: slides }
-    cellWidth: 240; cellHeight: 160; clip: true
-    ScrollBar.vertical: SlimScrollBar {}
-    WheelScroll { flickable: grid }
-    delegate: Item {
-        required property var model
-        required property int index
-        width: 240; height: 160
-        Card {
-            width: 228; height: 128; live: App.live.slideCue === parent.model.cue
-            SlideThumbnail { anchors.fill: parent; slide: parent.parent.parent.model.slide }
-            TapHandler { onTapped: slides.show(index) }
+/// The main view: slides of the open presentation, ready to be shown.
+FocusScope {
+    id: root
+    Component.onCompleted: if (Window.window) Show.setWindow(Window.window)
+    Window.onWindowChanged: if (Window.window) Show.setWindow(Window.window)
+    ColumnLayout {
+        anchors.fill: parent
+        visible: Show.isOpen
+        spacing: 0
+        ShowHeader { Layout.fillWidth: true }
+        ProblemBar { Layout.fillWidth: true }
+        Hairline { visible: Show.showsArrangements }
+        Loader { Layout.fillWidth: true; active: Show.showsArrangements; visible: active; sourceComponent: ArrangementEditor {} }
+        Hairline {}
+        Item {
+            Layout.fillWidth: true; Layout.fillHeight: true
+            SlideBoard { anchors.fill: parent; focus: true; visible: Show.count > 0 }
+            EmptyState {
+                anchors.fill: parent; visible: Show.isOpen && Show.count === 0
+                symbol: "rectangle.dashed"; title: "No slides"; hint: Show.isArranged ? "This arrangement has no groups yet." : "Add the first slide."
+                DSButton { kind: "primary"; text: Show.isArranged ? "Edit arrangement" : "Add slide"; onClicked: { if (Show.isArranged) Show.showsArrangements = true; else Show.addSlideAtEnd() } }
+            }
+        }
+        Hairline {}
+        ShowFooter { Layout.fillWidth: true }
+    }
+    Loader {
+        anchors.fill: parent; active: !Show.isOpen
+        sourceComponent: Show.library.isEmpty && Show.offersImport() ? welcome : nothing
+    }
+    Component {
+        id: welcome
+        EmptyState {
+            symbol: "square.and.arrow.down"; title: "Welcome to Amvon"; hint: "Bring over your songs, themes and screens. ProPresenter keeps its own copy."
+            DSButton { kind: "primary"; text: "Import from ProPresenter"; onClicked: Show.importLibrary() }
+            DSButton { kind: "outline"; text: "New presentation"; onClicked: Show.library.newPresentation() }
+        }
+    }
+    Component {
+        id: nothing
+        EmptyState {
+            symbol: "rectangle.on.rectangle"; title: "Nothing open"; hint: "Choose a presentation on the left, or start a new one."
+            DSButton { kind: "primary"; text: "New presentation"; onClicked: Show.library.newPresentation() }
+            DSButton { kind: "outline"; text: "Search"; onClicked: Show.library.focusSearch() }
         }
     }
 }

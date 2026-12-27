@@ -1,4 +1,5 @@
 #pragma once
+#include "ClearList.h"
 #include "ShowModel.h"
 #include "LibraryModel.h"
 
@@ -28,14 +29,6 @@ struct MenuRow {
     MenuRow asDanger() const { auto r = *this; r.danger = true; return r; }
 };
 using MenuRows = QList<MenuRow>;
-
-/// Layers that can be taken off air, with their keys.
-struct ClearTarget {
-    OutputLayer layer;
-    QString title, symbol;
-    int key = 0; ///< F1 is everything; 0: none
-    static const QList<ClearTarget> &all();
-};
 
 /// All menus of this module. In QML: `Menus.open(menu, "slide", key)`.
 class Menus : public QObject {

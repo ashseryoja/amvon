@@ -40,7 +40,7 @@ public:
     static void setCargo(const Cargo &c) { now = c; }
 signals:
     void held(qreal x, qreal y, const QString &kind);
-    void left();
+    void leaving();
     void dropped(qreal x, qreal y, const QString &kind, bool copying);
 protected:
     void dragEnterEvent(QDragEnterEvent *e) override;

@@ -1,4 +1,5 @@
 #include "ShowModel.h"
+#include "ShowKeys.h"
 #include "Desk.h"
 #include "LibraryModel.h"
 #include "Render/ElementStyle.h"
@@ -6,6 +7,7 @@
 #include <QFileInfo>
 #include <QFontMetricsF>
 #include <QGuiApplication>
+#include <QKeyEvent>
 #include <QMimeData>
 #include <QQmlEngine>
 #include <QQuickItem>
@@ -23,14 +25,14 @@ QHash<int, QByteArray> SlideList::roleNames() const
 {
     return {{KeyRole, "key"}, {NumberRole, "number"}, {PictureRole, "picture"}, {SymbolRole, "symbol"}, {CountingRole, "counting"}, {GroupNameRole, "groupName"}, {GroupColorRole, "groupColor"}, {OpensRole, "opens"},
             {ClosesRole, "closes"}, {LabelRole, "label"}, {LabelColorRole, "labelColor"}, {HotKeyRole, "hotKey"}, {EnabledRole, "isOn"}, {SignsRole, "signs"}, {WordsRole, "words"}, {SelectedRole, "picked"},
-            {LiveRole, "live"}, {AnnouncedRole, "announced"}, {TypedRole, "typed"}, {MarkRole, "mark"}, {SpokenRole, "spoken"}};
+            {LiveRole, "live"}, {AnnouncedRole, "announced"}, {TypedRole, "typed"}, {MarkRole, "mark"}, {SpokenRole, "spoken"}, {ShapeRole, "shape"}};
 }
 void SlideList::setEntries(const QList<SlideEntry> &next)
 {
     take(next, [](const SlideEntry &e) { return e.id; }, [](const SlideEntry &a, const SlideEntry &b) {
         QList<int> r;
         if (a.position != b.position) r << NumberRole << TypedRole << SpokenRole;
-        if (a.info != b.info) r << PictureRole << SymbolRole << CountingRole << LabelRole << LabelColorRole << HotKeyRole << EnabledRole << SignsRole << WordsRole << SpokenRole;
+        if (a.info != b.info) r << PictureRole << ShapeRole << SymbolRole << CountingRole << LabelRole << LabelColorRole << HotKeyRole << EnabledRole << SignsRole << WordsRole << SpokenRole;
         if (a.group != b.group || a.indexInGroup != b.indexInGroup) r << GroupNameRole << GroupColorRole << OpensRole << ClosesRole << HotKeyRole << SpokenRole;
         return r;
     });
@@ -76,6 +78,7 @@ QVariant SlideList::data(const QModelIndex &at, int role) const
         // While its look is worked out the cell stays black for a moment, rather than showing something else first.
         return !f && slidework::needsPicture(i, model->lookOf(i), model->showsMedia()) ? QVariant::fromValue(ProSlide()) : QVariant::fromValue(*i.slide);
     }
+    case ShapeRole: { if (!i.slide) return 16.0 / 9; const auto z = i.slide->size(); return z.width / qMax(1.0, z.height); }
     case SymbolRole: return i.slide ? QString() : i.badges.isEmpty() ? QStringLiteral("rectangle.dashed") : i.badges.first().symbol;
     case CountingRole: return i.hasTimer;
     case GroupNameRole: return e.group.name;
@@ -328,8 +331,8 @@ void ShowModel::followLive()
     const QString a = place(l->slide()), b = place(l->announcement()), other = l->slide() && !l->slide()->document.isEmpty() && l->slide()->document != file ? l->slide()->document : QString();
     const QString there = l->announcement() ? l->announcement()->document : QString();
     bool changed = false;
-    if (a != live) { const QString was = live; live = a; list->touchID(was, onAir); list->touchID(a, onAir); changed = true; if (!a.isEmpty()) emit reveal(list->rowOf(a), false); }
-    if (b != announced) { const QString was = announced; announced = b; list->touchID(was, onAir); list->touchID(b, onAir); changed = true; if (announces() && !b.isEmpty()) emit reveal(list->rowOf(b), false); }
+    if (a != live) { const QString was = live; live = a; list->touchID(was, onAir); list->touchID(a, onAir); changed = true; if (!a.isEmpty()) show(list->rowOf(a)); }
+    if (b != announced) { const QString was = announced; announced = b; list->touchID(was, onAir); list->touchID(b, onAir); changed = true; if (announces() && !b.isEmpty()) show(list->rowOf(b)); }
     if (other != elsewhere) { elsewhere = other; emit liveElsewhereChanged(); }
     if (there != announcedFile) { announcedFile = there; emit announcedPathChanged(); }
     if (changed) emit liveChanged();
@@ -464,7 +467,7 @@ void ShowModel::setSelection(const Cues &ids)
     emit selectionChanged();
 }
 void ShowModel::publishSelection() { context->documents()->setSelectedCues(targets()); }
-void ShowModel::select(const QString &id) { setSelection({id}); anchor = id; if (const int r = list->rowOf(id); r >= 0) emit reveal(r, false); }
+void ShowModel::select(const QString &id) { setSelection({id}); anchor = id; show(list->rowOf(id)); }
 void ShowModel::click(const QString &id, Qt::KeyboardModifiers m, int count)
 {
     takeKeys();
@@ -499,7 +502,7 @@ void ShowModel::selectCues(const QStringList &ids)
     for (const auto &e : entries()) if (keys.contains(e.info->key) && !seen.contains(e.info->key)) { seen.insert(e.info->key); s.insert(e.id); if (first.isEmpty()) first = e.id; }
     setSelection(s);
     anchor = first;
-    if (!first.isEmpty()) emit reveal(list->rowOf(first), false);
+    if (!first.isEmpty()) show(list->rowOf(first));
 }
 bool ShowModel::hasFocus() const
 {
@@ -508,10 +511,33 @@ bool ShowModel::hasFocus() const
         if (const auto *i = w ? w->activeFocusItem() : nullptr; i && i->property("cursorPosition").isValid() && !i->property("readOnly").toBool()) return false;
     return true;
 }
-void ShowModel::clickRow(int row, int modifiers, int count) { if (const QString id = idAt(row); !id.isEmpty()) click(id, Qt::KeyboardModifiers(modifiers), count); }
+void ShowModel::clickRow(int row, int modifiers, int count)
+{
+    const QString id = idAt(row);
+    if (id.isEmpty()) return;
+    isCalm = true;
+    click(id, Qt::KeyboardModifiers(modifiers), count);
+    isCalm = false;
+}
 void ShowModel::showRow(int row) { if (const QString id = idAt(row); !id.isEmpty()) { select(id); show(*entry(id)); } }
 void ShowModel::clearSelection() { setSelection({}); takeKeys(); }
 void ShowModel::frame(const QList<int> &rows, bool adding) { Cues s = adding ? beforeFrame : Cues(); for (const int r : rows) if (const QString id = idAt(r); !id.isEmpty()) s.insert(id); setSelection(s); if (rows.size()) anchor = idAt(rows.first()); }
+void ShowModel::frame(const QRectF &r, int columns, const QSizeF &pitch, const QSizeF &cell, bool adding)
+{
+    QList<int> rows;
+    const auto box = r.normalized();
+    for (int line = qMax(0, int(box.top() / pitch.height())); line <= int(box.bottom() / pitch.height()); ++line)
+        for (int c = 0; c < columns; ++c) if (const int i = line * columns + c; i < count() && box.intersects(QRectF(QPointF(c * pitch.width(), line * pitch.height()), cell))) rows.append(i);
+    frame(rows, adding);
+}
+QString ShowModel::keyName(int key, quint32 scanCode, int modifiers) const
+{
+#ifdef Q_OS_MACOS
+    scanCode = 0; // says nothing without the key's own number, which QML does not pass on
+#endif
+    const QKeyEvent e(QEvent::KeyPress, key, Qt::KeyboardModifiers(modifiers) & Qt::KeypadModifier, scanCode, 0, 0);
+    return ShowKeys::name(KeyShortcut(e).keyCode);
+}
 int ShowModel::currentRow() const
 {
     if (const QString id = currentID(); !id.isEmpty()) return list->rowOf(id);

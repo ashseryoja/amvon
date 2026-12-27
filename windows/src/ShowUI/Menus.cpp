@@ -13,15 +13,6 @@ Menus::Menus(ShowModel *m, QObject *parent) : QObject(parent), show(m), lib(m->l
 Menus::~Menus() { if (theMenus == this) theMenus = nullptr; }
 Menus *Menus::create(QQmlEngine *, QJSEngine *) { if (theMenus) QQmlEngine::setObjectOwnership(theMenus, QQmlEngine::CppOwnership); return theMenus; }
 
-const QList<ClearTarget> &ClearTarget::all()
-{
-    static const QList<ClearTarget> l{
-        {OutputLayer::Slide, QStringLiteral("Slide"), QStringLiteral("textformat"), 2}, {OutputLayer::Media, QStringLiteral("Media"), QStringLiteral("photo"), 3}, {OutputLayer::Props, QStringLiteral("Props"), QStringLiteral("seal"), 4},
-        {OutputLayer::Timers, QStringLiteral("Timers"), QStringLiteral("timer"), 5}, {OutputLayer::Announcements, QStringLiteral("Announcements"), QStringLiteral("megaphone"), 6},
-        {OutputLayer::Audio, QStringLiteral("Audio"), QStringLiteral("speaker.wave.2"), 7}, {OutputLayer::VideoInput, QStringLiteral("Video input"), QStringLiteral("video"), 0}};
-    return l;
-}
-
 QVariantList Menus::publish(const MenuRows &l)
 {
     QVariantList r;

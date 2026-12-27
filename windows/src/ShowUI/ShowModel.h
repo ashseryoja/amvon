@@ -21,7 +21,7 @@ class SlideList : public RowModel<SlideEntry> {
     QML_ANONYMOUS
 public:
     enum Role { KeyRole = Qt::UserRole, NumberRole, PictureRole, SymbolRole, CountingRole, GroupNameRole, GroupColorRole, OpensRole, ClosesRole, LabelRole, LabelColorRole, HotKeyRole, EnabledRole, SignsRole, WordsRole,
-                SelectedRole, LiveRole, AnnouncedRole, TypedRole, MarkRole, SpokenRole };
+                SelectedRole, LiveRole, AnnouncedRole, TypedRole, MarkRole, SpokenRole, ShapeRole };
     explicit SlideList(ShowModel *m);
     QVariant data(const QModelIndex &i, int role) const override;
     QHash<int, QByteArray> roleNames() const override;
@@ -188,11 +188,23 @@ public:
     Q_INVOKABLE void clickRow(int row, int modifiers, int count);
     Q_INVOKABLE void showRow(int row);
     Q_INVOKABLE void clearSelection();
-    /// Everything between two corners of a frame, added to what was selected before with Ctrl or Shift.
-    Q_INVOKABLE void frame(const QList<int> &rows, bool adding);
+    /// Selects what a frame drawn over the slides touches, added to what was selected before with Ctrl or Shift.
+    void frame(const QList<int> &rows, bool adding);
+    /// The slides stand in `columns`, one every `pitch`, each as big as `cell`.
+    Q_INVOKABLE void frame(const QRectF &r, int columns, const QSizeF &pitch, const QSizeF &cell, bool adding);
     Q_INVOKABLE void beginFrame() { beforeFrame = picked; }
+    // Dragging, see Dragging.cpp
+    Q_INVOKABLE void dragRow(int row, QQuickItem *from);
+    /// Shows where a drop would land. `row` −1: nowhere.
+    Q_INVOKABLE void hold(int row, int place);
+    Q_INVOKABLE void dropSlides(bool copying);
+    Q_INVOKABLE void dropThings(int row);
     Q_INVOKABLE int currentRow() const;
     Q_INVOKABLE QString idAt(int row) const { return row >= 0 && row < count() ? entries()[row].id : QString(); }
+    /// Width by height of its picture.
+    Q_INVOKABLE qreal shapeOf(int row) const { return list->data(list->index(row), SlideList::ShapeRole).toReal(); }
+    /// The letter or digit of a key as slides use it, empty for others.
+    Q_INVOKABLE QString keyName(int key, quint32 scanCode, int modifiers) const;
     Q_INVOKABLE void addSlideAtEnd() { addSlide(); }
     /// Lines the longest slide needs in the text view.
     Q_INVOKABLE int mostLines(qreal width, const QFont &font) const;
@@ -356,6 +368,9 @@ private:
     std::function<void(const QStringList &)> chosenFiles;
     double tallest = 16.0 / 9;
     bool arranging = false, running = false;
+    /// A click is being carried out: the slide is under the pointer, so the page stays where it is.
+    bool isCalm = false;
+    void show(int row) { if (row >= 0 && !isCalm) emit reveal(row, false); }
     quint64 turn = 0;
     std::shared_ptr<std::atomic_bool> stop;
     QThreadPool pool;

@@ -14,6 +14,8 @@ public:
     explicit ShowKeys(ShowModel *m, QObject *parent = nullptr) : QObject(parent), model(m) {}
     /// By the place of the key, as Mac key numbers: they work with a Russian or Armenian layout too.
     bool press(int code, bool shift = false);
+    /// The letter or digit on this key, empty for others.
+    static QString name(int code);
     /// Cut, copy, paste and select all by the place of the key.
     bool clip(int code);
 protected:

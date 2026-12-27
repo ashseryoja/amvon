@@ -9,6 +9,9 @@
 namespace amvon {
 
 class ShowModel;
+}
+class QQuickItem;
+namespace amvon {
 
 /// A row of the sidebar, whatever it stands for.
 struct SideRow {
@@ -195,6 +198,15 @@ public:
     // The sheet that fills a playlist: [{path, name}] for some words
     Q_INVOKABLE void findForPick(const QString &words);
     Q_INVOKABLE void addPicked(const QString &path);
+    // Dragging, see Dragging.cpp
+    Q_INVOKABLE void dragRow(int row, QQuickItem *from);
+    Q_INVOKABLE void dragSource(int row, QQuickItem *from);
+    Q_INVOKABLE void dragFound(int row, QQuickItem *from);
+    /// Whether what is held can be dropped on this library, playlist or folder.
+    Q_INVOKABLE bool takes(int source, const QString &kind) const;
+    Q_INVOKABLE void dropOnSource(int row);
+    /// Before this row, or at the end with −1.
+    Q_INVOKABLE void dropOnRow(int row);
     static QString key(const QString &path) { return files::standard(path).toLower(); }
 signals:
     void contentChanged();

@@ -68,12 +68,12 @@ void DropZone::dragEnterEvent(QDragEnterEvent *e)
     if (list) creeping.start();
 }
 void DropZone::dragMoveEvent(QDragMoveEvent *e) { if (!answer(e)) return; at = e->position(); emit held(at.x(), at.y(), now.kind); }
-void DropZone::dragLeaveEvent(QDragLeaveEvent *) { creeping.stop(); emit left(); }
+void DropZone::dragLeaveEvent(QDragLeaveEvent *) { creeping.stop(); emit leaving(); }
 void DropZone::dropEvent(QDropEvent *e)
 {
     creeping.stop();
     now = Cargo::read(e->mimeData());
-    emit left();
+    emit leaving();
     if (!answer(e)) return;
     emit dropped(e->position().x(), e->position().y(), now.kind, e->dropAction() == Qt::CopyAction);
 }
