@@ -33,14 +33,14 @@ struct HardwareTab: View {
         Columns {
             Field("Output") { Choice("Output", current: target.title(in: outputs.displays)) { choices }.frame(width: 230) }
             if case .ndi(let name) = target.kind {
-                Field("Signal name") { NameField("Signal name", name) { target.kind = .ndi(name: $0) }.frame(width: 230) }
+                Field("Name") { NameField("Signal name", name) { target.kind = .ndi(name: $0) }.frame(width: 230) }
                 Field("Format") { Choice("Format", current: isOwn ? "Own size" : SignalFormat.of(screen.outputSize, signal.wrappedValue)?.title) {
                     ForEach(SignalFormat.all) { f in Tick(f.title, !isOwn && f == SignalFormat.of(screen.outputSize, signal.wrappedValue)) { model.wantsOwnFormat = nil; screen.send(index, to: .ndi(f, name: name)) } }
                     Divider(); Tick("Own size", isOwn) { model.wantsOwnFormat = screen.id }
                 }.frame(width: 230) }
                 if isOwn {
                     size
-                    Field("Frames per second") { Choice("Frames per second", current: SignalFormat.rate(signal.wrappedValue)) { ForEach(SignalFormat.rates, id: \.title) { r in Tick(r.title, signal.wrappedValue.rateN == r.n && signal.wrappedValue.rateD == r.d) { signal.wrappedValue.rateN = r.n; signal.wrappedValue.rateD = r.d } } }.frame(width: 110) }
+                    Field("Frame rate") { Choice("Frames per second", current: SignalFormat.rate(signal.wrappedValue)) { ForEach(SignalFormat.rates, id: \.title) { r in Tick(r.title, signal.wrappedValue.rateN == r.n && signal.wrappedValue.rateD == r.d) { signal.wrappedValue.rateN = r.n; signal.wrappedValue.rateD = r.d } } }.frame(width: 110) }
                 }
             } else { size }
             Field("Delay") { HStack(spacing: DS.Space.s) { NumberField("Delay in frames", Binding(get: { Double(target.delayFrames) }, set: { target.delayFrames = Int($0) }), in: 0...60, width: 48); Text("frames").foregroundStyle(DS.ink3) } }
