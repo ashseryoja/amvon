@@ -1,6 +1,10 @@
 #include "Design/Fonts.h"
 #include "Render/Fontbook.h"
 #include "Tests.h"
+#include <QElapsedTimer>
+#include <QFontDatabase>
+#include <QTextLayout>
+#include <cmath>
 
 using namespace amvon;
 
@@ -31,8 +35,32 @@ private slots:
         QVERIFY(fontbook::isInstalled(QStringLiteral("UnboundedVariable-Regular")));
         const auto bold = fontbook::drawn(QStringLiteral("UnboundedVariable-Bold")), light = fontbook::drawn(QStringLiteral("UnboundedVariable-Light"));
         QVERIFY(bold.isExact && light.isExact);
-        const auto width = [](const char *name) { const auto r = fontbook::raw(QLatin1String(name)); return r.advancesForGlyphIndexes(r.glyphIndexesForString(QStringLiteral("m")))[0].x(); };
-        QVERIFY(width("UnboundedVariable-Bold") > width("UnboundedVariable-Light"));
+        // Every weight has its own letters, measured alone and in a line. As Core Text has them.
+        const std::pair<const char *, double> widths[] = {{"ExtraLight", 748.5}, {"Light", 768.2}, {"Regular", 788.1}, {"Medium", 807.2}, {"Bold", 829.3}, {"Black", 851.7}};
+        const QString words = QStringLiteral("The quick brown");
+        QStringList wrong;
+        for (const auto &[style, want] : widths) {
+            const QString name = QStringLiteral("UnboundedVariable-") + QLatin1String(style);
+            const auto r = fontbook::raw(name);
+            double alone = 0;
+            for (const auto &p : r.advancesForGlyphIndexes(r.glyphIndexesForString(words))) alone += p.x() * 80 / fontbook::designSize;
+            QTextLayout l(words, fontbook::design(name));
+            l.beginLayout(); auto line = l.createLine(); line.setLineWidth(1e6); l.endLayout();
+            const double inLine = line.naturalTextWidth() * 80 / fontbook::designSize;
+            if (std::abs(alone - want) > 1 || std::abs(inLine + 3.6 - want) > 1) wrong.append(QStringLiteral("%1: %2 alone, %3 in a line, not %4").arg(name).arg(alone).arg(inLine).arg(want));
+        }
+        QVERIFY2(wrong.isEmpty(), qPrintable(wrong.join(u'\n') + QStringLiteral("\nstyles: ") + QFontDatabase::styles(bold.family).join(u'|')));
+    }
+    void aNameNobodyHasIsFoundOutFast()
+    {
+        QElapsedTimer t;
+        t.start();
+        QVERIFY(!fontbook::isInstalled(QStringLiteral("Zzyzx-Bold")));
+        const auto first = t.elapsed();
+        t.restart();
+        for (int i = 0; i < 100; ++i) QVERIFY(!fontbook::isInstalled(QStringLiteral("Zzyzx-%1").arg(i)));
+        qInfo("%lld ms for the first unknown name, %lld ms for a hundred more", (long long)first, (long long)t.elapsed());
+        QVERIFY(t.elapsed() < 1500);
     }
     void traits()
     {

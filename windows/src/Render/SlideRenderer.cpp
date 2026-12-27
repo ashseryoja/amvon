@@ -381,9 +381,9 @@ void SlideRenderer::drawPicture(QPainter *p, const QImage &source, const ProMedi
         p->translate(r.center()); p->rotate(turn); p->scale(flippedHorizontally(m) ? -1 : 1, flippedVertically(m) ? -1 : 1);
         // Made much smaller in one step a picture would flicker with single pixels.
         const double k = scaleOf(p) * qMax(w / qMax(1.0, from.width()), h / qMax(1.0, from.height()));
-        const auto small = ImageCache::shared().reduced(i, k);
-        const double q = double(small.width()) / i.width(), v = double(small.height()) / i.height();
-        p->drawImage(QRectF(-w / 2, -h / 2, w, h), small, QRectF(from.x() * q, from.y() * v, from.width() * q, from.height() * v));
+        const auto lesser = ImageCache::shared().reduced(i, k);
+        const double q = double(lesser.width()) / i.width(), v = double(lesser.height()) / i.height();
+        p->drawImage(QRectF(-w / 2, -h / 2, w, h), lesser, QRectF(from.x() * q, from.y() * v, from.width() * q, from.height() * v));
         p->restore();
     };
     if (blursEdges(m) && scaling(m) == PictureScaling::Fit) {

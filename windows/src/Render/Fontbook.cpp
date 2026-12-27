@@ -3,13 +3,22 @@
 #include <QFontDatabase>
 #include <QGuiApplication>
 #include <QMutex>
+#include <QSet>
 #include <QThreadStorage>
 #include <QtEndian>
 #include <atomic>
 #include <mutex>
 
 namespace amvon::fontbook {
+#ifndef Q_OS_WIN
+QHash<QString, QStringList> systemPlaces() { return {}; }
+#endif
 namespace {
+#ifdef Q_OS_WIN
+constexpr bool isWindows = true;
+#else
+constexpr bool isWindows = false;
+#endif
 
 // MARK: What is known about fonts that may be missing
 struct Fact { const char *name, *family, *style; int weight; bool isItalic; double ascent, descent, leading, width; };
@@ -68,14 +77,16 @@ QString nameOf(const QByteArray &t, int wanted)
 }
 
 // MARK: Installed fonts
-struct Installed { QString name, full, family, style; QStringList others; int weight = 400; bool isItalic = false, isNarrow = false; QList<double> coordinates; };
-QFont named(const QString &family, const QString &style, int weight, bool italic)
+struct Installed { QString name, full, family, style; QStringList others; int weight = 400; bool isItalic = false, isNarrow = false; QList<double> coordinates; QList<quint32> axes; };
+/// `axes`, `coordinates`: said as well where one file has all weights, because the name of a face alone does not set them everywhere.
+QFont named(const QString &family, const QString &style, int weight, bool italic, const QList<quint32> &axes = {}, const QList<double> &coordinates = {})
 {
     QFont f(family);
     f.setStyleName(style); f.setWeight(QFont::Weight(qBound(1, weight, 1000))); f.setItalic(italic);
     f.setPixelSize(designSize); f.setHintingPreference(QFont::PreferNoHinting);
     // Missing signs are looked for by `fontFor`; Qt would answer with whatever comes first.
     f.setStyleStrategy(QFont::StyleStrategy(QFont::PreferAntialias | QFont::ForceOutline));
+    for (qsizetype i = 0; i < qMin(axes.size(), coordinates.size()); ++i) if (const auto tag = QFont::Tag::fromValue(axes[i])) f.setVariableAxis(*tag, float(coordinates[i]));
     return f;
 }
 Installed measured(const QString &family, const QString &style)
@@ -91,7 +102,7 @@ Installed measured(const QString &family, const QString &style)
     const QString own = o.name, prefix = nameOf(names, 25), wanted = key(style);
     const int first = u16(axes, 4), axisCount = u16(axes, 8), axisSize = u16(axes, 10), count = u16(axes, 12), size = u16(axes, 14);
     const auto fixed = [&](qsizetype at) { return double(qint32(quint32(u16(axes, at)) << 16 | quint32(u16(axes, at + 2)))) / 65536; };
-    for (int a = 0; a < axisCount; ++a) o.coordinates.append(fixed(first + a * axisSize + 8));
+    for (int a = 0; a < axisCount; ++a) { o.axes.append(quint32(u16(axes, first + a * axisSize)) << 16 | quint32(u16(axes, first + a * axisSize + 2))); o.coordinates.append(fixed(first + a * axisSize + 8)); }
     bool found = false;
     for (int n = 0; n < count && !found; ++n) {
         const qsizetype at = first + axisCount * axisSize + n * size;
@@ -147,7 +158,8 @@ public:
 
 private:
     QMutex lock;
-    bool isStarted = false, isWhole = false;
+    bool isStarted = false, isListed = false;
+    QHash<QString, QStringList> places;
     /// Short name → name of every family.
     QMap<QString, QString> keys;
     QHash<QString, QList<Installed>> loaded;
@@ -158,17 +170,19 @@ private:
     {
         if (isStarted) return;
         isStarted = true;
-        for (const auto &f : QFontDatabase::families()) if (!f.startsWith(u'.') && !f.startsWith(u'@')) if (auto &k = keys[key(f)]; k.isEmpty()) k = f;
+        // Fonts of single pixels, which Windows still has, cannot be drawn large.
+        static const QSet<QString> pixels{QStringLiteral("Courier"), QStringLiteral("Fixedsys"), QStringLiteral("MS Sans Serif"), QStringLiteral("MS Serif"), QStringLiteral("Modern"), QStringLiteral("Roman"), QStringLiteral("Script"), QStringLiteral("Small Fonts"), QStringLiteral("System"), QStringLiteral("Terminal")};
+        for (const auto &f : QFontDatabase::families()) if (!f.startsWith(u'.') && !f.startsWith(u'@') && !(isWindows && pixels.contains(f))) if (auto &k = keys[key(f)]; k.isEmpty()) k = f;
         static std::once_flag once;
         std::call_once(once, [this] {
             if (auto *app = qobject_cast<QGuiApplication *>(QCoreApplication::instance()))
-                QObject::connect(app, &QGuiApplication::fontDatabaseChanged, app, [this] { QMutexLocker l(&lock); isStarted = isWhole = false; keys.clear(); loaded.clear(); known.clear(); pictured.clear(); ++generation; }, Qt::DirectConnection);
+                QObject::connect(app, &QGuiApplication::fontDatabaseChanged, app, [this] { QMutexLocker l(&lock); isStarted = isListed = false; places.clear(); keys.clear(); loaded.clear(); known.clear(); pictured.clear(); ++generation; }, Qt::DirectConnection);
         });
     }
     const QList<Installed> &load(const QString &family)
     {
         auto i = loaded.find(family);
-        if (i == loaded.end()) { QList<Installed> l; for (const auto &s : QFontDatabase::styles(family)) l.append(measured(family, s)); i = loaded.insert(family, l); }
+        if (i == loaded.end()) { QList<Installed> l; for (const auto &s : QFontDatabase::styles(family)) if (const auto f = measured(family, s); !f.name.isEmpty() || !f.full.isEmpty()) l.append(f); i = loaded.insert(family, l); }
         return *i;
     }
     static bool matches(const Installed &f, const QString &name) { return f.name.compare(name, Qt::CaseInsensitive) == 0 || f.others.contains(name, Qt::CaseInsensitive); }
@@ -177,21 +191,29 @@ private:
         if (name.isEmpty()) return std::nullopt;
         const QString k = key(name);
         // Nearly every name starts with that of the family, so all others need not be opened.
-        QStringList near;
-        for (auto i = keys.constBegin(); i != keys.constEnd(); ++i) if (!i.key().isEmpty() && k.startsWith(i.key())) near.append(*i);
-        std::sort(near.begin(), near.end(), [](const QString &a, const QString &b) { return a.size() > b.size(); });
+        QStringList close;
+        for (auto i = keys.constBegin(); i != keys.constEnd(); ++i) if (!i.key().isEmpty() && k.startsWith(i.key())) close.append(*i);
+        std::sort(close.begin(), close.end(), [](const QString &a, const QString &b) { return a.size() > b.size(); });
         const auto look = [&](const QStringList &families) -> const Installed * {
             for (const auto &f : families) for (const auto &x : load(f)) if (matches(x, name)) return &x;
             for (const auto &f : families) for (const auto &x : load(f)) if (key(x.full) == k || key(x.family + x.style) == k) return &x;
             return nullptr;
         };
-        if (const auto *x = look(near)) return *x;
+        if (const auto *x = look(close)) return *x;
         if (const auto i = keys.constFind(k); i != keys.constEnd()) {
             const Installed *usual = nullptr;
             for (const auto &x : load(*i)) if (!usual || std::abs(x.weight - 400) + (x.isItalic ? 500 : 0) + (x.isNarrow ? 500 : 0) < std::abs(usual->weight - 400) + (usual->isItalic ? 500 : 0) + (usual->isNarrow ? 500 : 0)) usual = &x;
             if (usual) return *usual;
         }
         for (const auto &f : facts) if (name == QLatin1String(f.name)) return std::nullopt;
+        // To open them all takes seconds on some computers. Where the system keeps a list, that is asked.
+        if (!isListed) { isListed = true; places = systemPlaces(); }
+        if (!places.isEmpty()) {
+            QStringList there;
+            for (const auto &f : places.value(name.toLower())) if (const auto i = keys.constFind(key(f)); i != keys.constEnd() && !there.contains(*i)) there.append(*i);
+            const auto *x = look(there);
+            return x ? std::optional(*x) : std::nullopt;
+        }
         if (const auto *x = look(keys.values())) return *x;
         return std::nullopt;
     }
@@ -238,11 +260,11 @@ void measure(Drawn &d, const QRawFont &r)
     d.strikeHeight = d.underlineHeight;
     if (u16(os2, 0) >= 2 && os2.size() >= 88 && s16(os2, 86) > 0) d.strike = s16(os2, 86) / em / 2; else if (const auto x = r.glyphIndexesForString(QStringLiteral("x")); !x.isEmpty()) d.strike = -r.pathForGlyph(x.first()).boundingRect().top() / designSize / 2;
 }
-Drawn from(const Installed &f) { Drawn d; d.family = f.family; d.style = f.style; d.name = f.name; d.weight = f.weight; d.isItalic = f.isItalic; d.coordinates = f.coordinates; return d; }
+Drawn from(const Installed &f) { Drawn d; d.family = f.family; d.style = f.style; d.name = f.name; d.weight = f.weight; d.isItalic = f.isItalic; d.coordinates = f.coordinates; d.axes = f.axes; return d; }
 
 Drawn Book::work(const QString &name)
 {
-    if (const auto f = find(name)) { Drawn d = from(*f); d.isExact = true; measure(d, QRawFont::fromFont(named(d.family, d.style, d.weight, d.isItalic))); return d; }
+    if (const auto f = find(name)) { Drawn d = from(*f); d.isExact = true; measure(d, QRawFont::fromFont(named(d.family, d.style, d.weight, d.isItalic, d.axes, d.coordinates))); return d; }
     const Wish w = read(name);
     QStringList families{w.family};
     const QString k = key(w.family);
@@ -260,7 +282,7 @@ Drawn Book::work(const QString &name)
     if (!found) { for (const auto &f : this->families()) if (const auto b = best(f, w.weight, w.isItalic); b) { found = b; break; } }
     if (!found) return {};
     Drawn d = from(*found);
-    const auto r = QRawFont::fromFont(named(d.family, d.style, d.weight, d.isItalic));
+    const auto r = QRawFont::fromFont(named(d.family, d.style, d.weight, d.isItalic, d.axes, d.coordinates));
     measure(d, r);
     if (w.isItalic && !d.isItalic) d.slant = 0.2;
     if (w.fact) {
@@ -273,7 +295,7 @@ Drawn Book::work(const QString &name)
 
 // MARK: For the layout
 Drawn drawn(const QString &name) { return Book::shared().drawn(name); }
-QFont design(const QString &name) { const auto d = drawn(name); return named(d.family, d.style, d.weight, d.isItalic); }
+QFont design(const QString &name) { const auto d = drawn(name); return named(d.family, d.style, d.weight, d.isItalic, d.axes, d.coordinates); }
 QRawFont raw(const QString &name)
 {
     const int now = generation();

@@ -1,6 +1,8 @@
 #pragma once
 #include "RichText.h"
+#include <QHash>
 #include <QRawFont>
+#include <QStringList>
 #include <memory>
 
 // What `fontbook` knows beyond the names: the letters a font is really drawn with here, and its measures. For the text layout.
@@ -21,6 +23,7 @@ struct Drawn {
     double ascent = 0.9, descent = 0.2, leading = 0;
     /// Where a font with all weights in one file is set: a number for each of its axes. Empty for others.
     QList<double> coordinates;
+    QList<quint32> axes;
     double underline = -0.1, underlineHeight = 0.05, strike = 0.25, strikeHeight = 0.05;
 };
 /// Safe on every thread, like everything here.
@@ -44,6 +47,9 @@ private:
     struct Tables;
     std::shared_ptr<const Tables> tables;
 };
+
+/// The families of all installed fonts by their PostScript and full names, in small letters. Empty where the system has no such list at hand; then the files are opened.
+QHash<QString, QStringList> systemPlaces();
 
 /// Rises when fonts were installed or removed, for those who keep what they measured.
 int generation();
