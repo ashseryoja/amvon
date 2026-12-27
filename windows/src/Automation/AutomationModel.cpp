@@ -186,6 +186,7 @@ void AutomationModel::finish()
 
 QString AutomationModel::title(const QVariant &v) const { const auto c = commandOf(v); return c ? text.title(*c) : QString(); }
 QString AutomationModel::symbol(const QVariant &v) { const auto c = commandOf(v); return c ? CommandText::symbol(*c) : QStringLiteral("plus"); }
-void AutomationModel::copy(const QString &s) { QGuiApplication::clipboard()->setText(s); }
+std::function<void(const QString &)> AutomationModel::toClipboard = [](const QString &s) { QGuiApplication::clipboard()->setText(s); };
+void AutomationModel::copy(const QString &s) { toClipboard(s); }
 
 } // namespace amvon

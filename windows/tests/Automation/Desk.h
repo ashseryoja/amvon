@@ -17,6 +17,7 @@ struct Desk : Stage {
     QQmlEngine engine;
     QQuickWindow window;
     QStringList warnings;
+    QString copied; ///< what would be in the clipboard, which belongs to the user
     std::unique_ptr<QObject> view;
     QQuickItem *page = nullptr;
 
@@ -30,6 +31,7 @@ struct Desk : Stage {
         engine.addImageProvider(QStringLiteral("ground"), new GroundProvider);
         QObject::connect(&engine, &QQmlEngine::warnings, &window, [this](const QList<QQmlError> &l) { for (const auto &e : l) warnings.append(e.toString()); });
         WindowKeys::front = [this] { return &window; };
+        AutomationModel::toClipboard = [this](const QString &s) { copied = s; };
     }
     ~Desk() { view.reset(); model->finish(); }
     void open(const char *file, const QSize &size = {900, 640})

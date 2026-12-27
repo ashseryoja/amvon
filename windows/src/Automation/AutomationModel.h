@@ -65,6 +65,8 @@ public:
     // Replaced in tests.
     std::function<QList<NetworkPlace>()> findPlaces = &NetworkPlace::all;
     std::function<FirewallState()> askFirewall = &firewall::state;
+    /// The clipboard belongs to the user: tests keep away from it.
+    static std::function<void(const QString &)> toClipboard;
 
     const AutomationSettings &settings() const { return now; }
     void change(const std::function<void(AutomationSettings &)> &f);

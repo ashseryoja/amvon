@@ -1,7 +1,5 @@
 #include "Automation/Interface/DateWords.h"
 #include "Desk.h"
-#include <QClipboard>
-#include <QGuiApplication>
 #include <cmath>
 
 using namespace amvon;
@@ -36,7 +34,7 @@ private slots:
         QVERIFY(until([&] { return d.model->serverState().kind == Kind::Running && !d.model->isMaking(Role::Control); })); d.settle();
         const auto code = d.model->code(Role::Control); QVERIFY(!code.isEmpty()); QVERIFY(d.says(code)); QVERIFY(d.says(QStringLiteral("On, nobody is connected"))); QVERIFY(d.says(QStringLiteral("Stage view: http://127.0.0.1:")));
         QVERIFY(d.says(QStringLiteral("The picture includes the code")));
-        QVERIFY(d.click(QStringLiteral("Copy code"))); QCOMPARE(QGuiApplication::clipboard()->text(), code);
+        QVERIFY(d.click(QStringLiteral("Copy code"))); QCOMPARE(d.copied, code);
         QVERIFY(d.click(QStringLiteral("Make a code"))); QVERIFY(until([&] { return !d.model->code(Role::View).isEmpty(); })); d.settle(); QVERIFY(d.has(QStringLiteral("View only")));
         // A password instead, eight characters at least.
         QVERIFY(d.click(QStringLiteral("More for view only"))); d.fade(); QVERIFY(d.click(QStringLiteral("Use a password…"))); d.fade();
