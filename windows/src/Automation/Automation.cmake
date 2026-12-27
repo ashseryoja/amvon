@@ -1,0 +1,10 @@
+target_link_libraries(AmvonAutomation PUBLIC Qt6::Network Qt6::Multimedia)
+if(WIN32)
+  target_link_libraries(AmvonAutomation PRIVATE winmm ws2_32 iphlpapi ole32 oleaut32 shell32)
+elseif(APPLE)
+  target_link_libraries(AmvonAutomation PRIVATE "-framework CoreMIDI" "-framework CoreFoundation")
+endif()
+if(AMVON_TESTS)
+  # A WebSocket client that is not ours, to check our server with.
+  cmake_language(DEFER CALL target_link_libraries AutomationTests PRIVATE Qt6::WebSockets)
+endif()
