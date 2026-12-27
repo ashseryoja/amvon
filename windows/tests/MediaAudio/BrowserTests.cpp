@@ -179,6 +179,32 @@ private slots:
         web->show();
         QVERIFY(web->air() == Air::Off && b().engine->notice());
     }
+    /// While the page has the keys, the engine asks about each before the page gets it.
+    void keysWhileThePageHasThem()
+    {
+        put(b().file("a.html"), "<title>A</title><body style='background:#0000ff'><input></body>");
+        web->open(QUrl::fromLocalFile(b().file("a.html")));
+        QVERIFY(wait([&] { return web->title() == "A" && !web->isLoading(); }, 30));
+        int menu = 0;
+        b().context->ui()->addMenu("View", "Something", KeyShortcut("Ctrl+Shift+W"), [&] { ++menu; });
+        b().context->ui()->addMenu("Edit", "Everything", KeyShortcut("Ctrl+A"), [&] { menu += 100; });
+        const auto track = b().item(b().tone("pad.wav", 3), Kind::Audio);
+        const auto pad = b().library.addPlaylist("Pad", true);
+        b().library.changePlaylist(pad, [&](MediaPlaylist &l) { l.items = {track}; DJRules r; r.shortcut = KeyShortcut("F7"); l.dj = r; });
+        const auto press = [&](Qt::Key k, Qt::KeyboardModifiers m = {}, bool repeats = false) { QKeyEvent e(QEvent::KeyPress, k, m, QString(), repeats); return web->page()->onKey(e); };
+        web->enter();
+        p->settle(20);
+        QVERIFY(press(Qt::Key_W, Qt::ControlModifier | Qt::ShiftModifier) && menu == 1);
+        QVERIFY2(!press(Qt::Key_W, Qt::ControlModifier | Qt::ShiftModifier, true) && menu == 1, "held down it counts once");
+        QVERIFY2(!press(Qt::Key_A, Qt::ControlModifier) && menu == 1, "choosing everything is meant for the page");
+        QVERIFY(!press(Qt::Key_Left) && !press(Qt::Key_Escape));
+        QVERIFY(press(Qt::Key_F7));
+        QVERIFY2(wait([&] { return b().track() == std::optional(QString("pad")); }), "a pad of the DJ panel");
+        QVERIFY(press(Qt::Key_L, Qt::ControlModifier));
+        p->settle(20);
+        auto *i = p->window.activeFocusItem();
+        QVERIFY2(i && i->property("text").isValid(), "the address waits for words");
+    }
     void workingWithThePage()
     {
         put(b().file("form.html"), "<title>Form</title><body style='margin:0;background:#0000ff'><button style='position:absolute;left:0;top:0;width:200px;height:100px' onclick=\"document.body.style.background='#ff0000';document.title='Pressed'\">Press</button><a href='two.html' style='position:absolute;left:0;top:150px;width:200px;height:60px;display:block'>Two</a></body>");
