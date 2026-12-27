@@ -28,10 +28,11 @@ static bool isVideo(const QString &path)
     static const QSet<QString> all{QStringLiteral("mp4"), QStringLiteral("mov"), QStringLiteral("m4v"), QStringLiteral("avi"), QStringLiteral("mkv"), QStringLiteral("webm"), QStringLiteral("wmv"), QStringLiteral("mpg"), QStringLiteral("mpeg"), QStringLiteral("mts"), QStringLiteral("m2ts"), QStringLiteral("ts"), QStringLiteral("mxf"), QStringLiteral("flv"), QStringLiteral("3gp"), QStringLiteral("ogv"), QStringLiteral("asf"), QStringLiteral("vob")};
     return all.contains(QFileInfo(path).suffix().toLower());
 }
-static QImage read(const QString &path, const std::function<QImage(const QString &)> &videoFrame)
+static QImage read(const QString &path, const std::function<QImage(const QString &)> &videoFrame, const std::function<QImage(const QString &)> &documentPage)
 {
     constexpr int most = 3840;
     if (isVideo(path)) return videoFrame ? videoFrame(path) : QImage();
+    if (documentPage && !QFileInfo(path).suffix().compare(QStringLiteral("pdf"), Qt::CaseInsensitive)) return documentPage(path).convertToFormat(QImage::Format_ARGB32_Premultiplied);
     QImageReader r(path);
     r.setAutoTransform(true);
     if (const auto s = r.size(); s.width() > most || s.height() > most) r.setScaledSize(s.scaled(most, most, Qt::KeepAspectRatio));
@@ -55,7 +56,7 @@ QImage ImageCache::image(const QString &path)
         }
         d->busy.insert(path);
     }
-    const QImage i = QFileInfo::exists(path) ? read(path, videoFrame) : QImage();
+    const QImage i = QFileInfo::exists(path) ? read(path, videoFrame, documentPage) : QImage();
     QMutexLocker l(&d->lock);
     d->busy.remove(path);
     // What cannot be read is asked for again: the file may arrive later.

@@ -2,6 +2,9 @@
 #include "Room.h"
 #include "Interchange/Files/Bundles.h"
 #include "Interchange/Module.h"
+#include "Render/SlideRenderer.h"
+#include <QPainter>
+#include <QPdfWriter>
 #include <QSignalSpy>
 
 using namespace amvon;
@@ -34,6 +37,12 @@ private slots:
         QCOMPARE(files, 8);
         QCOMPARE(opened.size(), 1);
         QCOMPARE(opened[0][0].toString(), u"interchange"_s);
+        // A chord chart as PDF for a stage screen: the first page as a picture.
+        { QPdfWriter w(s(u"chart.pdf"_s)); w.setPageSize(QPageSize(QPageSize::A4)); w.setPageMargins({}); QPainter q(&w); q.fillRect(QRect(0, 0, w.width(), w.height() / 2), Qt::red); }
+        const QImage chart = ImageCache::shared().image(s(u"chart.pdf"_s));
+        QVERIFY(chart.height() > 1500 && chart.height() > chart.width());
+        QVERIFY(chart.pixelColor(chart.width() / 2, chart.height() / 4).red() > 200 && chart.pixelColor(chart.width() / 2, chart.height() / 4).blue() < 60);
+        QVERIFY(chart.pixelColor(chart.width() / 2, chart.height() * 3 / 4).blue() > 240);
         module->finish();
     }
     void everyPageOpensAndSaysWhatItIsFor()

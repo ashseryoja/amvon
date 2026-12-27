@@ -4,6 +4,8 @@
 #include "Interface/Pages.h"
 #include "Shell.h"
 #include "Core/Documents.h"
+#include "Files/Documents.h"
+#include "Render/SlideRenderer.h"
 #include <QQmlEngine>
 #include <QQuickAsyncImageProvider>
 #include <QTimer>
@@ -37,6 +39,7 @@ public:
         model = std::make_unique<InterchangeModel>(context);
         auto *m = model.get();
         auto *ui = context->ui();
+        ImageCache::shared().documentPage = [](const QString &path) { try { return PdfPages::open(path)->page(0, 2160); } catch (const std::exception &) { return QImage(); } };
         auto page = [](const char *file) { return QUrl(QStringLiteral("qrc:/qt/qml/Amvon/Interchange/") + QString::fromLatin1(file) + QStringLiteral(".qml")); };
         ui->add("mode", BibleModel::mode, QStringLiteral("Bible"), QStringLiteral("book.closed"), page("BiblePage"), 3);
         ui->add("window", PagesModel::window, QStringLiteral("Import and export"), QStringLiteral("arrow.left.arrow.right"), page("InterchangeWindow"), 90);

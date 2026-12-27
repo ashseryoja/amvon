@@ -250,7 +250,6 @@ Picture BoxJob::draw() const
         QImage i = sheet();
         QPainter p(&i);
         p.setRenderHint(QPainter::SmoothPixmapTransform);
-        if (value.text.endsWith(QStringLiteral(".pdf"), Qt::CaseInsensitive)) return {};
         const auto image = ImageCache::shared().image(value.text);
         if (image.isNull()) return {};
         p.drawImage(fitted(image.size()), image);

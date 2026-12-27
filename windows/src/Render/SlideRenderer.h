@@ -46,6 +46,8 @@ public:
     QImage reduced(const QImage &image, double scale);
     /// A picture from a video, a moment after its start because many begin black. MediaAudio sets how.
     std::function<QImage(const QString &path)> videoFrame;
+    /// The first page of a PDF, on white: chord charts on stage screens. Interchange sets how.
+    std::function<QImage(const QString &path)> documentPage;
 private:
     struct Private;
     ImageCache();
