@@ -56,6 +56,6 @@ enum MacroLookup {
         return true
     }
     private func report(_ m: MacroSpec, _ i: Int, _ why: String) {
-        problems.report(.init(id: "command/\(m.id)/\(i)/\(why)", title: "Macro “\(m.name)” could not do everything", detail: "Step \(i + 1), \(m.commands[i].summary(context)): \(why)"))
+        problems.report(.init(id: "command/\(m.id)/\(i)/\(why)", title: "Macro “\(m.name)” could not do everything", detail: "Step \(i + 1) (\(m.commands[i].kind.title.lowercased())): \(why)"))
     }
 }

@@ -14,14 +14,14 @@ import ProFormat
 
     static func text(_ s: String, on size: ProSize) -> ProSlide {
         let k = size.height / 1080
-        var e = ProElement(name: "Text", frame: ProRect(size.width * 0.05, size.height * 0.8, size.width * 0.9, size.height * 0.12), rtf: NSAttributedString(string: s, attributes: RichText.attributes(font: "Helvetica Neue", size: (64 * k).rounded(), color: .white)).rtfData)
+        var e = ProElement(name: "Text", frame: ProRect((size.width * 0.05).rounded(), (size.height * 0.8).rounded(), (size.width * 0.9).rounded(), (size.height * 0.12).rounded()), rtf: NSAttributedString(string: s, attributes: RichText.attributes(font: "Helvetica Neue", size: (64 * k).rounded(), color: .white)).rtfData)
         e.textScaling = .fontDown; e.textShadowEnabled = true
         sync(&e)
         return holding([e], size)
     }
     static func shape(_ kind: Shape, on size: ProSize) -> ProSlide {
-        let side = size.height * 0.3
-        var e = ProElement(name: kind.title, frame: ProRect((size.width - side * 1.6) / 2, (size.height - side) / 2, side * 1.6, side))
+        let side = (size.height * 0.3).rounded(), wide = (side * 1.6).rounded()
+        var e = ProElement(name: kind.title, frame: ProRect(((size.width - wide) / 2).rounded(), ((size.height - side) / 2).rounded(), wide, side))
         setShape(&e, kind); e.fillEnabled = true; e.fillColor = ProColor(1, 1, 1, 0.9)
         return holding([e], size)
     }

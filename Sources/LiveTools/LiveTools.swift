@@ -6,7 +6,7 @@ import ProFormat
 
 /// Everything the views of this module share.
 @MainActor final class LiveTools: ObservableObject {
-    let context: AppContext, settings: LiveToolsSettings, problems: Problems, engine: LiveEngine, macros: MacroRunner, shortcuts: ShortcutCenter
+    let context: AppContext, settings: LiveToolsSettings, problems: Problems, engine: LiveEngine, macros: MacroRunner, shortcuts: ShortcutCenter, router = Router()
     private var bag: Set<AnyCancellable> = []
     init(_ context: AppContext, clock: LiveClock = SystemClock(), runsByItself: Bool = true) {
         self.context = context
@@ -53,5 +53,24 @@ import ProFormat
         let t = LiveTools(context)
         tools = t
         t.shortcuts.start()
+        let ui = context.ui
+        t.router.open = { [weak ui] in ui?.openWindow(Router.windowID) }
+        ui.add(.tool, id: "timers", title: "Timers", symbol: "timer", order: 30) { TimersPanel(t).modifier(Questions(tools: t, router: t.router)) }
+        ui.add(.tool, id: "messages", title: "Messages", symbol: "text.bubble", order: 31) { MessagesPanel(t).modifier(Questions(tools: t, router: t.router)) }
+        ui.add(.tool, id: "props", title: "Props", symbol: "seal", order: 32) { PropsPanel(t).modifier(Questions(tools: t, router: t.router)) }
+        ui.add(.tool, id: "macros", title: "Macros", symbol: "bolt", order: 33) { MacrosPanel(t).modifier(Questions(tools: t, router: t.router)) }
+        ui.add(.tool, id: "clear-groups", title: "Clear groups", symbol: "xmark.circle", order: 34) { ClearPanel(t).modifier(Questions(tools: t, router: t.router)) }
+        ui.add(.tool, id: "stage-message", title: "Stage message", symbol: "person.wave.2", order: 35) { StageMessagePanel(t) }
+        ui.add(.toolbar, id: "live-problems", title: "Problems", symbol: "exclamationmark.triangle", order: 900) { ProblemBadge(tools: t, problems: t.problems) }
+        ui.add(.window, id: Router.windowID, title: "Live tools", symbol: "wand.and.rays", order: 40) { LiveToolsWindow(t) }
+        ui.add(.settings, id: "live-tools", title: "Live tools", symbol: "wand.and.rays", order: 50) { LiveToolsSettingsPage(tools: t, settings: t.settings) }
+        ui.addMenu("Actions", "Start all timers", key: "t", modifiers: [.command, .control]) { t.engine.allTimers(.start) }
+        ui.addMenu("Actions", "Stop all timers", key: "t", modifiers: [.command, .control, .shift]) { t.engine.allTimers(.stop) }
+        ui.addMenu("Actions", "Reset all timers") { t.engine.allTimers(.reset) }
+        ui.addMenu("Actions", "Clear stage message") { context.commands.run(.stageMessage("")) }
+        for (i, e) in [("Timers", "timers"), ("Messages", "messages"), ("Props", "props"), ("Macros", "macros"), ("Clear groups", "clear-groups"), ("Stage message", "stage-message")].enumerated() {
+            ui.addMenu("View", e.0, key: "\(i + 4)", modifiers: [.command, .control]) { [weak ui] in ui?.mode = "show"; ui?.tool = e.1 }
+        }
+        ui.addMenu("Actions", "Edit live tools…", key: "l", modifiers: [.command, .control]) { t.router.open() }
     }
 }
