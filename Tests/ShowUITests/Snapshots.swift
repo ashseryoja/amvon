@@ -50,6 +50,8 @@ import Testing
     @Test func sides() async throws {
         let lib = model.library; lib.source = .library(c.workspace.libraries.first { $0.name != "Evening" }!.url)
         await settle(); await shot("side-library", CGSize(width: 300, height: 860), panel(Sidebar(library: lib, show: model)))
+        lib.filter = "ri"; await settle(); await shot("side-filter", CGSize(width: 300, height: 860), panel(Sidebar(library: lib, show: model)))
+        lib.filter = "zzz"; await settle(); await shot("side-filter-none", CGSize(width: 300, height: 860), panel(Sidebar(library: lib, show: model))); lib.filter = ""
         lib.query = "the"; _ = await wait { !lib.hits.isEmpty }; await shot("side-search", CGSize(width: 300, height: 860), panel(Sidebar(library: lib, show: model)))
         lib.query = "zzz"; await settle(0.3); await shot("side-search-none", CGSize(width: 300, height: 500), panel(Sidebar(library: lib, show: model)))
         lib.query = ""; let e = lib.addPlaylist("Empty plan"); lib.source = .playlist(e.id); await settle(); await shot("side-empty", CGSize(width: 300, height: 860), panel(Sidebar(library: lib, show: model)))

@@ -13,9 +13,13 @@ import SwiftUI
     var context: AppContext { show.context }
     let files: LibraryFiles
     let index = SearchIndex()
-    @Published var source: Source? { didSet { if source != oldValue { picked = []; refreshFiles() } } }
+    @Published var source: Source? { didSet { if source != oldValue { picked = []; filter = ""; refreshFiles() } } }
     @Published private(set) var libraries: [Library] = []
     @Published private(set) var presentations: [URL] = []
+    /// Part of a name: narrows the list of the library being looked at. The search on top is another thing, it reads the words of every library.
+    @Published var filter = "" { didSet { if filter != oldValue { narrow() } } }
+    /// The presentations the filter lets through, in the order of the library.
+    @Published private(set) var visible: [URL] = []
     /// Rows selected in the list: file paths in a library, item identifiers in a playlist.
     @Published var picked: Set<String> = []
     @Published var query = "" { didSet { if query != oldValue { runSearch() } } }
@@ -27,7 +31,7 @@ import SwiftUI
     /// The playlist entry that was shown last; the playlist goes on from here.
     @Published private(set) var shownPlace: Place?
     @Published private(set) var isBetweenPresentations = false
-    let focusSearch = PassthroughSubject<Void, Never>()
+    let focusSearch = PassthroughSubject<Void, Never>(), focusFilter = PassthroughSubject<Void, Never>()
     private var watcher: FolderWatcher?
     private var bag: Set<AnyCancellable> = []
     private var indexing: Task<Void, Never>?, searching: Task<Void, Never>?
@@ -68,7 +72,24 @@ import SwiftUI
     var targetLibrary: Library? { library ?? libraries.first { !$0.isExternal } ?? libraries.first }
     private func refreshFiles() {
         let new = library.map(context.workspace.presentations) ?? []
-        if new != presentations { presentations = new; if library != nil { picked.formIntersection(new.map(\.path)) } }
+        if new != presentations { presentations = new; narrow() }
+    }
+    private var foldedNames: [String: String] = [:]
+    private func matches(_ u: URL, _ words: [Substring]) -> Bool {
+        let name = u.deletingPathExtension().lastPathComponent, folded = foldedNames[name] ?? SearchIndex.fold(name)
+        foldedNames[name] = folded
+        return words.allSatisfy { folded.contains($0) }
+    }
+    private func narrow() {
+        let words = SearchIndex.fold(filter).split(separator: " "), new = words.isEmpty ? presentations : presentations.filter { matches($0, words) }
+        if new != visible { visible = new }
+        // What is out of sight must not be moved or deleted together with what is seen.
+        if library != nil, !picked.isEmpty { let left = picked.intersection(new.map(\.path)); if left != picked { picked = left } }
+    }
+    /// New files show up even when their names do not fit the filter.
+    private func makeRoom(for urls: [URL]) {
+        let words = SearchIndex.fold(filter).split(separator: " ")
+        if !words.isEmpty, !urls.allSatisfy({ matches($0, words) }) { filter = "" }
     }
     var allPresentations: [URL] { libraries.flatMap(context.workspace.presentations) }
 
@@ -155,7 +176,7 @@ import SwiftUI
     }
 
     // MARK: Files
-    private func attempt(_ f: () throws -> Void) { do { try f() } catch { show.report(error) }; refresh() }
+    private func attempt(_ f: () throws -> Void) { do { try f() } catch { show.report(error) }; if library != nil { let new = picked; makeRoom(for: new.map { URL(fileURLWithPath: $0) }); picked = new }; refresh() }
     func newPresentation() { guard targetLibrary != nil else { return }; show.present(.newPresentation) }
     func create(_ name: String, in l: Library, size: ProSize) {
         attempt { let d = try files.create(name, in: l, size: size); source = .library(l.url); openPlace = nil; context.documents.current = d; picked = [d.url.path] }
@@ -169,13 +190,14 @@ import SwiftUI
     /// What a drop brings: dragging one of several selected presentations takes all of them.
     func dropped(_ urls: [URL]) -> [URL] {
         guard library != nil, picked.count > 1, urls.count == 1, let one = presentations.first(where: { $0.standardizedFileURL == urls[0].standardizedFileURL }), picked.contains(one.path) else { return urls }
-        return presentations.filter { picked.contains($0.path) }
+        return visible.filter { picked.contains($0.path) }
     }
     /// Presentations dropped on a library. Those of another library move; files from elsewhere are copied, so the originals stay where they are.
     func bring(_ urls: [URL], to l: Library) {
         let homes = Set(libraries.map { $0.url.standardizedFileURL.path }), list = urls.filter { $0.pathExtension.lowercased() == "pro" }
         guard !list.isEmpty else { return }
         attempt { for u in list { _ = try homes.contains(u.standardizedFileURL.deletingLastPathComponent().path) ? files.move(u, to: l) : files.duplicate(u, to: l) } }
+        if l == library { makeRoom(for: list) }
     }
     func trash(_ urls: [URL]) {
         guard let first = urls.first else { return }

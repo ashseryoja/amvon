@@ -119,11 +119,37 @@ private struct ContentList: View {
                         .contentShape(.rect).onDrop(of: [.fileURL, DropTypes.media], isTargeted: nil) { pr in DropTypes.load(pr) { u, m, _ in library.insert(library.dropped(u) + m.map { URL(fileURLWithPath: $0.path) }, in: p.id) }; return true }
                 } else { PlaylistRows(library: library, show: show, list: p) }
             } else if let l = library.library {
-                HStack(spacing: 0) { SectionLabel("\(l.name) · \(library.presentations.count)").lineLimit(1); IconButton("plus", "New presentation", size: 28) { library.newPresentation() } }.padding(.leading, DS.Space.l).padding(.trailing, DS.Space.s).padding(.top, DS.Space.xs)
+                HStack(spacing: 0) { SectionLabel("\(l.name) · " + (library.filter.isEmpty ? "" : "\(library.visible.count) of ") + "\(library.presentations.count)").lineLimit(1); IconButton("plus", "New presentation", size: 28) { library.newPresentation() } }.padding(.leading, DS.Space.l).padding(.trailing, DS.Space.s).padding(.top, DS.Space.xs)
                 if library.presentations.isEmpty { EmptyState("music.note.list", "Empty library", hint: "Create a presentation, or put .pro files into this folder.") { Button("New presentation") { library.newPresentation() }.buttonStyle(.ds(.outline)) } }
-                else { PresentationRows(library: library, show: show).onDrop(of: [.fileURL], isTargeted: nil) { p in DropTypes.load(p) { u, _, _ in if let l = library.library { library.bring(u, to: l) } }; return true } }
+                else {
+                    Group {
+                        if library.visible.isEmpty {
+                            EmptyState("magnifyingglass", "Nothing found", hint: "No name in “\(l.name)” contains “\(library.filter)”.") {
+                                Button("Search words everywhere") { let words = library.filter; library.filter = ""; library.query = words; library.focusSearch.send() }.buttonStyle(.ds(.outline))
+                            }
+                        } else { PresentationRows(library: library, show: show) }
+                    }.onDrop(of: [.fileURL], isTargeted: nil) { p in DropTypes.load(p) { u, _, _ in if let l = library.library { library.bring(u, to: l) } }; return true }
+                    Hairline()
+                    NameFilter(library: library)
+                }
             } else { EmptyState("folder", "No library", hint: "Create a library first.") { Button("New library") { library.newLibrary() }.buttonStyle(.ds(.outline)) } }
         }
+    }
+}
+/// At the foot of a library: narrows its list by name.
+private struct NameFilter: View {
+    @ObservedObject var library: LibraryModel
+    @FocusState private var focused: Bool
+    var body: some View {
+        HStack(spacing: DS.Space.s) {
+            Image(systemName: "line.3.horizontal.decrease").font(DS.small).foregroundStyle(library.filter.isEmpty ? DS.ink3 : DS.ink)
+            TextField("Filter by name", text: $library.filter).textFieldStyle(.plain).font(DS.body).focused($focused)
+                .onSubmit { if let u = library.visible.first { library.picked = [u.path]; library.open(u); focused = false } }
+                .onExitCommand { library.filter = ""; focused = false }
+                .help("Shows only the presentations of this library with these words in their name. Return opens the first one.")
+            if !library.filter.isEmpty { IconButton("xmark", "Clear filter", size: 28) { library.filter = "" } }
+        }.padding(.horizontal, DS.Space.l).frame(height: 40).contentShape(.rect).onTapGesture { focused = true }
+            .onReceive(library.focusFilter) { focused = true }
     }
 }
 private struct PresentationRows: View {
@@ -136,14 +162,16 @@ private struct PresentationRows: View {
         _marks = StateObject(wrappedValue: Part(show) { s in Marks(open: s.document?.url.standardizedFileURL, live: (s.liveElsewhere ?? (s.liveID == nil ? nil : s.document?.url))?.standardizedFileURL) })
     }
     var body: some View {
-        let order = library.presentations.map(\.path)
+        let order = library.visible.map(\.path)
         ScrollViewReader { proxy in
-            ScrollView { LazyVStack(spacing: 2) { ForEach(library.presentations, id: \.path) { u in
+            ScrollView { LazyVStack(spacing: 2) { ForEach(library.visible, id: \.path) { u in
                 Button { if library.pick(u.path, in: order, NSEvent.modifierFlags) { library.open(u) } } label: { row(u) }.buttonStyle(.plain)
                     .onDrag { NSItemProvider(object: u as NSURL) }
-                    .contextMenu { PresentationMenu(library: library, urls: library.picked.contains(u.path) ? library.presentations.filter { library.picked.contains($0.path) } : [u]) }.id(u.path)
+                    .contextMenu { PresentationMenu(library: library, urls: library.picked.contains(u.path) ? library.visible.filter { library.picked.contains($0.path) } : [u]) }.id(u.path)
             } }.padding(DS.Space.s) }
                 .onChange(of: library.picked) { if $1.count == 1, let p = $1.first { proxy.scrollTo(p) } }
+                // The song found with the filter stays in sight when the whole list comes back.
+                .onChange(of: library.filter) { if $1.isEmpty, library.picked.count == 1, let p = library.picked.first { DispatchQueue.main.async { proxy.scrollTo(p, anchor: .center) } } }
         }
     }
     private func row(_ u: URL) -> some View {

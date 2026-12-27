@@ -64,6 +64,21 @@ import Testing
         try song("Arrived", [("V", ["fresh words"])]).encoded().write(to: main.url.appendingPathComponent("Arrived.pro"))
         #expect(await wait { lib.presentations.count == 1 }); lib.query = "fresh"; #expect(await wait { lib.hits.count == 1 })
     }
+    /// The filter at the foot of the list looks at names in one library only.
+    @Test func filterNarrowsOneLibraryByName() async throws {
+        _ = try files.createLibrary("Second"); await settle(); let other = try #require(lib.libraries.last), main = lib.libraries[0]
+        for n in ["Morning river", "River of light", "Ночь", "Лёгкий шаг"] { _ = try files.create(n, in: main, size: ProSize(1920, 1080)) }
+        _ = try files.create("River elsewhere", in: other, size: ProSize(1920, 1080)); lib.refresh(); lib.source = .library(main.url)
+        func names() -> [String] { lib.visible.map { $0.deletingPathExtension().lastPathComponent } }
+        #expect(names().count == 4); lib.filter = "RIVER"; #expect(names() == ["Morning river", "River of light"])
+        lib.filter = "light riv"; #expect(names() == ["River of light"]); lib.filter = "легк"; #expect(names() == ["Лёгкий шаг"]); lib.filter = " ."; #expect(names().count == 4)
+        // A row that goes out of sight is no longer selected, so nothing unseen is deleted with the rest.
+        lib.filter = ""; lib.picked = Set(lib.presentations.map(\.path)); lib.filter = "river"; #expect(lib.picked == Set(lib.visible.map(\.path))); #expect(lib.dropped([lib.visible[0]]).count == 2)
+        // New presentations are always seen, and another library starts without a filter.
+        lib.create("Fresh", in: main, size: ProSize(1920, 1080)); #expect(lib.filter.isEmpty); #expect(names().contains("Fresh"))
+        lib.filter = "river"; lib.create("New river", in: main, size: ProSize(1920, 1080)); #expect(lib.filter == "river"); #expect(names().count == 3)
+        lib.source = .library(other.url); #expect(lib.filter.isEmpty); #expect(names() == ["River elsewhere"])
+    }
     @Test func openPresentationTakesOutsideChanges() async throws {
         let d = try open(song("S", [("V", ["a"])]), in: c); var other = d.content; other.cues[0].isEnabled = false; await settle(1.1); try other.encoded().write(to: d.url)
         #expect(await wait { d.content.cues[0].isEnabled == false }); #expect(d.lastError == nil)

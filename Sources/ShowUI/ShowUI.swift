@@ -36,6 +36,10 @@ import SwiftUI
         ui.addMenu("File", "Show in Finder", action: open { library.reveal([$0]) })
         ui.addMenu("File", "Move Presentation to Trash…", action: open { library.trash([$0]) })
         ui.addMenu("Edit", "Find Songs and Words", key: "f") { ui.mode = "show"; DispatchQueue.main.async { library.focusSearch.send() } }
+        ui.addMenu("Edit", "Filter Library by Name", key: "f", modifiers: [.command, .option]) {
+            guard library.library != nil else { NSSound.beep(); return }
+            ui.mode = "show"; library.query = ""; DispatchQueue.main.async { library.focusFilter.send() }
+        }
         ui.addMenu("Presentation", "Next Slide", key: "\u{F703}", modifiers: [.command, .control]) { model.step(1) }
         ui.addMenu("Presentation", "Previous Slide", key: "\u{F702}", modifiers: [.command, .control]) { model.step(-1) }
         ui.addMenu("Presentation", "Show Selected Slide", key: "\r") { if model.hasFocus { model.showSelected() } else { NSSound.beep() } }
