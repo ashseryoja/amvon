@@ -22,7 +22,11 @@ import Render
     @Published private(set) var problem: String?
     @Published private(set) var isAdding = false
     /// What is chosen. The arrows and Return work with this.
-    @Published private(set) var spot = Spot()
+    @Published private(set) var spot = Spot() { didSet { if copied != nil { copied = nil } } }
+    /// Places gathered to be copied together, in the order they were chosen. Nil: one place at a time, as usual.
+    @Published private(set) var picks: [Spot]?
+    /// How many slides were just put on the pasteboard.
+    @Published private(set) var copied: Int?
     @Published private(set) var air: Air?
     /// What stands in the fields, and which of them has the keys.
     @Published private(set) var texts: [Entry: String] = [:]
@@ -44,6 +48,7 @@ import Render
     let model: InterchangeModel // both live as long as the app
     private(set) lazy var site = SiteModel(self)
     private(set) lazy var look = BibleLook(self)
+    private lazy var keys = BibleKeys(self)
     private var decks: [Deck] = [], onAir: Deck?, watch: AnyCancellable?, searching: Task<Void, Never>?
     private let live: Part<[String?]>
     /// The name of the book as it was typed, and whether a chapter was typed after it.
@@ -54,6 +59,7 @@ import Render
     init(_ m: InterchangeModel) {
         model = m
         live = Part(m.context.live) { l in [l.slide?.document?.standardizedFileURL.path, l.slide?.cueID] }
+        _ = keys
         watch = live.$value.dropFirst().sink { [weak self] v in self?.follow(v[0], v[1]) }
     }
     var options: ScriptureOptions { get { model.options.scripture } set { model.options.scripture = newValue; objectWillChange.send() } }
@@ -68,6 +74,7 @@ import Render
         // What was typed while the text was being read counts.
         if let s = early { early = nil; type(s, in: .book) } else { refresh() }
         await use(second: model.options.secondBible)
+        if let p = Launch.option("--pick") { gather(true); for x in p.split(separator: ";") { type(String(x), in: .book); pick() } }
         if let l = Launch.option("--look") { look.use(l != "screen"); look.part = .init(rawValue: l) ?? .verse; editsLook = true }
         if let q = Launch.option("--query") { type(q, in: .book); if matches == [] { find(q) } else if Launch.runs { show() } }
     }
@@ -226,8 +233,8 @@ import Render
         case #selector(NSResponder.moveDownAndModifySelection(_:)) where e == .verse: extend(1)
         case #selector(NSResponder.moveUpAndModifySelection(_:)) where e == .verse: extend(-1)
         // With a verse on the screen and nothing typed since, left and right go through the text as they do with slides.
-        case #selector(NSResponder.moveRight(_:)) where e == .verse && isUntouched: step(1)
-        case #selector(NSResponder.moveLeft(_:)) where e == .verse && isUntouched: step(-1)
+        case #selector(NSResponder.moveRight(_:)) where e == .verse && isUntouched && picks == nil: step(1)
+        case #selector(NSResponder.moveLeft(_:)) where e == .verse && isUntouched && picks == nil: step(-1)
         case #selector(NSResponder.pageDown(_:)), #selector(NSResponder.scrollPageDown(_:)): step(1)
         case #selector(NSResponder.pageUp(_:)), #selector(NSResponder.scrollPageUp(_:)): step(-1)
         case #selector(NSResponder.cancelOperation(_:)): cancel(e)
@@ -240,16 +247,20 @@ import Render
         if forward, let t = trouble, t.entry == e { refuse(e); return }
         switch e { case .book: focus(forward ? .chapter : .verse); case .chapter: focus(forward ? .verse : .book); case .verse: focus(forward ? .book : .chapter); case .words: focus(.book) }
     }
-    /// Return goes on to the next field until a verse is named, and from there to the screen.
+    /// Return goes on to the next field until a verse is named, and from there to the screen, or to the other places while several are gathered.
     private func enter(_ e: Entry) {
         switch e {
-        case .book: if matches == [] { find(texts[.book] ?? "") } else if trouble != nil { refuse(e) } else if line.verse { show() } else { focus(line.chapter ? .verse : .chapter) }
+        case .book: if matches == [] { find(texts[.book] ?? "") } else if trouble != nil { refuse(e) } else if line.verse { if picks == nil { show() } else { pick(); focus(.book) } } else { focus(line.chapter ? .verse : .chapter) }
         case .chapter: if trouble != nil { refuse(e) } else { focus(.verse) }
-        case .verse: if trouble != nil { refuse(e) } else { show() }
-        case .words: if hits.indices.contains(hit) { show(hits[hit]) } else { refuse(e) }
+        case .verse: if trouble != nil { refuse(e) } else if picks == nil { show() } else { pick(); focus(.verse) }
+        case .words: if !hits.indices.contains(hit) { refuse(e) } else if picks == nil { show(hits[hit]) } else { pick(hits[hit]); pick() }
         }
     }
-    private func cancel(_ e: Entry) { if e == .words { texts[.words] = ""; search() }; focus(.book) }
+    private func cancel(_ e: Entry) {
+        // Back in the first field with nothing typed, Escape ends gathering.
+        if e == .book, picks != nil, matches == nil { gather(false) }
+        if e == .words { texts[.words] = ""; search() }; focus(.book)
+    }
     private func move(_ d: Int, in e: Entry) {
         switch e {
         case .book:
@@ -283,7 +294,7 @@ import Render
     }
     private func forgetTyped() { said = nil; saidChapter = false; hint = nil; trouble = nil }
     /// The next or previous verse. The screen goes along when it shows the chosen one.
-    func go(_ d: Int) { if air?.spot == spot { step(d) } else if let s = neighbour(spot, d) { forgetTyped(); spot = s; refresh() } }
+    func go(_ d: Int) { if picks == nil, air?.spot == spot { step(d) } else if let s = neighbour(spot, d) { forgetTyped(); spot = s; refresh() } }
     private func extend(_ d: Int) {
         let all = verses, r = spot.verses
         guard let i = all.lastIndex(where: { $0.number <= r.upperBound }), all.indices.contains(i + d), all[i + d].number >= r.lowerBound else { return }
@@ -307,6 +318,64 @@ import Render
         new.verses = whole(max(1, r.from.verse)...max(1, r.from.verse, r.to.chapter == r.from.chapter ? r.to.verse : .max), in: new)
         forgetTyped(); spot = new; settle(except: entry == .words ? .words : nil); return true
     }
+
+    // MARK: Several places
+    func gather(_ on: Bool) { guard on != (picks != nil) else { return }; picks = on ? [] : nil; copied = nil }
+    /// Adds the chosen place to the others, or takes it out again.
+    func pick() { if let p = picks, !rows(spot).isEmpty { picks = Self.toggled(spot, in: p) } }
+    /// A click with Command gathers without the button, and taking out the last place ends it. A plain click only gathers when that was asked for.
+    func pick(_ m: NSEvent.ModifierFlags) {
+        guard m.contains(.command) else { return pick() }
+        gather(true); pick(); if picks?.isEmpty == true { gather(false) }
+    }
+    /// Two clicks bring a verse to the screen, but not while places are gathered.
+    var showsOnDoubleClick: Bool { picks == nil && !NSEvent.modifierFlags.contains(.command) }
+    func click(verse n: Int, _ m: NSEvent.ModifierFlags = []) { choose(verse: n, upTo: m.contains(.shift)); pick(m) }
+    func unpick(_ s: Spot) { picks?.removeAll { $0 == s } }
+    func unpickAll() { if picks != nil { picks = [] } }
+    var isPicked: Bool { picks.map { Self.has(spot, $0) } ?? false }
+    /// The verses of the open chapter that are among the gathered places.
+    var picked: [ClosedRange<Int>] { picks?.filter { $0.book == spot.book && $0.chapter == spot.chapter }.map(\.verses) ?? [] }
+    static func has(_ s: Spot, _ list: [Spot]) -> Bool { list.contains { $0.book == s.book && $0.chapter == s.chapter && $0.verses.contains(s.verses.lowerBound) && $0.verses.contains(s.verses.upperBound) } }
+    /// Verses next to each other make one place. Taking one out of the middle leaves two.
+    static func toggled(_ s: Spot, in list: [Spot]) -> [Spot] {
+        func near(_ r: Spot) -> Bool { r.book == s.book && r.chapter == s.chapter && r.verses.lowerBound <= s.verses.upperBound + 1 && r.verses.upperBound >= s.verses.lowerBound - 1 }
+        if has(s, list) {
+            return list.flatMap { r -> [Spot] in
+                guard near(r), r.verses.overlaps(s.verses) else { return [r] }
+                var a = r, z = r, out: [Spot] = []
+                if r.verses.lowerBound < s.verses.lowerBound { a.verses = r.verses.lowerBound...s.verses.lowerBound - 1; out.append(a) }
+                if r.verses.upperBound > s.verses.upperBound { z.verses = s.verses.upperBound + 1...r.verses.upperBound; out.append(z) }
+                return out
+            }
+        }
+        var new = s, out: [Spot] = [], at: Int?
+        for r in list {
+            if near(r) { new.verses = min(new.verses.lowerBound, r.verses.lowerBound)...max(new.verses.upperBound, r.verses.upperBound); at = at ?? out.count } else { out.append(r) }
+        }
+        out.insert(new, at: at ?? out.count); return out
+    }
+    /// Puts the gathered places, or the chosen one, on the pasteboard: as slides in the look of verses for any presentation, as words for other programs.
+    func copy(to board: NSPasteboard = .general) {
+        guard let b = first?.bible, !rows(spot).isEmpty else { return }
+        let list = picks.flatMap { $0.isEmpty ? nil : $0 } ?? [spot]; var cues: [ProCue] = [], words: [String] = [], d = builder; d.fits = true
+        for s in list {
+            let all = rows(s).filter { s.verses.contains($0.number) }; var o = slideOptions
+            if picks?.isEmpty != false { o.versesPerSlide = max(o.versesPerSlide, all.count) } // together, as on the screen
+            for x in Scripture.slides(passage(s), in: b, with: second?.bible, options: o, excess: excess) { var c = Scripture.cue(x, o, d); c.isScripture = true; if !x.title.isEmpty { c.label = ProLabel(x.title) }; cues.append(c) }
+            words.append(all.map(\.text).joined(separator: " ") + "\n" + title(s))
+        }
+        guard let clip = SlideClip(cues, name: list.count == 1 ? title(list[0]) : "Bible") else { return }
+        clip.write(to: board, words: words.joined(separator: "\n\n")); saved = nil; picks = nil; copied = clip.count
+    }
+    /// Command-C means the verse unless some letters of a field are chosen.
+    var copiesVerses: Bool {
+        guard first != nil, let e = entry, let t = fields[e]?.field?.currentEditor() else { return first != nil }
+        let n = t.selectedRange.length, whole = n == t.string.utf16.count
+        if picks?.isEmpty == false { return n == 0 || whole }
+        return e == .words ? n == 0 : trouble == nil && (n == 0 || whole)
+    }
+    var window: NSWindow? { fields[.book]?.field?.window }
 
     // MARK: Looking for words
     func find(_ s: String) { texts[.words] = s; search(); focus(.words, typing: s) }
@@ -421,5 +490,18 @@ import Render
         let p = passage(spot), t = b.title(p), s = Scripture.slides(p, in: b, with: second?.bible, options: slideOptions, excess: excess)
         do { saved = try model.ws.add(Scripture.presentation(t, [(t, s)], options: slideOptions, builder: builder, from: (p, b)), to: model.library); problem = nil } catch { problem = error.localizedDescription }
     }
-    func copy() { let t = verses.filter { spot.verses.contains($0.number) }.map(\.text).joined(separator: " "); NSPasteboard.general.clearContents(); NSPasteboard.general.setString("\(t)\n\(title(spot))", forType: .string) }
+}
+
+/// Copying on the Bible page. The keys are known by their place, because the layout may be Armenian or Russian.
+@MainActor final class BibleKeys {
+    private unowned let bible: BibleModel // both live as long as the app
+    private var monitor: Any?
+    init(_ b: BibleModel) { bible = b; monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in MainActor.assumeIsolated { self?.take(e) == true } ? nil : e } }
+    deinit { if let monitor { NSEvent.removeMonitor(monitor) } }
+    func take(_ e: NSEvent, board: NSPasteboard = .general) -> Bool {
+        let held = e.modifierFlags.intersection([.command, .control, .option, .shift])
+        guard e.keyCode == 8, held == .command || held == .control, bible.model.context.ui.mode == BibleModel.mode, let w = bible.window, e.window === w, w.attachedSheet == nil, bible.copiesVerses else { return false }
+        if held == .control, NSApp.mainMenu?.performKeyEquivalent(with: e) == true { return true }
+        bible.copy(to: board); return true
+    }
 }

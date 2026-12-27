@@ -11,7 +11,7 @@ import Testing
     typealias Desk = BiblePages.Desk
     private static let red = ProColor(1, 0, 0), green = ProColor(0, 1, 0)
     /// A screen whose style keeps one box out of the picture and the other at the top.
-    private func dress(_ d: Desk) throws -> UUID {
+    func dress(_ d: Desk) throws -> UUID {
         var theme = ProTheme(), one = ProTheme.Slide(raw: WireMessage()); one.name = "Songs"; one.slide = BiblePages.style(BiblePages.oneSeen); theme.slides = [one]
         let folder = d.c.workspace.themesURL.appendingPathComponent("Songs"); try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true); try theme.encoded().write(to: folder.appendingPathComponent("Theme"))
         let screen = try #require(d.c.workspace.screens.items.first { !$0.isStage }).id; var look = LookSpec(name: "Songs"), s = LookSpec.Screen(); s.theme = ThemeReference(theme: "Songs", slideID: try #require(d.c.workspace.theme("Songs")).slides[0].id); look.screens[screen] = s

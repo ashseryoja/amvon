@@ -16,6 +16,7 @@ import ProFormat
         ui.finders[BibleModel.mode] = { [weak m] in m?.bible.focus(.words) }
         ui.add(.window, id: InterchangeModel.window, title: "Import and export", symbol: "arrow.left.arrow.right", order: 90) { InterchangeWindow(model: m) }
         ui.add(.settings, id: "interchange", title: "Import and backups", symbol: "arrow.left.arrow.right", order: 80) { InterchangeSettingsPage(model: m) }
+        ui.addMenu("Edit", "Select Bible Verses", key: "a", modifiers: [.command, .shift]) { let here = context.ui.mode == BibleModel.mode; context.ui.mode = BibleModel.mode; m.bible.gather(!here || m.bible.picks == nil) }
         ui.addMenu("File", "Import from ProPresenter…") { m.open(.proPresenter) }
         ui.addMenu("File", "New from Pasted Text…", key: "v", modifiers: [.command, .shift]) { m.open(.text) }
         ui.addMenu("File", "Import Files…", key: "i", modifiers: [.command, .shift]) { m.open(.files); if m.files.isEmpty { Task { await m.chooseFiles() } } }

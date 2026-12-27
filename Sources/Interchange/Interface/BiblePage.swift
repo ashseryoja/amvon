@@ -35,7 +35,10 @@ struct BiblePage: View {
                 Hairline(vertical: true)
                 ChapterColumn(bible: bible).frame(width: Self.chapters)
                 Hairline(vertical: true)
-                Group { if bible.isSearching { HitList(bible: bible) } else { VerseColumn(bible: bible) } }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                VStack(spacing: 0) {
+                    Group { if bible.isSearching { HitList(bible: bible) } else { VerseColumn(bible: bible) } }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                    if bible.picks != nil { Hairline(); PickTray(bible: bible) }
+                }
                 Hairline(vertical: true)
                 AirColumn(model: model, bible: bible).frame(width: Self.side)
             }
@@ -51,10 +54,15 @@ struct BiblePage: View {
             field(.chapter, "Chapter").padding(.horizontal, DS.Space.s).frame(width: Self.chapters)
             HStack(alignment: .bottom, spacing: DS.Space.m) {
                 field(.verse, "Verse").frame(width: 92)
-                Button("Show") { bible.show() }.buttonStyle(.ds(.primary)).disabled(bible.trouble != nil || bible.verses.isEmpty).help("Put the chosen verse on the screen (↩)").frame(height: 36)
+                Group {
+                    if bible.picks == nil { Button("Show") { bible.show() }.buttonStyle(.ds(.primary)).help("Put the chosen verse on the screen (↩)") }
+                    else { Button(bible.isPicked ? "Remove" : "Add") { bible.pick() }.buttonStyle(.ds(.outline)).help(bible.isPicked ? "Take this verse out of the gathered ones (↩)" : "Add this verse to the ones to copy (↩)") }
+                }.disabled(bible.trouble != nil || bible.verses.isEmpty).frame(height: 36)
                 HStack(spacing: 0) {
                     IconButton("chevron.up", "Previous verse (↑)") { bible.go(-1) }; IconButton("chevron.down", "Next verse (↓)") { bible.go(1) }
                 }.frame(height: 36)
+                Button { bible.gather(bible.picks == nil) } label: { Label(bible.picks == nil ? "Select" : "Cancel", systemImage: bible.picks == nil ? "checkmark.circle" : "xmark") }.buttonStyle(.ds(.outline)).disabled(bible.verses.isEmpty)
+                    .help(bible.picks == nil ? "Choose several places and copy them as slides (⇧⌘A). ⌘-click a verse does the same" : "Stop choosing (Esc)").frame(height: 36)
                 HStack(spacing: 0) { note; Spacer(minLength: 0) }.frame(minHeight: 36)
             }.padding(.leading, DS.Space.s).padding(.trailing, DS.Space.m)
             words.padding(.horizontal, DS.Space.m).frame(width: Self.side)
@@ -86,11 +94,13 @@ struct BiblePage: View {
         if let t = bible.trouble { Text(t.text).font(DS.small).foregroundStyle(DS.warn).lineLimit(2) }
         else if let h = bible.hint { Button { bible.useHint() } label: { HStack(spacing: DS.Space.s) { Text(h.text).lineLimit(2).multilineTextAlignment(.leading); Text("Go there").foregroundStyle(DS.ink).underline() }.font(DS.small).foregroundStyle(DS.ink3) }.buttonStyle(.plain).help("Open that psalm (⌥↩)") }
         else if let p = bible.problem { Text(p).font(DS.small).foregroundStyle(DS.warn).lineLimit(2) }
+        else if let n = bible.copied { HStack(spacing: DS.Space.s) { Text("Copied \(plural(n, "slide")). Paste into a song with ⌘V").foregroundStyle(DS.ink3).lineLimit(2); Button("To songs") { model.context.ui.mode = "show" }.buttonStyle(.plain).underline().fixedSize() }.font(DS.small) }
         else if let u = bible.saved { HStack(spacing: DS.Space.s) { Text("Saved in “\(model.library)”").foregroundStyle(DS.ink3); Button("Open") { model.openInShow(u) }.buttonStyle(.plain).underline() }.font(DS.small) }
     }
     private var more: some View {
         MoreMenu {
-            Button("Save \(bible.title(bible.spot)) as presentation") { bible.save() }; Button("Copy \(bible.title(bible.spot))") { bible.copy() }
+            Button("Save \(bible.title(bible.spot)) as presentation") { bible.save() }; Button("Copy \(bible.title(bible.spot))") { bible.gather(false); bible.copy() }
+            Button("Select several places") { bible.gather(true) }.disabled(bible.picks != nil)
             Button("Change the look…") { bible.editsLook = true }
             Divider()
             Picker("Text", selection: Binding { bible.first?.info.id } set: { id in Task { await bible.use(first: id) } }) { ForEach(shelf) { b in Text(b.name).tag(Optional(b.id)) } }
@@ -149,18 +159,20 @@ private struct VerseColumn: View {
     @ObservedObject var bible: BibleModel
     var body: some View {
         let s = bible.spot, air = bible.air.flatMap { $0.spot.book == s.book && $0.spot.chapter == s.chapter ? $0 : nil }
+        let gathers = bible.picks != nil, picked = bible.picked
         ScrollViewReader { r in
             ScrollView {
                 LazyVStack(spacing: 2) {
                     ForEach(bible.verses, id: \.number) { v in
                         let on = air?.spot.verses.contains(v.number) == true
-                        VerseRow(verse: v, isChosen: s.verses.contains(v.number), isOnAir: on, part: on && (air?.parts ?? 1) > 1 ? "\(air!.part) of \(air!.parts)" : nil).equatable()
-                            .gesture(TapGesture(count: 2).onEnded { bible.show() }).simultaneousGesture(TapGesture().onEnded { bible.choose(verse: v.number, upTo: NSEvent.modifierFlags.contains(.shift)) })
+                        VerseRow(verse: v, isChosen: s.verses.contains(v.number), isOnAir: on, part: on && (air?.parts ?? 1) > 1 ? "\(air!.part) of \(air!.parts)" : nil, isPicked: gathers ? picked.contains { $0.contains(v.number) } : nil).equatable()
+                            .gesture(TapGesture(count: 2).onEnded { if bible.showsOnDoubleClick { bible.show() } }).simultaneousGesture(TapGesture().onEnded { bible.click(verse: v.number, NSEvent.modifierFlags) })
                             .contextMenu {
                                 Button("Show on the screen") { bible.choose(verse: v.number); bible.show() }
                                 Button("Take all up to this verse") { bible.choose(verse: v.number, upTo: true) }
-                                Button("Copy") { if !s.verses.contains(v.number) { bible.choose(verse: v.number) }; bible.copy() }
-                            }.accessibilityAction { bible.choose(verse: v.number); bible.show() }
+                                Button(bible.picks?.isEmpty == false ? "Copy the gathered places" : "Copy") { if bible.picks?.isEmpty != false, !s.verses.contains(v.number) { bible.choose(verse: v.number) }; bible.copy() }
+                                if !gathers { Button("Select several") { bible.gather(true); bible.choose(verse: v.number); bible.pick() } }
+                            }.accessibilityAction { bible.choose(verse: v.number); if gathers { bible.pick() } else { bible.show() } }
                     }
                 }.padding(DS.Space.m)
             }.id("\(s.book) \(s.chapter)").onChange(of: s.verses) { _, n in r.scrollTo(n.lowerBound, anchor: UnitPoint(x: 0.5, y: 0.4)) }.onAppear { if s.verses.lowerBound > 1 { r.scrollTo(s.verses.lowerBound, anchor: UnitPoint(x: 0.5, y: 0.4)) } }
@@ -169,14 +181,47 @@ private struct VerseColumn: View {
 }
 private struct VerseRow: View, Equatable {
     let verse: Bible.Verse, isChosen: Bool, isOnAir: Bool, part: String?
+    /// Among the gathered places. Nil: none are being gathered.
+    var isPicked: Bool?
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: DS.Space.l) {
+            if let isPicked { Tick(isPicked) }
             Text(verse.label).font(DS.small).monospacedDigit().foregroundStyle(isOnAir ? DS.live : isChosen ? DS.ink : DS.ink3).frame(minWidth: 26, alignment: .trailing)
             Text(verse.text).font(DS.text(15)).lineSpacing(3).foregroundStyle(isChosen || isOnAir ? DS.ink : DS.ink2).frame(maxWidth: .infinity, alignment: .leading)
             if let part { Text(part).font(DS.caption).monospacedDigit().foregroundStyle(DS.live) }
         }.padding(.vertical, DS.Space.m).padding(.horizontal, DS.Space.m).background(isChosen ? DS.selected : .clear, in: .rect(cornerRadius: DS.Radius.s, style: .continuous))
             .overlay(alignment: .leading) { if isOnAir { Capsule().fill(DS.live).frame(width: 3).padding(.vertical, DS.Space.s) } }.contentShape(.rect)
-            .accessibilityElement(children: .ignore).accessibilityLabel("\(verse.label). \(verse.text)").accessibilityValue(isOnAir ? "On the screen" : "").accessibilityAddTraits(isChosen ? [.isButton, .isSelected] : .isButton)
+            .accessibilityElement(children: .ignore).accessibilityLabel("\(verse.label). \(verse.text)").accessibilityValue([isPicked == true ? "Gathered" : "", isOnAir ? "On the screen" : ""].filter { !$0.isEmpty }.joined(separator: ", ")).accessibilityAddTraits(isChosen ? [.isButton, .isSelected] : .isButton)
+    }
+}
+private struct Tick: View {
+    let on: Bool
+    init(_ on: Bool) { self.on = on }
+    var body: some View { Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.system(size: 16)).foregroundStyle(on ? DS.ink : DS.ink4).accessibilityHidden(true) }
+}
+/// The gathered places, ready to be copied.
+private struct PickTray: View {
+    @ObservedObject var bible: BibleModel
+    var body: some View {
+        let list = bible.picks ?? []
+        HStack(spacing: DS.Space.m) {
+            if list.isEmpty { Text("Click verses, or type a place and press ↩. Any chapter, any book.").font(DS.small).foregroundStyle(DS.ink3).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading) } else {
+                ScrollViewReader { r in
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: DS.Space.s) {
+                            ForEach(Array(list.enumerated()), id: \.offset) { i, s in
+                                HStack(spacing: 2) {
+                                    Button(bible.title(s)) { bible.open(bible.title(s)) }.buttonStyle(.plain).font(DS.small).lineLimit(1).fixedSize().help("Go there")
+                                    IconButton("xmark", "Remove \(bible.title(s))", tint: DS.ink3, size: 22) { bible.unpick(s) }
+                                }.padding(.leading, DS.Space.m).padding(.trailing, 3).frame(height: 30).background(DS.raised, in: .capsule).id(i)
+                            }
+                        }
+                    }.onChange(of: list.count) { r.scrollTo(list.count - 1) }
+                }
+                Button("Clear") { bible.unpickAll() }.buttonStyle(.ds(.outline)).help("Start over")
+            }
+            Button { bible.copy() } label: { Label("Copy", systemImage: "doc.on.doc") }.buttonStyle(.ds(.primary)).disabled(list.isEmpty).help("Copy as slides in the look of the Bible (⌘C)")
+        }.padding(.horizontal, DS.Space.l).frame(height: 56).accessibilityElement(children: .contain).accessibilityLabel("Gathered places")
     }
 }
 private struct HitList: View {
@@ -195,12 +240,12 @@ private struct HitList: View {
                     LazyVStack(spacing: 2) {
                         ForEach(Array(bible.hits.enumerated()), id: \.element.id) { i, h in
                             let on = bible.air?.spot.book == h.book && bible.air?.spot.chapter == h.address.chapter && bible.air?.spot.verses.contains(h.address.verse) == true
-                            VStack(alignment: .leading, spacing: 4) {
+                            HStack(alignment: .firstTextBaseline, spacing: DS.Space.m) { if let p = bible.picks { Tick(BibleModel.has(.init(book: h.book, chapter: h.address.chapter, verses: h.address.verse...h.address.verse), p)) }; VStack(alignment: .leading, spacing: 4) {
                                 HStack(spacing: DS.Space.s) { Text("\(bible.first?.bible.book(h.book)?.name ?? h.book) \(h.address.chapter):\(h.address.verse)").font(DS.small).foregroundStyle(DS.ink); if on { AirDot() } }
                                 marked(h.text, query).font(DS.text(14)).lineSpacing(2)
-                            }.frame(maxWidth: .infinity, alignment: .leading).padding(DS.Space.m).background(i == bible.hit ? DS.selected : .clear, in: .rect(cornerRadius: DS.Radius.s, style: .continuous)).contentShape(.rect)
-                                .gesture(TapGesture(count: 2).onEnded { bible.show(h) }).simultaneousGesture(TapGesture().onEnded { bible.pick(h) }).id(i)
-                                .accessibilityElement(children: .combine).accessibilityAddTraits(i == bible.hit ? [.isButton, .isSelected] : .isButton).accessibilityAction { bible.show(h) }
+                            } }.frame(maxWidth: .infinity, alignment: .leading).padding(DS.Space.m).background(i == bible.hit ? DS.selected : .clear, in: .rect(cornerRadius: DS.Radius.s, style: .continuous)).contentShape(.rect)
+                                .gesture(TapGesture(count: 2).onEnded { if bible.showsOnDoubleClick { bible.show(h) } }).simultaneousGesture(TapGesture().onEnded { bible.pick(h); bible.pick(NSEvent.modifierFlags) }).id(i)
+                                .accessibilityElement(children: .combine).accessibilityAddTraits(i == bible.hit ? [.isButton, .isSelected] : .isButton).accessibilityAction { if bible.picks == nil { bible.show(h) } else { bible.pick(h); bible.pick() } }
                         }
                     }.padding(DS.Space.m)
                 }.onChange(of: bible.hit) { _, i in r.scrollTo(i) }.onChange(of: bible.hits) { r.scrollTo(0, anchor: .top) }
@@ -249,7 +294,7 @@ private struct AirColumn: View {
                 ScrollView {
                     LazyVStack(spacing: 0) {
                         ForEach(recent, id: \.self) { r in
-                            Text(r).lineLimit(1).dsRow(selected: r == bible.title(bible.spot)).gesture(TapGesture(count: 2).onEnded { if bible.open(r) { bible.show() } }).simultaneousGesture(TapGesture().onEnded { if bible.open(r), !bible.isSearching { bible.focus(.verse) } })
+                            Text(r).lineLimit(1).dsRow(selected: r == bible.title(bible.spot)).gesture(TapGesture(count: 2).onEnded { if bible.showsOnDoubleClick, bible.open(r) { bible.show() } }).simultaneousGesture(TapGesture().onEnded { if bible.open(r) { bible.pick(NSEvent.modifierFlags); if !bible.isSearching { bible.focus(.verse) } } })
                                 .help("Click to choose, double-click to show").accessibilityAddTraits(.isButton).accessibilityAction { if bible.open(r) { bible.show() } }
                         }
                     }.padding(.horizontal, DS.Space.s).padding(.bottom, DS.Space.s)
