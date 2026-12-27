@@ -9,9 +9,9 @@
 A native Mac app for churches, concerts and events.
 It opens and saves ProPresenter `.pro` files.
 
-![macOS 14+](https://img.shields.io/badge/macOS-14%2B-111?logo=apple)
-![Swift 6](https://img.shields.io/badge/Swift-6-111?logo=swift)
-![No dependencies](https://img.shields.io/badge/dependencies-none-111)
+<img src="docs/images/badge-macos.svg" alt="macOS 14+">
+<img src="docs/images/badge-swift.svg" alt="Swift 6">
+<img src="docs/images/badge-dependencies.svg" alt="No dependencies">
 
 [Features](#features) · [Get started](#get-started) · [Shortcuts](#shortcuts) · [Development](#development)
 
@@ -27,7 +27,7 @@ It opens and saves ProPresenter `.pro` files.
 
 ## Features
 
-| | |
+| Area | What you get |
 |---|---|
 | **Slides and lyrics** | Libraries, playlists, colour-coded groups, arrangements, search in every word, quick edit right in the grid |
 | **Editor** | Text, shapes, pictures, builds, themes, text that sizes itself to its box |
