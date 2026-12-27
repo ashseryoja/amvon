@@ -79,7 +79,7 @@ void BibleModel::update()
 {
     waiting = false;
     const Bible *b = first_ ? &first_->bible : nullptr;
-    const auto air = air_ ? std::optional<Spot>(air_->spot) : std::nullopt;
+    const auto air = air_ ? std::optional<VerseSpot>(air_->spot) : std::nullopt;
     const auto *k = book();
     QList<RowList::Row> rowsOfBooks, rowsOfChapters, rowsOfHistory;
     auto addBook = [&](const QString &code, const QString &name, const QString &saidName) { rowsOfBooks.append({code, {name, saidName, code == spot_.book, air && air->book == code}}); };
@@ -117,7 +117,7 @@ void BibleModel::reveal()
     emit revealVerse(qMax(0, verseList->row(spot_.from)));
     if (isSearching()) emit revealHit(hit);
 }
-void BibleModel::setSpot(const Spot &s)
+void BibleModel::setSpot(const VerseSpot &s)
 {
     if (s == spot_) return;
     spot_ = s; copied_ = 0;
@@ -230,7 +230,7 @@ void BibleModel::settleSpot()
     matches_.reset(); trouble_.reset(); hint_.reset(); search();
     if (!first_) { setSpot({}); for (int i = 0; i < 3; ++i) put(Entry(i), {}); return; }
     if (!row(spot_.from, spot_)) {
-        Spot s;
+        VerseSpot s;
         for (const auto &k : first_->bible.books) if (const int c = firstChapter(k)) { s = startOf(k.code, c); break; }
         setSpot(s);
     }
@@ -238,9 +238,9 @@ void BibleModel::settleSpot()
 }
 
 // MARK: Reading the text
-Bible::Chapter BibleModel::rows(const Spot &s) const { const auto *b = first_ ? first_->bible.book(s.book) : nullptr; return b ? b->chapter(s.chapter) : Bible::Chapter(); }
-std::optional<Bible::Verse> BibleModel::row(int n, const Spot &s) const { for (const auto &v : rows(s)) if (v.number <= n && v.last() >= n) return v; return {}; }
-void BibleModel::whole(Spot &s) const
+Bible::Chapter BibleModel::rows(const VerseSpot &s) const { const auto *b = first_ ? first_->bible.book(s.book) : nullptr; return b ? b->chapter(s.chapter) : Bible::Chapter(); }
+std::optional<Bible::Verse> BibleModel::row(int n, const VerseSpot &s) const { for (const auto &v : rows(s)) if (v.number <= n && v.last() >= n) return v; return {}; }
+void BibleModel::whole(VerseSpot &s) const
 {
     const auto all = rows(s);
     if (all.isEmpty()) return;
@@ -248,10 +248,10 @@ void BibleModel::whole(Spot &s) const
     s.from = a.number; s.to = qMax(a.number, z.last());
 }
 int BibleModel::firstChapter(const Bible::Book &b) const { for (int i = 0; i < b.chapters.size(); ++i) if (!b.chapters[i].isEmpty()) return i + 1; return 0; }
-Spot BibleModel::startOf(const QString &code, int chapter) const { Spot s{code, chapter, 1, 1}; whole(s); return s; }
-Passage BibleModel::passage(const Spot &s) const { return {s.book, {{{s.chapter, s.from}, {s.chapter, s.to}}}}; }
-QString BibleModel::title(const Spot &s) const { return first_ ? first_->bible.title(passage(s)) : QString(); }
-QString BibleModel::label(const Spot &s) { return s.from == s.to ? QString::number(s.from) : QString::number(s.from) + u'–' + QString::number(s.to); }
+VerseSpot BibleModel::startOf(const QString &code, int chapter) const { VerseSpot s{code, chapter, 1, 1}; whole(s); return s; }
+Passage BibleModel::passage(const VerseSpot &s) const { return {s.book, {{{s.chapter, s.from}, {s.chapter, s.to}}}}; }
+QString BibleModel::title(const VerseSpot &s) const { return first_ ? first_->bible.title(passage(s)) : QString(); }
+QString BibleModel::label(const VerseSpot &s) { return s.from == s.to ? QString::number(s.from) : QString::number(s.from) + u'–' + QString::number(s.to); }
 QString BibleModel::shown(Entry e) const
 {
     if (e == Entry::Words) return texts[3];
@@ -402,7 +402,7 @@ void BibleModel::pickVerses(int a, int z, Entry e)
         trouble_ = {e, bookName() + u" %1 has "_s.arg(spot_.chapter) + plural(all.isEmpty() ? 0 : all.last().last(), "verse")};
         return;
     }
-    Spot s{spot_.book, spot_.chapter, a, qMax(a, z)};
+    VerseSpot s{spot_.book, spot_.chapter, a, qMax(a, z)};
     whole(s); setSpot(s);
     if (e == Entry::Verse) sayPsalm();
 }
@@ -415,16 +415,16 @@ void BibleModel::sayPsalm()
     const auto q = psalms::typed(isWhole ? Passage{u"PSA"_s, {Passage::Range::chapter(spot_.chapter)}} : passage(spot_), *said, first_->bible);
     if (!q || q->ranges.isEmpty()) return;
     const auto r = q->ranges.first();
-    Spot there{u"PSA"_s, r.from.chapter, qMax(1, r.from.verse), qMax(1, r.from.verse)};
+    VerseSpot there{u"PSA"_s, r.from.chapter, qMax(1, r.from.verse), qMax(1, r.from.verse)};
     whole(there);
     if (there == spot_) return;
-    auto numbers = [isWhole](const Spot &s) { return isWhole ? QString::number(s.chapter) : QString::number(s.chapter) + u':' + QString::number(s.from); };
+    auto numbers = [isWhole](const VerseSpot &s) { return isWhole ? QString::number(s.chapter) : QString::number(s.chapter) + u':' + QString::number(s.from); };
     hint_ = Hint{*said + u' ' + numbers(spot_) + (lyrics::script(*said) == lyrics::Script::Cyrillic ? u" of a Russian Bible is "_s : u" of other Bibles is "_s) + numbers(there) + u" here"_s, there};
 }
 void BibleModel::useHint()
 {
     if (!hint_) return;
-    const Spot s = hint_->spot;
+    const VerseSpot s = hint_->spot;
     hint_.reset(); setSpot(s); saidChapter = false;
     if (entry_ == Entry::Words) settle(Entry::Words); else focus(Entry::Verse);
     touch();
@@ -532,8 +532,8 @@ void BibleModel::chooseChapter(int n, bool keys)
 }
 void BibleModel::chooseVerse(int n, bool upTo)
 {
-    const Spot a = spot_;
-    Spot s{a.book, a.chapter, n, n};
+    const VerseSpot a = spot_;
+    VerseSpot s{a.book, a.chapter, n, n};
     if (upTo) { s.from = qMin(n, a.from); s.to = qMax(n, n < a.from ? a.to : n); }
     forgetTyped(); whole(s); setSpot(s); focus(Entry::Verse);
 }
@@ -550,11 +550,11 @@ void BibleModel::extend(int d)
     if (i < 0 || i + d < 0 || i + d >= all.size() || all[i + d].number < spot_.from) return;
     setSpot({spot_.book, spot_.chapter, spot_.from, all[i + d].last()}); refresh();
 }
-std::optional<Spot> BibleModel::neighbour(const Spot &s, int d) const
+std::optional<VerseSpot> BibleModel::neighbour(const VerseSpot &s, int d) const
 {
     const auto all = rows(s);
-    if (d > 0) { for (const auto &v : all) if (v.number > s.to) return Spot{s.book, s.chapter, v.number, v.last()}; }
-    else for (auto v = all.crbegin(); v != all.crend(); ++v) if (v->last() < s.from) return Spot{s.book, s.chapter, v->number, v->last()};
+    if (d > 0) { for (const auto &v : all) if (v.number > s.to) return VerseSpot{s.book, s.chapter, v.number, v.last()}; }
+    else for (auto v = all.crbegin(); v != all.crend(); ++v) if (v->last() < s.from) return VerseSpot{s.book, s.chapter, v->number, v->last()};
     const auto *k = first_ ? first_->bible.book(s.book) : nullptr;
     if (!k) return {};
     int n = s.chapter + d;
@@ -562,7 +562,7 @@ std::optional<Spot> BibleModel::neighbour(const Spot &s, int d) const
     if (n < 1 || n > k->chapters.size()) return {};
     const auto c = k->chapter(n);
     const auto &v = d > 0 ? c.first() : c.last();
-    return Spot{s.book, n, v.number, v.last()};
+    return VerseSpot{s.book, n, v.number, v.last()};
 }
 bool BibleModel::open(const QString &reference)
 {
@@ -570,7 +570,7 @@ bool BibleModel::open(const QString &reference)
     const auto p = references::parse(reference, first_->names).passages;
     if (p.isEmpty() || p.first().ranges.isEmpty()) return false;
     const auto r = p.first().ranges.first();
-    Spot s{p.first().book, r.from.chapter, qMax(1, r.from.verse), qMax(1, r.from.verse)};
+    VerseSpot s{p.first().book, r.from.chapter, qMax(1, r.from.verse), qMax(1, r.from.verse)};
     if (rows(s).isEmpty()) return false;
     s.to = qMax(s.from, r.to.chapter == r.from.chapter ? r.to.verse : INT_MAX);
     whole(s); forgetTyped(); setSpot(s);
@@ -583,13 +583,13 @@ void BibleModel::clickHit(int row, int modifiers) { if (row < 0 || row >= hits_.
 void BibleModel::clickHistory(const QString &reference, int modifiers) { if (!open(reference)) return; clicked(modifiers); if (!isSearching()) focus(Entry::Verse); }
 
 // MARK: Several places
-void BibleModel::gather(bool on) { if (on == picks_.has_value()) return; if (on) picks_ = QList<Spot>(); else picks_.reset(); copied_ = 0; touch(); }
+void BibleModel::gather(bool on) { if (on == picks_.has_value()) return; if (on) picks_ = QList<VerseSpot>(); else picks_.reset(); copied_ = 0; touch(); }
 void BibleModel::pick() { if (picks_ && !rows(spot_).isEmpty()) left(spots::toggled(spot_, *picks_)); }
 void BibleModel::unpick(int row) { if (picks_ && row >= 0 && row < picks_->size()) { auto l = *picks_; l.removeAt(row); left(l); } }
 std::unique_ptr<QMimeData> BibleModel::copied(int *slides)
 {
     if (!first_ || rows(spot_).isEmpty()) return {};
-    const auto list = picks_ && !picks_->isEmpty() ? *picks_ : QList<Spot>{spot_};
+    const auto list = picks_ && !picks_->isEmpty() ? *picks_ : QList<VerseSpot>{spot_};
     QList<ProCue> cues;
     QStringList words;
     auto d = builder(); d.fits = true;
@@ -644,7 +644,7 @@ void BibleModel::search()
 void BibleModel::take(const BibleSearch::Hit &h)
 {
     if (const auto i = hits_.indexOf(h); i >= 0) hit = int(i);
-    Spot s{h.book, h.address.chapter, h.address.verse, h.address.verse};
+    VerseSpot s{h.book, h.address.chapter, h.address.verse, h.address.verse};
     whole(s); forgetTyped(); setSpot(s); settle(Entry::Words); touch();
 }
 
@@ -681,7 +681,7 @@ DeckBuilder BibleModel::airBuilder() const
 }
 DeckBuilder BibleModel::builder() const { DeckBuilder b(model->themeSlide(options().theme), model->ws().groupColors.items()); b.setLook(look->used()); return b; }
 /// Verses asked for together fill a slide of their own. Otherwise slides take as many as the options say.
-std::optional<std::pair<int, int>> BibleModel::together(const Spot &s) const
+std::optional<std::pair<int, int>> BibleModel::together(const VerseSpot &s) const
 {
     int n = 0;
     for (const auto &v : rows(s)) n += s.holds(v.number);
@@ -689,7 +689,7 @@ std::optional<std::pair<int, int>> BibleModel::together(const Spot &s) const
     return std::pair{s.from, s.to};
 }
 /// The chapter as a presentation. Verses divided in the same way use the same one, so going through a chapter writes nothing.
-BibleModel::Deck BibleModel::deck(const Spot &s)
+BibleModel::Deck BibleModel::deck(const VerseSpot &s)
 {
     const Key k = key();
     const auto t = together(s);
@@ -793,7 +793,7 @@ void BibleModel::remember()
     model->change([&](auto &s) { s.recentPassages.removeAll(h); s.recentPassages.prepend(h); s.recentPassages = s.recentPassages.mid(0, 40); });
 }
 void BibleModel::forgetHistory() { model->change([](auto &s) { s.recentPassages.clear(); }); }
-std::optional<BibleModel::Sample> BibleModel::sample(const Spot &s) const
+std::optional<BibleModel::Sample> BibleModel::sample(const VerseSpot &s) const
 {
     if (!first_) return {};
     auto o = slideOptions();
@@ -805,7 +805,7 @@ std::optional<BibleModel::Sample> BibleModel::sample(const Spot &s) const
     if (!slide) return {};
     return Sample{look->used() ? *slide : theming::fit(model->themeSlide(model->lookTheme()), *slide), int(all.size())};
 }
-Spot BibleModel::extreme(bool longest) const
+VerseSpot BibleModel::extreme(bool longest) const
 {
     const auto all = rows(spot_);
     if (all.isEmpty()) return spot_;

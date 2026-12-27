@@ -9,17 +9,17 @@ using namespace Qt::StringLiterals;
 class BiblePickTests : public QObject {
     Q_OBJECT
     using Entry = BibleModel::Entry;
-    static Spot spot(int a, int b, int chapter = 3, const QString &book = u"JHN"_s) { return Spot{book, chapter, a, b}; }
+    static VerseSpot spot(int a, int b, int chapter = 3, const QString &book = u"JHN"_s) { return VerseSpot{book, chapter, a, b}; }
     static std::pair<std::optional<SlideClip>, QString> taken(Desk &d) { const auto m = d.b.copied(); return m ? std::pair{SlideClip::read(m.get()), m->text()} : std::pair{std::optional<SlideClip>(), QString()}; }
 private slots:
     void neighboursMakeOnePlace()
     {
         const auto first = spot(1, 1, 1, u"GEN"_s);
-        QList<Spot> l; auto t = [&](const Spot &x) { l = spots::toggled(x, l); return l; };
-        QCOMPARE(t(spot(16, 16)), QList<Spot>({spot(16, 16)})); QCOMPARE(t(first), QList<Spot>({spot(16, 16), first})); QCOMPARE(t(spot(18, 18)).size(), 3);
-        QCOMPARE(t(spot(17, 17)), QList<Spot>({spot(16, 18), first})); QVERIFY(spots::has(spot(16, 17), l)); QVERIFY(!spots::has(spot(16, 19), l)); QVERIFY(!spots::has(spot(16, 16, 4), l));
+        QList<VerseSpot> l; auto t = [&](const VerseSpot &x) { l = spots::toggled(x, l); return l; };
+        QCOMPARE(t(spot(16, 16)), QList<VerseSpot>({spot(16, 16)})); QCOMPARE(t(first), QList<VerseSpot>({spot(16, 16), first})); QCOMPARE(t(spot(18, 18)).size(), 3);
+        QCOMPARE(t(spot(17, 17)), QList<VerseSpot>({spot(16, 18), first})); QVERIFY(spots::has(spot(16, 17), l)); QVERIFY(!spots::has(spot(16, 19), l)); QVERIFY(!spots::has(spot(16, 16, 4), l));
         // Out of the middle, off an end, and a longer piece over what is there.
-        QCOMPARE(t(spot(17, 17)), QList<Spot>({spot(16, 16), spot(18, 18), first})); QCOMPARE(t(spot(14, 20)), QList<Spot>({spot(14, 20), first})); QCOMPARE(t(spot(14, 15)), QList<Spot>({spot(16, 20), first})); QCOMPARE(t(spot(16, 20)), QList<Spot>({first})); QVERIFY(t(first).isEmpty());
+        QCOMPARE(t(spot(17, 17)), QList<VerseSpot>({spot(16, 16), spot(18, 18), first})); QCOMPARE(t(spot(14, 20)), QList<VerseSpot>({spot(14, 20), first})); QCOMPARE(t(spot(14, 15)), QList<VerseSpot>({spot(16, 20), first})); QCOMPARE(t(spot(16, 20)), QList<VerseSpot>({first})); QVERIFY(t(first).isEmpty());
     }
     void gatheredByTheKeyboard()
     {

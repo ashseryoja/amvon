@@ -141,7 +141,7 @@ bool BibleLook::isLive() const { const auto &s = bible->model->context->live()->
 const std::optional<BibleLook::Shown> &BibleLook::shown() const
 {
     if (!kept) {
-        const Spot spot = trial_ == 0 ? bible->spot() : bible->extreme(trial_ == 2);
+        const VerseSpot spot = trial_ == 0 ? bible->spot() : bible->extreme(trial_ == 2);
         const auto s = bible->sample(spot);
         kept.emplace(s ? std::optional(Shown{s->slide, bible->title(spot), s->parts}) : std::nullopt);
     }

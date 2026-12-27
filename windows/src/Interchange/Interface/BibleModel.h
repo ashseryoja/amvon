@@ -68,9 +68,9 @@ public:
     enum class Entry { Book, Chapter, Verse, Words };
     Q_ENUM(Entry)
     /// A place that people see now.
-    struct Air { Spot spot; int part = 1, parts = 1, index = 0; bool operator==(const Air &) const = default; };
+    struct Air { VerseSpot spot; int part = 1, parts = 1, index = 0; bool operator==(const Air &) const = default; };
     struct Trouble { Entry entry = Entry::Book; QString text; bool operator==(const Trouble &) const = default; };
-    struct Hint { QString text; Spot spot; };
+    struct Hint { QString text; VerseSpot spot; };
     static inline const QString mode = QStringLiteral("bible");
 
     explicit BibleModel(InterchangeModel *m);
@@ -160,9 +160,9 @@ public:
     Q_INVOKABLE void save();
     Q_INVOKABLE void openSaved();
     struct Sample { ProSlide slide; int parts = 1; };
-    std::optional<Sample> sample(const Spot &s) const;
+    std::optional<Sample> sample(const VerseSpot &s) const;
     /// The shortest and the longest verse of the open chapter, to see what limits of the size do.
-    Spot extreme(bool longest) const;
+    VerseSpot extreme(bool longest) const;
     /// A way to put verses together was changed in the options.
     Q_INVOKABLE void setOption(const QString &name, const QVariant &value);
     template<class F> void changeOptions(F f) { model->change([&](InterchangeSettings &s) { f(s.scripture); }); touch(); }
@@ -171,9 +171,9 @@ public:
     // What is where
     const BibleText &first() const { return first_; }
     const BibleText &second() const { return second_; }
-    const Spot &spot() const { return spot_; }
+    const VerseSpot &spot() const { return spot_; }
     const std::optional<Air> &air() const { return air_; }
-    const std::optional<QList<Spot>> &picks() const { return picks_; }
+    const std::optional<QList<VerseSpot>> &picks() const { return picks_; }
     std::optional<Entry> entry() const { return entry_; }
     const std::optional<Trouble> &troubled() const { return trouble_; }
     const std::optional<Hint> &hinted() const { return hint_; }
@@ -182,7 +182,7 @@ public:
     int hitTotal() const { return total; }
     int hitRow() const { return hit; }
     QString text(Entry e) const { return texts[int(e)]; }
-    QString title(const Spot &s) const;
+    QString title(const VerseSpot &s) const;
     bool isGathering() const { return picks_.has_value(); }
     bool isPicked() const { return picks_ && spots::has(spot_, *picks_); }
     bool isAdding() const { return adding; }
@@ -260,18 +260,18 @@ private:
     QObject *siteObject() const;
 
     void touch();
-    void setSpot(const Spot &s);
+    void setSpot(const VerseSpot &s);
     void load(const std::optional<QUuid> &id, std::function<void(BibleText)> then);
     void settleSpot();
-    Bible::Chapter rows(const Spot &s) const;
-    std::optional<Bible::Verse> row(int n, const Spot &s) const;
+    Bible::Chapter rows(const VerseSpot &s) const;
+    std::optional<Bible::Verse> row(int n, const VerseSpot &s) const;
     /// Verses that are translated together are chosen together.
-    void whole(Spot &s) const;
-    Spot startOf(const QString &book, int chapter) const;
+    void whole(VerseSpot &s) const;
+    VerseSpot startOf(const QString &book, int chapter) const;
     int firstChapter(const Bible::Book &b) const;
-    Passage passage(const Spot &s) const;
+    Passage passage(const VerseSpot &s) const;
     QString shown(Entry e) const;
-    static QString label(const Spot &s);
+    static QString label(const VerseSpot &s);
     void put(Entry e, const QString &s);
     void settle(std::optional<Entry> except);
     void refresh();
@@ -289,8 +289,8 @@ private:
     void move(int d, Entry e);
     void forgetTyped();
     void extend(int d);
-    std::optional<Spot> neighbour(const Spot &s, int d) const;
-    void left(const QList<Spot> &p) { if (p.isEmpty()) picks_.reset(); else picks_ = p; touch(); }
+    std::optional<VerseSpot> neighbour(const VerseSpot &s, int d) const;
+    void left(const QList<VerseSpot> &p) { if (p.isEmpty()) picks_.reset(); else picks_ = p; touch(); }
     void clicked(int modifiers) { if (modifiers & Qt::ControlModifier) gather(true); pick(); }
     void find(const QString &s);
     void search();
@@ -301,8 +301,8 @@ private:
     scripture::Excess excess() const;
     DeckBuilder airBuilder() const;
     DeckBuilder builder() const;
-    Deck deck(const Spot &s);
-    std::optional<std::pair<int, int>> together(const Spot &s) const;
+    Deck deck(const VerseSpot &s);
+    std::optional<std::pair<int, int>> together(const VerseSpot &s) const;
     std::optional<std::pair<Deck, int>> again(const Air &a);
     void follow();
     void place(int i, bool chosen = false);
@@ -311,10 +311,10 @@ private:
     BibleText first_, second_;
     QString problem, saved_;
     bool adding = false, onlyBook = false, editing = false, started = false, waiting = false;
-    Spot spot_, revealed;
+    VerseSpot spot_, revealed;
     /// A place that was clicked in its list. It is in sight already, so the list must not move under the pointer.
-    std::optional<Spot> stays;
-    std::optional<QList<Spot>> picks_;
+    std::optional<VerseSpot> stays;
+    std::optional<QList<VerseSpot>> picks_;
     int copied_ = 0;
     std::optional<Air> air_;
     QString texts[4];

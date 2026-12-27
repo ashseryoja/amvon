@@ -4,7 +4,7 @@ using namespace Qt::StringLiterals;
 
 namespace amvon {
 
-void VerseList::show(const Spot &c, const Bible::Chapter &v, const State &s)
+void VerseList::show(const VerseSpot &c, const Bible::Chapter &v, const State &s)
 {
     if (!c.isSameChapter(chapter) || v != verses) {
         const auto before = verses.size();
@@ -82,14 +82,14 @@ QVariant HitList::value(int row, int role, const State &s) const
 QVariant HitList::data(const QModelIndex &i, int role) const { return i.row() >= 0 && i.row() < count() ? value(i.row(), role, state) : QVariant(); }
 QHash<int, QByteArray> HitList::roleNames() const { return {{Title, "title"}, {Words, "words"}, {Chosen, "chosen"}, {Live, "live"}, {Picked, "picked"}}; }
 
-bool spots::has(const Spot &s, const QList<Spot> &list)
+bool spots::has(const VerseSpot &s, const QList<VerseSpot> &list)
 {
     for (const auto &x : list) if (x.isSameChapter(s) && x.holds(s.from) && x.holds(s.to)) return true;
     return false;
 }
-QList<Spot> spots::toggled(const Spot &s, const QList<Spot> &list)
+QList<VerseSpot> spots::toggled(const VerseSpot &s, const QList<VerseSpot> &list)
 {
-    QList<Spot> out;
+    QList<VerseSpot> out;
     if (has(s, list)) {
         for (const auto &r : list) {
             if (!r.isSameChapter(s) || r.to < s.from || r.from > s.to) { out.append(r); continue; }
@@ -98,7 +98,7 @@ QList<Spot> spots::toggled(const Spot &s, const QList<Spot> &list)
         }
         return out;
     }
-    Spot sum = s;
+    VerseSpot sum = s;
     qsizetype at = -1;
     for (const auto &r : list) {
         if (r.isSameChapter(s) && r.from <= s.to + 1 && r.to >= s.from - 1) { sum.from = qMin(sum.from, r.from); sum.to = qMax(sum.to, r.to); if (at < 0) at = out.size(); } else out.append(r);
