@@ -248,12 +248,13 @@ struct ProblemList: View {
     var body: some View {
         VStack(spacing: 0) {
             PanelHeader("Needs attention") { Button("Dismiss all") { problems.dismissAll() }.buttonStyle(.ds()) }
-            ScrollView { VStack(alignment: .leading, spacing: DS.Space.m) { ForEach(problems.items) { p in
+            ScrollView { VStack(alignment: .leading, spacing: DS.Space.l) { ForEach(problems.items) { p in
+                if p.id != problems.items.first?.id { Hairline() }
                 VStack(alignment: .leading, spacing: DS.Space.xs) {
-                    HStack(alignment: .top) { Text(p.title).font(DS.strong).fixedSize(horizontal: false, vertical: true); Spacer(minLength: DS.Space.s); IconButton("xmark", "Dismiss", size: 22) { problems.dismiss(p.id) } }
+                    HStack(alignment: .top) { Text(p.title).font(DS.strong).fixedSize(horizontal: false, vertical: true); Spacer(minLength: DS.Space.s); IconButton("xmark", "Dismiss") { problems.dismiss(p.id) } }
                     Text(p.detail).font(DS.small).foregroundStyle(DS.ink3).fixedSize(horizontal: false, vertical: true)
                     if let id = p.macroID { Button("Create this macro") { tools.router.edit(.macros, tools.addMacro(id: id, name: p.macroName)) }.buttonStyle(.ds(.outline)).padding(.top, DS.Space.xs) }
-                }.padding(DS.Space.l).dsCard()
+                }
             } }.padding([.horizontal, .bottom], DS.Space.l) }.frame(maxHeight: 360)
         }.frame(width: 340).background(DS.panel).foregroundStyle(DS.ink)
     }

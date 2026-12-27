@@ -87,6 +87,7 @@ struct MacroEditor: View {
             if steps.isEmpty { Text("Add what this macro should do. Slides that use it run it too.").font(DS.small).foregroundStyle(DS.ink3) }
             if MacroLookup.loops(spec.id, in: tools.context.workspace.macros.items) { Label("This macro leads back to itself. The repeat is skipped.", systemImage: "arrow.triangle.2.circlepath").font(DS.small).foregroundStyle(DS.warn) }
             ForEach(Array(steps.enumerated()), id: \.element.id) { i, s in
+                if i > 0 { Hairline() }
                 StepRow(tools: tools, number: i + 1, macro: spec.id, command: Binding(get: { steps.first { $0.id == s.id }?.command ?? s.command }, set: { n in if let j = steps.firstIndex(where: { $0.id == s.id }) { steps[j].command = n } })) {
                     Button("Run this step") { tools.context.commands.run(s.command) }
                     Divider(); Button("Move up") { steps.swapAt(i, i - 1) }.disabled(i == 0); Button("Move down") { steps.swapAt(i, i + 1) }.disabled(i == steps.count - 1)
@@ -126,7 +127,7 @@ struct StepRow<MenuItems: View>: View {
             }
             CommandExtras(tools: tools, command: $command).padding(.leading, 52)
             if let why = command.problem(tools.context) { Label("This step will be skipped: \(why)", systemImage: "exclamationmark.triangle").font(DS.small).foregroundStyle(DS.warn).padding(.leading, 52) }
-        }.padding(.horizontal, DS.Space.m).padding(.vertical, DS.Space.s).dsCard().accessibilityElement(children: .contain).accessibilityLabel("Step \(number), \(command.summary(tools.context))")
+        }.padding(.vertical, DS.Space.xs).contentShape(.rect).accessibilityElement(children: .contain).accessibilityLabel("Step \(number), \(command.summary(tools.context))")
     }
 }
 

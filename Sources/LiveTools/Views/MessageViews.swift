@@ -141,12 +141,14 @@ struct TokenEditor: NSViewRepresentable {
         var parent: TokenEditor
         init(_ p: TokenEditor) { parent = p }
         func textDidChange(_ n: Notification) { guard let v = n.object as? NSTextView else { return }; Self.paint(v); if parent.text != v.string { parent.text = v.string } }
+        /// `DS.body` for AppKit, which cannot take a SwiftUI font.
+        private static let plain: [NSAttributedString.Key: Any] = [.font: NSFont(name: "Garet-Book", size: 13) ?? .systemFont(ofSize: 13, weight: .regular, width: NSFont.Width(0.09)), .foregroundColor: NSColor(DS.ink2)]
         static func paint(_ v: NSTextView) {
             guard let st = v.textStorage else { return }
-            let all = NSRange(location: 0, length: st.length), font = NSFont.systemFont(ofSize: 14)
-            st.setAttributes([.font: font, .foregroundColor: NSColor(DS.ink)], range: all)
-            (v.string as NSString).enumerateTokens { st.addAttributes([.foregroundColor: NSColor(DS.good)], range: $0) }
-            v.typingAttributes = [.font: font, .foregroundColor: NSColor(DS.ink)]
+            let all = NSRange(location: 0, length: st.length)
+            st.setAttributes(plain, range: all)
+            (v.string as NSString).enumerateTokens { st.addAttributes([.foregroundColor: NSColor(DS.ink), .backgroundColor: NSColor(DS.selected)], range: $0) }
+            v.typingAttributes = plain
         }
     }
 }
