@@ -12,6 +12,7 @@ Native Mac app for running slides, lyrics and media live. Same capabilities and 
 ## Building
 - Working on one module, always set `AMVON_ONLY`: `AMVON_ONLY=ShowUI scripts/sw build`, `AMVON_ONLY=ShowUI scripts/sw test --filter ShowUITests`. It builds the app with your module alone in `.build-only/ShowUI`, so other sessions' unfinished work cannot break yours. The app is then `.build-only/ShowUI/debug/Amvon`, the full log `.build-only/ShowUI/last.log`.
 - Without `AMVON_ONLY` the script builds everything in `.build`: only the coordinating session does this.
+- `scripts/package` builds the finished `dist/Amvon.app`. `scripts/check-format <files>` checks `.pro` files against the format description inside the installed ProPresenter. Start timing tests (`ScreensTests`, suite `Speed`) alone: other suites beside them slow them down.
 - Always use this script: it picks the SDK and lets two builds run at a time on this Mac.
 - Full Xcode is not installed: no xcodebuild, no Metal shader compiler (use Core Image / Core Animation), no XCTest (use Swift Testing).
 - Look at your interface without touching the user's screen:
