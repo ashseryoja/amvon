@@ -29,7 +29,7 @@ enum FakeQLab {
     static func start(_ id: String) -> FakeCue { make("StartCue", ["uniqueID": UUID().uuidString, "cueTargetUniqueID": id]) }
     static func group(_ name: String, _ cues: [FakeCue], _ extra: [String: Any] = [:]) -> FakeCue { make("GroupCue", ["uniqueID": UUID().uuidString, "name": name, "cues": cues, "groupMode": 6].merging(extra) { $1 }) }
     static func workspace(_ cues: [FakeCue], in folder: URL) throws -> URL {
-        let u = folder.appendingPathComponent("show.qlab5"), list = group("Main list", cues, ["groupMode": 0])
+        let u = folder.appendingPathComponent("show.qlab5"), list = group("", [group("Main list", cues, ["groupMode": 0])], ["groupMode": 0])
         try archive(["workspaceName": "show", "cueLists": archive(list)] as NSDictionary).write(to: u); return u
     }
 }
@@ -70,12 +70,13 @@ enum FakeQLab {
         for _ in 0..<400 { var d = [UInt8](good); for _ in 0..<4 { d[Int.random(in: 0..<d.count, using: &r)] = UInt8.random(in: 0...255, using: &r) }; try Data(d).write(to: u); _ = try? QLabFile.read(u) }
         try FakeQLab.archive(["cueLists": FakeQLab.archive(FakeQLab.group("Empty", []))] as NSDictionary).write(to: u); #expect(throws: QLabFile.Failure.noSound) { try QLabFile.read(u) }
     }
-    /// The user's own workspace, only when asked for: AMVON_QLAB=<file>. Prints counts, never names. AMVON_LIBRARY=<copy of a workspace> takes it in.
+    /// The user's own workspace, only when asked for: AMVON_QLAB=<file>. Prints counts, never names. AMVON_LIBRARY=<copy of a workspace> takes it in, and AMVON_EVENING=1 plays it.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["AMVON_QLAB"] != nil)) func realWorkspace() async throws {
         let env = ProcessInfo.processInfo.environment, file = URL(fileURLWithPath: env["AMVON_QLAB"]!), p = try QLabFile.read(file)
         for l in p { print("QLAB", l.rules.ending, "tracks", l.items.count, "found", l.items.count { FileManager.default.fileExists(atPath: $0.path) }, "random", l.shuffles, "again", l.repeats, "fade", l.rules.fade, "cut", l.items.count { $0.inPoint > 0 || $0.outPoint != nil }) }
         guard let to = env["AMVON_LIBRARY"] else { return }
         let b = Bench(workspace: URL(fileURLWithPath: to)), before = b.library.djPlaylists.count; await b.module.dj!.importQLab(file); b.context.workspace.media.save(); #expect(b.library.djPlaylists.count == before + p.count)
+        guard env["AMVON_EVENING"] != nil else { return }
         // The evening itself, silently: background, an entrance, and the background again from its place.
         guard let back = b.library.djPlaylists.first(where: { $0.dj?.ending == .next }), let one = b.library.djPlaylists.first(where: { $0.dj?.ending == .back }) else { return }
         for round in 1...2 {

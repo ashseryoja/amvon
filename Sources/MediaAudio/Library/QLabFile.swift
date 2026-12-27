@@ -14,7 +14,9 @@ enum QLabFile {
         // The cues are an archive inside the archive.
         guard let root = outer.entry("cueLists") ?? outer["cueLists"], let lists = root.data.flatMap(Archive.init)?.root ?? Optional(root) else { throw Failure.unreadable }
         let folder = url.deletingLastPathComponent()
-        let top = lists["cues"] == nil ? lists.list : [lists]
+        // QLab keeps its cue lists in one more group, without a name.
+        let whole = Cue(lists, folder), isWrapped = whole.name.isEmpty && !whole.cues.isEmpty && whole.cues.allSatisfy(\.isGroup)
+        let top = lists["cues"] == nil ? lists.list : isWrapped ? whole.cues.map(\.node) : [lists]
         var out: [Playlist] = []
         for l in top { gather(Cue(l, folder), into: &out) }
         guard !out.isEmpty else { throw Failure.noSound }
