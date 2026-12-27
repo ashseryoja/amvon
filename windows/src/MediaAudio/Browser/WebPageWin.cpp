@@ -345,9 +345,10 @@ private:
     static void queue()
     {
         if (winrt::Windows::System::DispatcherQueue::GetForCurrentThread()) return;
-        static auto *kept = new winrt::Windows::System::DispatcherQueueController{nullptr};
+        winrt::Windows::System::DispatcherQueueController kept{nullptr};
         const DispatcherQueueOptions o{sizeof(DispatcherQueueOptions), DQTYPE_THREAD_CURRENT, DQTAT_COM_NONE};
-        winrt::check_hresult(CreateDispatcherQueueController(o, reinterpret_cast<PDISPATCHERQUEUECONTROLLER *>(winrt::put_abi(*kept))));
+        winrt::check_hresult(CreateDispatcherQueueController(o, reinterpret_cast<PDISPATCHERQUEUECONTROLLER *>(winrt::put_abi(kept))));
+        winrt::detach_abi(kept);
     }
     static QString problem(HRESULT r) { return QStringLiteral("The browser could not start (error 0x%1).").arg(quint32(r), 8, 16, QLatin1Char('0')); }
     void give(const QString &words) { QMetaObject::invokeMethod(this, [this, words] { emit broke(words); }, Qt::QueuedConnection); }
