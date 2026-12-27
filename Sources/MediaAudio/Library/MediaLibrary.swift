@@ -5,11 +5,13 @@ import Core
 /// Changes to the media and audio playlists of the workspace.
 @MainActor final class MediaLibrary {
     let context: AppContext, settings: SettingsBox, catalog: MediaCatalog
-    private var bags: [UUID: [UUID]] = [:]
+    private var bags: [UUID: [UUID]] = [:], played: [UUID: Set<UUID>] = [:]
     init(_ c: AppContext, settings: SettingsBox, catalog: MediaCatalog) { context = c; self.settings = settings; self.catalog = catalog }
 
     var all: [MediaPlaylist] { get { context.workspace.media.items } set { context.workspace.media.items = newValue } }
-    func playlists(audio: Bool) -> [MediaPlaylist] { all.filter { $0.isAudio == audio && $0.id != MediaPlaylist.inputsID } }
+    /// Playlists of a bin. Those of the DJ panel are kept apart.
+    func playlists(audio: Bool) -> [MediaPlaylist] { all.filter { $0.isAudio == audio && $0.dj == nil && $0.id != MediaPlaylist.inputsID } }
+    var djPlaylists: [MediaPlaylist] { all.filter { $0.dj != nil } }
     var inputs: [MediaItem] { all.flatMap(\.items).filter { $0.kind == .input } }
     func item(_ id: UUID?) -> MediaItem? { id.flatMap { id in all.lazy.flatMap(\.items).first { $0.id == id } } }
     func playlist(of id: UUID) -> MediaPlaylist? { all.first { $0.items.contains { $0.id == id } } }
@@ -20,7 +22,7 @@ import Core
         all.append(p); return p.id
     }
     private func unique(_ n: String, _ audio: Bool) -> String {
-        let taken = Set(playlists(audio: audio).map(\.name)); var out = n, i = 2
+        let taken = Set(all.filter { $0.isAudio == audio }.map(\.name)); var out = n, i = 2
         while taken.contains(out) { out = "\(n) \(i)"; i += 1 }
         return out
     }
@@ -64,7 +66,7 @@ import Core
     func resolved(_ m: MediaItem) -> MediaItem {
         if var i = item(m.id) { i.isForeground = m.isForeground; return i }
         let path = catalog.url(m)?.standardizedFileURL.path ?? m.path
-        if let i = all.lazy.flatMap(\.items).first(where: { $0.path == m.path || $0.path == path }), i.kind == m.kind { return i }
+        if let i = all.lazy.filter({ $0.dj == nil }).flatMap(\.items).first(where: { $0.path == m.path || $0.path == path }), i.kind == m.kind { return i }
         var out = m
         // An unknown sound is an effect or a track that belongs to a slide: once is enough.
         if m.kind == .audio, m.playback == .loop, m.options == nil { out.playback = .stop }
@@ -89,6 +91,27 @@ import Core
         if usable.indices.contains(j) { return usable[j] }
         return p.repeats == true ? (step > 0 ? usable.first : usable.last) : nil
     }
+
+    @discardableResult func addDJ(_ name: String, _ rules: DJRules, shuffles: Bool = true, repeats: Bool = true, items: [MediaItem] = []) -> UUID {
+        var p = MediaPlaylist(name: unique(name, true), isAudio: true); p.dj = rules; p.items = items
+        p.shuffles = shuffles ? true : nil; p.repeats = repeats ? true : nil
+        all.append(p); return p.id
+    }
+    /// The track a DJ playlist plays next. At random, every track comes once before any comes again, and none twice in a row. Nil when a round is over and `wraps` is false.
+    func pick(from p: MediaPlaylist, after last: UUID?, skipping: Set<UUID> = [], wraps: Bool) -> MediaItem? {
+        let usable = p.items.filter { !skipping.contains($0.id) && !catalog.isMissing($0) }
+        guard !usable.isEmpty else { return nil }
+        if p.shuffles == true {
+            var left = usable.filter { played[p.id]?.contains($0.id) != true }
+            if left.isEmpty { guard wraps else { return nil }; played[p.id] = []; left = usable }
+            if left.count > 1 { left.removeAll { $0.id == last } }
+            return left.randomElement()
+        }
+        guard let last, let i = p.items.firstIndex(where: { $0.id == last }) else { return usable.first }
+        let after = p.items[(i + 1)...].first { x in usable.contains { $0.id == x.id } }
+        return after ?? (wraps ? usable.first : nil)
+    }
+    func markPlayed(_ id: UUID, in playlist: UUID) { played[playlist, default: []].insert(id) }
 
     // MARK: Import
     struct ImportResult: Equatable { var added: [UUID] = []; var skipped: [String] = []; var failed: [String] = []; var elsewhere = 0 }

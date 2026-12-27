@@ -45,6 +45,15 @@ import Render
         m.playlist = MediaPlaylist.inputsID; let id = b.library.addInput("Test pattern", device: InputSession.patternID); b.library.addInput("Balcony camera", device: "gone"); b.context.commands.run(.videoInput(id)); await shoot("inputs", 1000, 216, wait: 1, MediaBin(b.engine, m))
         b.engine.inspected = id; await shoot("inspector-input", 960, 620, wait: 1, MediaInspector(b.engine))
     }
+    @Test func dj() async throws {
+        let e = Bench(), m0 = e.module.dj!; await shoot("dj-empty", 328, 420, DJPanel(m0)); await shoot("dj-new", 340, 330, NewDJPlaylist(model: m0) {})
+        let (b, _, audio) = try await filled(), m = b.module.dj!, back = m.add("Background", .next), one = m.add("Walking on stage", .back), pause = m.add("Breaks, loud and long name of a list", .next); m.add("Stings", .stop)
+        func copies(_ n: Int) -> [MediaItem] { (0..<n).map { k in var i = audio[k % 3]; i.id = UUID(); return i } }
+        b.library.change(playlist: back) { $0.items = copies(3) }; b.library.change(playlist: one) { $0.items = copies(12); $0.dj?.longest = 15 }; b.library.change(playlist: pause) { $0.items = copies(2) + [b.item(b.file("lost.wav"), .audio)]; $0.shuffles = nil }
+        b.engine.dj.press(back); #expect(await soon { b.engine.sound?.phase == .playing }); await MediaAudioTests.pause(2.2); await shoot("dj-background", 328, 420, DJPanel(m)); b.engine.dj.press(one); await MediaAudioTests.pause(2)
+        await shoot("dj-entrance", 328, 420, DJPanel(m)); m.show(one); await shoot("dj-tracks", 328, 420, DJPanel(m)); m.showsRules = true; await shoot("dj-rules-back", 328, 640, DJPanel(m)); m.show(back); m.showsRules = true; await shoot("dj-rules-next", 328, 700, DJPanel(m))
+        await shoot("dj-shortcuts", 340, 330, DJShortcuts(model: m, settings: b.engine.settings, store: b.context.workspace.media)); m.show(m.add("New one", .back)); await shoot("dj-new-page", 328, 420, DJPanel(m))
+    }
     /// A workspace of made-up files, to open in the app itself: AMVON_WORKSPACE=<folder>/files/workspace
     @Test func workspace() async throws {
         let (b, _, _) = try await filled(), to = folder.appendingPathComponent("files")

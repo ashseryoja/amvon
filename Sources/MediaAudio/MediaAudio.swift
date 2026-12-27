@@ -7,6 +7,7 @@ import ProFormat
     public static let title = "MediaAudio"
     private(set) var engine: MediaEngine?
     private let media = BinModel(), audio = BinModel()
+    private(set) var dj: DJModel?
     public init() {}
 
     public func activate(_ context: AppContext) {
@@ -21,6 +22,8 @@ import ProFormat
         ui.add(.bottom, id: "media", title: "Media", symbol: "photo.on.rectangle", order: 10) { MediaBin(e, media) }
         ui.add(.transport, id: "transport", title: "Playback", symbol: "play", order: 10) { TransportPanel(e) }
         ui.add(.tool, id: "audio", title: "Audio", symbol: "music.note", order: 10) { AudioBin(e, audio) }
+        let model = DJModel(e); dj = model
+        ui.add(.tool, id: "dj", title: "DJ", symbol: "headphones", order: 15) { DJPanel(model) }
         ui.add(.window, id: "media-inspector", title: "Media inspector", symbol: "slider.horizontal.below.rectangle", order: 60) { MediaInspector(e) }
         ui.add(.settings, id: "audio", title: "Audio", symbol: "speaker.wave.2", order: 30) { AudioSettings(e) }
         ui.add(.settings, id: "media", title: "Media", symbol: "photo.on.rectangle", order: 31) { MediaSettingsPage(context.workspace, e.settings) }
@@ -38,6 +41,7 @@ import ProFormat
         ui.addMenu("Media", "Last 30 seconds of audio", key: "e", modifiers: a) { [weak e] in e?.jumpToLast(30, on: .audio) }
         ui.addMenu("Media", "Next marker in audio", key: "m", modifiers: a) { [weak e] in e?.jumpToNextMarker(on: .audio) }
         ui.addMenu("Media", "Edit selected media…", key: "i", modifiers: v) { [weak e] in if let id = media.anchor ?? audio.anchor { e?.inspect(id) } else { ui.openWindow("media-inspector") } }
+        model.keys.start()
         ui.addMenu("Media", "Find missing files…", modifiers: []) { [weak e] in e?.locateAll() }
         ui.addMenu("Media", "Start or stop recording", key: "r", modifiers: v) { [weak e] in e.map { _ = $0.context.commands.run(.record($0.recorder.phase != .recording)) } }
     }

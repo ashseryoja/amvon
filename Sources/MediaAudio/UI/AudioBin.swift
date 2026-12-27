@@ -79,20 +79,8 @@ struct AudioBin: View {
         engine.post("Removed \(ids.count) \(ids.count == 1 ? "track" : "tracks"). The files stay on disk.", error: false, button: "Undo") { [store] in store.items = before }
     }
     private func row(_ i: MediaItem, _ n: Int, _ list: [MediaItem]) -> some View {
-        let on = lane.item?.id == i.id, info = catalog.info[i.path]
-        return HStack(spacing: DS.Space.m) {
-            Group {
-                if on { Image(systemName: lane.isPlaying ? "speaker.wave.2.fill" : "pause.fill").font(DS.caption).foregroundStyle(DS.ink) }
-                else if let q = engine.upNext.firstIndex(of: i.id) { Text("+\(q + 1)").font(DS.caption).foregroundStyle(DS.ink).help("Plays after the current track") }
-                else { Text("\(n)").font(DS.caption.monospacedDigit()).foregroundStyle(DS.ink4) }
-            }.frame(width: 20)
-            Text(i.name).lineLimit(1).truncationMode(.middle).foregroundStyle(on ? DS.ink : DS.ink2)
-            Spacer(minLength: 0)
-            if let p = info?.problem { Image(systemName: "exclamationmark.triangle").font(DS.caption).foregroundStyle(DS.bad).help(p.text) }
-            if i.playback != .next { Image(systemName: i.playback == .loop ? "repeat.1" : i.playback.symbol).font(DS.caption).foregroundStyle(DS.ink4).help(i.playback.title) }
-            Text(clockText(info?.duration.map { i.playingTime(of: $0) })).font(DS.small.monospacedDigit()).foregroundStyle(DS.ink3)
-        }.dsRow(selected: model.selection.contains(i.id) || on)
-            .overlay(alignment: .top) { if target == i.id { Capsule().fill(DS.ink).frame(height: 2) } }
+        let on = lane.item?.id == i.id
+        return TrackRow(item: i, number: n, state: on ? lane.isPlaying ? .playing : .paused : nil, queue: on ? nil : engine.upNext.firstIndex(of: i.id), info: catalog.info[i.path], showsMode: true, isSelected: model.selection.contains(i.id) || on, isTarget: target == i.id)
             .onTapGesture { focused = true; if model.click(i, in: list, NSEvent.modifierFlags) { engine.play(i) } }
             .contextMenu { ItemMenu(engine: engine, item: i, ids: model.targets(i), playlists: lists) { remove(model.targets(i)) } }
             .onDrag { MediaDrag.provider(i, moving: model.selection, file: catalog.url(i)) }
@@ -101,11 +89,7 @@ struct AudioBin: View {
     }
     private var footer: some View {
         VStack(spacing: DS.Space.s) {
-            HStack(spacing: DS.Space.m) {
-                Image(systemName: settings.value.masterVolume == 0 ? "speaker.slash" : "speaker.wave.2").font(DS.body).foregroundStyle(DS.ink3).frame(width: 18)
-                SlimSlider("Master volume", value: $settings.value.masterVolume).help("Master volume for media and audio")
-                Text("\(Int((settings.value.masterVolume * 100).rounded())) %").font(DS.caption.monospacedDigit()).foregroundStyle(DS.ink3).frame(width: 40, alignment: .trailing)
-            }
+            MasterVolume(settings: settings)
             HStack(spacing: DS.Space.s) {
                 DeviceChoice(settings: settings, outputs: outputs).layoutPriority(-1)
                 Spacer(minLength: 0)
@@ -120,5 +104,35 @@ struct DeviceChoice: View {
     var body: some View {
         let gone = settings.value.outputDevice.map { d in !outputs.outputs.contains { $0.id == d } } ?? false
         Choice("Audio output", $settings.value.outputDevice, [(nil, "System output")] + outputs.outputs.map { ($0.id, $0.name) } + (gone ? [(settings.value.outputDevice, "Disconnected device")] : []))
+    }
+}
+/// The volume of everything this app plays.
+struct MasterVolume: View {
+    @ObservedObject var settings: SettingsBox
+    var body: some View {
+        HStack(spacing: DS.Space.m) {
+            Image(systemName: settings.value.masterVolume == 0 ? "speaker.slash" : "speaker.wave.2").font(DS.body).foregroundStyle(DS.ink3).frame(width: 18)
+            SlimSlider("Master volume", value: $settings.value.masterVolume).help("Master volume for media and audio")
+            Text("\(Int((settings.value.masterVolume * 100).rounded())) %").font(DS.caption.monospacedDigit()).foregroundStyle(DS.ink3).frame(width: 40, alignment: .trailing)
+        }
+    }
+}
+/// A track in a list: its number, or what it is doing, its name and how long it plays.
+struct TrackRow: View {
+    enum State { case playing, paused }
+    let item: MediaItem, number: Int, state: State?; var queue: Int?; let info: MediaCatalog.Info?; var showsMode = false; let isSelected: Bool, isTarget: Bool
+    var body: some View {
+        HStack(spacing: DS.Space.m) {
+            Group {
+                if let state { Image(systemName: state == .playing ? "speaker.wave.2.fill" : "pause.fill").font(DS.caption).foregroundStyle(DS.ink) }
+                else if let queue { Text("+\(queue + 1)").font(DS.caption).foregroundStyle(DS.ink).help("Plays after the current track") }
+                else { Text("\(number)").font(DS.caption.monospacedDigit()).foregroundStyle(DS.ink4) }
+            }.frame(width: 20)
+            Text(item.name).lineLimit(1).truncationMode(.middle).foregroundStyle(state != nil ? DS.ink : DS.ink2)
+            Spacer(minLength: 0)
+            if let p = info?.problem { Image(systemName: "exclamationmark.triangle").font(DS.caption).foregroundStyle(DS.bad).help(p.text) }
+            if showsMode, item.playback != .next { Image(systemName: item.playback == .loop ? "repeat.1" : item.playback.symbol).font(DS.caption).foregroundStyle(DS.ink4).help(item.playback.title) }
+            Text(clockText(info?.duration.map { item.playingTime(of: $0) })).font(DS.small.monospacedDigit()).foregroundStyle(DS.ink3)
+        }.dsRow(selected: isSelected).overlay(alignment: .top) { if isTarget { Capsule().fill(DS.ink).frame(height: 2) } }
     }
 }

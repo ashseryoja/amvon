@@ -24,6 +24,10 @@ import Core
         print(String(format: "ready after %.0f s", CACurrentMediaTime() - start))
         await measure("still", 2) {}
         await scroll("scroll, first time"); await scroll("scroll again"); await step("slides")
+        if let p = context.workspace.media.items.first(where: { $0.dj?.ending == .next && !$0.items.isEmpty }), context.commands.run(.playlist(p.id, .play)) {
+            try? await Task.sleep(for: .seconds(1.5))
+            await measure("music, still", 2) {}; await scroll("music, scroll"); context.commands.run(.clear(.audio)); try? await Task.sleep(for: .seconds(1.5))
+        }
         for (n, v) in [("HD video", hd), ("4K video", uhd)] {
             guard let v else { continue }
             context.commands.run(.media(v)); try? await Task.sleep(for: .seconds(1.5))

@@ -29,7 +29,7 @@ Native Mac app for running slides, lyrics and media live. Same capabilities and 
 | ShowUI | mode `show`, sidebar: libraries, playlists, slide grid/list, groups, arrangements, search, hot keys, slide context menu, auto-advance, general settings, preview slot |
 | EditorUI | modes `edit` and `reflow`, theme editor, quick text style, applying themes to files |
 | Screens (+ `Render`) | output windows, screen setup, Looks, masks, stage layouts, live-linked text, transitions, builds, scrolling text |
-| MediaAudio | media and audio bins, playback, transport, video inputs, media effects, recording; `MediaSurfaceProvider` |
+| MediaAudio | media and audio bins, DJ panel (playlists with rules, return to the music before, shortcuts, QLab import; `SPEC.md` 11а), playback, transport, video inputs, media effects, recording; `MediaSurfaceProvider` |
 | LiveTools | timers (counting, showing on the screen, their look), props, macros. No messages, stage message or clear group panel: `SPEC.md` 11а |
 | Automation | HTTP/WebSocket API, web remote, MIDI, OSC, calendar, timeline, timecode |
 | Interchange | import/export, ProPresenter library import, Bible, media relink, backups |

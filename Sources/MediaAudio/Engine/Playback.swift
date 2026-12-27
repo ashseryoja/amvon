@@ -128,6 +128,11 @@ struct MediaFile {
     /// Seconds before the end at which `next` may already start the following item.
     var lead: () -> Double = { 0 }
     var master = 1.0 { didSet { applyGain() } }
+    // Rules of a DJ playlist, which come before the item's own: volume, seconds to play at most, and what follows.
+    var level = 1.0 { didSet { if level != oldValue { applyGain() } } }
+    var longest: Double? { didSet { if longest != oldValue { offeredNext = false; if let v = voice { limit(v) } } } }
+    var follows: PlaybackMode?
+    private var mode: PlaybackMode { follows ?? item.playback }
     var device: String? { didSet { for v in [voice, spare] { v?.player.audioOutputDeviceUniqueID = device } } }
 
     private let bus: AudioBus?, silent: Bool
@@ -146,7 +151,9 @@ struct MediaFile {
     var isPlaying: Bool { phase == .playing || (phase == .loading && wantsPlay) }
     var duration: Double? { file?.duration }
     var inPoint: Double { min(max(0, item.inPoint), max(0, (duration ?? .infinity) - 0.1)) }
-    var outPoint: Double { let d = duration ?? .infinity, o = item.outPoint ?? d; return o > inPoint + 0.05 ? min(o, d) : d }
+    var outPoint: Double { let d = duration ?? .infinity, o = item.outPoint ?? d, end = o > inPoint + 0.05 ? min(o, d) : d; return longest.map { min(end, inPoint + max(0.1, $0)) } ?? end }
+    /// It stops while the music still goes on, so its end needs a fade.
+    var isCut: Bool { duration.map { outPoint < $0 - 0.05 } ?? false }
     /// While loading, the player still stands at the start of the file, so the place it will start from counts.
     var position: Double { seekTarget ?? (phase == .loading ? nil : voice).map { min(max($0.time, 0), outPoint) } ?? inPoint }
     var remaining: Double? { duration == nil ? nil : max(0, outPoint - position) }
@@ -188,9 +195,9 @@ struct MediaFile {
     }
     private func limit(_ v: Voice) { v.item.forwardPlaybackEndTime = outPoint < (duration ?? 0) - 0.01 ? CMTime(outPoint) : .invalid }
     private func startVoice(from t: Double) { startedAt = hostNow(); voice?.run(from: t, at: startedAt + 0.03); phase = .playing }
-    private var willLoop: Bool { item.playback == .loop && !(item.settings.loopCount.map { plays + 1 >= $0 } ?? false) }
+    private var willLoop: Bool { mode == .loop && !(item.settings.loopCount.map { plays + 1 >= $0 } ?? false) }
     private func prepareSpare() {
-        guard let f = file, !isStill, !stopped, item.playback == .loop else { spare?.stop(); spare = nil; return }
+        guard let f = file, !isStill, !stopped, mode == .loop else { spare?.stop(); spare = nil; return }
         if spare == nil { spare = Voice(f, bus: bus); spare?.player.audioOutputDeviceUniqueID = device; applyGain() }
         guard let s = spare else { return }
         limit(s)
@@ -252,7 +259,7 @@ struct MediaFile {
         fade = (fadeLevel, to, hostNow(), length, done); applyGain()
     }
     private func applyGain() {
-        let g = item.volume * master * fadeLevel
+        let g = item.volume * master * level * fadeLevel
         var a = 1.0, b = 0.0
         if let s = spare?.start { let t = overlap > 0 ? min(1, max(0, (hostNow() - s.host) / overlap)) : (hostNow() >= s.host ? 1 : 0); a = cos(t * .pi / 2); b = overlap > 0 ? sin(t * .pi / 2) : 1 }
         voice?.setVolume(g * a, silent: silent); spare?.setVolume(g * b, silent: silent)
@@ -280,7 +287,7 @@ struct MediaFile {
                 s.run(from: inPoint, at: max(out - overlap, now + 0.02)); applyGain()
             }
         } else {
-            if item.playback == .next, !offeredNext, end - p <= min(lead(), (end - inPoint) / 2) { offeredNext = true; if onEnd(true) { return } }
+            if mode == .next, !offeredNext, end - p <= min(lead(), (end - inPoint) / 2) { offeredNext = true; if onEnd(true) { return } }
             if p >= end - 0.02 || (v.player.rate == 0 && now - startedAt > 0.5 && p >= end - 0.15) { v.pause(); phase = .ended; _ = onEnd(false); return }
         }
         // A slow disk may stall the player; pick up again from the same place.
@@ -298,7 +305,7 @@ struct MediaFile {
         guard b - a < 1 else { return }
         for m in item.settings.markers.sorted(by: { $0.time < $1.time }) where m.time > a && m.time <= b { onMarker(m) }
     }
-    private func armStill() { stillLeft = item.playback == .next ? max(0.5, item.settings.stillDuration ?? 10) : nil; stillEnds = phase == .playing ? stillLeft.map { hostNow() + $0 } : nil }
+    private func armStill() { stillLeft = mode == .next ? max(0.5, item.settings.stillDuration ?? 10) : nil; stillEnds = phase == .playing ? stillLeft.map { hostNow() + $0 } : nil }
     /// Called for every screen refresh.
     func pull(_ host: Double) {
         // While loading, the player still stands at the start of the file and not at the in point.

@@ -38,6 +38,8 @@ struct Notice: Identifiable, Equatable {
     @Published var upNext: [UUID] = []
     /// Item shown in the inspector.
     @Published var inspected: UUID?
+    /// Playlists that start with one key and give way to each other.
+    private(set) lazy var dj = DJ(self)
 
     private(set) var picture: MediaPlayback?, sound: MediaPlayback?
     private var leaving: [MediaPlayback] = []
@@ -98,7 +100,11 @@ struct Notice: Identifiable, Equatable {
                 catalog.refresh([r]); return true
             }
             r.path = u.path
-            if r.kind == .audio { live.audio = LiveMedia(r); return true }
+            if r.kind == .audio {
+                // A track of a DJ playlist keeps the rules of its playlist, wherever it was started.
+                if r.id == m.id, let p = library.playlist(of: r.id), p.dj != nil { return dj.start(p.id, track: r.id) }
+                live.audio = LiveMedia(r); return true
+            }
             if !restart, !r.isForeground, let now = live.media, now.item.path == r.path, let p = picture, p.phase == .playing || p.phase == .loading {
                 // Every slide of a song may carry the same background. It keeps running.
                 if now.item != r { live.media?.item = r }
@@ -111,6 +117,7 @@ struct Notice: Identifiable, Equatable {
         case .videoInput(let id):
             guard library.inputs.contains(where: { $0.id == id }) else { post("This video input is no longer in the list."); return true }
             live.videoInput = id; return true
+        case .playlist(let id, let how): return how == .press ? dj.press(id) : dj.start(id)
         case .record(let on):
             if on { do { try recorder.start(settings.value.recording) } catch { post(error.localizedDescription) } } else { Task { await stopRecording() } }
             return true
@@ -141,14 +148,24 @@ struct Notice: Identifiable, Equatable {
     }
     private func soundChanged(_ new: LiveMedia?) {
         if let new, new.stamp == sound?.stamp { sound?.update(new.item); publish(force: true); return }
-        let s = settings.value, old = sound, crossing = old != nil && old?.phase != .ended && new != nil
-        old.map { retire($0, over: $0.item.settings.fadeOut ?? (new == nil ? s.fadeOut : s.crossfade), visible: 0) }
+        let s = settings.value, old = sound, crossing = old != nil && old?.phase != .ended && new != nil, plan = dj.plan(for: new)
+        // Music that comes back later only falls silent and waits where it is.
+        if let old, plan?.holds == true { old.fade(to: 0, over: plan!.fadeOut) { [weak old] in old?.pause() } }
+        else { old.map { retire($0, over: $0.item.settings.fadeOut ?? plan?.fadeOut ?? (new == nil ? s.fadeOut : s.crossfade), visible: 0) } }
         guard let new else { sound = nil; publish(force: true); return }
+        if let back = plan?.returning {
+            sound = back
+            back.update(new.item); back.fade(to: 1, over: plan!.fadeIn); if plan!.plays { back.play() }
+            clock.run(true); publish(force: true); return
+        }
         let p = make(new, volume: s.masterVolume)
         p.lead = { [weak self] in self?.settings.value.crossfade ?? 0 }
+        if let plan { dj.prepare(p, plan) }
         sound = p
-        begin(p, fadeIn: new.item.settings.fadeIn ?? (crossing ? s.crossfade : s.fadeIn), still: false)
+        begin(p, fadeIn: new.item.settings.fadeIn ?? plan?.fadeIn ?? (crossing ? s.crossfade : s.fadeIn), still: false)
     }
+    /// Releases music that was waiting and will not come back.
+    func drop(_ p: MediaPlayback) { retire(p, over: p.isPlaying ? 0.3 : 0, visible: 0) }
     private func make(_ m: LiveMedia, volume: Double) -> MediaPlayback {
         let p = MediaPlayback(m, bus: bus, silent: silent)
         p.master = volume; p.device = outputDevice
@@ -175,10 +192,12 @@ struct Notice: Identifiable, Equatable {
             post("“\(p.item.name)” cannot be played. \(why)", button: library.item(p.item.id) == nil ? nil : "Locate…") { [weak self] in self?.locate(p.item.id) }
             catalog.refresh([p.item])
         }
+        if p === sound { dj.changed(p) }
         publish(force: true)
     }
     private func ended(_ p: MediaPlayback, early: Bool) -> Bool {
         guard p === picture || p === sound else { return false }
+        if p === sound, dj.current != nil { return dj.ended(p, early: early) }
         if p.item.playback == .next {
             if p === sound, let id = upNext.first, let i = library.item(id) { upNext.removeFirst(); play(i); return true }
             if let n = library.next(after: p.item.id), n.id != p.item.id || !early { play(n); return true }
@@ -198,6 +217,7 @@ struct Notice: Identifiable, Equatable {
         }
         if let i = fresh(live.media) { live.media?.item = i }
         if let i = fresh(live.audio) { live.audio?.item = i }
+        dj.listsChanged(lists)
         for i in lists.flatMap(\.items) where i.kind == .input { sessions[i.id]?.update(i) }
     }
 
@@ -275,11 +295,12 @@ struct Notice: Identifiable, Equatable {
         // Like on any player: back first returns to the start of the track.
         if d < 0, p.position - p.inPoint > 3 { p.seek(p.inPoint); return }
         if d > 0, layer == .audio, let id = upNext.first, let i = library.item(id) { upNext.removeFirst(); play(i); return }
+        if layer == .audio, dj.current != nil { dj.step(d); return }
         if let n = library.next(after: p.item.id, step: d) { play(n) }
     }
 
     // MARK: Clock
-    private var audible: [MediaPlayback] { [picture, sound].compactMap { $0 } + leaving }
+    private var audible: [MediaPlayback] { [picture, sound, dj.held?.playback].compactMap { $0 } + leaving }
     private func frame(_ host: Double) { for p in audible { p.pull(host) }; for p in previews.values { p.pull(host) } }
     private func tick(_ now: Double) {
         audible.forEach { $0.tick(now) }; previews.values.forEach { $0.tick(now) }
@@ -307,7 +328,7 @@ struct Notice: Identifiable, Equatable {
     /// The chosen device while it is connected, otherwise the system's.
     private var outputDevice: String? { settings.value.outputDevice.flatMap { d in outputs.outputs.contains { $0.id == d } ? d : nil } }
     private func applySettings(_ s: MediaSettings) {
-        for p in [picture, sound].compactMap({ $0 }) where p.master != s.masterVolume { p.master = s.masterVolume }
+        for p in [picture, sound, dj.held?.playback].compactMap({ $0 }) where p.master != s.masterVolume { p.master = s.masterVolume }
         if let id = liveInput { sessions[id]?.setLevel(s.masterVolume) }
         DispatchQueue.main.async { [weak self] in self?.applyDevice() }
         if context.live.mediaTransition != s.transition { DispatchQueue.main.async { [weak self] in if let self, self.context.live.mediaTransition != self.settings.value.transition { self.context.live.mediaTransition = self.settings.value.transition } } }
