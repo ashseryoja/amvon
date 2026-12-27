@@ -26,21 +26,39 @@ struct Face {
     bool isPicture = false;
     std::shared_ptr<const fontbook::Kerning> kerning;
     QReadWriteLock lock;
-    QHash<quint32, QPainterPath> outlines;
+    QHash<quint64, QPainterPath> outlines;
     struct Picture { QImage image; QRectF place; };
     QHash<quint32, Picture> pictures;
 
     /// In thousandths of the size.
     double advance(quint32 glyph) const { const auto a = fontbook::raw(name).advancesForGlyphIndexes({glyph}); return a.isEmpty() ? 0 : a.first().x(); }
-    /// 1000 units to the size of the font, y down.
-    QPainterPath outline(quint32 glyph)
+    /// 1000 units to the size of the font, y down. `more`: how much heavier its strokes are, in the same units.
+    QPainterPath outline(quint32 glyph, int more = 0)
     {
-        { QReadLocker l(&lock); if (const auto i = outlines.constFind(glyph); i != outlines.constEnd()) return *i; }
-        auto p = fontbook::raw(name).pathForGlyph(glyph);
+        const quint64 key = quint64(glyph) << 32 | quint32(more);
+        { QReadLocker l(&lock); if (const auto i = outlines.constFind(key); i != outlines.constEnd()) return *i; }
+        QPainterPath p;
+        if (more) {
+            p = outline(glyph);
+            QPainterPathStroker s;
+            s.setWidth(more); s.setJoinStyle(Qt::MiterJoin); s.setCurveThreshold(0.05);
+            const auto edge = s.createStroke(p);
+            // Both have to turn the same way round, or they would cut holes into each other.
+            if (area(p) * area(edge) < 0) p = p.toReversed();
+            p.setFillRule(Qt::WindingFill);
+            p.addPath(edge);
+        } else p = fontbook::raw(name).pathForGlyph(glyph);
         p.setFillRule(Qt::WindingFill);
         QWriteLocker l(&lock);
-        outlines.insert(glyph, p);
+        if (outlines.size() > 6000) outlines.clear();
+        outlines.insert(key, p);
         return p;
+    }
+    static double area(const QPainterPath &p)
+    {
+        double sum = 0;
+        for (const auto &polygon : p.toSubpathPolygons()) for (qsizetype i = 0; i + 1 < polygon.size(); ++i) sum += polygon[i].x() * polygon[i + 1].y() - polygon[i + 1].x() * polygon[i].y();
+        return sum;
     }
     /// Signs with colours of their own, as emoji, big enough for most screens. `place` as in `outline`.
     Picture picture(quint32 glyph)
@@ -566,20 +584,57 @@ QRectF TextLayout::wordsRect() const
 void TextLayout::draw(QPainter *p, bool white) const { paint(p, white ? Pass::White : Pass::All, nullptr); }
 void TextLayout::drawStencil(QPainter *p, const TextFill &fill) const { paint(p, Pass::Stencil, &fill); }
 void TextLayout::drawRest(QPainter *p) const { paint(p, Pass::Rest, nullptr); }
-static void drawLine(QPainter *p, int style, double x, double width, double y, double thick, const QColor &c)
+/// Core Graphics draws letters a little heavier than their outlines, most of all small light ones. Without it slides here would look thinner than on the Mac,
+/// and small pictures of them harder to read. In pixels, measured there; `light`: 0 for black letters, 1 for white ones.
+static double weightOf(double pixels, double light)
 {
-    if (!c.alpha()) return;
-    const int weight = style & 0xF, pattern = style >> 8 & 7;
-    const double t = qMax(weight == 2 ? thick * 2 : thick, 0.01);
-    const auto one = [&](double at) {
-        if (!pattern) { p->fillRect(QRectF(x, at - t / 2, width, t), c); return; }
-        static const QList<double> patterns[] = {{}, {1, 1}, {3, 1}, {3, 1, 1, 1}, {3, 1, 1, 1, 1, 1}};
-        QPen pen(c, t, Qt::CustomDashLine, Qt::FlatCap);
-        pen.setDashPattern(patterns[qMin(pattern, 4)]);
-        p->setPen(pen);
-        p->drawLine(QPointF(x, at), QPointF(x + width, at));
+    static const double sizes[] = {8, 12, 16, 24, 32, 48, 64, 96, 128, 200, 320}, white[] = {.238, .357, .472, .554, .533, .503, .470, .410, .347, .208, 0}, black[] = {.073, .118, .151, .232, .305, .464, .470, .410, .347, .208, 0};
+    const auto at = [&](const double *v) {
+        if (pixels <= sizes[0]) return v[0] * pixels / sizes[0];
+        for (int i = 1; i < 11; ++i) if (pixels <= sizes[i]) return v[i - 1] + (v[i] - v[i - 1]) * (pixels - sizes[i - 1]) / (sizes[i] - sizes[i - 1]);
+        return 0.0;
     };
-    if (weight == 9) { one(y - t); one(y + t); } else one(y);
+    return at(black) + (at(white) - at(black)) * light;
+}
+/// Lines of a thickness lie on whole points.
+static double even(double v, double thick) { return std::fmod(thick, 2) == 0 ? std::round(v) : std::floor(v) + 0.5; }
+/// `gaps`: where letters reach through the line, from left to right. `y`: the middle of the first line.
+static void drawLine(QPainter *p, int style, double x, double width, double y, double thick, double apart, const QList<std::pair<double, double>> &gaps, const QColor &c)
+{
+    if (!c.alpha() || width <= 0) return;
+    const int pattern = style >> 8 & 7;
+    const auto one = [&](double at) {
+        double from = x;
+        const auto piece = [&](double to) {
+            if (to <= from) return;
+            if (!pattern) { p->fillRect(QRectF(from, at - thick / 2, to - from, thick), c); return; }
+            static const QList<double> patterns[] = {{}, {3, 3}, {10, 5}, {10, 3, 3, 3}, {10, 3, 3, 3, 3, 3}};
+            QPen pen(c, thick, Qt::CustomDashLine, Qt::FlatCap);
+            auto dash = patterns[qMin(pattern, 4)];
+            if ((style & 0xF) == 2) for (auto &d : dash) d /= 2;
+            pen.setDashPattern(dash); pen.setDashOffset((from - x) / thick);
+            p->setPen(pen);
+            p->drawLine(QPointF(from, at), QPointF(to, at));
+        };
+        for (const auto &[a, b] : gaps) { piece(qMin(a, x + width)); from = qMax(from, b); }
+        piece(x + width);
+    };
+    one(y);
+    if (apart != 0) one(y + apart);
+}
+/// Where an outline crosses a stretch of heights: from its leftmost to its rightmost point in there.
+static std::optional<std::pair<double, double>> crossing(const QPainterPath &path, double top, double bottom)
+{
+    if (const auto b = path.controlPointRect(); b.bottom() <= top || b.top() >= bottom) return std::nullopt;
+    double least = 1e18, most = -1e18;
+    for (const auto &polygon : path.toSubpathPolygons()) for (qsizetype i = 0; i + 1 < polygon.size(); ++i) {
+        QPointF a = polygon[i], b = polygon[i + 1];
+        if (a.y() > b.y()) std::swap(a, b);
+        if (b.y() < top || a.y() > bottom) continue;
+        const auto at = [&](double y) { return b.y() - a.y() < 1e-9 ? a.x() : a.x() + (b.x() - a.x()) * (y - a.y()) / (b.y() - a.y()); };
+        for (const double v : {at(qMax(a.y(), top)), at(qMin(b.y(), bottom))}) { least = qMin(least, v); most = qMax(most, v); }
+    }
+    return most >= least ? std::optional(std::pair(least, most)) : std::nullopt;
 }
 void TextLayout::paint(QPainter *p, Pass pass, const TextFill *only) const
 {
@@ -587,7 +642,7 @@ void TextLayout::paint(QPainter *p, Pass pass, const TextFill *only) const
     p->save();
     p->translate(area.x(), top);
     p->setRenderHint(QPainter::Antialiasing);
-    const double k = laid->scale;
+    const double k = laid->scale, pixels = std::sqrt(std::abs(p->deviceTransform().determinant()));
     const auto clip = p->hasClipping() ? p->clipBoundingRect() : QRectF();
     for (const auto &row : laid->rows) {
         if (!clip.isNull() && (row.y - row.height > clip.bottom() || row.y + row.height * 2 < clip.top())) continue;
@@ -607,16 +662,20 @@ void TextLayout::paint(QPainter *p, Pass pass, const TextFill *only) const
             const QColor letters = isWhite ? QColor(Qt::white) : isHollow ? QColor(Qt::transparent) : c.color.color();
             const double x = row.put[from].x, width = row.put[j - 1].x + row.put[j - 1].width - x, size = c.size * k;
             const double up = c.baseline * k + (c.superscript ? c.superscript * std::round(run.asked->font.ascent * size / 2) : 0), base = row.base - up;
-            if (!isWhite && c.background) p->fillRect(QRectF(x, row.y, width, row.height), c.background->color());
+            if (!isWhite && c.background) p->fillRect(QRectF(x, row.base - run.asked->font.ascent * size, width, (run.asked->font.ascent + run.asked->font.descent) * size), c.background->color());
             const auto &font = run.asked->font;
-            const auto line = [&](int style, const std::optional<ProColor> &own, double at, double thick) { if (style) drawLine(p, style, x, width, base - at * size, thick * size, isWhite ? letters : own ? own->color() : letters); };
-            line(c.underline, c.underlineColor, font.underline, font.underlineHeight);
             QPainterPath all;
             all.setFillRule(Qt::WindingFill);
+            // In steps, so that few outlines have to be kept.
+            const double light = letters.isValid() ? qBound(0.0, 0.3 * letters.redF() + 0.59 * letters.greenF() + 0.11 * letters.blueF(), 1.0) : 1;
+            const int more = isHollow || c.strokeWidth != 0 ? 0 : qRound(weightOf(size * pixels, light) / qMax(1.0, size * pixels) * 500) * 2;
+            // Letter by letter is many times faster than one outline of all. Only where they shine through each other, or get an outline of their own, they have to be one.
+            const bool isFilled = (isWhite || c.strokeWidth <= 0) && letters.alpha() > 0, isOne = letters.alpha() < 255 || (!isWhite && c.strokeWidth != 0);
+            const auto add = [&](const QPainterPath &one) { if (isOne) all.addPath(one); else if (isFilled) p->fillPath(one, letters); };
             const double tall = size / 1000, wide = tall * (run.face == run.asked ? font.stretch : 1) * (c.expansion != 0 ? std::exp(c.expansion) : 1), slant = (run.face == run.asked ? font.slant : 0) + c.obliqueness;
             for (int n = from; n < j; ++n) {
                 const auto &cluster = part.clusters[row.put[n].cluster];
-                if (const auto h = row.put[n].hyphen) all.addPath(QTransform(wide, 0, -slant * tall, tall, row.put[n].x, base).map(run.face->outline(h)));
+                if (const auto h = row.put[n].hyphen) add(QTransform(wide, 0, -slant * tall, tall, row.put[n].x, base).map(run.face->outline(h, more)));
                 for (int g = cluster.glyph; g < cluster.glyph + cluster.glyphs; ++g) {
                     const auto &glyph = part.glyphs[g];
                     const QTransform to(wide, 0, -slant * tall, tall, row.put[n].x + glyph.dx * wide, base + glyph.dy * tall);
@@ -629,18 +688,36 @@ void TextLayout::paint(QPainter *p, Pass pass, const TextFill *only) const
                         if (isWhite) { auto shape = picture.image; QPainter q(&shape); q.setCompositionMode(QPainter::CompositionMode_SourceIn); q.fillRect(shape.rect(), Qt::white); q.end(); p->drawImage(picture.place, shape); }
                         else p->drawImage(picture.place, picture.image);
                         p->restore();
-                    } else all.addPath(to.map(run.face->outline(glyph.index)));
+                    } else add(to.map(run.face->outline(glyph.index, more)));
                 }
             }
+            // The line below words leaves room for the letters that reach down through it.
+            if (const int style = c.underline) {
+                const int weight = style & 0xF;
+                const double thick = std::ceil(font.underlineHeight * size * (weight == 2 ? 2 : weight == 9 ? 2.0 / 3 : 1) - 0.01), y = base + even(font.underlineHeight * size * 1.1 + thick / 2, thick), apart = weight == 9 ? thick * 2 : 0;
+                QList<std::pair<double, double>> gaps;
+                for (int n = from; n < j; ++n) {
+                    const auto &cluster = part.clusters[row.put[n].cluster];
+                    for (int g = cluster.glyph; g < cluster.glyph + cluster.glyphs; ++g) {
+                        const QTransform to(wide, 0, -slant * tall, tall, row.put[n].x + part.glyphs[g].dx * wide, base + part.glyphs[g].dy * tall);
+                        if (const auto cut = crossing(to.map(run.face->outline(part.glyphs[g].index)), y - thick / 2, y + apart + thick / 2)) { if (!gaps.isEmpty() && cut->first - thick <= gaps.last().second) gaps.last().second = qMax(gaps.last().second, cut->second + thick); else gaps.append({cut->first - thick, cut->second + thick}); }
+                    }
+                }
+                drawLine(p, style, x, width, y, thick, apart, gaps, isWhite ? letters : c.underlineColor ? c.underlineColor->color() : letters);
+            }
             if (!all.isEmpty()) {
-                if ((isWhite || c.strokeWidth <= 0) && letters.alpha()) p->fillPath(all, letters);
+                if (isFilled) p->fillPath(all, letters);
                 if (!isWhite && c.strokeWidth != 0) {
                     QPen pen(c.strokeColor ? c.strokeColor->color() : c.color.color(), std::abs(c.strokeWidth) / 100 * size);
-                    pen.setJoinStyle(Qt::MiterJoin); pen.setMiterLimit(10);
+                    pen.setJoinStyle(Qt::SvgMiterJoin); pen.setCapStyle(Qt::FlatCap); pen.setMiterLimit(10);
                     p->strokePath(all, pen);
                 }
             }
-            line(c.strike, c.strikeColor, font.strike, font.strikeHeight);
+            if (const int style = c.strike) {
+                const int weight = style & 0xF;
+                const double thick = std::ceil(font.strikeHeight * size * (weight == 2 ? 2 : 1) - 0.01), middle = base - even(font.strike * size, thick);
+                drawLine(p, style, x, width, weight == 9 ? middle - thick : middle, thick, weight == 9 ? thick * 2 : 0, {}, isWhite ? letters : c.strikeColor ? c.strikeColor->color() : letters);
+            }
         }
     }
     p->restore();

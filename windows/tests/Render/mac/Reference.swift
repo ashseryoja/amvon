@@ -8,6 +8,7 @@ import Render
 //   check <file.rtf>…        the same, printed
 //   samples <folder>         RTF with every style, written by the Mac itself
 //   layouts <file.json>      where the words of objects end up
+//   pictures <folder> <Unbounded.ttf>   what slides look like
 //   themes <file.json>       slides in the look of others, and sizes that fill a box
 //   styles <file.json>       objects with styles RTF cannot hold: what is read, shown and written again
 
@@ -188,6 +189,64 @@ case "layouts":
     add("ticker", text("Words that run along the edge of the screen and never end", "ArialMT", 80, .left), 600, 120) { var s = ProScroller(); s.isEnabled = true; $0.scroller = s }
     add("backwards", text("שלום עולם abc 123 טוב", "ArialMT", 80, .natural), 500); add("backwards in the middle", text("Peace שלום עולם of all", "ArialMT", 80, .left), 500)
     try! lines(cases).write(toFile: files.first!, atomically: true, encoding: .utf8)
+case "pictures":
+    // Slides of 960 × 540, drawn half as big. `picture.png` is the picture in them; its corners have different colours.
+    CTFontManagerRegisterFontsForURL(URL(fileURLWithPath: files.last!) as CFURL, .process, nil)
+    let folder = URL(fileURLWithPath: files.first!), space = CGColorSpace(name: CGColorSpace.sRGB)!
+    func save(_ i: CGImage, _ name: String) { try! NSBitmapImageRep(cgImage: i).representation(using: .png, properties: [:])!.write(to: folder.appendingPathComponent(name + ".png")) }
+    let art = CGContext(data: nil, width: 288, height: 192, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    art.scaleBy(x: 3, y: 3)
+    for (x, y, r, g, b) in [(0, 32, 0.9, 0.2, 0.2), (48, 32, 0.2, 0.8, 0.3), (0, 0, 0.2, 0.3, 0.9), (48, 0, 0.95, 0.85, 0.2)] { art.setFillColor(red: r, green: g, blue: b, alpha: 1); art.fill(CGRect(x: x, y: y, width: 48, height: 32)) }
+    art.setFillColor(gray: 1, alpha: 1); art.fillEllipse(in: CGRect(x: 32, y: 16, width: 32, height: 32)); art.setFillColor(gray: 0, alpha: 1); art.fill(CGRect(x: 40, y: 34, width: 8, height: 8))
+    save(art.makeImage()!, "picture")
+    let picture = NSBitmapImageRep(data: try! Data(contentsOf: folder.appendingPathComponent("picture.png")))!.cgImage!
+    var list: [[String: Any]] = []
+    func sheet(_ name: String, _ color: ProColor, _ e: [ProElement]) {
+        var s = ProSlide(size: ProSize(960, 540)); s.drawsBackground = true; s.background = color; s.id = "00000000-0000-4000-8000-000000000000"; s.elements = e
+        var r = SlideRenderer(); r.image = { _ in picture }
+        save(r.image(s, pixels: CGSize(width: 480, height: 270))!, name); list.append(["name": name, "slide": s.raw.encoded().base64EncodedString()])
+    }
+    var count = 0
+    /// The n-th place of a sheet with so many across and down.
+    func place(_ n: Int, _ across: Int, _ down: Int, _ gap: Double = 24) -> ProRect { let w = 960 / Double(across), h = 540 / Double(down); return ProRect(Double(n % across) * w + gap, Double(n / across) * h + gap, w - gap * 2, h - gap * 2) }
+    func object(_ f: ProRect, _ change: (inout ProElement) -> Void) -> ProElement { var e = ProElement(name: "o", frame: f); count += 1; e.id = String(format: "%08d-0000-4000-8000-000000000000", count); e.setShape(.rectangle); e.fillEnabled = true; e.fillColor = ProColor(0.9, 0.55, 0.2); change(&e); return e }
+    func text(_ s: String, _ size: Double, _ f: ProRect, _ font: String = "Arial-BoldMT", _ d: [NSAttributedString.Key: Any] = [:], _ change: (inout ProElement) -> Void = { _ in }) -> ProElement {
+        var e = ProElement(name: "t", frame: f, rtf: Data()); count += 1; e.id = String(format: "%08d-0000-4000-8000-000000000000", count); e.setShape(.rectangle)
+        RichText.store(NSAttributedString(string: s, attributes: RichText.attributes(font: font, size: size, color: .white, alignment: .center).merging(d) { $1 }), in: &e); change(&e); return e
+    }
+    func media(_ f: (inout ProMedia) -> Void) -> ProMedia { var m = ProMedia(url: URL(fileURLWithPath: "/picture.png"), content: .image, size: .init(96, 64)); m.raw.edit([1]) { $0.set(1, string: "00000000-0000-4000-8000-000000000000") }; f(&m); return m }
+    let dark = ProColor(0.1, 0.12, 0.2), light = ProColor(0.85, 0.87, 0.9), red = ProColor(0.9, 0.1, 0.1), blue = ProColor(0.1, 0.2, 0.9), green = ProColor(0.1, 0.8, 0.3)
+    let shapes: [ProShape] = [.rectangle, .ellipse, .triangle, .rightTriangle, .rhombus, .star(points: 5, inner: 0.4), .polygon(sides: 6), .arrow(x: 0.6, y: 0.25), .doubleArrow(x: 0.75, y: 0.25), .rounded(0.3), .rounded(0.5)]
+    sheet("shapes", dark, shapes.enumerated().map { n, s in object(place(n, 4, 3)) { $0.setShape(s) } } + [object(place(11, 4, 3)) { $0.setPath([ProPathPoint(x: 0, y: 1, inX: 0, inY: 1, outX: 0.1, outY: 0), ProPathPoint(x: 0.5, y: 0.5, inX: 0.4, inY: 1, outX: 0.6, outY: 0), ProPathPoint(x: 1, y: 0, inX: 1, inY: 1, outX: 1, outY: 0)], closed: false); $0.fillEnabled = false; $0.strokeEnabled = true; $0.strokeWidth = 8; $0.strokeColor = .white }])
+    sheet("outlines", dark, shapes.enumerated().map { n, s in object(place(n, 4, 3)) { $0.setShape(s); $0.fillEnabled = n % 2 == 0; $0.strokeEnabled = true; $0.strokeWidth = [2, 6, 12][n % 3]; $0.strokeColor = ProColor(1, 1, 1, n % 4 == 0 ? 0.5 : 1); $0.strokeStyle = n % 4 } })
+    func gradient(_ kind: ProGradient.Kind, _ angle: Double, _ length: Double = 1, _ stops: [ProGradient.Stop] = [.init(red, 0), .init(blue, 1)]) -> ProGradient { ProGradient(kind: kind, angle: angle, length: length, stops: stops) }
+    func stop(_ c: ProColor, _ p: Double, _ b: Double = 0.5) -> ProGradient.Stop { var s = ProGradient.Stop(c, p); s.blend = b; return s }
+    let clear = ProColor(1, 1, 0, 0), three = [stop(red, 0), stop(green, 0.5), stop(blue, 1)]
+    let gradients = [gradient(.linear, 0), gradient(.linear, 45), gradient(.linear, 90), gradient(.linear, 200), gradient(.linear, 270, 0.5), gradient(.linear, 0, 2), gradient(.linear, 0, 1, three), gradient(.linear, 0, 1, [stop(red, 0, 0.2), stop(blue, 1)]),
+        gradient(.linear, 0, 1, [stop(red, 0.5), stop(blue, 0.5)]), gradient(.linear, 0, 1, [stop(red, 0), stop(clear, 1)]), gradient(.radial, 0), gradient(.radial, 0, 0.5, three), gradient(.radial, 0, 1, [stop(red, 0.2, 0.8), stop(blue, 0.7)]), gradient(.angle, 0), gradient(.angle, 90, 1, three), gradient(.angle, 200, 1, three)]
+    sheet("gradients", light, gradients.enumerated().map { n, g in object(place(n, 4, 4, 10)) { $0.setShape(n % 5 == 4 ? .ellipse : .rectangle); $0.fillGradient = g } })
+    let shadows = [ProShadow(angle: 315, offset: 20, blur: 0, opacity: 1), ProShadow(angle: 0, offset: 20, blur: 10, opacity: 0.8), ProShadow(angle: 90, offset: 15, blur: 20, opacity: 0.8), ProShadow(angle: 180, offset: 15, blur: 40, opacity: 1), ProShadow(angle: 45, offset: 0, blur: 30, opacity: 1, color: red), ProShadow(angle: 225, offset: 30, blur: 4, opacity: 0.6, color: blue), ProShadow(angle: 270, offset: 10, blur: 80, opacity: 1), ProShadow(angle: 315, offset: 10, blur: 10, opacity: 1), ProShadow(angle: 315, offset: 12, blur: 12, opacity: 1)]
+    sheet("shadows", light, shadows.enumerated().map { n, s in object(place(n, 3, 3, 40)) { $0.setShape(n % 2 == 1 ? .ellipse : .rounded(0.2)); $0.shadowEnabled = true; $0.shadow = s; if n == 7 { $0.fillColor = ProColor(1, 1, 1, 0.4); $0.strokeEnabled = true; $0.strokeWidth = 6; $0.strokeColor = blue }; if n == 8 { $0.rotation = 30; $0.opacity = 0.6 } } })
+    let styles: [ProFeather.Style] = [.inside, .center, .outside]
+    sheet("feathers", dark, (0..<12).map { n in object(place(n, 4, 3, 36)) { $0.setShape(n % 4 == 1 ? .ellipse : n % 4 == 3 ? .star(points: 5, inner: 0.5) : .rectangle); $0.feather = ProFeather(isEnabled: true, style: styles[n / 4], radius: [0.1, 0.4, 1, 0.3][n % 4]); if n % 4 == 0 { $0.strokeEnabled = true; $0.strokeWidth = 6; $0.strokeColor = .white }; if n % 4 == 2 { $0.fillGradient = gradient(.linear, 0) } } })
+    let P: [(inout ProMedia) -> Void] = [{ $0.scaling = .fit }, { $0.scaling = .fill }, { $0.scaling = .stretch }, { $0.scaling = .fit; $0.alignment = 1 }, { $0.scaling = .fit; $0.alignment = 5 }, { $0.scaling = .fill; $0.alignment = 3 }, { $0.scaling = .fill; $0.turns = 90 }, { $0.scaling = .fit; $0.turns = 270 }, { $0.scaling = .stretch; $0.turns = 180 }, { $0.scaling = .stretch; $0.flippedHorizontally = true }, { $0.scaling = .fit; $0.flippedVertically = true; $0.turns = 90 },
+        { $0.scaling = .stretch; $0.crop = ProInsets(left: 0.25, right: 0.125, top: 0, bottom: 0.25) }, { $0.scaling = .fit; $0.crop = ProInsets(left: 0, right: 0.5, top: 0, bottom: 0) }, { $0.scaling = .fit; $0.blursEdges = true }, { $0.scaling = .fit; $0.blursEdges = true; $0.turns = 90 }, { $0.scaling = .fill }]
+    sheet("pictures", dark, P.enumerated().map { n, f in object(place(n, 4, 4, 10)) { $0.fillMedia = media(f); if n == 15 { $0.setShape(.ellipse) }; if n == 12 { $0.rotation = 20 } } })
+    let G = gradient(.linear, 270, 1, three), across = gradient(.linear, 0, 1, three)
+    func fill(_ f: ProTextFill) -> [NSAttributedString.Key: Any] { [.proFill: f] }
+    let behind: (inout ProElement) -> Void = { $0.fillEnabled = true; $0.fillColor = ProColor(0.95, 0.95, 0.9) }
+    sheet("words with fills", dark, [text("Gradient", 90, place(0, 2, 3, 10), "Arial-BoldMT", fill(.gradient(G, acrossSlide: false))), text("Across", 90, place(1, 2, 3, 10), "Arial-BoldMT", fill(.gradient(across, acrossSlide: true))), text("Cut out", 90, place(2, 2, 3, 10), "Arial-BoldMT", fill(.cutOut), behind),
+        text("Picture", 100, place(3, 2, 3, 10), "Arial-BoldMT", fill(.media(media { $0.scaling = .stretch }.raw.encoded()))), text("Shadow", 90, place(4, 2, 3, 10), "Arial-BoldMT", fill(.gradient(G, acrossSlide: false))) { $0.textShadowEnabled = true; $0.textShadow = ProShadow(angle: 315, offset: 10, blur: 8, opacity: 1, color: red) }, text("Outlined", 90, place(5, 2, 3, 10), "Arial-BoldMT", fill(.gradient(across, acrossSlide: false)).merging([.strokeWidth: -4, .strokeColor: NSColor.white]) { $1 })])
+    sheet("words", dark, [text("Outline", 90, place(0, 2, 4, 5), "Arial-BoldMT", [.strokeWidth: 3, .strokeColor: NSColor.white]), text("Both", 90, place(1, 2, 4, 5), "Arial-BoldMT", [.strokeWidth: -5, .strokeColor: NSColor.red]), text("Under line", 70, place(2, 2, 4, 5), "Georgia", [.underlineStyle: 1]), text("Struck out", 70, place(3, 2, 4, 5), "Georgia", [.strikethroughStyle: 1, .strikethroughColor: NSColor.red]),
+        text("Behind", 70, place(4, 2, 4, 5), "ArialMT", [.backgroundColor: NSColor.blue]), text("Shadow", 80, place(5, 2, 4, 5), "ArialMT") { $0.textShadowEnabled = true; $0.textShadow = ProShadow(angle: 315, offset: 8, blur: 12, opacity: 1, color: red) }, text("Double", 70, place(6, 2, 4, 5), "ArialMT", [.underlineStyle: 9]), text("Unbounded", 60, place(7, 2, 4, 5), "UnboundedVariable-Bold")])
+    func back(_ style: ProLineBackground.Style, _ f: @escaping (inout ProLineBackground) -> Void = { _ in }) -> (inout ProElement) -> Void { { var b = ProLineBackground(); b.isEnabled = true; b.style = style; f(&b); $0.lineBackground = b; $0.fillEnabled = true; $0.fillColor = ProColor(0.8, 0.1, 0.2, 0.7) } }
+    sheet("backs of lines", light, [text("Full\nwidth of it", 50, place(0, 3, 2, 10), "ArialMT", [:], back(.fullWidth)), text("As long\n\nas the line is", 40, place(1, 3, 2, 10), "ArialMT", [:], back(.lineWidth)), text("Longest\nline of all", 50, place(2, 3, 2, 10), "ArialMT", [:], back(.longestLine)), text("More\nroom", 50, place(3, 3, 2, 30), "Georgia", [:], back(.lineWidth) { $0.addedWidth = 30; $0.addedHeight = 10; $0.shiftX = 10; $0.shiftY = -5 }),
+        text("Less\nroom", 50, place(4, 3, 2, 10), "Georgia", [:], back(.lineWidth) { $0.addedHeight = -20 }), text("With an\nedge", 50, place(5, 3, 2, 10), "Georgia", [:]) { back(.lineWidth)(&$0); $0.strokeEnabled = true; $0.strokeWidth = 4; $0.strokeColor = .white; $0.shadowEnabled = true; $0.shadow = ProShadow(angle: 315, offset: 10, blur: 10, opacity: 1) }])
+    sheet("turned", dark, [text("Turned", 60, place(0, 3, 2, 30), "Georgia-Bold", [:]) { behind(&$0); $0.fillColor = blue; $0.rotation = 25 }, text("Mirror", 60, place(1, 3, 2, 30), "Georgia-Bold", [:]) { behind(&$0); $0.fillColor = blue; $0.flippedHorizontally = true }, text("Upside", 60, place(2, 3, 2, 30), "Georgia-Bold", [:]) { behind(&$0); $0.fillColor = blue; $0.flippedVertically = true; $0.rotation = 10 },
+        text("Half there", 60, place(3, 3, 2, 30), "Georgia-Bold", [:]) { behind(&$0); $0.fillColor = blue; $0.opacity = 0.5; $0.shadowEnabled = true; $0.shadow = ProShadow(angle: 315, offset: 15, blur: 10, opacity: 1, color: red) }, text("Cut\noff at the\ntop and\nbottom", 70, place(4, 3, 2, 40), "ArialMT", [:]) { behind(&$0); $0.fillColor = blue }, object(place(5, 3, 2, 60)) { $0.fillMedia = media { $0.scaling = .fill }; $0.rotation = 45; $0.shadowEnabled = true; $0.shadow = ProShadow(angle: 0, offset: 20, blur: 10, opacity: 1) }])
+    let lyric = "Several made-up words\nthat stand on two lines"
+    sheet("a song", dark, [object(ProRect(0, 0, 960, 540)) { $0.fillGradient = gradient(.linear, 270, 1, [stop(ProColor(0.1, 0.3, 0.5), 0), stop(ProColor(0.02, 0.05, 0.1), 1)]) }, text(lyric, 64, ProRect(60, 150, 840, 200), "UnboundedVariable-Bold") { $0.textShadowEnabled = true; $0.textShadow = ProShadow(angle: 315, offset: 4, blur: 10, opacity: 0.8); $0.textScaling = .fontDown }, text("Несколько слов по-русски, маленькими буквами", 28, ProRect(60, 380, 840, 60), "ArialMT")])
+    try! lines(list).write(to: folder.appendingPathComponent("slides.json"), atomically: true, encoding: .utf8)
 case "themes":
     var cases: [[String: Any]] = []
     func text(_ s: String, _ font: String = "Georgia", _ size: Double = 60, _ color: ProColor = .white, _ d: [NSAttributedString.Key: Any] = [:]) -> NSMutableAttributedString { NSMutableAttributedString(string: s, attributes: RichText.attributes(font: font, size: size, color: color).merging(d) { $1 }) }

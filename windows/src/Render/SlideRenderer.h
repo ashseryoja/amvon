@@ -42,6 +42,8 @@ public:
     static ImageCache &shared();
     /// Decodes at most 4K, which keeps large photos from exhausting memory. Turned the way the camera held it.
     QImage image(const QString &path);
+    /// The same picture with half, a quarter … of its pixels when it is drawn so much smaller. `scale`: pixels on the screen for each of its own.
+    QImage reduced(const QImage &image, double scale);
     /// A picture from a video, a moment after its start because many begin black. MediaAudio sets how.
     std::function<QImage(const QString &path)> videoFrame;
 private:

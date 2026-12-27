@@ -1,4 +1,5 @@
 #include "Fontbook.h"
+#include <QPainterPath>
 #include <QFontDatabase>
 #include <QGuiApplication>
 #include <QMutex>
@@ -233,7 +234,9 @@ void measure(Drawn &d, const QRawFont &r)
     if (hhea.size() >= 10) { d.ascent = s16(hhea, 4) / em; d.descent = std::abs(s16(hhea, 6)) / em; d.leading = qMax(0, s16(hhea, 8)) / em; }
     if (d.ascent == 0 && d.descent == 0) { if (os2.size() >= 74) { d.ascent = s16(os2, 68) / em; d.descent = std::abs(s16(os2, 70)) / em; d.leading = qMax(0, s16(os2, 72)) / em; } else { d.ascent = r.ascent() / designSize; d.descent = r.descent() / designSize; d.leading = r.leading() / designSize; } }
     if (post.size() >= 12) { d.underline = s16(post, 8) / em; d.underlineHeight = s16(post, 10) / em; }
-    if (os2.size() >= 30) { d.strikeHeight = s16(os2, 26) / em; d.strike = s16(os2, 28) / em; }
+    // The Mac strikes words out in the middle of the small letters, as thick as it underlines them.
+    d.strikeHeight = d.underlineHeight;
+    if (u16(os2, 0) >= 2 && os2.size() >= 88 && s16(os2, 86) > 0) d.strike = s16(os2, 86) / em / 2; else if (const auto x = r.glyphIndexesForString(QStringLiteral("x")); !x.isEmpty()) d.strike = -r.pathForGlyph(x.first()).boundingRect().top() / designSize / 2;
 }
 Drawn from(const Installed &f) { Drawn d; d.family = f.family; d.style = f.style; d.name = f.name; d.weight = f.weight; d.isItalic = f.isItalic; d.coordinates = f.coordinates; return d; }
 
