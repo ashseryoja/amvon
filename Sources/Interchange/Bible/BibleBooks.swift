@@ -99,8 +99,9 @@ public struct BookFinder: Sendable {
         public var id: String { code }
     }
     private struct Book: Sendable { var code: String, names: [(key: String, name: String)] }
-    private let books: [Book]
+    private let books: [Book], isArmenian: Bool
     public init(_ b: Bible) {
+        isArmenian = b.books.first.map { LyricParser.script($0.name) == .armenian } ?? false
         books = b.books.map { k in
             let known = BibleBook.code(k.code).map { $0.armenian + $0.russian + $0.english } ?? []
             return Book(code: k.code, names: ([k.name] + known).map { (BibleBook.key($0), $0) }.filter { !$0.key.isEmpty })
@@ -108,26 +109,40 @@ public struct BookFinder: Sendable {
     }
     /// The likeliest first: an exact name or abbreviation, then every name that begins like this, in the order of the Bible.
     public func find(_ typed: String) -> [Match] {
-        let first = look(typed)
+        // An Armenian name in Latin letters counts as much as an English one if the text is Armenian.
+        let latin = Self.latin(typed), first = look(typed, isArmenian ? latin : nil)
         guard first.isEmpty else { return first }
+        if !isArmenian, let latin { let found = look("", latin); if !found.isEmpty { return found } }
         // Typed with the other keyboard layout switched on.
-        let other = Self.otherLayout(typed); return other == typed ? [] : look(other)
+        let other = Self.otherLayout(typed), found = other == typed ? [] : look(other)
+        return found.isEmpty && (latin?.count ?? 0) > 1 ? look("", latin, rare: true) : found
     }
-    private func look(_ typed: String) -> [Match] {
+    /// “1 Tagavorac” → “1tagavorac”, without the words around a name. Nil if it is not Latin.
+    private static func latin(_ s: String) -> [UInt8]? {
+        var words = s.split { !($0.isLetter || $0.isNumber || "@'’`".contains($0)) }.map(ArmenianLatin.typed), extra = 0
+        func says(_ w: [UInt8]?, _ one: [String]) -> Int? { w.flatMap { w in one.firstIndex { ArmenianLatin.fit(w, $0) == .whole } } }
+        if words.count > 1, let n = says(words[0], ["առաջին", "երկրորդ", "երրորդ", "չորրորդ"]) { words[0] = Array("\(n + 1)".utf8) }
+        if let d = s.first(where: { !$0.isWhitespace }), d.isNumber, words.first == .some(nil) { words[0] = [d.asciiValue ?? 48]; extra = 1 }
+        guard words.count > extra, !words.contains(where: { $0 == nil }) else { return nil }
+        let names = words.count > 1 ? words.filter { says($0, ["ավետարան", "ավետարանը", "ըստ", "գիրք", "թուղթ"]) == nil } : words
+        return (names.isEmpty ? words : names).compactMap { $0 }.flatMap { $0 }
+    }
+    private func look(_ typed: String, _ latin: [UInt8]? = nil, rare: Bool = false) -> [Match] {
         let k = BibleBook.key(typed), alias = BibleBook.alias(typed)
-        guard !k.isEmpty else { return [] }
-        let isNumbered = k.first!.isNumber
+        guard !k.isEmpty || latin != nil else { return [] }
+        let isNumbered = k.first?.isNumber ?? (48...57).contains(latin![0])
         func best(_ b: Book) -> (rank: Int, name: String)? {
             var out: (rank: Int, name: String)?
             for (i, n) in b.names.enumerated() {
                 let bare = isNumbered ? n.key : String(n.key.drop { $0.isNumber })
-                let r = n.key == k ? 0 : n.key.hasPrefix(k) || bare.hasPrefix(k) ? 1 : k.count > 2 && n.key.contains(k) ? 2 : k.count > 4 && n.key.count > 3 && k.hasPrefix(n.key) ? 3 : 9
+                var r = k.isEmpty ? 9 : n.key == k ? 0 : n.key.hasPrefix(k) || bare.hasPrefix(k) ? 1 : k.count > 2 && n.key.contains(k) ? 2 : k.count > 4 && n.key.count > 3 && k.hasPrefix(n.key) ? 3 : 9
+                if let latin, r > 0, LyricParser.script(n.key) == .armenian { switch ArmenianLatin.fit(latin, bare, rare: rare) { case .whole: r = 0; case .begins: r = min(r, 1); case .opens: r = min(r, 2); case .none: break } }
                 // The full name of the language that was typed says more than its abbreviation.
                 if r < 9, r < out?.rank ?? 9 { out = (r, i == 0 ? "" : Self.fullName(b.code, like: n.name)) }
             }
             // Another name in the language of this Bible says nothing new.
             if let n = out?.name, let own = b.names.first?.name, LyricParser.script(n) == LyricParser.script(own) { out?.name = "" }
-            return b.code == alias ? (0, out?.name ?? "") : out
+            return !k.isEmpty && b.code == alias ? (0, out?.name ?? "") : out
         }
         let all = books.compactMap { b in best(b).map { (b.code, $0) } }, top = all.map(\.1.rank).min() ?? 9
         return all.filter { top < 2 ? $0.1.rank < 2 : $0.1.rank == top }.enumerated().sorted { ($0.element.1.rank, $0.offset) < ($1.element.1.rank, $1.offset) }.map { Match(code: $0.element.0, said: $0.element.1.name.isEmpty ? nil : $0.element.1.name) }
