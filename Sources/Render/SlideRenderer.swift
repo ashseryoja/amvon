@@ -12,6 +12,8 @@ public struct SlideRenderer {
     public var isVisible: (ProElement) -> Bool = { !$0.isHidden }
     public var image: (ProMedia) -> CGImage? = { ImageCache.shared.image($0.url) }
     public var drawsBackground = true
+    /// Leaves out an object's words, for example while they are being typed in place.
+    public var hidesText: (ProElement) -> Bool = { _ in false }
     public init() {}
 
     public func image(_ slide: ProSlide, pixels: CGSize) -> CGImage? {
@@ -42,7 +44,7 @@ public struct SlideRenderer {
         if e.opacity < 1 || cutsOut { ctx.setAlpha(min(1, e.opacity)); ctx.beginTransparencyLayer(auxiliaryInfo: nil) }
         defer { if e.opacity < 1 || cutsOut { ctx.endTransparencyLayer() } }
         drawShape(e, f, layout, ctx, k)
-        if let layout, layout.text.length > 0 { drawText(e, layout, ctx, k, canvas) }
+        if let layout, layout.text.length > 0, !hidesText(e) { drawText(e, layout, ctx, k, canvas) }
     }
     /// Rotation and mirroring of an object around its middle, in slide coordinates.
     public static func transform(_ e: ProElement, in f: CGRect) -> CGAffineTransform {

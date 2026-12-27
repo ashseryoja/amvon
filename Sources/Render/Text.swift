@@ -351,8 +351,10 @@ public enum RichText {
         s.length == 0 ? 0 : s.boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading]).height
     }
     /// Applies the box's scaling mode. The result may be taller than `size` when scaling is off; callers clip.
-    public static func fitted(_ s: NSAttributedString, size: ProSize, mode: ProElement.Scaling) -> NSAttributedString {
-        guard s.length > 0, size.width > 1, size.height > 1, mode != .none, mode != .container else { return s }
+    public static func fitted(_ s: NSAttributedString, size: ProSize, mode: ProElement.Scaling) -> NSAttributedString { scaled(s, by: fitScale(s, size: size, mode: mode)) }
+    /// How much the scaling mode enlarges or reduces the text; 1 leaves it alone.
+    public static func fitScale(_ s: NSAttributedString, size: ProSize, mode: ProElement.Scaling) -> Double {
+        guard s.length > 0, size.width > 1, size.height > 1, mode != .none, mode != .container else { return 1 }
         func fits(_ k: Double) -> Bool {
             let t = scaled(s, by: k)
             guard height(t, width: size.width) <= size.height else { return false }
@@ -362,12 +364,12 @@ public enum RichText {
         }
         var lo = 0.05, hi = 1.0
         if fits(1) {
-            guard mode != .fontDown else { return s }
+            guard mode != .fontDown else { return 1 }
             lo = 1; hi = 2
             while hi < 40, fits(hi) { lo = hi; hi *= 2 }
-        } else if mode == .fontUp { return s }
+        } else if mode == .fontUp { return 1 }
         for _ in 0..<10 { let k = (lo + hi) / 2; if fits(k) { lo = k } else { hi = k } }
-        return scaled(s, by: lo)
+        return lo
     }
     /// True when the text does not fit its box and will be cut off.
     public static func overflows(_ e: ProElement) -> Bool {
@@ -387,16 +389,18 @@ public struct TextLayout {
     public let area: CGRect
     public let height: Double
     public let top: Double
+    /// What the box's scaling mode did to the stored sizes.
+    public let scale: Double
     public init(_ e: ProElement, override: NSAttributedString? = nil) {
         var f = CGRect(x: e.frame.x, y: e.frame.y, width: e.frame.width, height: e.frame.height)
         let m = e.margins, s = e.scroller
         func inner() -> CGRect { CGRect(x: f.minX + m.left, y: f.minY + m.top, width: max(1, f.width - m.left - m.right), height: max(1, f.height - m.top - m.bottom)) }
         var a = inner()
-        let t = RichText.fitted(RichText.display(e, override: override), size: ProSize(a.width, a.height), mode: e.textScaling)
+        let shown = RichText.display(e, override: override), k = RichText.fitScale(shown, size: ProSize(a.width, a.height), mode: e.textScaling), t = RichText.scaled(shown, by: k)
         if s.isEnabled, s.direction == .left || s.direction == .right { a.size.width = max(a.width, ceil(t.boundingRect(with: CGSize(width: 1e6, height: 1e6), options: [.usesLineFragmentOrigin, .usesFontLeading]).width) + 1) }
         let h = RichText.height(t, width: a.width)
         if e.textScaling == .container { f.size.height = max(f.height, h + m.top + m.bottom); a.size.height = max(1, f.height - m.top - m.bottom) }
-        text = t; frame = f; area = a; height = h
+        text = t; frame = f; area = a; height = h; scale = k
         top = switch e.verticalAlignment { case .top: a.minY; case .middle: a.midY - h / 2; case .bottom: a.maxY - h }
     }
     /// The space each line of words takes, without empty lines.
@@ -443,15 +447,20 @@ public enum Theming {
                 e.frame = ProRect(f.x * kx, f.y * ky, f.width * kx, f.height * ky)
                 return e
             }
-            var r = t
-            r.id = e.id; r.name = e.name
-            let look = RichText.baseAttributes(t)
-            RichText.store(restyle(RichText.parse(e.rtf), like: NSAttributedString(string: " ", attributes: look)), in: &r, emptyStyle: look)
-            r.buildIn = r.buildIn; r.buildOut = r.buildOut // the builds now belong to this object
-            if e.raw.has(6) { r.raw.set(6, messages: e.raw.messages(6)) } // live text and visibility stay with the slide
+            // The object itself stays: identity, live text, visibility and anything unfamiliar belong to the slide.
+            var r = e
+            r.adoptStyle(of: t)
             return r
         }
+        if !(theme.buildOrder.isEmpty && slide.buildOrder.isEmpty) {
+            let live = Set(out.elements.flatMap { [$0.buildIn?.id, $0.buildOut?.id].compactMap { $0 } }), order = theme.buildOrder.filter(live.contains)
+            out.buildOrder = order + slide.buildOrder.filter { live.contains($0) && !order.contains($0) }
+        }
         return out
+    }
+    static func words(_ e: ProElement, like t: ProElement, in r: inout ProElement) {
+        let look = RichText.baseAttributes(t)
+        RichText.store(restyle(RichText.parse(e.rtf), like: NSAttributedString(string: " ", attributes: look)), in: &r, emptyStyle: look)
     }
     private static func prominence(_ e: ProElement, _ canvas: ProSize) -> Double {
         let f = e.frame
@@ -484,3 +493,21 @@ public enum Theming {
     }
 }
 extension NSFontTraitMask: @retroactive Hashable {}
+
+public extension ProElement {
+    /// Takes over how another object looks and moves, and with `place` where it stands. Words, name, identity, live links and unfamiliar data stay.
+    mutating func adoptStyle(of t: ProElement, place: Bool = true) {
+        let words = self
+        raw.edit([1]) { g in
+            let from = t.raw.message(1) ?? WireMessage()
+            for n in place ? [3, 4, 5, 7, 8, 9, 10, 11, 12, 14, 15] : [5, 9, 10, 11, 12, 14] { g.set(n, from.values(n).last) }
+            guard let text = from.message(13) else { return }
+            g.edit([13]) { m in for n in [3, 4, 6, 7, 8, 9, 10, 11, 12] { m.set(n, text.values(n).last) } }
+        }
+        if place {
+            raw.set(4, t.raw.values(4).last); raw.set(9, t.raw.values(9).last)
+            buildIn = t.buildIn; buildOut = t.buildOut
+        }
+        if words.rtf != nil, t.rtf != nil { Theming.words(words, like: t, in: &self) }
+    }
+}
