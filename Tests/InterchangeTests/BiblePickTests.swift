@@ -46,16 +46,6 @@ import Testing
         d.b.click(verse: 5, .command); d.b.click(verse: 5, .command); #expect(d.b.picks == nil && d.c.live.slide == nil)
         d.b.find("river"); try await Task.sleep(for: .milliseconds(400)); d.b.pick(d.b.hits[2]); d.b.pick(.command); #expect(d.b.picks?.count == 1)
     }
-    /// Real clicks on the rows, in a window far away from the screen. With Command they reach a program that is not in front; a plain click would only bring it there.
-    @Test func clicksReachTheRows() async throws {
-        let d = try await Desk(windowed: false), w = NSWindow(contentRect: CGRect(x: -6000, y: -6000, width: 1200, height: 760), styleMask: [.titled], backing: .buffered, defer: false); w.isReleasedWhenClosed = false; defer { w.orderOut(nil); w.contentView = nil; d.close() }
-        w.contentView = NSHostingView(rootView: BiblePage(d.m).frame(width: 1200, height: 760)); w.orderBack(nil); d.b.type("ин 3 1", in: .book); w.layoutIfNeeded(); try await Task.sleep(for: .milliseconds(300))
-        func click(_ y: Double, until ok: () -> Bool) async throws -> Bool {
-            for t in [NSEvent.EventType.leftMouseDown, .leftMouseUp] { w.sendEvent(NSEvent.mouseEvent(with: t, location: CGPoint(x: 560, y: 760 - y), modifierFlags: .command, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!); try await Task.sleep(for: .milliseconds(30)) }
-            for _ in 0..<40 where !ok() { try await Task.sleep(for: .milliseconds(50)) }; return ok()
-        }
-        #expect(try await click(400) { d.b.spot.verses.lowerBound > 1 }); d.b.gather(true); try await Task.sleep(for: .milliseconds(600)); #expect(try await click(316) { d.b.picks?.count == 1 })
-    }
     @Test func oneVerseWithoutGathering() async throws {
         let d = try await Desk(), p = board(); defer { d.close(); p.releaseGlobally() }; let keys = BibleKeys(d.b)
         d.keys("ин 3 16-18"); #expect(d.b.copiesVerses && keys.take(key(d, 8, .control), board: p)); #expect(SlideClip.read(p)?.count == 1, "together on one slide, as on the screen"); #expect(p.string(forType: .string)?.hasSuffix("Հովհաննես 3:16–18") == true)
@@ -92,8 +82,61 @@ import Testing
         let d = try await Desk(); defer { d.close() }
         d.b.gather(true); await d.settle()
         for t in ["ин 3 16-17", "ис 53 5", "1 кор 13 4-7", "быт 1 1", "ин 3 20"] { d.b.type(t, in: .book); d.b.pick() }; await d.settle(); #expect(d.b.picks?.count == 5 && d.b.picked == [16...17, 20...20])
-        d.b.unpick(d.b.picks![1]); #expect(titles(d).count == 4); d.b.unpickAll(); #expect(d.b.picks == [])
+        d.b.unpick(d.b.picks![1]); #expect(titles(d).count == 4); for x in d.b.picks! { d.b.unpick(x) }; #expect(d.b.picks == nil, "without a place there is nothing to gather"); d.b.gather(true)
         d.b.find("river"); try await Task.sleep(for: .milliseconds(400)); d.keys("↩↓↩"); #expect(d.b.picks?.count == 1 && d.b.picks?[0].verses == 1...2, "found verses can be gathered as well"); await d.settle()
+    }
+}
+
+/// Real clicks on the page. They take their time, so they run beside each other.
+@Suite @MainActor struct BibleClicks {
+    typealias Desk = BiblePages.Desk
+    /// The page in a window far away from the screen. Clicks carry Command, which macOS lets through to a program that is not in front; the page asks the keyboard itself and sees a plain click.
+    @MainActor final class Far {
+        let d: Desk, w: NSWindow
+        init(_ text: Bible = BiblePages.text, at place: String) async throws {
+            d = try await Desk(text, windowed: false); w = NSWindow(contentRect: CGRect(x: -6000, y: -6000, width: 1200, height: 760), styleMask: [.titled], backing: .buffered, defer: false); w.isReleasedWhenClosed = false
+            d.b.type(place, in: .book); let page = BiblePage(d.m).frame(width: 1200, height: 760)
+            if #available(macOS 15, *) { w.contentView = NSHostingView(rootView: page.allowsWindowActivationEvents(true)) } else { w.contentView = NSHostingView(rootView: page) }
+            w.orderBack(nil); await settle(400)
+        }
+        func settle(_ ms: Int = 150) async { w.layoutIfNeeded(); try? await Task.sleep(for: .milliseconds(ms)); w.layoutIfNeeded() }
+        /// From the top left. A pause keeps two clicks from being one double click.
+        func click(_ x: Double, _ y: Double) async {
+            for t in [NSEvent.EventType.leftMouseDown, .leftMouseUp] { w.sendEvent(NSEvent.mouseEvent(with: t, location: CGPoint(x: x, y: 760 - y), modifierFlags: .command, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!); try? await Task.sleep(for: .milliseconds(20)) }
+            await settle(Int(NSEvent.doubleClickInterval * 1000) + 100)
+        }
+        /// The list of verses, and how far it is scrolled.
+        var list: NSScrollView { var all: [NSScrollView] = [], q = [w.contentView!]; while !q.isEmpty { let v = q.removeFirst(); if let s = v as? NSScrollView { all.append(s) }; q += v.subviews }; return all.max { $0.frame.width < $1.frame.width }! }
+        var top: Double { list.contentView.bounds.minY }
+        func close() { w.orderOut(nil); w.contentView = nil; d.close() }
+    }
+    /// Verses of many lengths, so that a narrower line would break elsewhere.
+    static let long = Bible(name: "Long", abbreviation: "L", language: "hy", books: [.init(code: "JHN", name: "Հովհաննես", chapters: (1...3).map { _ in (1...60).map { n in .init(n, (0..<(n * 7 % 31 + 5)).map { "word\($0)" }.joined(separator: " ")) } })])
+    @Test func theListStandsStill() async throws {
+        let p = try await Far(Self.long, at: "ин 2 30"), b = p.d.b; defer { p.close() }
+        let top = p.top, points = [470.0, 170, 700, 300]; var under: [ClosedRange<Int>] = []; #expect(top > 300)
+        for y in points { await p.click(560, y); under.append(b.spot.verses); #expect(p.top == top, "\(y)") }; #expect(Set(under).count == 4)
+        /// The same verses are under the same points as in the beginning.
+        func same(_ n: Int = 4) async -> Bool { for (y, v) in zip(points, under).prefix(n) { await p.click(560, y); if b.spot.verses != v || p.top != top { return false } }; return true }
+        // Marks, the slides of a long verse and the way out leave every line where it is.
+        b.options.longest = 40; b.renew(); b.show(); await p.settle(); #expect((b.air?.parts ?? 0) > 1 && p.top == top); #expect(await same())
+        b.gather(true); await p.settle(); #expect(await same()); #expect(b.picks?.map(\.verses.count).reduce(0, +) == 4); b.gather(false); await p.settle(); #expect(await same(2))
+        // By the keyboard as well, as long as the verse is in sight; one far away comes with its surroundings.
+        let here = under[0].lowerBound; b.type("\(here - 1)", in: .verse); await p.settle(); #expect(p.top == top && b.spot.verses.lowerBound == here - 1)
+        b.type("58", in: .verse); await p.settle(400); let low = p.top; #expect(low > top + 300); b.go(-1); await p.settle(); #expect(p.top == low); for _ in 0..<14 { b.go(-1) }; await p.settle(400); #expect(p.top < low)
+        b.type("2", in: .verse); await p.settle(400); #expect(p.top < 40)
+    }
+    @Test func waysOutOfGathering() async throws {
+        let p = try await Far(Self.long, at: "ин 2 1"), b = p.d.b; defer { p.close() }
+        for (x, y, place) in [(100.0, 500.0, "under the books"), (266, 500, "under the chapters"), (800, 44, "beside the fields"), (1050, 690, "under the history"), (590, 46, "the button Cancel")] {
+            b.gather(true); await p.settle(); await p.click(560, 200); #expect(b.picks?.count == 1, "\(place)"); await p.click(x, y); #expect(b.picks == nil, "\(place)")
+            let was = b.spot; await p.click(560, 300); #expect(b.picks == nil && b.spot != was, "a verse is chosen as ever")
+        }
+        // The same verse once more.
+        b.gather(true); await p.settle(); await p.click(560, 200); await p.click(560, 200); #expect(b.picks == nil)
+        // Escape from any field, once.
+        for e in [BibleModel.Entry.book, .chapter, .verse] { b.gather(true); b.pick(); b.focus(e); #expect(b.press(#selector(NSResponder.cancelOperation(_:)), in: e)); #expect(b.picks == nil) }
+        b.gather(true); b.pick(); b.type("99", in: .verse); _ = b.press(#selector(NSResponder.cancelOperation(_:)), in: .verse); #expect(b.picks?.count == 1, "first it forgets what was typed wrong"); _ = b.press(#selector(NSResponder.cancelOperation(_:)), in: .book); #expect(b.picks == nil)
     }
 }
 

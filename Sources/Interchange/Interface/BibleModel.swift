@@ -22,7 +22,9 @@ import Render
     @Published private(set) var problem: String?
     @Published private(set) var isAdding = false
     /// What is chosen. The arrows and Return work with this.
-    @Published private(set) var spot = Spot() { didSet { if copied != nil { copied = nil } } }
+    @Published private(set) var spot = Spot() { didSet { if copied != nil { copied = nil }; if stays != spot { stays = nil } } }
+    /// A place that was clicked in its list. It is in sight already, so the list must not move under the pointer.
+    private(set) var stays: Spot?
     /// Places gathered to be copied together, in the order they were chosen. Nil: one place at a time, as usual.
     @Published private(set) var picks: [Spot]?
     /// How many slides were just put on the pasteboard.
@@ -257,8 +259,8 @@ import Render
         }
     }
     private func cancel(_ e: Entry) {
-        // Back in the first field with nothing typed, Escape ends gathering.
-        if e == .book, picks != nil, matches == nil { gather(false) }
+        // With nothing half typed, Escape ends gathering.
+        if picks != nil, trouble == nil, e == .words ? !isSearching : matches == nil { gather(false); return }
         if e == .words { texts[.words] = ""; search() }; focus(.book)
     }
     private func move(_ d: Int, in e: Entry) {
@@ -272,7 +274,7 @@ import Render
             var n = spot.chapter + d; while k.chapters.indices.contains(n - 1), k.chapter(n).isEmpty { n += d }
             if k.chapters.indices.contains(n - 1) { choose(chapter: n, keys: false); refresh() }
         case .verse: go(d)
-        case .words: if hits.indices.contains(hit + d) { hit += d }
+        case .words: if hits.indices.contains(hit + d) { stays = nil; hit += d }
         }
     }
 
@@ -322,17 +324,16 @@ import Render
     // MARK: Several places
     func gather(_ on: Bool) { guard on != (picks != nil) else { return }; picks = on ? [] : nil; copied = nil }
     /// Adds the chosen place to the others, or takes it out again.
-    func pick() { if let p = picks, !rows(spot).isEmpty { picks = Self.toggled(spot, in: p) } }
-    /// A click with Command gathers without the button, and taking out the last place ends it. A plain click only gathers when that was asked for.
-    func pick(_ m: NSEvent.ModifierFlags) {
-        guard m.contains(.command) else { return pick() }
-        gather(true); pick(); if picks?.isEmpty == true { gather(false) }
-    }
+    func pick() { if let p = picks, !rows(spot).isEmpty { left(Self.toggled(spot, in: p)) } }
+    /// Taking out the last place ends gathering.
+    private func left(_ p: [Spot]) { picks = p.isEmpty ? nil : p }
+    /// A click with Command gathers without the button. A plain click only gathers when that was asked for.
+    func pick(_ m: NSEvent.ModifierFlags) { if m.contains(.command) { gather(true) }; pick() }
     /// Two clicks bring a verse to the screen, but not while places are gathered.
     var showsOnDoubleClick: Bool { picks == nil && !NSEvent.modifierFlags.contains(.command) }
-    func click(verse n: Int, _ m: NSEvent.ModifierFlags = []) { choose(verse: n, upTo: m.contains(.shift)); pick(m) }
-    func unpick(_ s: Spot) { picks?.removeAll { $0 == s } }
-    func unpickAll() { if picks != nil { picks = [] } }
+    func click(verse n: Int, _ m: NSEvent.ModifierFlags = []) { choose(verse: n, upTo: m.contains(.shift)); stays = spot; pick(m) }
+    func click(book code: String) { let isWhole = matches == nil; choose(book: code); if isWhole { stays = spot } }
+    func unpick(_ s: Spot) { if let p = picks { left(p.filter { $0 != s }) } }
     var isPicked: Bool { picks.map { Self.has(spot, $0) } ?? false }
     /// The verses of the open chapter that are among the gathered places.
     var picked: [ClosedRange<Int>] { picks?.filter { $0.book == spot.book && $0.chapter == spot.chapter }.map(\.verses) ?? [] }
@@ -394,6 +395,9 @@ import Render
     func pick(_ h: BibleSearch.Hit) {
         if let i = hits.firstIndex(of: h) { hit = i }
         var new = Spot(book: h.book, chapter: h.address.chapter); new.verses = whole(h.address.verse...h.address.verse, in: new); forgetTyped(); spot = new; settle(except: .words)
+    }
+    func click(_ h: BibleSearch.Hit, _ m: NSEvent.ModifierFlags = []) {
+        pick(h); stays = spot; pick(m)
     }
     func show(_ h: BibleSearch.Hit) { pick(h); show() }
 
