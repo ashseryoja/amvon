@@ -8,7 +8,7 @@ import Amvon.Design
 Item {
     id: root
     readonly property real preferredWidth: 1000
-    readonly property real preferredHeight: 640
+    readonly property real preferredHeight: 680
     readonly property alias editor: desk.editor
     readonly property alias desk: desk
     // Closing the window writes down what is still being typed.

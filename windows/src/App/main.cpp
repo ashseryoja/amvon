@@ -9,6 +9,7 @@
 #include <QGuiApplication>
 #include <QIcon>
 #include <QLocalServer>
+#include <QLoggingCategory>
 #include <QLocalSocket>
 #include <QLockFile>
 #include <QQuickItem>
@@ -67,6 +68,8 @@ int main(int argc, char **argv)
     if (quiet) qputenv("QT_MAC_DISABLE_FOREGROUND_APPLICATION_TRANSFORM", "1");
 #endif
     if (!quiet) platform::prepare();
+    // The players describe every file they open. The log is for problems.
+    QLoggingCategory::setFilterRules(QStringLiteral("qt.multimedia.*.info=false\nqt.multimedia.*.debug=false"));
     QCoreApplication::setOrganizationName(QStringLiteral("Amvon"));
     QCoreApplication::setApplicationName(QStringLiteral("Amvon"));
     QCoreApplication::setApplicationVersion(QStringLiteral(AMVON_VERSION));

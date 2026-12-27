@@ -2,6 +2,7 @@
 #include "System.h"
 #include <QGuiApplication>
 #include <QQmlComponent>
+#include <QQuickItem>
 #include <QScreen>
 
 namespace amvon {
@@ -67,6 +68,8 @@ QQuickWindow *Windows::make(const QString &file, const QVariantMap &properties)
     static_cast<QObject *>(w)->setParent(this);
     connect(w, SIGNAL(systemMenuWanted()), this, SLOT(systemMenu()));
     if (visible) { platform::frame(w); platform::dress(w); bringOntoScreen(w); w->show(); w->requestActivate(); }
+    // A window that is never shown does not tell its contents how big it is; menus and windows over the page ask for that.
+    else w->contentItem()->setSize(QSizeF(w->size()));
     return w;
 }
 
