@@ -24,12 +24,10 @@ jobs:
         id: qt
         with:
           path: C:\Qt
-          key: qt-${{ env.QT }}-msvc2022-2
+          key: qt-${{ env.QT }}-msvc2022-3
       - name: Get Qt
         if: steps.qt.outputs.cache-hit != 'true'
-        run: |
-          python -m pip install --quiet aqtinstall==3.3.0 || exit /b 1
-          python -m aqt install-qt windows desktop %QT% win64_msvc2022_64 -O C:\Qt -m qtmultimedia qtshadertools qtwebsockets qtimageformats qtwebview || exit /b 1
+        run: powershell -NoProfile -File scripts\get-qt.ps1 -Version %QT%
       - uses: actions/cache@v4
         with:
           path: windows/build
@@ -50,7 +48,7 @@ jobs:
           set QSG_RHI_PREFER_SOFTWARE_RENDERER=1
           ctest --test-dir build --output-on-failure -j 4
       - name: Pictures of the program
-        if: always()
+        if: success() || failure()
         run: powershell -NoProfile -File scripts\pictures.ps1
       - uses: actions/upload-artifact@v4
         if: always()
