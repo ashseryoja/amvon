@@ -137,6 +137,7 @@ int main(int argc, char **argv)
     if (quiet) main->contentItem()->setSize(main->size());
     QObject::connect(main, &QWindow::visibleChanged, &app, [&](bool visible) { if (!visible && !quiet) app.quit(); });
     if (const QString id = option("--window"); !id.isEmpty()) windows.open(id);
+    if (const QString p = option("--page"); !p.isEmpty()) if (auto *w = windows.window(QStringLiteral("settings"))) w->setProperty("selected", p); // QML does not see the property set above
 
     for (const auto &a : arguments.mid(1)) if (a.endsWith(QStringLiteral(".pro"), Qt::CaseInsensitive) && QFileInfo::exists(a)) openFile(context, a);
     if (const QString text = option("--open"); !text.isEmpty())
