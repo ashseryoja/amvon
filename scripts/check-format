@@ -56,6 +56,7 @@ def check(b,t,path,bad,seen):
     for n,w,v in parse(b):
         if t not in msgs: bad.append((path,'schema not found: '+t)); return
         fd=msgs[t].get(n)
+        if (t,n)==('.rv.data.Graphics.Text',50001): continue # our smallest text size, see ProElement.smallestText
         if not fd: bad.append((path+'.'+str(n),'no such field in '+t)); continue
         name,ty,tn,label=fd; p=path+'.'+name; seen[p]+=1
         if w!=wire.get(ty) and not (w==2 and label==3): bad.append((p,'wire %d, expected %s'%(w,wire.get(ty)))); continue

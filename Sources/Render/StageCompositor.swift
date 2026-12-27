@@ -196,7 +196,7 @@ private struct BoxJob: @unchecked Sendable {
             guard !s.isEmpty else { return nil }
             var e = ProElement(name: "", frame: ProRect(0, 0, box.frame.width, box.frame.height),
                                rtf: NSAttributedString(string: s, attributes: RichText.attributes(font: box.font, size: box.size, color: color ?? box.color, alignment: ProElement.Alignment(rawValue: box.alignment) ?? .center)).rtfData)
-            e.textScaling = box.fitsText ? .fontDown : .none
+            TextFit(box).put(in: &e)
             var slide = ProSlide(size: ProSize(box.frame.width, box.frame.height)); slide.elements = [e]
             return SlideRenderer().image(slide, pixels: CGSize(width: w, height: h))
         case .slide(let s):

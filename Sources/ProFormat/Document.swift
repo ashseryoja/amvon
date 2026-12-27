@@ -325,6 +325,8 @@ public struct ProElement: ProRecord, Identifiable {
         set { raw.edit([1, 13]) { $0.set(6, int: newValue == .top ? nil : newValue.rawValue) } }
     }
     public var textScaling: Scaling { get { Scaling(rawValue: g.message(13)?.int(7) ?? 0) ?? .none } set { raw.edit([1, 13]) { $0.set(7, int: newValue == .none ? nil : newValue.rawValue) } } }
+    /// The size words must not get smaller than when the box makes them smaller. ProPresenter has no such limit, so the number is a field of our own (50001), which it skips.
+    public var smallestText: Double? { get { g.message(13)?.double(50001) } set { raw.edit([1, 13]) { $0.set(50001, double: newValue) } } }
     public var lineTransform: LineTransform { get { LineTransform(rawValue: g.message(13)?.int(10) ?? 0) ?? .none } set { raw.edit([1, 13]) { $0.set(10, int: newValue == .none ? nil : newValue.rawValue) } } }
     public var isHidden: Bool { get { g.bool(16) } set { raw.edit([1]) { $0.set(16, bool: newValue) } } }
     public var isLocked: Bool { get { g.bool(6) } set { raw.edit([1]) { $0.set(6, bool: newValue) } } }

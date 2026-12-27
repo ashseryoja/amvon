@@ -347,13 +347,18 @@ public enum RichText {
         }
         return m
     }
+    /// The size of the biggest letters.
+    public static func biggest(_ s: NSAttributedString) -> Double {
+        var out = 0.0; s.enumerateAttribute(.font, in: s.fullRange) { f, _, _ in out = max(out, (f as? NSFont)?.pointSize ?? 12) }; return max(out, 1)
+    }
     public static func height(_ s: NSAttributedString, width: Double) -> Double {
         s.length == 0 ? 0 : s.boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading]).height
     }
     /// Applies the box's scaling mode. The result may be taller than `size` when scaling is off; callers clip.
     public static func fitted(_ s: NSAttributedString, size: ProSize, mode: ProElement.Scaling) -> NSAttributedString { scaled(s, by: fitScale(s, size: size, mode: mode)) }
     /// How much the scaling mode enlarges or reduces the text; 1 leaves it alone.
-    public static func fitScale(_ s: NSAttributedString, size: ProSize, mode: ProElement.Scaling) -> Double {
+    /// `atLeast`: the text gets no smaller than this, even if it does not fit then.
+    public static func fitScale(_ s: NSAttributedString, size: ProSize, mode: ProElement.Scaling, atLeast: Double = 0) -> Double {
         guard s.length > 0, size.width > 1, size.height > 1, mode != .none, mode != .container else { return 1 }
         func fits(_ k: Double) -> Bool {
             let t = scaled(s, by: k)
@@ -367,13 +372,16 @@ public enum RichText {
             guard mode != .fontDown else { return 1 }
             lo = 1; hi = 2
             while hi < 40, fits(hi) { lo = hi; hi *= 2 }
-        } else if mode == .fontUp { return 1 }
+        } else if mode == .fontUp || atLeast >= 1 { return 1 } else if atLeast > lo {
+            guard fits(atLeast) else { return atLeast }
+            lo = atLeast
+        }
         for _ in 0..<10 { let k = (lo + hi) / 2; if fits(k) { lo = k } else { hi = k } }
         return lo
     }
     /// True when the text does not fit its box and will be cut off.
     public static func overflows(_ e: ProElement) -> Bool {
-        guard e.rtf != nil, e.textScaling == .none || e.textScaling == .fontUp, !e.scroller.isEnabled else { return false }
+        guard e.rtf != nil, e.textScaling == .none || e.textScaling == .fontUp || (e.textScaling == .fontDown && e.smallestText != nil), !e.scroller.isEnabled else { return false }
         let l = TextLayout(e)
         return l.height > l.area.height + 1
     }
@@ -396,7 +404,7 @@ public struct TextLayout {
         let m = e.margins, s = e.scroller
         func inner() -> CGRect { CGRect(x: f.minX + m.left, y: f.minY + m.top, width: max(1, f.width - m.left - m.right), height: max(1, f.height - m.top - m.bottom)) }
         var a = inner()
-        let shown = RichText.display(e, override: override), k = RichText.fitScale(shown, size: ProSize(a.width, a.height), mode: e.textScaling), t = RichText.scaled(shown, by: k)
+        let shown = RichText.display(e, override: override), k = RichText.fitScale(shown, size: ProSize(a.width, a.height), mode: e.textScaling, atLeast: e.smallestText.map { $0 / RichText.biggest(shown) } ?? 0), t = RichText.scaled(shown, by: k)
         if s.isEnabled, s.direction == .left || s.direction == .right { a.size.width = max(a.width, ceil(t.boundingRect(with: CGSize(width: 1e6, height: 1e6), options: [.usesLineFragmentOrigin, .usesFontLeading]).width) + 1) }
         let h = RichText.height(t, width: a.width)
         if e.textScaling == .container { f.size.height = max(f.height, h + m.top + m.bottom); a.size.height = max(1, f.height - m.top - m.bottom) }
@@ -476,20 +484,37 @@ public enum Theming {
     }
     /// Several texts in one place: side by side, or one above the other with more room for the longer one.
     private static func share(_ best: ProElement, among texts: [Int], across: Bool, in out: inout ProSlide) {
-        let f = best.frame, gap = min(f.width, f.height) * 0.04, n = Double(texts.count)
-        let long = texts.map { Double(max(1, RichText.plain(out.elements[$0]).count)) }, sum = long.reduce(0, +), share = long.map { max(0.14, $0 / sum) }, all = share.reduce(0, +)
+        let places = parts(of: best.frame, for: texts.map { RichText.plain(out.elements[$0]).count }, across: across)
+        for (i, f) in zip(texts, places) { out.elements[i].adoptStyle(of: best); out.elements[i].frame = f }
+    }
+    private static func parts(of f: ProRect, for letters: [Int], across: Bool) -> [ProRect] {
+        guard letters.count > 1 else { return [f] }
+        let gap = min(f.width, f.height) * 0.04, long = letters.map { Double(max(1, $0)) }, sum = long.reduce(0, +), share = long.map { max(0.14, $0 / sum) }, all = share.reduce(0, +), w = (f.width - gap) / 2
         var y = f.y
-        for (k, i) in texts.enumerated() {
-            let h = (f.height - gap * (n - 1)) * share[k] / all, w = (f.width - gap) / 2
-            out.elements[i].adoptStyle(of: best)
-            out.elements[i].frame = n == 1 ? f : across ? ProRect(f.x + Double(k) * (w + gap), f.y, w, f.height) : ProRect(f.x, y, f.width, h); y += h + gap
+        return share.enumerated().map { k, s in
+            let h = (f.height - gap * Double(letters.count - 1)) * s / all; defer { y += h + gap }
+            return across ? ProRect(f.x + Double(k) * (w + gap), f.y, w, f.height) : ProRect(f.x, y, f.width, h)
         }
     }
     private static func shrink(_ texts: [Int], in out: inout ProSlide) {
-        for i in texts where out.elements[i].textScaling != .fontBoth { out.elements[i].textScaling = out.elements[i].textScaling == .fontUp ? .fontBoth : .fontDown }
+        for i in texts {
+            out.elements[i].smallestText = nil
+            if out.elements[i].textScaling != .fontBoth { out.elements[i].textScaling = out.elements[i].textScaling == .fontUp ? .fontBoth : .fontDown }
+        }
     }
     /// The names of the boxes in a look for Bible verses.
     public static let verse = "Verse", reference = "Reference"
+    /// Tells how many times too high texts are for the box of the verse when the letters are as small as the look lets them be. Nil: the look has no such limit, everything fits.
+    public static func excess(in look: ProSlide, across: Bool = false) -> (([String]) -> Double)? {
+        guard let v = look.elements.first(where: { $0.isTextBox && $0.name == verse }), let least = TextFit(v).least else { return nil }
+        let base = RichText.baseAttributes(v), m = v.margins, style = RichText.scaled(NSAttributedString(string: " ", attributes: base), by: least / Double((base[.font] as? NSFont)?.pointSize ?? 80)).attributes(at: 0, effectiveRange: nil)
+        return { texts in
+            let own = texts.filter { !$0.isEmpty }
+            return zip(own, parts(of: v.frame, for: own.map(\.count), across: across && own.count == 2)).map { s, f in
+                RichText.height(RichText.display(v, override: NSAttributedString(string: s, attributes: style)), width: max(1, f.width - m.left - m.right)) / max(1, f.height - m.top - m.bottom)
+            }.max() ?? 0
+        }
+    }
     /// Bible verses in a look of their own: the reference goes to its box, all other words share the box of the verse. Shapes and background come from the look.
     public static func scripture(_ look: ProSlide, to slide: ProSlide) -> ProSlide {
         guard let v = look.elements.first(where: { $0.isTextBox && $0.name == verse }) else { return fit(look, to: slide) }
@@ -501,7 +526,6 @@ public enum Theming {
         if let place, let named { out.elements[named].adoptStyle(of: place) }
         let own = words.compactMap { i in slide.elements.first { $0.id == out.elements[i].id } }
         share(v, among: words, across: own.count == 2 && own[0].frame.x + own[0].frame.width <= own[1].frame.x, in: &out)
-        shrink(texts, in: &out)
         return out
     }
     static func words(_ e: ProElement, like t: ProElement, in r: inout ProElement) {
@@ -548,7 +572,7 @@ public extension ProElement {
             let from = t.raw.message(1) ?? WireMessage()
             for n in place ? [3, 4, 5, 7, 8, 9, 10, 11, 12, 14, 15] : [5, 9, 10, 11, 12, 14] { g.set(n, from.values(n).last) }
             guard let text = from.message(13) else { return }
-            g.edit([13]) { m in for n in [3, 4, 6, 7, 8, 9, 10, 11, 12] { m.set(n, text.values(n).last) } }
+            g.edit([13]) { m in for n in [3, 4, 6, 7, 8, 9, 10, 11, 12, 50001] { m.set(n, text.values(n).last) } }
         }
         if place {
             raw.set(4, t.raw.values(4).last); raw.set(9, t.raw.values(9).last)

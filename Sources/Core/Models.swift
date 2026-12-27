@@ -153,6 +153,8 @@ public struct StageLayoutSpec: Codable, Identifiable, Hashable, Sendable {
     public struct Box: Codable, Identifiable, Hashable, Sendable {
         public var id = UUID(); public var content: Content; public var frame: ProRect; public var font = "Helvetica Neue"; public var size = 80.0
         public var color = ProColor.white; public var alignment = ProElement.Alignment.center.rawValue; public var fitsText = true
+        /// With `fitsText`: `size` is the biggest the words get. `growsText`: they may get bigger too. `smallest`: but never smaller than this. Optional, so older files stay readable.
+        public var growsText: Bool?, smallest: Double?
         public init(_ content: Content, frame: ProRect) { self.content = content; self.frame = frame }
     }
     public var id = UUID(); public var name: String; public var size = ProSize(1920, 1080); public var background = ProColor.black; public var boxes: [Box] = []
