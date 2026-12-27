@@ -1,0 +1,10 @@
+#pragma once
+// Made by CMake from the list of modules in this build.
+#include "Core/Feature.h"
+@AMVON_MODULE_INCLUDES@
+inline std::vector<std::unique_ptr<amvon::FeatureModule>> makeModules()
+{
+    std::vector<std::unique_ptr<amvon::FeatureModule>> m;
+@AMVON_MODULE_MAKERS@
+    return m;
+}

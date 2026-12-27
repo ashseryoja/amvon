@@ -1,0 +1,63 @@
+name: Windows
+on:
+  push:
+    branches: [windows]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: windows
+  cancel-in-progress: true
+env:
+  QT: 6.12.1
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: cmd
+        working-directory: windows
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: qt
+        with:
+          path: C:\Qt
+          key: qt-${{ env.QT }}-msvc2022-2
+      - name: Get Qt
+        if: steps.qt.outputs.cache-hit != 'true'
+        run: |
+          python -m pip install --quiet aqtinstall==3.3.0 || exit /b 1
+          python -m aqt install-qt windows desktop %QT% win64_msvc2022_64 -O C:\Qt -m qtmultimedia qtshadertools qtwebsockets qtimageformats qtwebview || exit /b 1
+      - uses: actions/cache@v4
+        with:
+          path: windows/build
+          key: build-${{ github.sha }}
+          restore-keys: build-
+      - name: Build
+        run: |
+          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=C:\Qt\%QT%\msvc2022_64 || exit /b 1
+          cmake --build build || exit /b 1
+      - name: Put the program together
+        run: |
+          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          powershell -NoProfile -File scripts\package.ps1 -Qt C:\Qt\%QT%\msvc2022_64 || exit /b 1
+      - name: Tests
+        run: |
+          set PATH=C:\Qt\%QT%\msvc2022_64\bin;%PATH%
+          set QSG_RHI_PREFER_SOFTWARE_RENDERER=1
+          ctest --test-dir build --output-on-failure -j 4
+      - name: Pictures of the program
+        if: always()
+        run: powershell -NoProfile -File scripts\pictures.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Pictures
+          path: windows/pictures
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Amvon for Windows
+          path: windows/dist

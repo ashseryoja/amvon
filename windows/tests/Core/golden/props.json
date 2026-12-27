@@ -1,0 +1,13 @@
+[
+  {
+    "autoClearAfter" : 4,
+    "collection" : "Default",
+    "id" : "A0000000-0000-4000-8000-000000000032",
+    "name" : "Logo",
+    "slide" : "AQID",
+    "transition" : {
+      "duration" : 0.3,
+      "kind" : "dissolve"
+    }
+  }
+]

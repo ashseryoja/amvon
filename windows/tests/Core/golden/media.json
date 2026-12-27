@@ -1,0 +1,106 @@
+[
+  {
+    "id" : "A0000000-0000-4000-8000-000000000014",
+    "isAudio" : false,
+    "items" : [
+      {
+        "id" : "A0000000-0000-4000-8000-000000000001",
+        "inPoint" : 1,
+        "isForeground" : true,
+        "kind" : "video",
+        "markers" : [
+          12.5,
+          20
+        ],
+        "name" : "Waves",
+        "options" : {
+          "audioDevice" : "device",
+          "clearsAtEnd" : true,
+          "effects" : {
+            "blur" : 0.25,
+            "brightness" : 0,
+            "contrast" : 1,
+            "hue" : 0,
+            "monochrome" : 0,
+            "saturation" : 1,
+            "sepia" : 0,
+            "tint" : {
+              "a" : 0.5,
+              "b" : 0.3,
+              "g" : 0.2,
+              "r" : 0.1
+            },
+            "tintAmount" : 0,
+            "vignette" : 0
+          },
+          "fadeIn" : 1.5,
+          "flipHorizontal" : true,
+          "flipVertical" : false,
+          "loopCount" : 3,
+          "markers" : [
+            {
+              "command" : {
+                "timer" : {
+                  "_0" : "A0000000-0000-4000-8000-000000000003",
+                  "_1" : "start"
+                }
+              },
+              "id" : "A0000000-0000-4000-8000-000000000028",
+              "name" : "Chorus",
+              "time" : 12.5
+            },
+            {
+              "id" : "A0000000-0000-4000-8000-000000000029",
+              "name" : "",
+              "time" : 20
+            }
+          ],
+          "softLoop" : 0.5,
+          "stillDuration" : 7
+        },
+        "outPoint" : 9.5,
+        "path" : "\/Media\/Waves.mp4",
+        "playback" : "stop",
+        "scaling" : "fitWithBlur",
+        "volume" : 0.5
+      },
+      {
+        "id" : "A0000000-0000-4000-8000-000000000002",
+        "inPoint" : 0,
+        "isForeground" : false,
+        "kind" : "image",
+        "markers" : [
+
+        ],
+        "name" : "Still",
+        "path" : "\/Media\/Still.png",
+        "playback" : "loop",
+        "scaling" : "fill",
+        "volume" : 1
+      }
+    ],
+    "name" : "Backgrounds",
+    "shuffles" : true
+  },
+  {
+    "dj" : {
+      "again" : "another",
+      "crossfade" : 2,
+      "ending" : "back",
+      "fade" : 1,
+      "longest" : 30,
+      "resumes" : false,
+      "shortcut" : {
+        "keyCode" : 1,
+        "modifiers" : 1572864
+      },
+      "volume" : 1
+    },
+    "id" : "A0000000-0000-4000-8000-000000000015",
+    "isAudio" : true,
+    "items" : [
+
+    ],
+    "name" : "Entrance"
+  }
+]

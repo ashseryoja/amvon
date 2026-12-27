@@ -1,0 +1,23 @@
+[
+  {
+    "id" : "A0000000-0000-4000-8000-00000000003F",
+    "name" : "Default",
+    "screens" : [
+      "A0000000-0000-4000-8000-00000000003C",
+      {
+        "layers" : [
+          "media"
+        ],
+        "mask" : "A0000000-0000-4000-8000-000000000041",
+        "theme" : {
+          "slideID" : "SL",
+          "theme" : "Lyrics\/Lower"
+        }
+      }
+    ],
+    "transition" : {
+      "duration" : 1,
+      "kind" : "dissolve"
+    }
+  }
+]

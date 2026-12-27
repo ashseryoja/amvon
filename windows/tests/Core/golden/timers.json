@@ -1,0 +1,43 @@
+[
+  {
+    "allowsOverrun" : false,
+    "id" : "A0000000-0000-4000-8000-00000000001E",
+    "kind" : {
+      "countdown" : {
+        "seconds" : 300
+      }
+    },
+    "name" : "T30"
+  },
+  {
+    "allowsOverrun" : false,
+    "id" : "A0000000-0000-4000-8000-00000000001F",
+    "kind" : {
+      "until" : {
+        "secondsFromMidnight" : 36000
+      }
+    },
+    "name" : "T31"
+  },
+  {
+    "allowsOverrun" : false,
+    "id" : "A0000000-0000-4000-8000-000000000020",
+    "kind" : {
+      "elapsed" : {
+        "from" : 0
+      }
+    },
+    "name" : "T32"
+  },
+  {
+    "allowsOverrun" : false,
+    "id" : "A0000000-0000-4000-8000-000000000021",
+    "kind" : {
+      "elapsed" : {
+        "from" : 1,
+        "to" : 5
+      }
+    },
+    "name" : "T33"
+  }
+]

@@ -1,0 +1,3 @@
+# name, options of the program (see src/App/main.cpp)
+main --mode show --open test --slide 2
+settings --window settings

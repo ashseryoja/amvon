@@ -1,0 +1,352 @@
+[
+  {
+    "arrangement" : {
+      "grid" : {
+        "columns" : 2,
+        "rows" : 1
+      }
+    },
+    "background" : {
+      "a" : 1,
+      "b" : 0,
+      "g" : 0,
+      "r" : 0
+    },
+    "id" : "A0000000-0000-4000-8000-00000000003C",
+    "isStage" : false,
+    "name" : "Main",
+    "outputs" : [
+      {
+        "alphaKey" : false,
+        "black" : 0,
+        "blue" : 0,
+        "corners" : [
+          {
+            "height" : 0,
+            "width" : 0
+          },
+          {
+            "height" : 0,
+            "width" : 0
+          },
+          {
+            "height" : 0,
+            "width" : 0
+          },
+          {
+            "height" : 0,
+            "width" : 0
+          }
+        ],
+        "cornersEnabled" : false,
+        "delayFrames" : 0,
+        "frame" : {
+          "height" : 1,
+          "width" : 1,
+          "x" : 0,
+          "y" : 0
+        },
+        "gamma" : 0,
+        "green" : 0,
+        "kind" : {
+          "none" : {
+
+          }
+        },
+        "red" : 0
+      },
+      {
+        "alphaKey" : false,
+        "black" : 0,
+        "blue" : 0,
+        "corners" : [
+          {
+            "height" : 0,
+            "width" : 0
+          },
+          {
+            "height" : 0,
+            "width" : 0
+          },
+          {
+            "height" : 0,
+            "width" : 0
+          },
+          {
+            "height" : 0,
+            "width" : 0
+          }
+        ],
+        "cornersEnabled" : false,
+        "delayFrames" : 0,
+        "frame" : {
+          "height" : 1,
+          "width" : 1,
+          "x" : 0,
+          "y" : 0
+        },
+        "gamma" : 0,
+        "green" : 0,
+        "kind" : {
+          "display" : {
+            "id" : 7,
+            "name" : "Hall"
+          }
+        },
+        "red" : 0
+      },
+      {
+        "alphaKey" : false,
+        "black" : 0,
+        "blue" : 0,
+        "corners" : [
+          {
+            "height" : 0,
+            "width" : 0
+          },
+          {
+            "height" : 0,
+            "width" : 0
+          },
+          {
+            "height" : 0,
+            "width" : 0
+          },
+          {
+            "height" : 0,
+            "width" : 0
+          }
+        ],
+        "cornersEnabled" : false,
+        "delayFrames" : 0,
+        "frame" : {
+          "height" : 1,
+          "width" : 1,
+          "x" : 0,
+          "y" : 0
+        },
+        "gamma" : 0,
+        "green" : 0,
+        "kind" : {
+          "window" : {
+
+          }
+        },
+        "red" : 0
+      },
+      {
+        "alphaKey" : false,
+        "black" : 0,
+        "blue" : 0,
+        "corners" : [
+          {
+            "height" : 0,
+            "width" : 0
+          },
+          {
+            "height" : 0,
+            "width" : 0
+          },
+          {
+            "height" : 0,
+            "width" : 0
+          },
+          {
+            "height" : 0,
+            "width" : 0
+          }
+        ],
+        "cornersEnabled" : false,
+        "delayFrames" : 0,
+        "displayUUID" : "U",
+        "frame" : {
+          "height" : 1,
+          "width" : 1,
+          "x" : 0,
+          "y" : 0
+        },
+        "gamma" : 0,
+        "green" : 0,
+        "kind" : {
+          "ndi" : {
+            "name" : "Stream"
+          }
+        },
+        "ndi" : {
+          "alpha" : "straight",
+          "groups" : "",
+          "rateD" : 1001,
+          "rateN" : 60000,
+          "sendsSound" : false
+        },
+        "red" : 0
+      },
+      {
+        "alphaKey" : false,
+        "black" : 0,
+        "blue" : 0,
+        "corners" : [
+          {
+            "height" : 0,
+            "width" : 0
+          },
+          {
+            "height" : 0,
+            "width" : 0
+          },
+          {
+            "height" : 0,
+            "width" : 0
+          },
+          {
+            "height" : 0,
+            "width" : 0
+          }
+        ],
+        "cornersEnabled" : false,
+        "delayFrames" : 0,
+        "frame" : {
+          "height" : 1,
+          "width" : 1,
+          "x" : 0,
+          "y" : 0
+        },
+        "gamma" : 0,
+        "green" : 0,
+        "kind" : {
+          "syphon" : {
+            "name" : "S"
+          }
+        },
+        "red" : 0
+      }
+    ],
+    "size" : {
+      "height" : 1080,
+      "width" : 1920
+    }
+  },
+  {
+    "arrangement" : {
+      "edgeBlend" : {
+        "overlap" : 0.1
+      }
+    },
+    "background" : {
+      "a" : 1,
+      "b" : 0,
+      "g" : 0,
+      "r" : 0
+    },
+    "id" : "A0000000-0000-4000-8000-00000000003D",
+    "isStage" : true,
+    "name" : "Stage",
+    "outputs" : [
+      {
+        "alphaKey" : false,
+        "black" : 0,
+        "blue" : 0,
+        "corners" : [
+          {
+            "height" : 0,
+            "width" : 0
+          },
+          {
+            "height" : 0,
+            "width" : 0
+          },
+          {
+            "height" : 0,
+            "width" : 0
+          },
+          {
+            "height" : 0,
+            "width" : 0
+          }
+        ],
+        "cornersEnabled" : false,
+        "delayFrames" : 0,
+        "frame" : {
+          "height" : 1,
+          "width" : 1,
+          "x" : 0,
+          "y" : 0
+        },
+        "gamma" : 0,
+        "green" : 0,
+        "kind" : {
+          "none" : {
+
+          }
+        },
+        "red" : 0
+      }
+    ],
+    "size" : {
+      "height" : 1080,
+      "width" : 1920
+    },
+    "stageLayout" : "A0000000-0000-4000-8000-000000000046"
+  },
+  {
+    "arrangement" : {
+      "mirror" : {
+
+      }
+    },
+    "background" : {
+      "a" : 1,
+      "b" : 0,
+      "g" : 0,
+      "r" : 0
+    },
+    "id" : "A0000000-0000-4000-8000-00000000003E",
+    "isStage" : false,
+    "name" : "Copy",
+    "outputs" : [
+      {
+        "alphaKey" : false,
+        "black" : 0,
+        "blue" : 0,
+        "corners" : [
+          {
+            "height" : 0,
+            "width" : 0
+          },
+          {
+            "height" : 0,
+            "width" : 0
+          },
+          {
+            "height" : 0,
+            "width" : 0
+          },
+          {
+            "height" : 0,
+            "width" : 0
+          }
+        ],
+        "cornersEnabled" : false,
+        "delayFrames" : 0,
+        "frame" : {
+          "height" : 1,
+          "width" : 1,
+          "x" : 0,
+          "y" : 0
+        },
+        "gamma" : 0,
+        "green" : 0,
+        "kind" : {
+          "none" : {
+
+          }
+        },
+        "red" : 0
+      }
+    ],
+    "size" : {
+      "height" : 1080,
+      "width" : 1920
+    }
+  }
+]

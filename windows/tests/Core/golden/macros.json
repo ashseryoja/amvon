@@ -1,0 +1,225 @@
+[
+  {
+    "collection" : "Default",
+    "color" : {
+      "a" : 1,
+      "b" : 0.45,
+      "g" : 0.4,
+      "r" : 0.4
+    },
+    "commands" : [
+      {
+        "clear" : {
+          "_0" : "slide"
+        }
+      },
+      {
+        "clear" : {
+          "_0" : "messages"
+        }
+      },
+      {
+        "clearAll" : {
+
+        }
+      },
+      {
+        "clearGroup" : {
+          "_0" : "A0000000-0000-4000-8000-000000000001"
+        }
+      },
+      {
+        "look" : {
+          "_0" : "A0000000-0000-4000-8000-000000000002"
+        }
+      },
+      {
+        "stageLayout" : {
+          "layout" : "A0000000-0000-4000-8000-000000000004",
+          "screen" : "A0000000-0000-4000-8000-000000000003"
+        }
+      },
+      {
+        "macro" : {
+          "id" : "M",
+          "name" : "Start"
+        }
+      },
+      {
+        "timer" : {
+          "_0" : "A0000000-0000-4000-8000-000000000005",
+          "_1" : "reset"
+        }
+      },
+      {
+        "showTimer" : {
+          "_0" : "A0000000-0000-4000-8000-000000000005",
+          "on" : true
+        }
+      },
+      {
+        "adjustTimer" : {
+          "_0" : "A0000000-0000-4000-8000-000000000005",
+          "by" : -30
+        }
+      },
+      {
+        "prop" : {
+          "_0" : "A0000000-0000-4000-8000-000000000006",
+          "on" : false
+        }
+      },
+      {
+        "media" : {
+          "_0" : {
+            "id" : "A0000000-0000-4000-8000-000000000001",
+            "inPoint" : 1,
+            "isForeground" : true,
+            "kind" : "video",
+            "markers" : [
+              12.5,
+              20
+            ],
+            "name" : "Waves",
+            "options" : {
+              "audioDevice" : "device",
+              "clearsAtEnd" : true,
+              "effects" : {
+                "blur" : 0.25,
+                "brightness" : 0,
+                "contrast" : 1,
+                "hue" : 0,
+                "monochrome" : 0,
+                "saturation" : 1,
+                "sepia" : 0,
+                "tint" : {
+                  "a" : 0.5,
+                  "b" : 0.3,
+                  "g" : 0.2,
+                  "r" : 0.1
+                },
+                "tintAmount" : 0,
+                "vignette" : 0
+              },
+              "fadeIn" : 1.5,
+              "flipHorizontal" : true,
+              "flipVertical" : false,
+              "loopCount" : 3,
+              "markers" : [
+                {
+                  "command" : {
+                    "timer" : {
+                      "_0" : "A0000000-0000-4000-8000-000000000003",
+                      "_1" : "start"
+                    }
+                  },
+                  "id" : "A0000000-0000-4000-8000-000000000028",
+                  "name" : "Chorus",
+                  "time" : 12.5
+                },
+                {
+                  "id" : "A0000000-0000-4000-8000-000000000029",
+                  "name" : "",
+                  "time" : 20
+                }
+              ],
+              "softLoop" : 0.5,
+              "stillDuration" : 7
+            },
+            "outPoint" : 9.5,
+            "path" : "\/Media\/Waves.mp4",
+            "playback" : "stop",
+            "scaling" : "fitWithBlur",
+            "volume" : 0.5
+          }
+        }
+      },
+      {
+        "audio" : {
+          "_0" : {
+            "id" : "A0000000-0000-4000-8000-000000000002",
+            "inPoint" : 0,
+            "isForeground" : false,
+            "kind" : "image",
+            "markers" : [
+
+            ],
+            "name" : "Still",
+            "path" : "\/Media\/Still.png",
+            "playback" : "loop",
+            "scaling" : "fill",
+            "volume" : 1
+          }
+        }
+      },
+      {
+        "videoInput" : {
+          "_0" : "A0000000-0000-4000-8000-000000000007"
+        }
+      },
+      {
+        "slide" : {
+          "cue" : "C",
+          "presentation" : "\/a b.pro"
+        }
+      },
+      {
+        "nextSlide" : {
+
+        }
+      },
+      {
+        "previousSlide" : {
+
+        }
+      },
+      {
+        "timeline" : {
+          "play" : true,
+          "presentation" : "\/a.pro"
+        }
+      },
+      {
+        "record" : {
+          "_0" : true
+        }
+      },
+      {
+        "midi" : {
+          "_0" : [
+            144,
+            60,
+            127
+          ]
+        }
+      },
+      {
+        "playlist" : {
+          "_0" : "A0000000-0000-4000-8000-000000000008",
+          "_1" : "press"
+        }
+      },
+      {
+        "message" : {
+          "_0" : "A0000000-0000-4000-8000-000000000009",
+          "tokens" : {
+            "name" : "x"
+          }
+        }
+      },
+      {
+        "hideMessage" : {
+          "_0" : "A0000000-0000-4000-8000-000000000009"
+        }
+      },
+      {
+        "stageMessage" : {
+          "_0" : "Hi"
+        }
+      }
+    ],
+    "id" : "MACRO-1",
+    "name" : "All",
+    "symbol" : "square.stack.3d.up"
+  }
+]

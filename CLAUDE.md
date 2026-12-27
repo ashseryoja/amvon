@@ -1,5 +1,7 @@
 # Amvon
 
+> **Working on the Windows version (folder `windows/`)?** Follow `windows/CLAUDE.md`. Of this file only the hard rules, the rules on several sessions and the interface section apply there.
+
 Native Mac app for running slides, lyrics and media live. Same capabilities and workflow as ProPresenter, reads and writes its `.pro` files. `SPEC.md` (Russian) is the full specification: read the sections for your area before starting.
 
 ## Hard rules

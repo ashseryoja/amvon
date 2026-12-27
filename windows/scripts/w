@@ -1,0 +1,41 @@
+#!/bin/zsh
+# The Windows version, built on this Mac for development:
+#   scripts/w build                     everything, in .build/all (only the coordinating session)
+#   AMVON_ONLY=ShowUI scripts/w build   the app with one module, in .build/ShowUI
+#   AMVON_ONLY=ShowUI scripts/w test [TestClass [testName]]
+#   AMVON_ONLY=ShowUI scripts/w snap <workspace folder> <picture.png> [--mode show --open Song …]
+#   AMVON_RELEASE=1 …                   an optimised build beside it, for measuring
+# At most three builds run at once on this Mac; others wait. Full output: build.log in the build folder.
+tools=$HOME/.amvon-tools
+qt=(${tools}/Qt/6.12.1/*(/N)); qt=${qt[1]}
+root=${0:A:h:h}; name=${AMVON_ONLY:-all}; out=$root/.build/${name//,/+}${AMVON_RELEASE:+-release}
+mkdir -p $out
+export PATH=$tools/py/bin:$PATH
+if [[ $1 == build || $1 == test ]] && [ -z "$AMVON_SLOT" ]; then
+  slots=${TMPDIR:-/tmp}/amvon-w; mkdir -p $slots
+  while true; do for n in 1 2 3; do
+    AMVON_SLOT=$n lockf -s -t 0 $slots/$n $0 "$@"; r=$?
+    [ $r -ne 75 ] && exit $r
+  done; sleep 1; done
+fi
+build() {
+  local mods="ShowUI;EditorUI;Screens;MediaAudio;LiveTools;Automation;Interchange"
+  [ -n "$AMVON_ONLY" ] && mods=${AMVON_ONLY//,/;}
+  if [ ! -f $out/build.ninja ]; then
+    cmake -S $root -B $out -G Ninja -DCMAKE_BUILD_TYPE=${${AMVON_RELEASE:+Release}:-Debug} -DCMAKE_PREFIX_PATH=$qt "-DAMVON_MODULES=$mods" -DCMAKE_EXPORT_COMPILE_COMMANDS=ON > $out/build.log 2>&1 || { grep -A6 -iE "error" $out/build.log | head -40; rm -f $out/build.ninja; return 1; }
+  fi
+  cmake --build $out -j 4 >> $out/build.now 2>&1; local r=$?
+  mv $out/build.now $out/build.log
+  grep -E "error[: ]|warning: |undefined|Undefined|ld: |FAILED:" $out/build.log | grep -vE "ld: warning: (search path|ignoring duplicate)|was built for newer" | sort -u | head -${AMVON_LINES:-40}
+  [ $r -eq 0 ] && echo "Build complete: $out/Amvon"
+  return $r
+}
+case $1 in
+  build) build ;;
+  test) shift; build || exit 1
+    case=${1:-}; tests=(${AMVON_TEST:-${AMVON_ONLY:-ProFormat Core Render ShowUI EditorUI Screens MediaAudio LiveTools Automation Interchange}}); r=0
+    for t in ${=tests//,/ }; do [ -x $out/${t}Tests ] || continue; echo "— $t"; perl -e 'alarm shift; exec @ARGV' ${AMVON_TIMEOUT:-300} $out/${t}Tests "$@" > $out/$t.test.log 2>&1 </dev/null || r=1; grep -E "^(FAIL|XPASS|QFATAL|PASSED|FAILED)|Loc: |Actual|Expected|crash|ASSERT" -A1 $out/$t.test.log | grep -v "^--" | head -60; done; exit $r ;;
+  snap) shift; ws=$1; png=$2; shift 2
+    AMVON_SILENT=1 AMVON_WORKSPACE=$ws perl -e 'alarm shift; exec @ARGV' 60 $out/Amvon "$@" --snapshot $png </dev/null 2>&1 | grep -v "^$" | head -40; [ -f $png ] && echo $png ;;
+  *) sed -n '2,9p' $0 ;;
+esac

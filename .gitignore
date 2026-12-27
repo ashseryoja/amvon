@@ -3,3 +3,9 @@
 /dist/
 .claude/worktrees/
 .build-only/
+
+windows/.build/
+windows/build/
+windows/dist/
+windows/pictures/
+__pycache__/
