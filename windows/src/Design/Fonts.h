@@ -14,6 +14,8 @@ class Fonts : public QObject {
     Q_PROPERTY(QString display READ display CONSTANT)
     Q_PROPERTY(QString text READ text CONSTANT)
     Q_PROPERTY(QString mono READ mono CONSTANT)
+    /// The signs Windows itself draws on its window buttons.
+    Q_PROPERTY(QString windowSigns READ windowSigns CONSTANT)
     /// The system asks for less motion.
     Q_PROPERTY(bool still READ still CONSTANT)
     /// How the main modifier is written before a letter: "Ctrl+" or "⌘".
@@ -28,6 +30,7 @@ public:
     static QString display();
     static QString text();
     static QString mono();
+    static QString windowSigns();
     static bool still();
     static QString mainKey();
     QVariantList recentColors() const { return colors; }

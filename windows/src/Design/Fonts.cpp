@@ -30,6 +30,11 @@ void Fonts::load()
 Fonts::Fonts(QObject *parent) : QObject(parent) { colors = QSettings().value(QStringLiteral("recentColors")).toList(); }
 QString Fonts::display() { return displayFamily; }
 QString Fonts::text() { return textFamily; }
+QString Fonts::windowSigns()
+{
+    static const QString f = QFontDatabase::hasFamily(QStringLiteral("Segoe Fluent Icons")) ? QStringLiteral("Segoe Fluent Icons") : QStringLiteral("Segoe MDL2 Assets");
+    return f;
+}
 QString Fonts::mono()
 {
 #ifdef Q_OS_WIN
