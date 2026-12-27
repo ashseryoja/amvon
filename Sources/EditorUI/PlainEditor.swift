@@ -49,6 +49,8 @@ struct PlainEditor: NSViewRepresentable {
     final class Area: NSTextView {
         var minLines = 1
         weak var coordinator: Coordinator?
+        /// ⌘Z saves the words first and leaves the undoing to the presentation.
+        override var undoManager: UndoManager? { coordinator?.owner.undo() ?? super.undoManager }
         static func make() -> Area {
             let storage = NSTextStorage(), manager = NSLayoutManager(), box = NSTextContainer(size: CGSize(width: 300, height: 1e7)); box.widthTracksTextView = true; box.lineFragmentPadding = 0; manager.addTextContainer(box); storage.addLayoutManager(manager)
             let v = Area(frame: .zero, textContainer: box); v.isRichText = false; v.drawsBackground = false; v.textContainerInset = CGSize(width: 0, height: 6); v.insertionPointColor = .white; v.allowsUndo = false; v.isVerticallyResizable = false
@@ -70,7 +72,6 @@ struct PlainEditor: NSViewRepresentable {
     final class Coordinator: NSObject, NSTextViewDelegate {
         var owner: PlainEditor, done: Int?
         init(_ o: PlainEditor) { owner = o }
-        func undoManager(for view: NSTextView) -> UndoManager? { owner.undo() }
         func textDidChange(_ n: Notification) { if let v = n.object as? NSTextView { owner.changed(v.string) } }
         func textViewDidChangeSelection(_ n: Notification) { if let v = n.object as? NSTextView, v.window?.firstResponder === v { owner.moved(v.selectedRange()) } }
         func textView(_ v: NSTextView, doCommandBy s: Selector) -> Bool {

@@ -86,6 +86,13 @@ import Render
         #expect(ProColor(t.attribute(.foregroundColor, at: 9, effectiveRange: nil) as! NSColor).looks(like: .white))
     }
 
+    @Test func mixedSelectionsStyleTheWordsOnly() throws {
+        let d = try Desk(), e = d.editor(); e.insertShape(.ellipse, name: "Circle"); e.commit(); let circle = e.elements.last!
+        e.selection = [circle.id, e.elements[0].id]; #expect(e.textAttributes.count == 1); e.style("Text size") { TextStyle.setSize(50, &$0) }; e.commit()
+        #expect(e.textAttributes.allSatisfy { TextStyle.font($0).pointSize == 50 }); #expect(d.slide().element(circle.id) == circle)
+        // A box that grows with its text follows a bigger size.
+        e.selection = [e.elements[0].id]; e.applySelected("Grow") { $0.textScaling = .container; SlideEditor.settle(&$0) }; let h = e.elements[0].frame.height; e.style("Text size") { TextStyle.setSize(100, &$0) }; #expect(e.elements[0].frame.height > h * 1.8)
+    }
     @Test func storedFieldsFollowTheText() throws {
         let d = try Desk(), e = d.editor(); e.selection = [e.elements[0].id]
         e.style("s") { TextStyle.setSize(77, &$0); $0[.foregroundColor] = ProColor(0, 1, 0).ns; TextStyle.paragraph(&$0) { $0.alignment = .left } }; e.commit()

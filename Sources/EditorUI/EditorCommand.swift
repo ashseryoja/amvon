@@ -32,7 +32,7 @@ import Render
     static let insert: [Item] = [
         Item(title: "Add text", key: "t", mods: [.command, .shift], code: 17, isEnabled: { _ in true }) { $0.insertText() },
         Item(title: "Add rectangle", isEnabled: { _ in true }) { $0.insertShape(.rectangle, name: "Rectangle") },
-        Item(title: "Add image or video…", key: "i", mods: [.command, .shift], code: 34, isEnabled: { _ in true }) { MediaPicker.choose(into: $0) },
+        Item(title: "Add image or video…", key: "m", mods: [.command, .shift], code: 46, isEnabled: { _ in true }) { MediaPicker.choose(into: $0) },
     ]
     static let arrange: [Item] = [
         Item(title: "Duplicate", key: "d", code: 2) { $0.duplicate() },

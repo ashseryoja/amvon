@@ -12,6 +12,7 @@ import Render
         let id = w.theme("Evening")!.slides[0].id
         w.looks.items = [LookSpec(name: "Main")]; w.looks.items[0].screens[UUID()] = { var x = LookSpec.Screen(); x.theme = ThemeReference(theme: "Evening", slideID: id); return x }()
         #expect(s.uses("Evening") == ["Look “Main”"]); #expect(s.rename("Evening", to: "Songs/Night") == "Songs/Night"); #expect(w.looks.items[0].screens.values.first?.theme?.theme == "Songs/Night"); #expect(w.themeSlide(ThemeReference(theme: "Songs/Night", slideID: id)) != nil)
+        #expect(s.rename("Songs/Night", to: "Songs/NIGHT") == "Songs/NIGHT"); #expect(s.names.contains("Songs/NIGHT") && w.looks.items[0].screens.values.first?.theme?.theme == "Songs/NIGHT"); #expect(s.rename("Songs/NIGHT", to: "Songs/Night") == "Songs/Night")
         let c = s.duplicate("Songs/Night"); #expect(c == "Songs/Night copy"); #expect(w.theme(c!)!.slides[0].id != id); #expect(w.theme(c!)!.slides.map(\.name) == ["Words", "Two languages"])
         #expect(s.free("../../escape") == "../../escape" || !s.free("../../escape").contains(".."))
     }

@@ -55,7 +55,7 @@ struct NotesEditor: View {
         let stored = RichText.parse(editor.slide.notesRTF)
         PlainEditor(label: "Notes", text: words?.string ?? stored.string, size: 13, color: DS.ink, minLines: 4, changed: { t in
             words = (words ?? stored).retyped(as: t, empty: Self.look); pause?.cancel(); pause = Task { try? await Task.sleep(for: .milliseconds(700)); if !Task.isCancelled { save() } }
-        }, focused: { if !$0 { save() } }).padding(.horizontal, DS.Space.m).background(DS.well, in: .rect(cornerRadius: DS.Radius.s, style: .continuous))
+        }, focused: { if !$0 { save() } }, undo: { FlushingUndo { save() } }).padding(.horizontal, DS.Space.m).background(DS.well, in: .rect(cornerRadius: DS.Radius.s, style: .continuous))
             .overlay { RoundedRectangle(cornerRadius: DS.Radius.s, style: .continuous).strokeBorder(DS.line).allowsHitTesting(false) }
             .onDisappear(perform: save)
     }

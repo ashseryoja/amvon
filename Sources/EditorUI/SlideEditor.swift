@@ -115,11 +115,11 @@ enum CanvasTool: Equatable { case select, pen, freehand, points(String) }
     /// Changes text attributes: of the letters selected while typing, otherwise of whole boxes.
     func style(_ name: String, paragraphs: Bool = false, _ change: @escaping (inout [NSAttributedString.Key: Any]) -> Void) {
         if let t = typing { t.style(paragraphs: paragraphs, change); return }
-        applySelected(name) { e in
-            guard e.rtf != nil || e.isTextBox else { return }
-            Self.restyle(&e, change)
-        }
+        let ids = Set(written.map(\.id))
+        applySelected(name) { e in if ids.contains(e.id) { Self.restyle(&e, change); Self.settle(&e) } }
     }
+    /// The selected objects whose words a style is about: text boxes, or shapes when only shapes are selected.
+    private var written: [ProElement] { let all = selected.filter { $0.rtf != nil || $0.isTextBox }, boxes = all.filter(\.isTextBox); return boxes.isEmpty ? all : boxes }
     static func restyle(_ e: inout ProElement, _ change: (inout [NSAttributedString.Key: Any]) -> Void) {
         let s = RichText.styled(e)
         guard s.length > 0 else { var a = RichText.baseAttributes(e); change(&a); RichText.store(NSAttributedString(), in: &e, emptyStyle: a); return }
@@ -132,7 +132,7 @@ enum CanvasTool: Equatable { case select, pen, freehand, points(String) }
     /// Attributes to show in the inspector, one set per run in use.
     var textAttributes: [[NSAttributedString.Key: Any]] {
         if let t = typing { return t.attributes }
-        return selected.filter { $0.rtf != nil }.flatMap { e -> [[NSAttributedString.Key: Any]] in
+        return written.flatMap { e -> [[NSAttributedString.Key: Any]] in
             let s = RichText.styled(e)
             guard s.length > 0 else { return [RichText.baseAttributes(e)] }
             var out: [[NSAttributedString.Key: Any]] = []; s.enumerateAttributes(in: s.fullRange) { a, _, _ in out.append(a) }

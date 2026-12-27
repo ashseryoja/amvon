@@ -30,6 +30,21 @@ import Render
         await photograph("i-build", CGSize(width: 292, height: 560), ScrollView { BuildInspector(editor: e).padding(DS.Space.l) })
         #expect(e.elements.count == 3)
     }
+    @Test func pickersAndRareControls() async throws {
+        let d = try Desk(slides: 3), e = rich(d), main = e.elements.first { $0.name == "Main" }!, star = e.elements.first { $0.name == "Star" }!
+        await photograph("p-colour", CGSize(width: 260, height: 420), ColorEditor(color: ProColor(0.2, 0.55, 0.9, 0.8), alpha: true) { _ in })
+        await photograph("p-font", CGSize(width: 280, height: 420), FontMenu(current: "Helvetica Neue") { _ in })
+        d.context.workspace.timers.items = [TimerSpec(name: "Countdown", kind: .countdown(seconds: 300))]
+        let file = d.root.appendingPathComponent("hills.png"); try e.host.slides[0].slide.picture(640).write(to: file)
+        e.selection = [star.id]; MediaControls.put(file, e); e.applySelected("Prepare") { x in var m = x.fillMedia!; m.scaling = .fit; m.crop = ProInsets(left: 0.1, right: 0, top: 0, bottom: 0.2); x.fill(with: m); x.setShape(.rounded(0.1))
+            x.visibility = ProVisibility(); x.visibility?.mode = .any; x.visibility?.conditions = [.element(id: main.id, name: "Main", hasText: true), .timer(id: d.context.workspace.timers.items[0].id.uuidString, name: "Countdown", .hasTimeLeft), .recording(true), .videoInput(index: 0, true)] }; e.commit()
+        #expect(e.selected.first?.fillMedia?.url != nil)
+        await photograph("i-media", CGSize(width: 292, height: 1650), ScrollView { ShapeInspector(editor: e).padding(DS.Space.l) })
+        e.selection = [main.id]; e.applySelected("Live") { $0.textLink = LinkKind.clock.link() }; e.commit()
+        await photograph("i-live", CGSize(width: 292, height: 240), LinkControls(editor: e).padding(DS.Space.l))
+        e.selection = [main.id, star.id]; await photograph("i-many", CGSize(width: 292, height: 560), InspectorColumn(editor: e))
+        await photograph("canvas-media", CGSize(width: 900, height: 560), EditorPanes(editor: e))
+    }
     @Test func modes() async throws {
         let d = try Desk(slides: 3); d.context.documents.selectedCues = [d.doc.content.cues[1].id]
         await photograph("edit", CGSize(width: 1280, height: 760), EditMode(d.context))
@@ -49,4 +64,7 @@ import Render
         await photograph("theme-choice", CGSize(width: 316, height: 420), ThemeChoice(context: d.context) { _, _ in })
         #expect(s.names.count == 2)
     }
+}
+private extension ProSlide {
+    @MainActor func picture(_ w: Double) -> Data { NSBitmapImageRep(cgImage: SlideRenderer().image(self, pixels: CGSize(width: w, height: w * size.height / size.width))!).representation(using: .png, properties: [:])! }
 }

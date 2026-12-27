@@ -34,11 +34,19 @@ import Render
     /// Looks and messages that use the theme follow its new name.
     func rename(_ n: String, to wanted: String) -> String? {
         guard wanted != n else { return n }
-        let to = free(wanted)
+        // Only capitals changed: the disk takes both names for the same folder, so go through a third one.
+        let sameFolder = wanted.caseInsensitiveCompare(n) == .orderedSame, to = sameFolder ? wanted : free(wanted)
+        if sameFolder {
+            let between = folder(n + " " + UUID().uuidString)
+            guard run({ try FileManager.default.moveItem(at: folder(n), to: between); try FileManager.default.moveItem(at: between, to: folder(to)) }) else { return nil }
+            follow(n, to); return to
+        }
         guard run({ try FileManager.default.createDirectory(at: folder(to).deletingLastPathComponent(), withIntermediateDirectories: true); try FileManager.default.moveItem(at: folder(n), to: folder(to)) }) else { return nil }
+        follow(n, to); return to
+    }
+    private func follow(_ n: String, _ to: String) {
         for i in workspace.looks.items.indices { for (id, s) in workspace.looks.items[i].screens where s.theme?.theme == n { workspace.looks.items[i].screens[id]?.theme?.theme = to } }
         for i in workspace.messages.items.indices where workspace.messages.items[i].themeSlide?.theme == n { workspace.messages.items[i].themeSlide?.theme = to }
-        return to
     }
     func delete(_ n: String) { _ = run { try FileManager.default.trashItem(at: folder(n), resultingItemURL: nil) } }
     /// Where a theme is in use, for a warning before it goes.

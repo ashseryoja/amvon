@@ -20,7 +20,11 @@ struct EditMode: View {
                     EditorPanes(editor: e)
                 }.id(ObjectIdentifier(e))
             } else { EmptyState("square.and.pencil", "No presentation open", hint: "Choose one in Show, then come back to edit it.") { Button("Go to Show") { context.ui.mode = "show" }.buttonStyle(.ds(.primary)) } }
-        }.onDisappear { keeper.leave() }
+        }.onDisappear {
+            keeper.leave()
+            // Show mode opens on the slide that was being edited.
+            if let e = keeper.editor, let id = e.slideID, e.host.document === context.documents.current, !context.documents.selectedCues.contains(id) { context.documents.selectedCues = [id] }
+        }
     }
 }
 /// The editor for the open presentation, starting on the slide chosen in show mode.
@@ -211,6 +215,7 @@ struct ObjectList: View {
             HStack(spacing: DS.Space.m) {
                 Image(systemName: e.symbol).font(DS.small).foregroundStyle(DS.ink3).frame(width: 16)
                 Text(e.title).lineLimit(1).opacity(e.isHidden ? 0.4 : 1); Spacer(minLength: 0)
+                if !e.bounds.intersects(CGRect(x: 0, y: 0, width: editor.slide.size.width, height: editor.slide.size.height)) { Image(systemName: "rectangle.portrait.and.arrow.right").font(DS.caption).foregroundStyle(DS.warn).help("Outside the slide, so nobody sees it").accessibilityLabel("Outside the slide") }
                 if e.isLocked || hovering { IconButton(e.isLocked ? "lock.fill" : "lock.open", e.isLocked ? "Unlock" : "Lock", size: 24) { flip(e.isLocked ? "Unlock" : "Lock") { $0.isLocked.toggle() } } }
                 if e.isHidden || hovering { IconButton(e.isHidden ? "eye.slash" : "eye", e.isHidden ? "Show" : "Hide", size: 24) { flip(e.isHidden ? "Show" : "Hide") { $0.isHidden.toggle() } } }
             }.dsRow(selected: on).onHover { hovering = $0 }
