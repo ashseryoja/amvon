@@ -12,7 +12,7 @@ Item {
     RowLayout {
         anchors { fill: parent; leftMargin: DS.space.xl; rightMargin: DS.space.l }
         spacing: DS.space.s
-        Text { text: root.title; font: DS.display(13); color: DS.ink; elide: Text.ElideRight; Layout.fillWidth: true; Layout.maximumWidth: implicitWidth; Accessible.role: Accessible.Heading }
+        Text { text: root.title; font: DS.display(13); color: DS.ink; elide: Text.ElideRight; Layout.fillWidth: true; Layout.maximumWidth: Math.ceil(implicitWidth); Accessible.role: Accessible.Heading }
         Text { visible: root.detail !== ""; text: root.detail; font: DS.small; color: DS.ink3 }
         Item { Layout.fillWidth: true; Layout.minimumWidth: DS.space.m }
         RowLayout { id: row; spacing: 2 }
