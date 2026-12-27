@@ -11,6 +11,14 @@ namespace amvon::pick {
 std::function<QStringList(const Choice &)> answer;
 
 void reveal(const QString &path) { if (!path.isEmpty() && !qEnvironmentVariableIsSet("AMVON_SILENT")) system::reveal(path); }
+QString revealTitle()
+{
+#ifdef Q_OS_MACOS
+    return QStringLiteral("Show in Finder");
+#else
+    return QStringLiteral("Show in File Explorer");
+#endif
+}
 void open(const Choice &c, std::function<void(const QStringList &)> then)
 {
     if (answer) { if (const auto l = answer(c); !l.isEmpty()) then(l); return; }

@@ -1,5 +1,6 @@
 #include "Module.h"
 #include "Engine/MediaEngine.h"
+#include "Interface/Desk.h"
 #include "Render/SlideRenderer.h"
 #include <QCoreApplication>
 
@@ -14,6 +15,9 @@ public:
         engine = std::make_unique<MediaEngine>(context, silent);
         context->mediaSurfaces = engine.get(); context->playback = engine.get(); context->sound = &engine->mixer;
         ImageCache::shared().videoFrame = &MediaCatalog::videoFrame;
+        desk = std::make_unique<mediaui::MediaDesk>(engine.get());
+        views(context->ui());
+        menus(context->ui());
     }
     void finish() override
     {
@@ -23,7 +27,46 @@ public:
         c->mediaSurfaces = nullptr; c->playback = nullptr; c->sound = nullptr;
     }
 private:
+    static void views(UIRegistry *ui)
+    {
+        const auto view = [](const char *name) { return QUrl(QStringLiteral("qrc:/qt/qml/Amvon/MediaAudio/%1.qml").arg(QLatin1String(name))); };
+        ui->add("bottom", QStringLiteral("media"), QStringLiteral("Media"), QStringLiteral("photo.on.rectangle"), view("MediaBin"), 10);
+        ui->add("transport", QStringLiteral("transport"), QStringLiteral("Playback"), QStringLiteral("play"), view("TransportPanel"), 10);
+        ui->add("tool", QStringLiteral("audio"), QStringLiteral("Audio"), QStringLiteral("music.note"), view("AudioBin"), 10);
+        ui->add("tool", QStringLiteral("dj"), QStringLiteral("DJ"), QStringLiteral("headphones"), view("DJPanel"), 15);
+        ui->add("window", QStringLiteral("media-inspector"), QStringLiteral("Media inspector"), QStringLiteral("slider.horizontal.below.rectangle"), view("MediaInspector"), 60);
+        ui->add("settings", QStringLiteral("audio"), QStringLiteral("Audio"), QStringLiteral("speaker.wave.2"), view("AudioSettings"), 30);
+        ui->add("settings", QStringLiteral("media"), QStringLiteral("Media"), QStringLiteral("photo.on.rectangle"), view("MediaSettings"), 31);
+        ui->add("settings", QStringLiteral("recording"), QStringLiteral("Recording"), QStringLiteral("record.circle"), view("RecordingSettings"), 32);
+    }
+    void menus(UIRegistry *ui)
+    {
+        using K = PlaybackAction::Kind;
+        auto *e = engine.get();
+        auto *d = desk.get();
+        const QString menu = QStringLiteral("Media");
+        const auto add = [&](const QString &title, const KeyShortcut &key, std::function<void()> f) { ui->addMenu(menu, title, key, std::move(f)); };
+        static constexpr auto media = OutputLayer::Media, audio = OutputLayer::Audio;
+        add(QStringLiteral("Play or pause media"), "Ctrl+P", [e] { e->perform({K::Toggle}, media); });
+        add(QStringLiteral("Jump back in media"), "Ctrl+J", [e] { e->perform({K::Skip, -e->settings.value().jump}, media); });
+        add(QStringLiteral("Jump forward in media"), "Ctrl+K", [e] { e->perform({K::Skip, e->settings.value().jump}, media); });
+        add(QStringLiteral("Last 30 seconds of media"), "Ctrl+End", [e] { e->jumpToLast(30, media); });
+        add(QStringLiteral("Next marker in media"), "Ctrl+;", [e] { e->jumpToNextMarker(media); });
+        add(QStringLiteral("Go back to the media before"), "Ctrl+Shift+B", [e] { if (!e->announcements.back().isEmpty()) e->goBack(OutputLayer::Announcements); else if (!e->video.back().isEmpty()) e->goBack(media); });
+        add(QStringLiteral("-"), {}, {});
+        add(QStringLiteral("Play or pause audio"), "Ctrl+Shift+P", [e] { e->perform({K::Toggle}, audio); });
+        add(QStringLiteral("Previous track"), "Ctrl+Shift+J", [e] { e->step(-1, audio); });
+        add(QStringLiteral("Next track"), "Ctrl+Shift+K", [e] { e->step(1, audio); });
+        add(QStringLiteral("Last 30 seconds of audio"), "Ctrl+Shift+End", [e] { e->jumpToLast(30, audio); });
+        add(QStringLiteral("Next marker in audio"), "Ctrl+Shift+;", [e] { e->jumpToNextMarker(audio); });
+        add(QStringLiteral("-"), {}, {});
+        add(QStringLiteral("Edit selected media…"), "Ctrl+Shift+I", [d] { d->editSelected(); });
+        add(QStringLiteral("Show or hide the list of playlists"), "Ctrl+\\", [e] { e->settings.edit([](MediaSettings &s) { s.hidesLists = !s.hidesLists; }); });
+        add(QStringLiteral("Find missing files…"), {}, [e] { e->locateAll(); });
+        add(QStringLiteral("Start or stop recording"), "Ctrl+Shift+R", [e] { e->context->commands()->run(Command::record(e->recorder->phase() != Recorder::Phase::Recording)); });
+    }
     std::unique_ptr<MediaEngine> engine;
+    std::unique_ptr<mediaui::MediaDesk> desk;
 };
 std::unique_ptr<FeatureModule> makeMediaAudio() { return std::make_unique<MediaAudioModule>(); }
 

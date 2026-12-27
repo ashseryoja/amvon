@@ -1,6 +1,7 @@
 #pragma once
 #include "DJ.h"
 #include "Lanes.h"
+#include "Recorder.h"
 #include "VideoInputs.h"
 #include <QMediaDevices>
 
@@ -56,6 +57,7 @@ public:
     Mixer mixer;
     SoundOutputs outputs;
     CaptureDevices devices;
+    const std::unique_ptr<Recorder> recorder;
     /// Playlists that start with one key and give way to each other.
     DJ dj;
     TransportLane video{OutputLayer::Media}, audio{OutputLayer::Audio}, announcements{OutputLayer::Announcements};

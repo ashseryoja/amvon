@@ -8,7 +8,7 @@
 namespace amvon {
 
 #ifndef Q_OS_WIN
-SoundTimer::SoundTimer() { QThread::currentThread()->setPriority(QThread::TimeCriticalPriority); }
+SoundTimer::SoundTimer(bool isSound) { if (isSound) QThread::currentThread()->setPriority(QThread::TimeCriticalPriority); }
 SoundTimer::~SoundTimer() = default;
 void SoundTimer::waitUntil(std::chrono::steady_clock::time_point t) { std::this_thread::sleep_until(t); }
 #endif

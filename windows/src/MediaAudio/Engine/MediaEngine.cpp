@@ -29,9 +29,11 @@ void SoundOutputs::reload()
 MediaItem MediaEngine::browserItem() { MediaItem i(QStringLiteral("Browser"), InputSession::browserPath, MediaItem::Kind::Input); i.id = browserID; i.scaling = MediaScaling::Fit; return i; }
 
 MediaEngine::MediaEngine(AppContext *c, bool silent, const QString &cacheFolder)
-    : context(c), settings(c->workspace()), catalog(c, cacheFolder), library(c, &settings, &catalog), mixer(silent), dj(this)
+    : context(c), settings(c->workspace()), catalog(c, cacheFolder), library(c, &settings, &catalog), mixer(silent), recorder(std::make_unique<Recorder>(c, &mixer)), dj(this)
 {
     auto *live = c->live();
+    recorder->onError = [this](const QString &t) { post(t); };
+    recorder->onSaved = [this](const QString &file) { post(QStringLiteral("Recording saved as “%1”.").arg(QFileInfo(file).fileName()), false, pick::revealTitle(), [file] { pick::reveal(file); }); };
     live->setMediaTransition(settings.value().transition);
     for (auto s : {&LiveState::mediaChanged, &LiveState::announcementMediaChanged, &LiveState::audioChanged, &LiveState::videoInputChanged}) connect(live, s, this, &MediaEngine::follow);
     connect(live, &LiveState::transitionsChanged, this, [this] { settings.edit([&](auto &s) { s.transition = context->live()->mediaTransition(); }); });
@@ -54,6 +56,8 @@ MediaEngine::~MediaEngine() { finish(); }
 void MediaEngine::finish()
 {
     if (isOver) return;
+    // Quitting must not cut a recording short.
+    recorder->finishNow();
     isOver = true;
     settings.save();
     clock.stop(); wants.stop();
@@ -134,6 +138,9 @@ bool MediaEngine::handle(const Command &c)
         live->setVideoInput(c.id);
         return true;
     }
+    case Command::Kind::Record:
+        if (!c.on) recorder->stop(); else if (const auto wrong = recorder->start(settings.value().recording)) post(*wrong);
+        return true;
     case Command::Kind::Playlist: return c.playlistCommand == Command::PlaylistCommand::Press ? dj.press(c.id) : dj.start(c.id);
     default: return false;
     }

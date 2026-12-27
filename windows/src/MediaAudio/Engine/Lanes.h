@@ -9,11 +9,13 @@ class TransportLane : public QObject {
     QML_ANONYMOUS
     Q_PROPERTY(QString layer READ layerName CONSTANT)
     Q_PROPERTY(bool isShown READ isShown NOTIFY itemChanged)
-    Q_PROPERTY(QUuid itemID READ itemID NOTIFY itemChanged)
+    /// The identifier of the item, empty when nothing is there.
+    Q_PROPERTY(QString key READ key NOTIFY itemChanged)
     Q_PROPERTY(QString name READ name NOTIFY itemChanged)
     Q_PROPERTY(QString kind READ kind NOTIFY itemChanged)
     Q_PROPERTY(QString mode READ mode NOTIFY itemChanged)
     Q_PROPERTY(QList<qreal> markers READ markers NOTIFY itemChanged)
+    Q_PROPERTY(QStringList markerNames READ markerNames NOTIFY itemChanged)
     Q_PROPERTY(qreal from READ from NOTIFY itemChanged)
     Q_PROPERTY(bool hasLength READ hasLength NOTIFY stateChanged)
     Q_PROPERTY(qreal length READ length NOTIFY stateChanged)
@@ -46,11 +48,12 @@ public:
 
     QString layerName() const { return json::name(layer); }
     bool isShown() const { return now.item.has_value(); }
-    QUuid itemID() const { return now.item ? now.item->id : QUuid(); }
+    QString key() const { return now.item ? text(now.item->id) : QString(); }
     QString name() const { return now.item ? now.item->name : QString(); }
     QString kind() const { return now.item ? json::name(now.item->kind) : QString(); }
     QString mode() const { return now.item ? json::name(now.item->playback) : QString(); }
     QList<qreal> markers() const;
+    QStringList markerNames() const { QStringList r; if (now.item) for (const auto &m : now.item->settings().markers) r.append(m.name); return r; }
     double from() const { return now.item ? now.item->inPoint : 0; }
     bool hasLength() const { return now.duration.has_value(); }
     double length() const { return now.duration.value_or(0); }

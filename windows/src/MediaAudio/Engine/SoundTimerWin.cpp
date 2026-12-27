@@ -8,13 +8,13 @@ namespace amvon {
 #define CREATE_WAITABLE_TIMER_HIGH_RESOLUTION 0x00000002
 #endif
 
-SoundTimer::SoundTimer()
+SoundTimer::SoundTimer(bool isSound)
 {
     // Windows wakes sleeping threads only every 16 ms unless a timer of this kind asks for more.
     timer = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
     if (!timer) timer = CreateWaitableTimerExW(nullptr, nullptr, 0, TIMER_ALL_ACCESS);
     DWORD index = 0;
-    task = AvSetMmThreadCharacteristicsW(L"Pro Audio", &index);
+    if (isSound) task = AvSetMmThreadCharacteristicsW(L"Pro Audio", &index);
 }
 SoundTimer::~SoundTimer()
 {

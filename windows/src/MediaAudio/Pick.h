@@ -18,6 +18,8 @@ struct Choice {
 void open(const Choice &c, std::function<void(const QStringList &)> then);
 /// Opens the folder of a file and selects it there.
 void reveal(const QString &path);
+/// "Show in File Explorer", with the word of the system.
+QString revealTitle();
 /// Tests answer in place of the user.
 extern std::function<QStringList(const Choice &)> answer;
 namespace system { void reveal(const QString &path); }

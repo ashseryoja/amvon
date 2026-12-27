@@ -198,10 +198,10 @@ private:
     std::thread thread;
 };
 
-/// Makes the calling thread one that sound can rely on, and waits exactly.
+/// Waits exactly. `isSound`: makes the calling thread one that sound can rely on.
 class SoundTimer {
 public:
-    SoundTimer();
+    explicit SoundTimer(bool isSound = true);
     ~SoundTimer();
     void waitUntil(std::chrono::steady_clock::time_point t);
 private:
