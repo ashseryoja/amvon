@@ -85,14 +85,19 @@ struct Working<Content: View>: View {
     let model: InterchangeModel
     @ViewBuilder let content: Content
     var body: some View {
-        if let p = job.progress {
-            VStack(spacing: DS.Space.l) {
-                Text(p.text).font(DS.title).lineLimit(1).truncationMode(.middle)
-                ZStack(alignment: .leading) { Capsule().fill(DS.raised); if p.total > 0 { Capsule().fill(.white).frame(width: 280 * min(1, max(0.02, Double(p.done) / Double(p.total)))) } }.frame(width: 280, height: 4)
-                Text(p.total > 0 ? "\(p.done.formatted()) of \(p.total.formatted())" : " ").font(DS.small).foregroundStyle(DS.ink3).monospacedDigit()
-                Button("Stop") { job.cancel() }.buttonStyle(.ds(.outline)).keyboardShortcut(.cancelAction)
-            }.padding(DS.Space.xxl).frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityElement(children: .combine).accessibilityLabel(p.text)
-        } else if let r = job.report { ReportView(report: r, model: model) { job.report = nil } } else { content }
+        if let p = job.progress { ProgressPane(progress: p) { job.cancel() } } else if let r = job.report { ReportView(report: r, model: model) { job.report = nil } } else { content }
+    }
+}
+struct ProgressPane: View {
+    let progress: Progress, stop: () -> Void
+    var body: some View {
+        let p = progress
+        return VStack(spacing: DS.Space.l) {
+            Text(p.text).font(DS.title).lineLimit(1).truncationMode(.middle)
+            ZStack(alignment: .leading) { Capsule().fill(DS.raised); if p.total > 0 { Capsule().fill(.white).frame(width: 280 * min(1, max(0.02, Double(p.done) / Double(p.total)))) } }.frame(width: 280, height: 4)
+            Text(p.total > 0 ? "\(p.done.formatted()) of \(p.total.formatted())" : " ").font(DS.small).foregroundStyle(DS.ink3).monospacedDigit()
+            Button("Stop", action: stop).buttonStyle(.ds(.outline)).keyboardShortcut(.cancelAction)
+        }.padding(DS.Space.xxl).frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityElement(children: .combine).accessibilityLabel(p.text)
     }
 }
 struct ReportView: View {

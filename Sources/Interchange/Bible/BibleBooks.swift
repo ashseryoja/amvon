@@ -31,14 +31,14 @@ public struct BibleBook: Sendable {
         .init("NAM", "Nah", "Nahum,Nah,Nam,Na", "Наум,Наума", "Նաում"), .init("HAB", "Hab", "Habakkuk,Hab,Hb", "Аввакум,Авв,Аввакума", "Ամբակում,Ամբ"), .init("ZEP", "Zeph", "Zephaniah,Zeph,Zep,Zp", "Софония,Соф,Софонии", "Սոփոնիա,Սոփ"),
         .init("HAG", "Hag", "Haggai,Hag,Hg", "Аггей,Агг,Аггея", "Անգե"), .init("ZEC", "Zech", "Zechariah,Zech,Zec,Zc", "Захария,Зах,Захарии", "Զաքարիա,Զաք"), .init("MAL", "Mal", "Malachi,Mal,Ml", "Малахия,Мал,Малахии", "Մաղաքիա,Մաղ"),
         .init("MAT", "Matt", "Matthew,Matt,Mat,Mt", "Матфея,Мф,Мат,Матф,Матфей,Мт,Матвея,Матвей", "Մատթեոս,Մաթևոս,Մատթեոսի,Մաթևոսի,Մատ,Մտ"), .init("MRK", "Mark", "Mark,Mrk,Mk,Mar", "Марка,Мк,Мар,Марк,Мр", "Մարկոս,Մարկոսի,Մրկ,Մկ"), .init("LUK", "Luke", "Luke,Luk,Lk,Lu", "Луки,Лк,Лук,Лука", "Ղուկաս,Ղուկասի,Ղուկ,Ղկ"),
-        .init("JHN", "John", "John,Jhn,Jn,Joh", "Иоанна,Ин,Иоан,Иоанн,Ио,Иоа", "Հովհաննես,Հովհաննեսի,Հովհ,Յովհաննէս,Հհ"), .init("ACT", "Acts", "Acts,Act,Acts of the Apostles,Ac", "Деяния,Деян,Деяния Апостолов,Деяния святых Апостолов,Дн", "Գործք Առաքելոց,Գործք,Գործք առաքելոց,Գործ"), .init("ROM", "Rom", "Romans,Rom,Ro,Rm", "Римлянам,Рим,Рм", "Հռոմեացիներին,Հռոմեացիս,Հռոմ,Հռ"),
+        .init("JHN", "John", "John,Jhn,Jn,Joh", "Иоанна,Ин,Иоан,Иоанн,Ио,Иоа", "Հովհաննես,Հովհաննեսի,Հովհ,Յովհաննէս,Հհ,Հով"), .init("ACT", "Acts", "Acts,Act,Acts of the Apostles,Ac", "Деяния,Деян,Деяния Апостолов,Деяния святых Апостолов,Дн", "Գործք Առաքելոց,Գործք,Գործք առաքելոց,Գործ"), .init("ROM", "Rom", "Romans,Rom,Ro,Rm", "Римлянам,Рим,Рм", "Հռոմեացիներին,Հռոմեացիս,Հռոմ,Հռ"),
         .init("1CO", "1Cor", "1 Corinthians,1 Cor,1 Co", "1 Коринфянам,1 Кор,1 Коринф", "1 Կորնթացիներին,1 Կորնթացիս,1 Կորնթ,1 Կոր"), .init("2CO", "2Cor", "2 Corinthians,2 Cor,2 Co", "2 Коринфянам,2 Кор,2 Коринф", "2 Կորնթացիներին,2 Կորնթացիս,2 Կորնթ,2 Կոր"), .init("GAL", "Gal", "Galatians,Gal,Ga", "Галатам,Гал,Гл", "Գաղատացիներին,Գաղատացիս,Գաղ"),
         .init("EPH", "Eph", "Ephesians,Eph,Ephes", "Ефесянам,Еф,Ефес,Эф,Эфесянам", "Եփեսացիներին,Եփեսացիս,Եփես,Եփ"), .init("PHP", "Phil", "Philippians,Phil,Php,Pp", "Филиппийцам,Флп,Фил,Филип,Филипп,Фп", "Փիլիպպեցիներին,Փիլիպպեցիս,Փիլիպ"), .init("COL", "Col", "Colossians,Col", "Колоссянам,Кол,Колос,Колосянам", "Կողոսացիներին,Կողոսացիս,Կող"),
         .init("1TH", "1Thess", "1 Thessalonians,1 Thess,1 Thes,1 Th", "1 Фессалоникийцам,1 Фес,1 Фесс,1 Солунянам,1 Сол", "1 Թեսաղոնիկեցիներին,1 Թեսաղոնիկեցիս,1 Թես"), .init("2TH", "2Thess", "2 Thessalonians,2 Thess,2 Thes,2 Th", "2 Фессалоникийцам,2 Фес,2 Фесс,2 Солунянам,2 Сол", "2 Թեսաղոնիկեցիներին,2 Թեսաղոնիկեցիս,2 Թես"), .init("1TI", "1Tim", "1 Timothy,1 Tim,1 Ti", "1 Тимофею,1 Тим,1 Тм", "1 Տիմոթեոսին,1 Տիմոթեոս,1 Տիմ"),
         .init("2TI", "2Tim", "2 Timothy,2 Tim,2 Ti", "2 Тимофею,2 Тим,2 Тм", "2 Տիմոթեոսին,2 Տիմոթեոս,2 Տիմ"), .init("TIT", "Titus", "Titus,Tit", "Титу,Тит", "Տիտոսին,Տիտոս"), .init("PHM", "Phlm", "Philemon,Phlm,Phm,Philem", "Филимону,Флм,Филим,Фм", "Փիլիմոնին,Փիլիմոն"),
         .init("HEB", "Heb", "Hebrews,Heb", "Евреям,Евр", "Եբրայեցիներին,Եբրայեցիս,Եբր"), .init("JAS", "Jas", "James,Jas,Jam,Jm", "Иакова,Иак,Иаков,Якова", "Հակոբոս,Հակոբոսի,Հակ"), .init("1PE", "1Pet", "1 Peter,1 Pet,1 Pt,1 Pe", "1 Петра,1 Пет,1 Петр,1 Пт", "1 Պետրոս,1 Պետրոսի,1 Պետ"),
-        .init("2PE", "2Pet", "2 Peter,2 Pet,2 Pt,2 Pe", "2 Петра,2 Пет,2 Петр,2 Пт", "2 Պետրոս,2 Պետրոսի,2 Պետ"), .init("1JN", "1John", "1 John,1 Jn,1 Jhn,1 Joh", "1 Иоанна,1 Ин,1 Иоан,1 Ио", "1 Հովհաննես,1 Հովհաննեսի,1 Հովհ"), .init("2JN", "2John", "2 John,2 Jn,2 Jhn,2 Joh", "2 Иоанна,2 Ин,2 Иоан,2 Ио", "2 Հովհաննես,2 Հովհաննեսի,2 Հովհ"),
-        .init("3JN", "3John", "3 John,3 Jn,3 Jhn,3 Joh", "3 Иоанна,3 Ин,3 Иоан,3 Ио", "3 Հովհաննես,3 Հովհաննեսի,3 Հովհ"), .init("JUD", "Jude", "Jude,Jud", "Иуды,Иуд,Иуда", "Հուդա,Հուդայի,Հուդ"), .init("REV", "Rev", "Revelation,Rev,Re,Rv,Revelations,Apocalypse", "Откровение,Откр,От,Апок,Апокалипсис", "Հայտնություն,Հայտնության,Հայտ"),
+        .init("2PE", "2Pet", "2 Peter,2 Pet,2 Pt,2 Pe", "2 Петра,2 Пет,2 Петр,2 Пт", "2 Պետրոս,2 Պետրոսի,2 Պետ"), .init("1JN", "1John", "1 John,1 Jn,1 Jhn,1 Joh", "1 Иоанна,1 Ин,1 Иоан,1 Ио", "1 Հովհաննես,1 Հովհաննեսի,1 Հովհ,1 Հով"), .init("2JN", "2John", "2 John,2 Jn,2 Jhn,2 Joh", "2 Иоанна,2 Ин,2 Иоан,2 Ио", "2 Հովհաննես,2 Հովհաննեսի,2 Հովհ,2 Հով"),
+        .init("3JN", "3John", "3 John,3 Jn,3 Jhn,3 Joh", "3 Иоанна,3 Ин,3 Иоан,3 Ио", "3 Հովհաննես,3 Հովհաննեսի,3 Հովհ,3 Հով"), .init("JUD", "Jude", "Jude,Jud", "Иуды,Иуд,Иуда", "Հուդա,Հուդայի,Հուդ"), .init("REV", "Rev", "Revelation,Rev,Re,Rv,Revelations,Apocalypse", "Откровение,Откр,От,Апок,Апокалипсис", "Հայտնություն,Հայտնության,Հայտ"),
         // Books that only some Bibles have.
         .init("TOB", "Tob", "Tobit,Tob,Tb", "Товит,Тов,Товита", "Տոբիթ,Տովբիթ"), .init("JDT", "Jdt", "Judith,Jdt,Jdth", "Иудифь,Иудиф,Юдифь", "Հուդիթ"), .init("ESG", "EsthGr", "Greek Esther,Esther (Greek),EsthGr", ""), .init("WIS", "Wis", "Wisdom,Wis,Ws,Wisdom of Solomon", "Премудрость Соломона,Прем,Премудрость", "Իմաստություն Սողոմոնի,Իմաստություն"),
         .init("SIR", "Sir", "Sirach,Sir,Ecclesiasticus,Ecclus", "Сирах,Сир,Премудрость Иисуса Сына Сирахова,Сираха", "Սիրաք"), .init("BAR", "Bar", "Baruch,Bar", "Варух,Вар,Варуха", "Բարուք"), .init("LJE", "EpJer", "Letter of Jeremiah,Epistle of Jeremiah,Let Jer", "Послание Иеремии,Посл Иер"), .init("S3Y", "PrAzar", "Song of the Three Young Men,Prayer of Azariah", ""),
@@ -55,7 +55,7 @@ public struct BibleBook: Sendable {
     // MARK: Names people type
     /// Letters and digits only, without the words around a name: “Первое послание к Коринфянам” → “1коринфянам”.
     static func key(_ s: String, keepsAll: Bool = false) -> String {
-        var t = s.lowercased().replacingOccurrences(of: "ё", with: "е").replacingOccurrences(of: "և", with: "եւ")
+        var t = s.lowercased().replacingOccurrences(of: "ё", with: "е")
         t = t.replacingOccurrences(of: "^\\s*(\\d)\\s*[-‑]?\\s*(?:е|я|ая|ое|й|st|nd|rd|րդ|ին)(?=[\\s.])", with: "$1 ", options: .regularExpression)
         t = t.replacingOccurrences(of: "^\\s*(iii|ii|i)(?=[\\s.])", with: "<$1>", options: .regularExpression)
         for (a, b) in [("<iii>", "3 "), ("<ii>", "2 "), ("<i>", "1 ")] { t = t.replacingOccurrences(of: a, with: b) }
@@ -65,7 +65,7 @@ public struct BibleBook: Sendable {
         var words = t.split(separator: " ").map(String.init)
         if words.count > 1, let n = numbers[words[0]] { words[0] = n }
         let plain = keepsAll ? words : words.filter { !filler.contains($0) }
-        return (plain.isEmpty ? words : plain).joined()
+        return (plain.isEmpty ? words : plain).map { $0.unicodeScalars.contains(where: ArmenianSpelling.isArmenian) ? ArmenianSpelling.fold($0) : $0 }.joined()
     }
     private static let aliases: [String: String] = {
         var d: [String: String] = [:]

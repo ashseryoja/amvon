@@ -97,7 +97,7 @@ struct ThemeInfo: Identifiable, Sendable { var name: String, slides: [(id: Strin
         return await p.begin() == .OK ? p.url : nil
     }
     func chooseFiles() async {
-        let ext = TextImport.extensions + ["pptx", "ppsx", "pdf", "pro", "zip", "usfm", "sfm", "osis", "xml", "spb"] + Bundles.extensions + PictureImport.extensions
+        let ext = TextImport.extensions + ["pptx", "ppsx", "pdf", "pro", "zip", "usfm", "sfm", "osis", "xml", "spb", "db3"] + Bundles.extensions + PictureImport.extensions
         add(await choose("Choose texts, slides, PDFs, pictures, presentations or bundles", extensions: ext, folders: true, many: true))
     }
     func add(_ urls: [URL]) {

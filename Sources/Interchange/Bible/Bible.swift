@@ -78,10 +78,42 @@ public extension Bible {
 
 /// Finds the same verses in a translation that numbers the psalms differently.
 public enum PsalmNumbers {
-    static func count(_ b: Bible, _ c: Int) -> Int { b.book("PSA")?.chapter(c).last.map { $0.end ?? $0.number } ?? 0 }
+    /// How many verses each psalm has in one tradition of numbering.
+    struct Count: Sendable {
+        var verses: [Int], isGreek: Bool
+        init(_ b: Bible) { verses = b.book("PSA")?.chapters.map { $0.last.map { $0.end ?? $0.number } ?? 0 } ?? []; isGreek = b.usesGreekPsalms }
+        private init(_ v: [Int], greek: Bool) { verses = v; isGreek = greek }
+        subscript(c: Int) -> Int { verses.indices.contains(c - 1) ? verses[c - 1] : 0 }
+        /// English Bibles, and those that number the same way.
+        static let english = Count([6, 12, 8, 8, 12, 10, 17, 9, 20, 18, 7, 8, 6, 7, 5, 11, 15, 50, 14, 9, 13, 31, 6, 10, 22, 12, 14, 9, 11, 12, 24, 11, 22, 22, 28, 12, 40, 22, 13, 17, 13, 11, 5, 26, 17, 11, 9, 14, 20, 23, 19, 9, 6, 7, 23, 13, 11, 11, 17, 12, 8, 12, 11, 10, 13, 20, 7, 35, 36, 5, 24, 20, 28, 23, 10,
+            12, 20, 72, 13, 19, 16, 8, 18, 12, 13, 17, 7, 18, 52, 17, 16, 15, 5, 23, 11, 13, 12, 9, 9, 5, 8, 28, 22, 35, 45, 48, 43, 13, 31, 7, 10, 10, 9, 8, 18, 19, 2, 29, 176, 7, 8, 9, 4, 8, 5, 6, 5, 6, 8, 8, 3, 18, 3, 3, 21, 26, 9, 8, 24, 13, 10, 7, 12, 15, 21, 10, 20, 14, 9, 6], greek: false)
+        /// The Russian Synodal Bible: Greek numbers, and titles counted as verses.
+        static let russian = Count([6, 12, 9, 9, 13, 11, 18, 10, 39, 7, 9, 6, 7, 5, 11, 15, 51, 15, 10, 14, 32, 6, 10, 22, 12, 14, 9, 11, 13, 25, 11, 22, 23, 28, 13, 40, 23, 14, 18, 14, 12, 5, 27, 18, 12, 10, 15, 21, 23, 21, 11, 7, 9, 24, 14, 12, 12, 18, 14, 9, 13, 12, 11, 14, 20, 8, 36, 37, 6, 24, 20, 28, 23, 11, 13,
+            21, 72, 13, 20, 17, 8, 19, 13, 14, 17, 7, 19, 53, 17, 16, 16, 5, 23, 11, 13, 12, 9, 9, 5, 8, 29, 22, 35, 45, 48, 43, 14, 31, 7, 10, 10, 9, 26, 9, 10, 2, 29, 176, 7, 8, 9, 4, 8, 5, 6, 5, 6, 8, 8, 3, 18, 3, 3, 21, 26, 9, 8, 24, 14, 10, 8, 12, 15, 21, 10, 11, 9, 14, 9, 6], greek: true)
+    }
+    /// A psalm typed by its Russian name is meant as Russian Bibles number it, by its English or Armenian name as those do, whatever translation is open.
+    /// Nil if this translation numbers psalms the same way, or its own name was typed.
+    static func typed(_ p: Passage, name: String, in b: Bible) -> Passage? {
+        let s = LyricParser.script(name)
+        guard p.book == "PSA", s != .other, s != LyricParser.script(b.book("PSA")?.name ?? "") else { return nil }
+        let from = s == .cyrillic ? Count.russian : .english, to = Count(b)
+        guard from.isGreek != to.isGreek else { return nil }
+        let r = p.ranges.map { r -> Passage.Range in
+            guard (1...150).contains(r.from.chapter), (r.from.chapter...150).contains(r.to.chapter) else { return r }
+            var a = map(VerseAddress(r.from.chapter, max(1, r.from.verse)), from: from, to: to), z = max(a, map(VerseAddress(r.to.chapter, min(r.to.verse, from[r.to.chapter])), from: from, to: to))
+            // A whole psalm stays whole, unless its neighbour is part of the same psalm here.
+            let c = r.from.chapter, d = r.to.chapter
+            if r.from.verse <= 0, c == 1 || map(VerseAddress(c - 1, from[c - 1]), from: from, to: to).chapter != a.chapter { a.verse = 0 }
+            if r.to.verse == .max, d == 150 || map(VerseAddress(d + 1, 1), from: from, to: to).chapter != z.chapter { z.verse = .max }
+            return .init(a, z)
+        }
+        return r == p.ranges ? nil : Passage(book: p.book, ranges: r)
+    }
     /// Address in `to` of a psalm verse of `from`.
-    public static func map(_ a: VerseAddress, from: Bible, to: Bible) -> VerseAddress {
-        let g = from.usesGreekPsalms, h = to.usesGreekPsalms
+    public static func map(_ a: VerseAddress, from: Bible, to: Bible) -> VerseAddress { map(a, from: Count(from), to: Count(to)) }
+    static func map(_ a: VerseAddress, from: Count, to: Count) -> VerseAddress {
+        func count(_ b: Count, _ c: Int) -> Int { b[c] }
+        let g = from.isGreek, h = to.isGreek
         /// Numbered titles shift the verses by one or two.
         func shifted(_ c: Int, by base: Int = 0, limit: ClosedRange<Int> = -2...2, _ length: Int? = nil) -> VerseAddress {
             let d = (length ?? count(to, c)) - count(from, a.chapter)

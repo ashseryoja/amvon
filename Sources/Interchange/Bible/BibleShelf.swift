@@ -16,20 +16,38 @@ import ProFormat
     }
     private func file(_ id: UUID) -> URL { folder.appendingPathComponent("\(id.uuidString).json") }
 
-    public func add(_ url: URL) async throws -> (info: BibleInfo, isNew: Bool) {
-        let folder = folder
-        let r = try await Task.detached(priority: .userInitiated) { () throws -> (BibleInfo, Bible, Data) in
-            let b = try BibleFile.read(url, isCancelled: { Task.isCancelled })
-            let e = JSONEncoder(); e.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-            let d = try e.encode(b)
-            return (BibleInfo(name: b.name.isEmpty ? url.deletingPathExtension().lastPathComponent : b.name, abbreviation: b.abbreviation, language: b.language, books: b.books.count, verses: b.verseCount, source: url.lastPathComponent, fingerprint: SHA256.hash(data: d).map { String(format: "%02x", $0) }.joined()), b, d)
-        }.value
-        if let old = list.items.first(where: { $0.fingerprint == r.0.fingerprint }) { return (old, false) }
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try r.2.write(to: file(r.0.id), options: .atomic)
-        list.items.append(r.0); list.save()
-        return (r.0, true)
+    private nonisolated static func pack(_ b: Bible) throws -> (data: Data, fingerprint: String) {
+        let e = JSONEncoder(); e.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        let d = try e.encode(b)
+        return (d, SHA256.hash(data: d).map { String(format: "%02x", $0) }.joined())
     }
+    public func add(_ url: URL) async throws -> (info: BibleInfo, isNew: Bool) {
+        let b = try await offMain { try BibleFile.read(url, isCancelled: { Task.isCancelled }) }
+        return try await add(b, source: url.lastPathComponent, name: url.deletingPathExtension().lastPathComponent)
+    }
+    /// `site`: the address the text came from.
+    public func add(_ b: Bible, source: String, name: String = "", site: String? = nil) async throws -> (info: BibleInfo, isNew: Bool) {
+        let p = try await offMain { try Self.pack(b) }
+        if let old = list.items.first(where: { $0.fingerprint == p.fingerprint && $0.site == site }) { return (old, false) }
+        let i = BibleInfo(name: b.name.isEmpty ? name.isEmpty ? source : name : b.name, abbreviation: b.abbreviation, language: b.language, books: b.books.count, verses: b.verseCount, source: source, fingerprint: p.fingerprint, site: site, checked: site == nil ? nil : Date())
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try p.data.write(to: file(i.id), options: .atomic)
+        list.items.append(i); list.save()
+        return (i, true)
+    }
+    /// Puts a newer text in the place of a translation. The old text goes to the Trash.
+    public func replace(_ id: UUID, with b: Bible) async throws {
+        let p = try await offMain { try Self.pack(b) }
+        guard let k = list.items.firstIndex(where: { $0.id == id }) else { throw CocoaError(.fileNoSuchFile) }
+        let fm = FileManager.default, u = file(id), old = "\(FileName.safe(list.items[k].name)) \(Date().formatted(.iso8601.dateSeparator(.dash).timeSeparator(.omitted))).json"
+        let new = folder.appendingPathComponent("\(id.uuidString).new")
+        try p.data.write(to: new, options: .atomic)
+        do { _ = try fm.replaceItemAt(u, withItemAt: new, backupItemName: old, options: .withoutDeletingBackupItem) } catch { try? fm.removeItem(at: new); throw error }
+        try? fm.trashItem(at: folder.appendingPathComponent(old), resultingItemURL: nil)
+        var i = list.items[k]; i.books = b.books.count; i.verses = b.verseCount; i.fingerprint = p.fingerprint; i.checked = Date()
+        list.items[k] = i; list.save(); loaded[id] = nil
+    }
+    func noteChecked(_ id: UUID) { if let k = list.items.firstIndex(where: { $0.id == id }) { list.items[k].checked = Date(); list.save() } }
     public func load(_ id: UUID) async throws -> LoadedBible {
         if let l = loaded[id] { return l }
         guard let info = list.items.first(where: { $0.id == id }) else { throw CocoaError(.fileNoSuchFile) }

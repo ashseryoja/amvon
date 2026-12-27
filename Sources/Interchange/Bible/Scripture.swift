@@ -114,6 +114,8 @@ public struct BibleInfo: Codable, Equatable, Identifiable, Sendable {
     public var id = UUID()
     public var name: String, abbreviation: String, language: String, books: Int, verses: Int, source: String, fingerprint: String
     public var added = Date()
+    /// Address of the website the text came from, and when it was last compared with it.
+    public var site: String?, checked: Date?
 }
 /// A translation in memory with its search index.
 public final class LoadedBible: Sendable {

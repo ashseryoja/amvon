@@ -76,5 +76,17 @@ extension DemoWorkspace {
         m.page = .export; m.exports.usesPlaylist = true; m.options.export.format = .png; try await picture(InterchangeWindow(model: m), "playlist", size: size)
         for n in ["Talk.pptx", "Photo.png", "Song.txt", "Ready.pro", "Clip.mp4", "Notes.pdf"] { try s.write("f/" + n, "x"); m.files.append(s("f/" + n)) }
         m.page = .files; try await picture(InterchangeWindow(model: m), "mixed", size: size)
+        // Taking a text from a website, and the changes readers made there.
+        let site = m.bible.site; var f = FakeSite(); m.options.bibleSite = BibleSite.home; site.open(); try await picture(BibleWindow(m), "site-address", size: size)
+        m.options.bibleSite = "garden.example"; site.get = { _, _ in try await Task.sleep(for: .seconds(9)); return .init(200, Data()) }; site.load(); try await picture(BibleWindow(m), "site-loading", size: size); site.cancel()
+        f.files["garden.example/data/json/b19.json"] = try JSONEncoder().encode([["The river runs beside the old road", "Trees grow on both sides"], ["Morning comes early to the hills", "The gate is open", "Nobody is in a hurry"]])
+        f.correct([FakeSite.record("19_1", ["The river runs beside the new road", "Trees grow on both sides of it"]), FakeSite.record("19_2", ["Morning comes early to the hills", "The gate is open"]), FakeSite.record("odd", ["x"])]); site.get = f.get
+        func wait() async throws { for _ in 0..<200 { if case .loading = site.step { try await Task.sleep(for: .milliseconds(10)) } else { return } } }
+        site.load(); try await wait(); try await picture(BibleWindow(m), "site-new", size: size); site.confirm(); while site.isOpen { try await Task.sleep(for: .milliseconds(10)) }
+        let i = try #require(m.shelf.list.items.last); site.check(i); try await wait(); try await picture(BibleWindow(m), "site-same", size: size)
+        f.files["garden.example/data/index.js"] = nil; site.get = f.get; site.check(i); try await wait(); try await picture(BibleWindow(m), "site-failed", size: size); site.close()
+        await m.bible.use(second: nil); await m.bible.use(first: i.id); m.bible.query = "Псалом 1:1-2"; try await picture(BibleWindow(m), "bible", size: size)
+        var h = FakeBible.psalms([9: 20, 10: 18, 23: 6, 51: 19, 114: 8, 115: 18, 116: 19, 147: 20], language: "hy"); h.name = "Hill Text"; h.books[0].name = "Սաղմոս"
+        await m.bible.use(first: try await m.shelf.add(h, source: "x").info.id); m.bible.query = "Псалом 22:1-3"; try await picture(BibleWindow(m), "psalm-number", size: size); m.settings.save()
     }
 }

@@ -18,10 +18,13 @@ import Render
     @Published private(set) var slides: [ExportSlide] = []
     @Published private(set) var titles: [String] = []
     @Published private(set) var heading = ""
+    /// Said when a psalm was typed in the numbers of another tradition.
+    @Published private(set) var note: String?
     @Published var selected: Int?
     @Published var saved: URL?
     private var typed: [Passage] = [], picked: [Passage]?, presentation: ProPresentation?, document: PresentationDocument?, searching: Task<Void, Never>?
     let model: InterchangeModel // both live as long as the app
+    private(set) lazy var site = SiteModel(self)
     init(_ m: InterchangeModel) { model = m }
     var options: ScriptureOptions { get { model.options.scripture } set { model.options.scripture = newValue; build() } }
     func bind<T>(_ k: WritableKeyPath<ScriptureOptions, T>) -> Binding<T> { Binding { self.options[keyPath: k] } set: { self.options[keyPath: k] = $0 } }
@@ -38,20 +41,29 @@ import Render
     }
     func use(first id: UUID?) async { let b = await load(id); first = b; if model.options.bible != b?.info.id { model.options.bible = b?.info.id }; if second?.info.id == b?.info.id { second = nil; model.options.secondBible = nil }; think() }
     func use(second id: UUID?) async { let b = id == first?.info.id ? nil : await load(id); second = b; if model.options.secondBible != b?.info.id { model.options.secondBible = b?.info.id }; build() }
+    /// A new translation is opened at once: next to the open one if it is in another language, otherwise in its place.
+    func take(_ i: BibleInfo) async { if let f = first, second == nil, f.bible.language != i.language { await use(second: i.id) } else if second?.info.id != i.id { await use(first: i.id) } }
+    /// The text of a translation was replaced. What is on air stays as it is.
+    func reload(_ id: UUID) async { if first?.info.id == id { first = await load(id); think() }; if second?.info.id == id { second = await load(id); build() } }
     func add(_ urls: [URL]) async {
         guard !isAdding else { return }
         isAdding = true; defer { isAdding = false }
         for u in urls { do { let r = try await model.shelf.add(u); problem = nil; if first == nil { await use(first: r.info.id) } else if r.isNew, second == nil { await use(second: r.info.id) } } catch { problem = error.localizedDescription } }
     }
-    func choose() async { await add(await model.choose("Choose Bible files: USFM, OSIS, Zefania XML or SoftProjector. A folder with one file per book works too.", button: "Add", extensions: BibleFile.extensions, folders: true, many: true)) }
+    func choose() async { await add(await model.choose("Choose a Bible: a ProPresenter module (bible.db3), USFM, OSIS, Zefania XML or SoftProjector. A folder with one file per book works too.", button: "Add", extensions: BibleFile.extensions, folders: true, many: true)) }
     func remove(_ i: BibleInfo) async { model.shelf.remove(i.id); if second?.info.id == i.id { await use(second: nil) }; if first?.info.id == i.id { await use(first: model.shelf.list.items.first?.id) } }
 
     // MARK: Finding
     private func think() {
         searching?.cancel()
-        guard let b = first else { typed = []; suggestions = []; book = nil; hits = []; total = 0; build(); return }
+        guard let b = first else { typed = []; suggestions = []; book = nil; hits = []; total = 0; note = nil; build(); return }
         let r = ReferenceParser.parse(query, names: b.names + (second?.names ?? []))
-        typed = r.passages.filter { !$0.ranges.isEmpty && !b.bible.verses($0).isEmpty }
+        note = nil
+        typed = zip(r.passages, r.names).map { p, name in
+            guard let q = PsalmNumbers.typed(p, name: name, in: b.bible) else { return p }
+            note = "\(name) \(p.numbers) is \(q.numbers) in this Bible"; return q
+        }.filter { !$0.ranges.isEmpty && !b.bible.verses($0).isEmpty }
+        if typed.isEmpty { note = nil }
         book = typed.isEmpty ? r.passages.first.flatMap { b.bible.book($0.book) } : nil
         suggestions = typed.isEmpty && book == nil ? r.suggestions.filter { b.bible.book($0) != nil } : []
         // Words are looked for when the text is no reference, or could be a name used in the text as well.
@@ -128,16 +140,20 @@ struct BibleWindow: View {
     @ObservedObject var model: InterchangeModel
     @ObservedObject var bible: BibleModel
     @ObservedObject var live: LiveState
+    @ObservedObject var site: SiteModel
     @FocusState private var typing: Bool
     @State private var showsOptions = false
     @State private var hovering = false
     @State private var removing: BibleInfo?
-    init(_ m: InterchangeModel) { model = m; bible = m.bible; live = m.context.live }
+    init(_ m: InterchangeModel) { model = m; bible = m.bible; live = m.context.live; site = m.bible.site }
     private var shelf: [BibleInfo] { model.shelf.list.items }
     var body: some View {
         Group {
-            if shelf.isEmpty {
-                EmptyState("book.closed", bible.isAdding ? "Reading the text" : "No Bible yet", hint: bible.problem ?? "Add a text you have as a file: USFM, OSIS, Zefania XML or SoftProjector .spb.") { Button("Add a Bible…") { Task { await bible.choose() } }.buttonStyle(.ds(.primary)).disabled(bible.isAdding) }
+            if site.isOpen { BibleSitePage(model: model, site: site) } else if shelf.isEmpty {
+                EmptyState("book.closed", bible.isAdding ? "Reading the text" : "No Bible yet", hint: bible.problem ?? "Take the text from your website, or open a file: ProPresenter module, USFM, OSIS, Zefania XML or .spb.") {
+                    Button("Get from website") { site.open() }.buttonStyle(.ds(.primary)).disabled(bible.isAdding)
+                    Button("Open a file…") { Task { await bible.choose() } }.buttonStyle(.ds(.outline)).disabled(bible.isAdding)
+                }
             } else {
                 HStack(spacing: 0) { finder.frame(width: 320); Hairline(vertical: true); result.frame(maxWidth: .infinity, maxHeight: .infinity) }
             }
@@ -150,7 +166,8 @@ struct BibleWindow: View {
         DropMenu(current?.name ?? none ?? "Choose a text", symbol: none == nil ? "book.closed" : "rectangle.split.2x1") {
             if let none { Button(none) { use(nil) }; Divider() }
             ForEach(shelf) { b in Button(b.name) { use(b.id) } }
-            Divider(); Button("Add a Bible…") { Task { await bible.choose() } }
+            Divider(); Button("Get from website…") { site.open() }; Button("Open a file…") { Task { await bible.choose() } }
+            if let current, let from = current.site { Divider(); Button("Check for changes on \(URL(string: from)?.host ?? "the website")…") { site.check(current) } }
             Menu("Remove") { ForEach(shelf) { b in Button("\(b.name)…") { removing = b } } }
         }
     }
@@ -163,6 +180,7 @@ struct BibleWindow: View {
                 HStack(spacing: DS.Space.s) { menu(bible.first?.info, nil) { id in Task { await bible.use(first: id) } }; if shelf.count > 1 { menu(bible.second?.info, "One language") { id in Task { await bible.use(second: id) } }.help("A second text on the same slides") }; Spacer(minLength: 0) }
             }.padding(DS.Space.l)
             Hairline()
+            if let n = bible.note { Label(n, systemImage: "info.circle").font(DS.small).foregroundStyle(DS.ink3).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading).padding([.horizontal, .top], DS.Space.l) }
             if let p = bible.problem { Text(p).font(DS.small).foregroundStyle(DS.warn).frame(maxWidth: .infinity, alignment: .leading).padding(DS.Space.l) }
             ScrollView {
                 VStack(alignment: .leading, spacing: DS.Space.l) {

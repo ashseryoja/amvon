@@ -4,7 +4,7 @@ public enum BibleError: LocalizedError, Equatable {
     case unknown(String), empty(String), tooLarge(String)
     public var errorDescription: String? {
         switch self {
-        case .unknown(let n): "“\(n)” is not a Bible text Amvon can read. It opens USFM, OSIS and Zefania XML files, and SoftProjector .spb files."
+        case .unknown(let n): "“\(n)” is not a Bible text Amvon can read. It opens USFM, OSIS and Zefania XML files, ProPresenter modules (bible.db3) and SoftProjector .spb files."
         case .empty(let n): "No verses were found in “\(n)”."
         case .tooLarge(let n): "“\(n)” is too large for a Bible text."
         }
@@ -13,7 +13,7 @@ public enum BibleError: LocalizedError, Equatable {
 
 /// Reads Bible files of several formats, told apart by their content.
 public enum BibleFile {
-    public static let extensions = ["usfm", "sfm", "xml", "osis", "spb", "zip", "txt"]
+    public static let extensions = ["usfm", "sfm", "xml", "osis", "spb", "db3", "zip", "txt"]
     static let limit = 200 << 20
 
     /// A file, an archive or a folder with one file per book.
@@ -21,6 +21,7 @@ public enum BibleFile {
         let name = url.lastPathComponent
         var parts: [(String, Data)] = []
         if (try url.resourceValues(forKeys: [.isDirectoryKey])).isDirectory == true {
+            if let m = try BibleModule.inside(url) { return finished(try BibleModule.read(m)) }
             let files = ((try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: [.fileSizeKey], options: .skipsHiddenFiles)) ?? []).sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
             var total = 0
             for f in files where extensions.contains(f.pathExtension.lowercased()) && f.pathExtension.lowercased() != "zip" {
@@ -30,10 +31,17 @@ public enum BibleFile {
             }
         } else {
             guard (try url.resourceValues(forKeys: [.fileSizeKey])).fileSize ?? 0 <= limit else { throw BibleError.tooLarge(name) }
+            if url.pathExtension.lowercased() == BibleModule.fileExtension { return finished(try BibleModule.read(url)) }
             let d = try Data(contentsOf: url)
             if d.starts(with: [0x50, 0x4b]) {
                 var l = ZipReader.Limits(); l.total = Int64(limit); l.memoryEntry = Int64(limit); l.entries = 5000
                 let zip = try ZipReader(data: d, limits: l)
+                let modules = zip.entries.filter { !$0.isDirectory && !$0.isLink && !$0.name.hasPrefix("__MACOSX") && ($0.name as NSString).pathExtension.lowercased() == BibleModule.fileExtension }
+                if modules.count > 1 { throw BibleModule.Failure.several(name) }
+                if let m = modules.first {
+                    let beside = (m.name as NSString).deletingLastPathComponent, meta = zip.entries.first { ($0.name as NSString).deletingLastPathComponent == beside && ($0.name as NSString).lastPathComponent.lowercased() == BibleModule.metadataName }
+                    return finished(try BibleModule.read(try zip.data(m), metadata: try meta.map { try zip.data($0) }, name: url.deletingPathExtension().lastPathComponent))
+                }
                 for e in zip.entries.sorted(by: { $0.name.localizedStandardCompare($1.name) == .orderedAscending }) where !e.isDirectory && !e.isLink && !e.name.hasPrefix("__MACOSX") && extensions.contains((e.name as NSString).pathExtension.lowercased()) { parts.append((e.name, try zip.data(e))) }
             } else { parts = [(name, d)] }
         }

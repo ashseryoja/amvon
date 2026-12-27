@@ -265,7 +265,7 @@ public struct InterchangeSettings: Codable, Equatable, Sendable {
     public var backupSchedule = Schedule.daily, backupLimit = 14, backupIncludesMedia = false, backupFolder: String?
     public var lyrics = LyricOptions(), lyricTheme: ThemeReference?, library = "", export = ExportOptions(), scripture = ScriptureOptions()
     public var powerPoint = PowerPoint.Mode.layout, fillsPictures = false, filePolicy = ConflictPolicy.keepBoth
-    public var bible: UUID?, secondBible: UUID?, recentPassages: [String] = [], mediaFolders: [String] = []
+    public var bible: UUID?, secondBible: UUID?, recentPassages: [String] = [], mediaFolders: [String] = [], bibleSite = BibleSite.home
     public init() {}
     /// Fields added in later versions get their defaults.
     public init(from d: Decoder) throws {
@@ -274,6 +274,6 @@ public struct InterchangeSettings: Codable, Equatable, Sendable {
         backupSchedule = v(.backupSchedule, n.backupSchedule); backupLimit = v(.backupLimit, n.backupLimit); backupIncludesMedia = v(.backupIncludesMedia, n.backupIncludesMedia); backupFolder = v(.backupFolder, nil as String?)
         lyrics = v(.lyrics, n.lyrics); lyricTheme = v(.lyricTheme, nil as ThemeReference?); library = v(.library, n.library); export = v(.export, n.export); scripture = v(.scripture, n.scripture)
         powerPoint = v(.powerPoint, n.powerPoint); fillsPictures = v(.fillsPictures, n.fillsPictures); filePolicy = v(.filePolicy, n.filePolicy)
-        bible = v(.bible, nil as UUID?); secondBible = v(.secondBible, nil as UUID?); recentPassages = v(.recentPassages, []); mediaFolders = v(.mediaFolders, [])
+        bible = v(.bible, nil as UUID?); secondBible = v(.secondBible, nil as UUID?); recentPassages = v(.recentPassages, []); mediaFolders = v(.mediaFolders, []); bibleSite = v(.bibleSite, n.bibleSite)
     }
 }

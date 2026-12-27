@@ -20,10 +20,11 @@ import ProFormat
         case "pdf": return .pdf
         case "pro": return .presentation
         case Backups.fileExtension: return .backup
-        case "usfm", "sfm", "osis", "xml", "spb": return .bible
+        case "xml" where u.lastPathComponent.lowercased() == BibleModule.metadataName: return .other // read together with the module
+        case "usfm", "sfm", "osis", "xml", "spb", BibleModule.fileExtension: return .bible
         case "zip":
             guard let z = try? ZipReader(url: u) else { return .other }
-            return z.entries.contains { $0.name.lowercased().hasSuffix(".pro") } ? .bundle : z.entries.contains { ["usfm", "sfm", "osis", "xml"].contains(($0.name as NSString).pathExtension.lowercased()) } ? .bible : .other
+            return z.entries.contains { $0.name.lowercased().hasSuffix(".pro") } ? .bundle : z.entries.contains { ["usfm", "sfm", "osis", "xml", "db3"].contains(($0.name as NSString).pathExtension.lowercased()) } ? .bible : .other
         default:
             if TextImport.extensions.contains(e) { return .text }
             if Bundles.extensions.contains(e) { return .bundle }

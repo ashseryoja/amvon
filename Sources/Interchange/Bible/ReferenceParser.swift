@@ -4,6 +4,8 @@ import Foundation
 public enum ReferenceParser {
     public struct Result: Equatable, Sendable {
         public var passages: [Passage] = []
+        /// The names of the books as they were typed, one for each passage.
+        public var names: [String] = []
         /// Books a beginning could mean, to offer them while typing.
         public var suggestions: [String] = []
     }
@@ -12,7 +14,7 @@ public enum ReferenceParser {
 
     /// `names` are the book names of the open translation, which may be in any language.
     public static func parse(_ text: String, names: [(name: String, code: String)] = []) -> Result {
-        var out = Result(), book: String?
+        var out = Result(), book: String?, name = ""
         for part in text.components(separatedBy: ";") {
             let p = part.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !p.isEmpty else { continue }
@@ -20,12 +22,12 @@ public enum ReferenceParser {
             if let m = shape.firstMatch(in: p, range: all), let r = Range(m.range(at: 1), in: p) {
                 let (code, candidates) = BibleBook.find(String(p[r]), names: names)
                 guard let code else { out.suggestions = candidates; return out }
-                book = code
-                guard let q = Range(m.range(at: 2), in: p) else { out.passages.append(Passage(book: code, ranges: [])); out.suggestions = candidates; continue }
+                book = code; name = String(p[r]).trimmingCharacters(in: .whitespaces)
+                guard let q = Range(m.range(at: 2), in: p) else { out.passages.append(Passage(book: code, ranges: [])); out.names.append(name); out.suggestions = candidates; continue }
                 guard let ranges = numbers(String(p[q]), single: single.contains(code)) else { return out }
-                out.passages.append(Passage(book: code, ranges: ranges))
+                out.passages.append(Passage(book: code, ranges: ranges)); out.names.append(name)
             } else if let book, let ranges = numbers(p, single: single.contains(book)) {
-                if out.passages.last?.book == book { out.passages[out.passages.count - 1].ranges += ranges } else { out.passages.append(Passage(book: book, ranges: ranges)) }
+                if out.passages.last?.book == book { out.passages[out.passages.count - 1].ranges += ranges } else { out.passages.append(Passage(book: book, ranges: ranges)); out.names.append(name) }
             } else { return out }
         }
         return out
