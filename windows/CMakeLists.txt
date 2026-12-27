@@ -20,7 +20,7 @@ qt_policy(SET QTP0001 NEW)
 qt_policy(SET QTP0004 NEW)
 
 if(MSVC)
-  add_compile_options(/W4 /permissive- /wd4100 /wd4127 /wd4702 /MP)
+  add_compile_options(/W4 /permissive- /wd4100 /wd4127 /wd4702 /wd4456 /wd4457 /wd4458 /wd4459 /MP)
   add_compile_definitions(NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE _WIN32_WINNT=0x0A00 WINVER=0x0A00)
 else()
   add_compile_options(-Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers)
