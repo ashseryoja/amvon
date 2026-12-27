@@ -34,13 +34,13 @@ static QStringList arguments;
 static QString option(const char *n) { const auto i = arguments.indexOf(QLatin1String(n)); return i >= 0 && i + 1 < arguments.size() ? arguments[i + 1] : QString(); }
 static bool has(const char *n) { return arguments.contains(QLatin1String(n)); }
 
-static void openFile(AppContext &context, const QString &path)
+static void openFile(AppContext &context, const QString &path, bool turnsTo = true)
 {
     QString error;
     auto *d = context.documents()->document(path, &error);
     if (!d) { emit context.ui()->notice(QStringLiteral("“%1” could not be opened. %2").arg(QFileInfo(path).fileName(), error), true); return; }
     context.documents()->setCurrent(d);
-    context.ui()->setMode(QStringLiteral("show"));
+    if (turnsTo) context.ui()->setMode(QStringLiteral("show"));
 }
 static void printMenus(const UIRegistry &ui)
 {
@@ -61,6 +61,7 @@ static void printMenus(const UIRegistry &ui)
 int main(int argc, char **argv)
 {
     for (int i = 0; i < argc; ++i) arguments.append(QString::fromLocal8Bit(argv[i]));
+    if (has("--help")) { std::printf("Amvon %s\nThe options are listed at the top of src/App/main.cpp.\n", AMVON_VERSION); return 0; }
     const bool quiet = has("--snapshot") || has("--menus");
 #ifdef Q_OS_MACOS
     if (quiet) qputenv("QT_MAC_DISABLE_FOREGROUND_APPLICATION_TRANSFORM", "1");
@@ -143,7 +144,7 @@ int main(int argc, char **argv)
     if (const QString text = option("--open"); !text.isEmpty())
         for (const auto &l : workspace.libraries()) for (const auto &p : workspace.presentations(l))
             if (!context.documents()->current() && QFileInfo(p).completeBaseName().contains(text, Qt::CaseInsensitive)) {
-                openFile(context, p);
+                openFile(context, p, option("--mode").isEmpty());
                 if (const int slide = option("--slide").toInt(); slide > 0) if (auto *d = context.documents()->current(); d && slide <= d->sequence().size()) context.commands()->show(d->sequence()[slide - 1].cue.id(), d, slide - 1);
             }
 
