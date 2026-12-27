@@ -1,5 +1,6 @@
 #include "Tests.h"
 #include <QGuiApplication>
+#include <QFile>
 #include <QSettings>
 #include <cstdio>
 
@@ -25,7 +26,14 @@ int main(int argc, char **argv)
         if (!only.isEmpty() && only != QLatin1String(e.name)) continue;
         ++ran;
         const std::unique_ptr<QObject> t(e.make());
+#ifdef Q_OS_WIN
+        // Without a console Qt keeps its report to itself.
+        const QString report = settings.filePath(QLatin1String(e.name) + QStringLiteral(".txt"));
+        failed += QTest::qExec(t.get(), rest + QStringList{QStringLiteral("-o"), report + QStringLiteral(",txt")});
+        if (QFile f(report); f.open(QIODevice::ReadOnly)) { const QByteArray text = f.readAll(); std::fwrite(text.constData(), 1, size_t(text.size()), stdout); std::fflush(stdout); }
+#else
         failed += QTest::qExec(t.get(), rest);
+#endif
     }
     std::printf("%s: %d classes, %d failed\n", failed ? "FAILED" : "PASSED", ran, failed);
     return failed || !ran ? 1 : 0;
