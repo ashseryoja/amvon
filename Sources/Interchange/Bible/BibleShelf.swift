@@ -10,6 +10,8 @@ import ProFormat
     private let folder: URL
     private var loaded: [UUID: LoadedBible] = [:]
     private var watch: AnyCancellable?
+    /// Puts a file into the Trash. Tests replace it, so that nothing of theirs ends up there.
+    var discard: (URL) -> Void = { try? FileManager.default.trashItem(at: $0, resultingItemURL: nil) }
     public init(_ ws: Workspace) {
         folder = ws.root.appendingPathComponent("Bibles"); list = Store(ws.root.appendingPathComponent("Settings/bibles.json"))
         watch = list.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
@@ -43,7 +45,7 @@ import ProFormat
         let new = folder.appendingPathComponent("\(id.uuidString).new")
         try p.data.write(to: new, options: .atomic)
         do { _ = try fm.replaceItemAt(u, withItemAt: new, backupItemName: old, options: .withoutDeletingBackupItem) } catch { try? fm.removeItem(at: new); throw error }
-        try? fm.trashItem(at: folder.appendingPathComponent(old), resultingItemURL: nil)
+        discard(folder.appendingPathComponent(old))
         var i = list.items[k]; i.books = b.books.count; i.verses = b.verseCount; i.fingerprint = p.fingerprint; i.checked = Date()
         list.items[k] = i; list.save(); loaded[id] = nil
     }
@@ -59,7 +61,7 @@ import ProFormat
     /// The file goes to the Trash, so a translation removed by mistake can be put back.
     public func remove(_ id: UUID) {
         list.items.removeAll { $0.id == id }; list.save(); loaded[id] = nil
-        try? FileManager.default.trashItem(at: file(id), resultingItemURL: nil)
+        discard(file(id))
     }
 }
 

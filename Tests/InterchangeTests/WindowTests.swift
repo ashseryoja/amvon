@@ -71,7 +71,7 @@ import Testing
         b.pick(verse: 2, upTo: false); #expect(b.query == "John 4:2"); b.pick(verse: 4, upTo: true); #expect(b.query == "John 4:2–4" && b.slides.count == 3); b.extend(); #expect(b.heading == "John 4:2–5"); #expect(b.following == nil)
         b.query = "John 3:20"; b.extend(); #expect(b.heading == "John 3:20–4:1")
         b.query = "number 7"; for _ in 0..<100 where b.hits.isEmpty { try await Task.sleep(for: .milliseconds(20)) }; let h = try #require(b.hits.first); #expect(b.total == 1); b.pick(h); #expect(b.heading == "John 3:7" && b.isPicked(h)); b.extend(); #expect(b.heading == "John 3:7–8")
-        b.options.versesPerSlide = 2; #expect(b.slides.count == 1); await b.remove(try #require(b.first?.info)); #expect(b.first == nil && b.slides.isEmpty)
+        b.options.versesPerSlide = 2; #expect(b.slides.count == 1); m.shelf.discard = { try? FileManager.default.removeItem(at: $0) }; await b.remove(try #require(b.first?.info)); #expect(b.first == nil && b.slides.isEmpty)
     }
     @Test func settingsSurviveUnknownAndMissingFields() throws {
         let o = try JSONDecoder().decode(InterchangeSettings.self, from: Data(#"{"backupLimit":5,"future":1,"backupSchedule":"sometimes"}"#.utf8)); #expect(o.backupLimit == 5 && o.backupSchedule == .daily && o.lyrics == LyricOptions())

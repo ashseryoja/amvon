@@ -111,7 +111,7 @@ struct FakeSite: Sendable {
     private func changes(_ m: SiteModel) -> BibleChanges? { if case .compared(_, let c) = m.step { c } else { nil } }
     @Test func takeThenUpdate() async throws {
         let s = try Scratch(), c = s.context(), m = InterchangeModel(c), b = m.bible, site = b.site; defer { m.settings.save(); withExtendedLifetime(s) {} }
-        #expect(m.options.bibleSite == BibleSite.home); m.options.bibleSite = "garden.example"; var f = FakeSite(); f.correct([FakeSite.record("1_1", ["Book 1 chapter 1 line 1", "Corrected"])]); site.get = f.get
+        #expect(m.options.bibleSite == BibleSite.home); m.options.bibleSite = "garden.example"; var f = FakeSite(); f.correct([FakeSite.record("1_1", ["Book 1 chapter 1 line 1", "Corrected"])]); site.get = f.get; var discarded: [String] = []; m.shelf.discard = { discarded.append($0.lastPathComponent); try? FileManager.default.removeItem(at: $0) }
         site.open(); #expect(site.isOpen); site.load(); try await wait(site); #expect(changes(site)?.verses.count == 1); #expect(m.shelf.list.items.isEmpty) // nothing is added yet
         site.confirm(); for _ in 0..<300 where site.isOpen { try await Task.sleep(for: .milliseconds(10)) }
         let i = try #require(m.shelf.list.items.first); #expect(i.site == "https://garden.example/" && i.verses == 135 && i.source == "garden.example"); #expect(b.first?.bible.book("GEN")?.chapter(1)[1].text == "Corrected")
@@ -124,7 +124,7 @@ struct FakeSite: Sendable {
         f.correct([FakeSite.record("1_1", ["Corrected again", "Corrected"])]); site.get = f.get; b.query = "Genesis 1:1"; #expect(b.slides.count == 1)
         site.check(i); try await wait(site); #expect(changes(site)?.verses.map(\.after) == ["Corrected again"]); #expect(try Data(contentsOf: s("Workspace/Bibles/\(i.id.uuidString).json")) == old)
         site.confirm(); for _ in 0..<300 where site.isOpen { try await Task.sleep(for: .milliseconds(10)) }
-        #expect(m.shelf.list.items.count == 1 && m.shelf.list.items[0].id == i.id && m.shelf.list.items[0].fingerprint != i.fingerprint); #expect(b.first?.bible.book("GEN")?.chapter(1)[0].text == "Corrected again"); #expect(try FileManager.default.contentsOfDirectory(atPath: s("Workspace/Bibles").path).count == 1)
+        #expect(m.shelf.list.items.count == 1 && m.shelf.list.items[0].id == i.id && m.shelf.list.items[0].fingerprint != i.fingerprint); #expect(b.first?.bible.book("GEN")?.chapter(1)[0].text == "Corrected again"); #expect(try FileManager.default.contentsOfDirectory(atPath: s("Workspace/Bibles").path).count == 1); #expect(discarded.count == 1 && discarded[0].hasPrefix("Garden Text "))
     }
     @Test func stopping() async throws {
         let s = try Scratch(), m = InterchangeModel(s.context()), site = m.bible.site; defer { m.settings.save(); withExtendedLifetime(s) {} }
