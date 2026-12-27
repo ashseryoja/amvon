@@ -107,7 +107,7 @@ struct BibleLookColumn: View {
         FontMenu(family: s.family, fonts: fonts) { f in look.edit(p) { ScriptureLook.setFont(&$0, family: f) } }.equatable()
         Field("Size") {
             HStack(spacing: DS.Space.m) {
-                SlimSlider("Size", value: Binding { min(s.size, 260) } set: { v in look.edit(p) { ScriptureLook.setFont(&$0, size: v.rounded()) } }, in: 16...260).frame(width: 96)
+                SlimSlider("Size", value: Binding { min(s.size, 260) } set: { v in look.edit(p) { ScriptureLook.setFont(&$0, size: v.rounded()) } }, in: 16...260).frame(width: 76)
                 NumberBox("Size", s.size, in: 4...1000) { v in look.edit(p) { ScriptureLook.setFont(&$0, size: v) } }
             }
         }
@@ -122,7 +122,7 @@ struct BibleLookColumn: View {
             Segments(Binding { e.verticalAlignment } set: { v in look.edit(p) { $0.verticalAlignment = v } }, [.init(.top, "At the top", symbol: "align.vertical.top"), .init(.middle, "In the middle", symbol: "align.vertical.center"), .init(.bottom, "At the bottom", symbol: "align.vertical.bottom")], iconsOnly: true)
         }
         if p == .verse { Field("Line height") { HStack(spacing: DS.Space.m) {
-            SlimSlider("Line height", value: Binding { min(2, max(0.6, s.lines)) } set: { v in look.edit(p) { ScriptureLook.setParagraph(&$0) { $0.lineHeightMultiple = (v * 20).rounded() / 20 } } }, in: 0.6...2).frame(width: 96)
+            SlimSlider("Line height", value: Binding { min(2, max(0.6, s.lines)) } set: { v in look.edit(p) { ScriptureLook.setParagraph(&$0) { $0.lineHeightMultiple = (v * 20).rounded() / 20 } } }, in: 0.6...2).frame(width: 76)
             NumberBox("Line height", s.lines, in: 0.2...5) { v in look.edit(p) { ScriptureLook.setParagraph(&$0) { $0.lineHeightMultiple = v } } }
         } } }
         Toggle("Capitals", isOn: Binding { s.capitals } set: { v in look.edit(p) { ScriptureLook.setCapitals(&$0, v) } }).toggleStyle(.ds).frame(minHeight: DS.Height.control)
