@@ -241,7 +241,7 @@ public struct ProPresenterOptions: Sendable {
                     case .copied(let x): copied += 1; t = x
                     case .identical(let x): same += 1; t = x
                     case .kept(let x): kept.append(x.deletingPathExtension().lastPathComponent); t = x
-                    case .replaced(let x): replaced += 1; t = x; try? documents?.document(x).reloadFromDisk()
+                    case .replaced(let x): replaced += 1; t = x; try? documents?.opened(x)?.reloadFromDisk()
                     }
                     files[Self.key("\(l.name)/\(u.lastPathComponent)")] = t
                 case .failure(let e): report.add(.failed, u.lastPathComponent, e.localizedDescription)
