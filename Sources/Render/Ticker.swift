@@ -36,11 +36,11 @@ extension ProScroller { var isHorizontal: Bool { direction == .left || direction
     static func jobs(_ e: ProElement, live: LiveContent, scale: Double, files: [URL: URL]) -> (jobs: [PartJob], strip: CGSize) {
         let s = e.scroller
         var strip = e, f = e.frame
-        strip.raw.set(9, nil); strip.rotation = 0; strip.opacity = 1; strip.fillEnabled = false; strip.strokeEnabled = false; strip.textScaling = .none
+        strip.raw.set(9, nil); strip.rotation = 0; strip.opacity = 1; strip.fillEnabled = false; strip.strokeEnabled = false; strip.textScaling = .none; strip.margins = ProInsets()
         if s.isHorizontal { strip.lineTransform = .singleLine }
-        let text = RichText.display(strip, override: live.text)
-        if s.isHorizontal { f = ProRect(0, 0, (text.size().width + 8).rounded(.up), f.height) }
-        else { f = ProRect(0, 0, f.width, RichText.height(text, width: f.width).rounded(.up) + 4); strip.verticalAlignment = .top }
+        let text = TextLayout(strip, override: live.text)
+        if s.isHorizontal { f = ProRect(0, 0, (text.text.size().width + 8).rounded(.up), f.height) }
+        else { f = ProRect(0, 0, f.width, text.height.rounded(.up) + 4); strip.verticalAlignment = .top }
         strip.frame = f
         var slide = ProSlide(size: ProSize(max(f.width, 1), max(f.height, 1)))
         slide.elements = [strip]

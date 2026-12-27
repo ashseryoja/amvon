@@ -9,6 +9,7 @@ import ProFormat
     public var screenID: UUID { didSet { if screenID != oldValue { refresh(animated: false) } } }
     /// Shows this layout instead of the screen's own, for the layout editor.
     public var layout: StageLayoutSpec? { didSet { if layout != oldValue { refresh(animated: false) } } }
+    public var isKey = false { didSet { if isKey != oldValue { root.isOpaque = !isKey; refresh(animated: false) } } }
     private let context: AppContext
     private let canvas = CALayer()
     private var boxes: [UUID: BoxNode] = [:]
@@ -65,7 +66,8 @@ import ProFormat
         let spec = layout ?? Self.layout(for: screenID, in: context.workspace), now = CGSize(width: max(1, spec.size.width), height: max(1, spec.size.height))
         if now != canvasSize || canvas.bounds.size != now { canvasSize = now; arrange() }
         CATransaction.begin(); CATransaction.setDisableActions(true)
-        if root.backgroundColor != spec.background.cg { root.backgroundColor = spec.background.cg }
+        let ground = isKey ? CGColor(gray: 0, alpha: 0) : spec.background.cg
+        if root.backgroundColor != ground { root.backgroundColor = ground }
         let values = StageValues(context), all = values.boxes(of: spec, screen: screenID), wanted = Set(all.map(\.id))
         for (id, n) in boxes where !wanted.contains(id) { n.layer.removeFromSuperlayer(); boxes[id] = nil }
         for (z, b) in all.enumerated() {

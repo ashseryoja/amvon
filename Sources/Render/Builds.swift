@@ -62,3 +62,12 @@ extension Core.Transition {
         return t.kind == .cut || effect.bool(2) ? Core.Transition(t.kind, duration: min(max(t.duration, 0), 60)) : nil
     }
 }
+
+@MainActor public enum Builds {
+    /// Runs the next on-click build of the slide on air. False when it has none left, and the next slide is due.
+    public static func advance(_ live: LiveState) -> Bool {
+        guard let s = live.slide, s.buildStep < BuildSchedule(s.slide).clicks else { return false }
+        live.slide?.buildStep += 1
+        return true
+    }
+}

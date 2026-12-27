@@ -8,6 +8,8 @@ import ProFormat
 @MainActor public final class OutputView: NSView {
     let context: AppContext
     public var screenID: UUID { didSet { if screenID != oldValue { rebuild() } } }
+    /// Shows an audience screen the way another Look would.
+    public var look: LookSpec? { didSet { (picture as? OutputCompositor)?.look = look } }
     private var picture: any ScreenPicture
 
     public init(context: AppContext, screenID: UUID) {
@@ -26,6 +28,7 @@ import ProFormat
         if isStage == (picture is StageCompositor) { picture.screenID = screenID } else {
             picture = makePicture(context, screenID, root: CALayer())
             layer = picture.root
+            (picture as? OutputCompositor)?.look = look
         }
         resize(); refresh(animated: false)
     }
@@ -40,6 +43,8 @@ import ProFormat
 @MainActor public protocol ScreenPicture: AnyObject {
     var root: CALayer { get }
     var screenID: UUID { get set }
+    /// Leaves out the background, so the transparent parts can become a key signal.
+    var isKey: Bool { get set }
     func resize(to size: CGSize, scale: Double)
     func refresh(animated: Bool)
 }

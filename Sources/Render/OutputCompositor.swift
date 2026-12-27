@@ -7,6 +7,9 @@ import ProFormat
 @MainActor public final class OutputCompositor {
     public let root: CALayer
     public var screenID: UUID { didSet { if screenID != oldValue { lastLook = nil; stacks.values.forEach { $0.commit([], animated: false, entering: { _ in .init(.cut) }, exiting: { _ in .init(.cut) }) }; refresh(sync: true, animated: false) } } }
+    public var isKey = false { didSet { if isKey != oldValue { root.isOpaque = !isKey; refresh(sync: true, animated: false) } } }
+    /// Shows this Look instead of the one on air, to judge it before using it.
+    public var look: LookSpec? { didSet { if look != oldValue { refresh(sync: true, animated: false) } } }
     private let context: AppContext
     private var stacks: [OutputLayer: LayerStack] = [:]
     /// The newest request per layer; an older one that finishes drawing later is dropped.
@@ -68,8 +71,8 @@ import ProFormat
     private func refresh(sync: Bool, animated: Bool) {
         guard size.width >= 1, size.height >= 1 else { return }
         let start = CACurrentMediaTime(); defer { RenderStatistics.shared.blocked(CACurrentMediaTime() - start) }
-        let live = context.live, ws = context.workspace, wholeLook = context.look, look = wholeLook.screen(screenID), values = LiveValues(context)
-        let background = (ws.screens.items.first { $0.id == screenID }?.background ?? .black).cg
+        let live = context.live, ws = context.workspace, wholeLook = self.look ?? context.look, look = wholeLook.screen(screenID), values = LiveValues(context)
+        let background = isKey ? CGColor(gray: 0, alpha: 0) : (ws.screens.items.first { $0.id == screenID }?.background ?? .black).cg
         if root.backgroundColor != background { CATransaction.begin(); CATransaction.setDisableActions(true); root.backgroundColor = background; CATransaction.commit() }
         // A change of Look moves everything it affects with the Look's own transition.
         let change = lastLook.flatMap { $0 != look ? wholeLook.transition : nil }
@@ -180,7 +183,12 @@ import ProFormat
     func apply(_ theme: ProSlide?, to slide: ProSlide) -> ProSlide {
         guard let theme else { return slide }
         if let hit = applied.last(where: { $0.slide.raw == slide.raw && $0.theme.raw == theme.raw }) { return hit.result }
-        let r = Theming.apply(theme, to: slide)
+        var r = Theming.apply(theme, to: slide)
+        // The style changes how a slide looks, not how many clicks it takes: its own builds stay.
+        let own = Dictionary(slide.elements.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        if r.elements.contains(where: { e in own[e.id].map { $0.raw.values(2) != e.raw.values(2) || $0.raw.values(3) != e.raw.values(3) } ?? false }) {
+            r.elements = r.elements.map { e in guard let o = own[e.id] else { return e }; var e = e; e.raw.set(2, o.raw.values(2).last); e.raw.set(3, o.raw.values(3).last); return e }
+        }
         applied.append(Pair(slide: slide, theme: theme, result: r))
         if applied.count > 24 { applied.removeFirst(8) }
         return r

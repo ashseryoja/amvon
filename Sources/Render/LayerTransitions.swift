@@ -81,6 +81,8 @@ let noActions: [String: CAAction] = Dictionary(uniqueKeysWithValues: ["position"
     }
     private static func hold(_ l: CALayer, _ key: String, _ value: Double, for seconds: Double) {
         let a = CABasicAnimation(keyPath: key); a.fromValue = value; a.toValue = value; a.duration = seconds
+        // An explicit start, so there is no single frame before the animation counts.
+        a.beginTime = l.convertTime(CACurrentMediaTime(), from: nil); a.fillMode = .backwards
         l.add(a, forKey: "hold." + key)
     }
     /// Solid on one side of a soft edge. Its layer slides across the picture.

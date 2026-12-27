@@ -17,9 +17,10 @@ import QuartzCore
         device = d; queue = q; self.size = size; target = t
         renderer = CARenderer(mtlTexture: t, options: [kCARendererColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!, kCARendererMetalCommandQueue: q])
         let host = CALayer()
-        host.anchorPoint = .zero; host.bounds = CGRect(origin: .zero, size: size); host.isGeometryFlipped = false
-        host.sublayerTransform = CATransform3DMakeScale(scale, scale, 1)
-        root.anchorPoint = .zero; root.position = .zero
+        // Textures count rows from the top, layers from the bottom.
+        host.anchorPoint = .zero; host.bounds = CGRect(origin: .zero, size: size)
+        root.anchorPoint = .zero; root.position = CGPoint(x: 0, y: size.height); root.bounds = CGRect(x: 0, y: 0, width: size.width / scale, height: size.height / scale)
+        root.transform = CATransform3DMakeScale(scale, -scale, 1)
         host.addSublayer(root)
         renderer.layer = host; renderer.bounds = host.bounds
         CATransaction.flush()

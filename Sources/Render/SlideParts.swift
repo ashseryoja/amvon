@@ -48,6 +48,8 @@ struct SlidePlan: Sendable {
     static func region(_ e: ProElement, _ canvas: CGSize) -> CGRect {
         let all = CGRect(origin: .zero, size: canvas)
         var f = CGRect(e.frame)
+        // A drawn outline may reach past its box, for example a mask with an opening.
+        if case .custom = e.shape { for p in e.path where p.x < 0 || p.x > 1 || p.y < 0 || p.y > 1 { f = f.union(CGRect(x: e.frame.x + p.x * e.frame.width, y: e.frame.y + p.y * e.frame.height, width: 0, height: 0)) } }
         if e.textScaling == .container { f.size.height = max(f.height, canvas.height - f.minY) } // the box grows with its text
         if e.rotation != 0 {
             let c = CGPoint(x: f.midX, y: f.midY)
