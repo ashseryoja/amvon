@@ -24,6 +24,24 @@ class LibraryTests : public QObject {
     /// A folder that does not count as passing: files in the temporary folder of the system are copied, because they go away.
     static QString lasting(const QTemporaryDir &d) { return files::standard(QFileInfo(d.path()).absoluteFilePath()); }
 private slots:
+    void everyEndIsReadBackAsChosen()
+    {
+        for (const auto kind : {MediaItem::Kind::Video, MediaItem::Kind::Audio, MediaItem::Kind::Image}) {
+            const auto all = mediaEndChoices(kind);
+            QSet<QString> names;
+            MediaItem plain; plain.kind = kind;
+            for (const auto e : all) names.insert(title(e, plain));
+            QCOMPARE(names.size(), all.size());
+            for (const auto a : all) for (const auto e : all) { MediaItem i; i.kind = kind; apply(a, i); apply(e, i); QVERIFY(mediaEnd(i) == e); }
+        }
+        QVERIFY(mediaEndChoices(MediaItem::Kind::Input).isEmpty());
+        MediaItem i; i.kind = MediaItem::Kind::Video;
+        auto s = i.settings(); s.loopCount = 3; i.setSettings(s);
+        apply(MediaEnd::Loop, i); QVERIFY(i.playback == PlaybackMode::Loop && !i.settings().loopCount);
+        apply(MediaEnd::Clear, i); QVERIFY(i.playback == PlaybackMode::Stop && i.settings().clearsAtEnd);
+        apply(MediaEnd::Hold, i); QVERIFY(i.playback == PlaybackMode::Stop && !i.settings().clearsAtEnd);
+        apply(MediaEnd::Next, i); QVERIFY(i.playback == PlaybackMode::Next);
+    }
     // MARK: Values
     void timesAddUp()
     {

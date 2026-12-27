@@ -40,6 +40,26 @@ private slots:
         QVERIFY(p->says(QStringLiteral("Undo")) || p->has(QStringLiteral("Undo")));
         p->shot("removed");
     }
+    void theMenuOfAnItem()
+    {
+        auto i = p->b.item(p->b.clip("Film.mp4", 0.6)); i.scaling = MediaScaling::Fill; i.playback = PlaybackMode::Loop;
+        const auto list = p->b.bin({i});
+        p->open("MediaBin", {1000, 560});
+        QVERIFY(soon([&] { return p->has("Film"); }));
+        const auto open = [&] { p->click("Film", Qt::RightButton); p->fade(); };
+        open();
+        for (const char *t : {"Scale to fill", "Scale to fit", "Stretch to fill", "Loop endlessly", "Play once and hold", "Play once and clear"}) QVERIFY2(p->has(t), t);
+        const auto isOn = [&](const char *t) { auto *x = p->find(t); return x && x->property("checked").toBool(); };
+        QVERIFY(isOn("Scale to fill") && isOn("Loop endlessly") && !isOn("Stretch to fill"));
+        p->shot("item-menu");
+        p->click("Stretch to fill");
+        p->fade();
+        open();
+        QVERIFY(isOn("Stretch to fill"));
+        p->click("Play once and clear");
+        const auto now = items(list)[0];
+        QVERIFY(now.scaling == MediaScaling::Stretch && mediaEnd(now) == MediaEnd::Clear);
+    }
     void filesAreDropped()
     {
         const auto list = p->b.bin({still("One")});

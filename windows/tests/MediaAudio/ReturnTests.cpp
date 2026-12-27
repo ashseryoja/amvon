@@ -1,4 +1,7 @@
 #include "Bench.h"
+#include "Render/FrameRenderer.h"
+#include "Core/DayTime.h"
+#include "Render/OutputView.h"
 
 using namespace amvon;
 using namespace amvon::tests;
@@ -180,6 +183,33 @@ private slots:
         pause(0.6);
         QCOMPARE(b.engine->picture(), first);
         QCOMPARE(first->phase(), Phase::Playing);
+    }
+    /// The whole way, to the light on a screen: red background, blue video, red again and still moving, never empty in between.
+    void onTheScreen()
+    {
+        Bench b;
+        const auto bg = loop(b), clip = once(b, QStringLiteral("clip.mp4"), 1);
+        b.bin({bg, clip});
+        FrameRenderer frames({192, 108});
+        QVERIFY(frames.isReady());
+        auto *out = new OutputView(frames.root());
+        out->setScreen(b.workspace->screens.items().first().id);
+        out->setSize({192, 108});
+        const auto seen = [&] { out->refresh(true); const QImage i = frames.image(steadySeconds()); return i.pixelColor(96, 54); };
+        // Ten looks a second are enough, and leave the computer to the tests that measure time.
+        const auto until = [&](const std::function<bool(const QColor &)> &ok) { for (int i = 0; i < 60; ++i) { if (ok(seen())) return true; pause(0.1); } return false; };
+        QVERIFY(b.start(bg));
+        QVERIFY2(until([](const QColor &c) { return c.redF() > 0.7; }), "background");
+        QVERIFY(b.start(clip));
+        QVERIFY2(until([](const QColor &c) { return c.blueF() > 0.7; }), "video");
+        double darkest = 1;
+        QVERIFY2(until([&](const QColor &c) { darkest = std::min(darkest, double(std::max(c.redF(), c.blueF()))); return c.redF() > 0.7 && c.blueF() < 0.2; }), "background again");
+        QVERIFY2(darkest > 0.3, qPrintable(QString::number(darkest)));
+        QCOMPARE(b.now(), QStringLiteral("loop"));
+        pause(0.5);
+        const auto c = seen();
+        QVERIFY(c.redF() > 0.7 && c.blueF() < 0.2);
+        delete out;
     }
 };
 AMVON_TEST(ReturnTests)

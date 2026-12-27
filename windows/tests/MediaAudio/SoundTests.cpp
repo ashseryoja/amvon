@@ -1,3 +1,4 @@
+#include "Bench.h"
 #include "Support.h"
 
 using namespace amvon;
@@ -173,6 +174,27 @@ private slots:
         QVERIFY(std::abs(loudness(l, 2000, 40000) - 16000 / 32768.0 / std::sqrt(2)) < 0.003);
         int zero = 0; for (size_t i = 2001; i < 2001 + 48000; ++i) zero += l[i - 1] < 0 && l[i] >= 0;
         QVERIFY2(std::abs(zero - 500) <= 1, qPrintable(QString::number(zero)));
+    }
+    void listenersHearWhatPlays()
+    {
+        Bench b;
+        std::mutex m;
+        std::vector<float> one, two;
+        auto first = b.context->sound->listen([&](const float *s, int n) { const std::lock_guard l(m); one.insert(one.end(), s, s + n * 2); });
+        auto second = b.context->sound->listen([&](const float *s, int n) { const std::lock_guard l(m); two.insert(two.end(), s, s + n * 2); });
+        QElapsedTimer passed; passed.start();
+        b.engine->play(b.item(b.tone("tone.wav", 6, 440, 0.4), MediaItem::Kind::Audio));
+        const auto start = [&] { const std::lock_guard l(m); for (size_t i = 0; i < one.size(); i += 2) if (std::abs(one[i]) > 0.01f) return int(i / 2); return -1; };
+        QVERIFY2(soon([&] { return start() >= 0; }), "the tone arrives");
+        pause(1.2);
+        const int at = start();
+        const std::lock_guard l(m);
+        QVERIFY2(std::abs(double(one.size()) / 96000 - double(passed.elapsed()) / 1000) < 0.3 && !two.empty(), "as much sound as time");
+        std::vector<float> tone;
+        for (size_t i = size_t(at + 9600) * 2; i < one.size(); i += 2) tone.push_back(std::abs(one[i]));
+        QVERIFY(tone.size() > 24000);
+        QVERIFY(std::abs(*std::max_element(tone.begin(), tone.end()) - 0.4f) < 0.05f);
+        for (size_t i = 0; i + 480 <= tone.size(); i += 480) QVERIFY2(*std::max_element(tone.begin() + qsizetype(i), tone.begin() + qsizetype(i) + 480) >= 0.05f, "no holes");
     }
     void nobodyListensNobodyWorks()
     {
