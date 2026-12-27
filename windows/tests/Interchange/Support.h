@@ -35,8 +35,11 @@ inline QByteArray png(int w = 64, int h = 36, const QColor &c = QColor(48, 176, 
 /// A folder that disappears with the test.
 class Scratch {
     QTemporaryDir dir;
+    QString root;
 public:
-    QString operator()(const QString &name = {}) const { return name.isEmpty() ? dir.path() : dir.path() + u'/' + name; }
+    /// In a folder that goes away with it, or in a given one that stays.
+    explicit Scratch(const QString &root = {}) : root(root.isEmpty() ? dir.path() : root) {}
+    QString operator()(const QString &name = {}) const { return name.isEmpty() ? root : root + u'/' + name; }
     QString write(const QString &name, const QByteArray &data) const
     {
         const QString p = (*this)(name);

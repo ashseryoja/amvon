@@ -36,7 +36,7 @@ QString tally(const QList<std::pair<int, QString>> &parts)
     for (const auto &[n, what] : parts) if (n > 0) l.append(counted(n) + u' ' + what);
     return l.isEmpty() ? u"nothing to copy"_s : l.join(u", "_s);
 }
-QString byteSize(qint64 n) { return QLocale().formattedDataSize(n, n < 1000 * 1000 ? 0 : 1, QLocale::DataSizeSIFormat); }
+QString byteSize(qint64 n) { return QLocale(QLocale::English).formattedDataSize(n, n < 1000 * 1000 ? 0 : 1, QLocale::DataSizeSIFormat).replace(u"kB"_s, u"KB"_s); }
 
 namespace {
 /// Under a name of its own first, so a copy that breaks off never looks like a file.

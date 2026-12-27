@@ -1,4 +1,5 @@
 #pragma once
+#include <QImage>
 #include <QStringList>
 #include <functional>
 
@@ -25,5 +26,8 @@ void save(const QString &title, const QString &name, const QString &extension, s
 /// Tests answer in place of the user.
 extern std::function<QStringList(const Choice &)> answer;
 
-namespace system { void beep(); void reveal(const QString &path); }
+/// A small picture of a file: of a photo or a frame of a film. Null if there is none. For any thread.
+QImage picture(const QString &path, const QSize &size);
+
+namespace system { void beep(); void reveal(const QString &path); QImage picture(const QString &path, const QSize &size); }
 } // namespace amvon::shell

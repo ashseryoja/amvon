@@ -4,6 +4,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QImageReader>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickWindow>
@@ -18,6 +19,18 @@ std::function<QStringList(const Choice &)> answer;
 static bool isQuiet() { static const bool quiet = qEnvironmentVariableIsSet("AMVON_SILENT"); return quiet; }
 void beep() { if (!isQuiet()) system::beep(); }
 void reveal(const QString &path) { if (!path.isEmpty() && !isQuiet()) system::reveal(path); }
+
+QImage picture(const QString &path, const QSize &size)
+{
+    QImageReader r(path);
+    if (const QSize s = r.size(); r.canRead() && s.isValid()) {
+        r.setAutoTransform(true);
+        // JPEG is read smaller at once, which is many times faster.
+        if (const QSize small = s.scaled(size, Qt::KeepAspectRatioByExpanding); small.width() < s.width()) r.setScaledSize(small);
+        if (const QImage i = r.read(); !i.isNull()) return i;
+    }
+    return system::picture(path, size);
+}
 
 /// A dialog made for once, over the window in front.
 static void show(const QByteArray &type, const QVariantMap &properties, const std::function<void(QObject *)> &take)
