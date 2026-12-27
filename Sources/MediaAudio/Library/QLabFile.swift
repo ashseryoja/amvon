@@ -26,7 +26,13 @@ enum QLabFile {
     // MARK: Cues to playlists
     private struct Cue {
         let node: Archived, kind: String, id: String, folder: URL, cues: [Cue]
-        init(_ n: Archived, _ f: URL, depth: Int = 0) { node = n; folder = f; kind = n.className; id = n["uniqueID"]?.text ?? ""; cues = depth > 40 ? [] : (n["cues"]?.list ?? []).map { Cue($0, f, depth: depth + 1) } }
+        init(_ n: Archived, _ f: URL) { var seen: Set<Int> = []; self.init(n, f, &seen, 0) }
+        /// A cue lies in one place only. Without this a damaged file, where a group holds itself, would be read for ever.
+        private init(_ n: Archived, _ f: URL, _ seen: inout Set<Int>, _ depth: Int) {
+            node = n; folder = f; kind = n.className; id = n["uniqueID"]?.text ?? ""; seen.insert(n.ref); var inside: [Cue] = []
+            if depth <= 40 { for c in n["cues"]?.list ?? [] where !seen.contains(c.ref) { inside.append(Cue(c, f, &seen, depth + 1)) } }
+            cues = inside
+        }
         var isGroup: Bool { kind == "GroupCue" || kind == "CueList" || !cues.isEmpty }
         var name: String { node["name"]?.text ?? "" }
         var sounds: [Cue] { cues.filter { $0.kind == "AudioCue" } }
@@ -34,7 +40,7 @@ enum QLabFile {
         func isOn(_ k: String) -> Bool { number(k) == 1 }
         /// Something else fades away before the sound starts: this is an interruption.
         var interrupts: Bool { guard let s = cues.firstIndex(where: { $0.kind == "AudioCue" }), let f = cues.firstIndex(where: { $0.kind == "FadeCue" }) else { return false }; return f < s }
-        var fade: Double? { cues.first { $0.kind == "FadeCue" }.flatMap { $0.number("duration") ?? $0.node["fade"]?["duration"]?.number } }
+        var fade: Double? { cues.first { $0.kind == "FadeCue" }.flatMap { $0.number("duration") ?? $0.node["fade"]?["duration"]?.number }.map { min(600, max(0, $0)) } }
         func holds(_ target: String?) -> Bool { target.map { t in id == t || cues.contains { $0.holds(t) } } ?? false }
         var shortcut: KeyShortcut? {
             guard isOn("useHotKey"), let h = node["hotKey"], let code = h["QLActionKeyKeyCode"]?.number, code >= 0, code < 256 else { return nil }
@@ -71,11 +77,11 @@ enum QLabFile {
         // Sounds that lie loose in a cue list come after its groups.
         if isTop { for x in groups { gather(x, into: &out, isTop: false) } }
         if !sounds.isEmpty {
-            let mode = Int(g.number("groupMode") ?? 0), again = g.cues.contains { $0.kind == "StartCue" && g.holds($0.node["cueTargetUniqueID"]?.text) } || g.isOn("playlistLoop")
+            let mode = g.number("groupMode") ?? 0, again = g.cues.contains { $0.kind == "StartCue" && g.holds($0.node["cueTargetUniqueID"]?.text) } || g.isOn("playlistLoop")
             let runsOn = mode == 6 || again || g.sounds.dropLast().contains { ($0.number("continueMode") ?? 0) > 0 }
             var r = DJRules(g.interrupts ? .back : runsOn && !isTop ? .next : .stop)
             if let f = g.fade, g.interrupts { r.fade = f }
-            r.crossfade = g.isOn("playlistCrossfade") ? g.number("playlistCrossfadeDuration") ?? 3 : 0
+            r.crossfade = g.isOn("playlistCrossfade") ? min(600, max(0, g.number("playlistCrossfadeDuration") ?? 3)) : 0
             r.shortcut = isTop ? nil : g.shortcut
             out.append(Playlist(name: g.name.isEmpty ? "QLab" : g.name, rules: r, shuffles: g.isOn("playlistShuffle") || mode == 4, repeats: again, items: sounds))
         }
@@ -85,7 +91,7 @@ enum QLabFile {
 
 /// One object of a keyed archive.
 struct Archived {
-    fileprivate let archive: Archive, value: BinaryList.Value
+    fileprivate let archive: Archive, ref: Int, value: BinaryList.Value
     /// A property of an object.
     subscript(key: String) -> Archived? { guard case .map(let m) = value, let v = m[key] else { return nil }; return archive.follow(v) }
     /// A value of an archived dictionary with text keys.
@@ -95,12 +101,15 @@ struct Archived {
     }
     /// The members of an archived array, or the values of a dictionary.
     var list: [Archived] { guard case .map(let m) = value, let o = m["NS.objects"], case .array(let a)? = archive.list.object(o) else { return [] }; return a.compactMap(archive.follow) }
-    var text: String? {
+    var text: String? { text(3) }
+    /// A text may be wrapped in an object. In a damaged file the wrapping may lead back to itself, so it ends after a few steps; the same goes for data.
+    private func text(_ steps: Int) -> String? {
         if case .text(let s) = value { return s == "$null" ? nil : s }
-        return self["NS.string"]?.text ?? self["NSString"]?.text
+        return steps == 0 ? nil : self["NS.string"]?.text(steps - 1) ?? self["NSString"]?.text(steps - 1)
     }
-    var number: Double? { if case .number(let n) = value { n } else { nil } }
-    var data: Data? { if case .data(let d) = value { d } else { self["NS.data"]?.data } }
+    var number: Double? { if case .number(let n) = value, n.isFinite { n } else { nil } }
+    var data: Data? { data(3) }
+    private func data(_ steps: Int) -> Data? { if case .data(let d) = value { d } else if steps == 0 { nil } else { self["NS.data"]?.data(steps - 1) } }
     var className: String { self["$class"]?["$classname"]?.text ?? "" }
 }
 final class Archive {
@@ -115,8 +124,8 @@ final class Archive {
     }
     fileprivate func follow(_ ref: Int) -> Archived? {
         guard let v = list.object(ref) else { return nil }
-        if case .link(let i) = v { return objects.indices.contains(i) ? list.object(objects[i]).map { Archived(archive: self, value: $0) } : nil }
-        return Archived(archive: self, value: v)
+        if case .link(let i) = v { return objects.indices.contains(i) ? list.object(objects[i]).map { Archived(archive: self, ref: objects[i], value: $0) } : nil }
+        return Archived(archive: self, ref: ref, value: v)
     }
 }
 /// A binary property list, read object by object. The system's own reader hides the links between archived objects.
@@ -143,6 +152,7 @@ final class BinaryList {
         if let v = known[ref] { return v }
         let v = read(ref); known[ref] = v; return v
     }
+    private func isText(_ ref: Int) -> Bool { offsets.indices.contains(ref) && bytes.indices.contains(offsets[ref]) && [5, 6].contains(bytes[offsets[ref]] >> 4) }
     private func read(_ ref: Int) -> Value? {
         guard offsets.indices.contains(ref) else { return nil }
         var at = offsets[ref]; guard bytes.indices.contains(at) else { return nil }
@@ -165,7 +175,8 @@ final class BinaryList {
         case 13:
             guard let k = refs(at, n), let v = refs(at + n * refSize, n) else { return nil }
             var m: [String: Int] = [:]
-            for (a, b) in zip(k, v) { if a != ref, case .text(let s)? = object(a) { m[s] = b } }
+            // Only texts are looked up: in a damaged file the keys may be dictionaries that lead back here.
+            for (a, b) in zip(k, v) { if isText(a), case .text(let s)? = object(a) { m[s] = b } }
             return .map(m)
         default: return Value.none
         }

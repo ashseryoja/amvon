@@ -61,6 +61,12 @@ enum FakeQLab {
         let b = Bench(), u = try FakeQLab.workspace([FakeQLab.group("Back", [FakeQLab.sound("a.wav"), FakeQLab.sound("b.wav")]), FakeQLab.group("In", [FakeQLab.fade(), FakeQLab.sound("c.wav"), FakeQLab.fade()])], in: b.root), model = b.module.dj!
         await model.importQLab(u); #expect(b.library.djPlaylists.map(\.name) == ["Back", "In"] && b.library.djPlaylists.map { $0.dj?.shortcut?.title } == ["⌃1", "⌃2"]); #expect(b.engine.notice?.isError == false)
     }
+    /// Two dictionaries, each the key of the other: read as empty and not round and round.
+    @Test func keysThatLeadInACircle() throws {
+        let circle: [UInt8] = Array("bplist00".utf8) + [0xD1, 1, 1, 0xD1, 0, 0] + [8, 11] + [0, 0, 0, 0, 0, 0, 1, 1] + [0, 0, 0, 0, 0, 0, 0, 2] + [0, 0, 0, 0, 0, 0, 0, 0] + [0, 0, 0, 0, 0, 0, 0, 14]
+        let list = try #require(BinaryList(Data(circle)))
+        for i in 0...1 { guard case .map(let m)? = list.object(i) else { Issue.record("no dictionary"); continue }; #expect(m.isEmpty) }
+    }
     @Test func brokenFilesAreRefused() throws {
         let f = Make.folder(); defer { try? FileManager.default.removeItem(at: f) }
         let good = try Data(contentsOf: FakeQLab.workspace([FakeQLab.sound("a.wav")], in: f)), u = f.appendingPathComponent("bad.qlab5")
