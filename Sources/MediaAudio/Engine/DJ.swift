@@ -113,7 +113,8 @@ import Core
         p.level = r.volume; p.longest = r.longest; p.follows = .next
         p.lead = { [weak self, weak p] in
             guard let self, let p, let r = self.rules else { return 0 }
-            return r.ending == .next ? r.crossfade : p.isCut ? r.fade : 0
+            // The end sounds like the beginning: while the track fades away, the music that waits is already coming back.
+            return r.ending == .next ? r.crossfade : p.isCut || (r.ending == .back && self.held?.plays == true) ? r.fade : 0
         }
         if let t = plan.place { p.seek(t) }
     }
@@ -125,7 +126,8 @@ import Core
             if early { return false }
         }
         // Changing what is on air while the player reports its end would come too early for it.
-        if early { goBack(); return true }
+        // A short track gives less time than the fade takes, and must be silent before its file is over.
+        if early { goBack(fadeOut: min(r?.fade ?? 1, p.remaining ?? 0)); return true }
         DispatchQueue.main.async { [weak self] in if let self, self.engine.sound === p { self.goBack(fadeOut: 0) } }
         return false
     }

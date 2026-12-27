@@ -341,7 +341,8 @@ struct DJRulesForm: View {
                     Text("Volume").font(DS.body).foregroundStyle(DS.ink2); SlimSlider("Volume of the playlist", value: rule(\.volume))
                     NumberField("Volume of the playlist in percent", value: Binding { r.volume * 100 } set: { rule(\.volume).wrappedValue = min(1, max(0, $0 / 100)) }, suffix: " %")
                 }.frame(minHeight: DS.Height.control)
-                Field(runsOn ? "Fade in and out" : "Fade of the music before") { seconds("Fade in seconds", rule(\.fade), 0...30) }
+                Field(runsOn ? "Fade in and out" : r.ending == .back ? "Crossfade there and back" : "Fade of the music before") { seconds("Fade in seconds", rule(\.fade), 0...30) }
+                    .help(r.ending == .back ? "The music before fades out when a track starts, and comes back while the track fades away" : "")
                 if runsOn { Field("Crossfade between tracks") { seconds("Crossfade in seconds", rule(\.crossfade), 0...30) } }
                 SectionLabel("Shortcut").padding(.top, DS.Space.m)
                 Field("Key") { ShortcutField(rule(\.shortcut)) { model.keys.user(of: $0, except: list.id.uuidString) } }

@@ -46,6 +46,32 @@ import Core
         #expect(await d.runs("back 1")); #expect(player!.position >= place - 0.02 && player!.position < place + 0.6, "from \(place), now \(player!.position)")
         #expect(d.dj.held == nil); #expect(await soon { player!.fadeLevel == 1 }); let p = player!.position; await pause(0.3); #expect(player!.position > p)
     }
+    /// Watches the end of an entrance: how loud it and the music before are, moment by moment.
+    private func ending(_ d: Desk) async -> [(track: Double, music: Double, left: Double)] {
+        let track = d.sound!, music = d.dj.held?.playback; var seen: [(Double, Double, Double)] = []
+        #expect(await soon(8) { if track.phase == .playing { seen.append((track.fadeLevel, music?.isPlaying == true ? music!.fadeLevel : 0, track.remaining ?? 0)) }; return d.sound !== track && track.fadeLevel == 0 || d.b.live.audio == nil })
+        return seen
+    }
+    @Test func theMusicComesBackAsSmoothlyAsItLeft() async throws {
+        let d = try await Desk(length: 2.5) { $1.fade = 0.8; $1.crossfade = 0 }, held = { d.dj.held?.playback }
+        d.dj.press(d.background); #expect(await d.runs("back 1")); let music = d.sound!
+        d.dj.press(d.entrance); #expect(await d.runs("in ")); #expect(await soon { held()?.phase == .paused })
+        let seen = await ending(d), both = seen.filter { $0.track > 0.05 && $0.track < 0.95 && $0.music > 0.05 }
+        #expect(both.count > 10 && both.allSatisfy { abs($0.track + $0.music - 1) < 0.1 }, "one rises while the other falls")
+        #expect(seen.filter { $0.left > 0.9 }.allSatisfy { $0.track == 1 }, "but not before the end"); #expect((seen.last?.track ?? 1) < 0.15, "nothing is cut off")
+        #expect(await soon { music.fadeLevel == 1 }); #expect(d.sound === music && music.phase == .playing)
+    }
+    @Test func aShortTrackFadesInTheTimeItHas() async throws {
+        let d = try await Desk(length: 0.8) { $1.fade = 3 }
+        d.dj.press(d.background); #expect(await d.runs("back 1")); let music = d.sound!; d.dj.press(d.entrance); #expect(await d.runs("in "))
+        let seen = await ending(d); #expect(seen.contains { $0.track == 1 }, "its first half is loud"); #expect((seen.last?.track ?? 1) < 0.3, "it is silent when its file is over"); #expect(d.sound === music && music.isPlaying)
+    }
+    @Test func withoutMusicToReturnTheTrackEndsAsRecorded() async throws {
+        let d = try await Desk(length: 1.2) { $1.fade = 0.5 }
+        d.dj.press(d.entrance); #expect(await d.runs("in ")); #expect(await ending(d).filter { $0.left > 0.05 }.allSatisfy { $0.track == 1 }, "nothing played before")
+        d.dj.press(d.background); #expect(await d.runs("back 1")); d.b.engine.perform(.pause, on: .audio); d.dj.press(d.entrance); #expect(await d.runs("in "))
+        #expect(await ending(d).filter { $0.left > 0.05 }.allSatisfy { $0.track == 1 }, "paused music stays silent"); #expect(d.sound?.phase == .paused && d.dj.current == d.background)
+    }
     @Test func pressedAgainItEndsEarly() async throws {
         let d = try await Desk(length: 20)
         d.dj.press(d.background); #expect(await d.runs("back 1")); d.dj.press(d.entrance); #expect(await d.runs("in "))
