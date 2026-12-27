@@ -20,7 +20,7 @@ RowLayout {
         if (next) page.choose(next.id)
     }
     ColumnLayout {
-        Layout.preferredWidth: 240; Layout.maximumWidth: 240; Layout.fillHeight: true
+        Layout.preferredWidth: 240; Layout.minimumWidth: 240; Layout.maximumWidth: 240; Layout.fillHeight: true
         spacing: 0
         ScrollColumn {
             Layout.fillWidth: true; Layout.fillHeight: true
@@ -46,7 +46,7 @@ RowLayout {
             RowLayout {
                 Layout.fillWidth: true; Layout.preferredHeight: 56; Layout.leftMargin: DS.space.xl; Layout.rightMargin: DS.space.xl
                 spacing: DS.space.l
-                NameBox { name: root.screen.name || ""; onRenamed: t => root.page.put("name", t) }
+                NameBox { Layout.fillWidth: true; Layout.minimumWidth: 100; Layout.maximumWidth: implicitWidth; name: root.screen.name || ""; onRenamed: t => root.page.put("name", t) }
                 Text { text: root.screen.size || ""; font: DS.small; color: DS.ink3 }
                 Item { Layout.fillWidth: true }
                 RowLayout {

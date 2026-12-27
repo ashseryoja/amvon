@@ -20,7 +20,7 @@ struct Desk {
     std::unique_ptr<QObject> view;
     QQuickItem *page = nullptr;
 
-    explicit Desk(const QString &section = QStringLiteral("screens"), const std::function<void(Room &)> &prepare = {})
+    explicit Desk(const QString &section = QStringLiteral("screens"), const std::function<void(Room &)> &prepare = {}, const QSize &size = {984, 632})
     {
         static const bool ready = [] { Fonts::load(); QAccessible::setActive(true); return true; }(); // buttons say their names only when somebody listens
         Q_UNUSED(ready)
@@ -30,8 +30,8 @@ struct Desk {
         engine.addImageProvider(QStringLiteral("symbol"), new SymbolProvider);
         engine.addImageProvider(QStringLiteral("ground"), new GroundProvider);
         QObject::connect(&engine, &QQmlEngine::warnings, &window, [this](const QList<QQmlError> &l) { for (const auto &e : l) warnings.append(e.toString()); });
-        window.setGeometry(0, 0, 984, 632);
-        window.contentItem()->setSize(QSizeF(984, 632)); // a window that is never shown is not told its size
+        window.setGeometry(QRect(QPoint(), size));
+        window.contentItem()->setSize(size); // a window that is never shown is not told its size
         window.setColor(QColor(13, 13, 13));
         QQmlComponent c(&engine, QUrl(QStringLiteral("qrc:/qt/qml/Amvon/Screens/ScreensWindow.qml")));
         view.reset(c.create());
@@ -39,7 +39,7 @@ struct Desk {
         page = qobject_cast<QQuickItem *>(view.get());
         if (!page) return;
         page->setParentItem(window.contentItem());
-        page->setSize(QSizeF(984, 632));
+        page->setSize(size);
         QFocusEvent in(QEvent::FocusIn, Qt::ActiveWindowFocusReason);
         QCoreApplication::sendEvent(&window, &in);
         page->forceActiveFocus();

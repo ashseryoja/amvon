@@ -13,7 +13,7 @@ RowLayout {
     Component.onCompleted: page.active = true
     Component.onDestruction: page.active = false
     ColumnLayout {
-        Layout.preferredWidth: 240; Layout.maximumWidth: 240; Layout.fillHeight: true
+        Layout.preferredWidth: 240; Layout.minimumWidth: 240; Layout.maximumWidth: 240; Layout.fillHeight: true
         spacing: 0
         // What the screens follow at this moment. Changes made here are seen at once and stay out of the preset until they are saved.
         ListRow {
@@ -46,7 +46,7 @@ RowLayout {
         RowLayout {
             Layout.fillWidth: true; Layout.preferredHeight: 56; Layout.leftMargin: DS.space.xl; Layout.rightMargin: DS.space.xl
             spacing: DS.space.m
-            NameBox { name: root.look.name || ""; onRenamed: t => root.page.rename(t) }
+            NameBox { Layout.fillWidth: true; Layout.minimumWidth: 100; Layout.maximumWidth: implicitWidth; name: root.look.name || ""; onRenamed: t => root.page.rename(t) }
             Text { visible: !!root.look.edited; text: "Changed"; font: DS.small; color: DS.ink3 }
             Item { Layout.fillWidth: true }
             Toggle { id: identify; Layout.rightMargin: DS.space.xs; text: "Identify displays"; checked: Setup.identifying; implicitWidth: 166; onToggled: { Setup.identifying = checked; checked = Qt.binding(() => Setup.identifying) } Tip { text: "Shows a number on every display"; shown: identify.hovered } }

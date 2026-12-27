@@ -15,7 +15,7 @@ RowLayout {
     Component.onCompleted: page.active = true
     Component.onDestruction: page.active = false
     SideList {
-        Layout.preferredWidth: 226; Layout.maximumWidth: 226; Layout.fillHeight: true
+        Layout.preferredWidth: 226; Layout.minimumWidth: 226; Layout.maximumWidth: 226; Layout.fillHeight: true
         title: "Layouts"; model: root.page.layouts; rowMenu: "layout"
         IconMenu { symbol: "plus"; label: "Add a layout"; name: "newLayout" }
         onPicked: id => root.page.choose(id)
@@ -34,7 +34,7 @@ RowLayout {
         spacing: DS.space.m
         RowLayout {
             Layout.fillWidth: true; spacing: DS.space.s
-            NameBox { implicitWidth: 200; name: root.layout.name || ""; onRenamed: t => root.page.put("name", t) }
+            NameBox { implicitWidth: 200; Layout.fillWidth: true; Layout.minimumWidth: 100; Layout.maximumWidth: implicitWidth; name: root.layout.name || ""; onRenamed: t => root.page.put("name", t) }
             Item { Layout.fillWidth: true }
             IconMenu { symbol: "plus"; label: "Add a box"; name: "newBox" }
             IconMenu { symbol: "ellipsis"; label: "More"; name: "layoutMore" }
@@ -64,7 +64,7 @@ RowLayout {
     Hairline { visible: !!root.layout.id; vertical: true }
     ScrollColumn {
         visible: !!root.layout.id
-        Layout.preferredWidth: 252; Layout.maximumWidth: 252; Layout.fillHeight: true
+        Layout.preferredWidth: 252; Layout.minimumWidth: 252; Layout.maximumWidth: 252; Layout.fillHeight: true
         inset: DS.space.l; spacing: DS.space.m
         ColumnLayout {
             visible: !root.hasBox; spacing: DS.space.m; Layout.fillWidth: true

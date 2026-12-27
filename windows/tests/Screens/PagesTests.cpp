@@ -22,21 +22,22 @@ class PagesTests : public QObject {
 private slots:
     void everyPageOpensWithoutComplaints_data()
     {
-        QTest::addColumn<QString>("section"); QTest::addColumn<QString>("tab"); QTest::addColumn<bool>("full");
-        for (const bool full : {true, false}) {
-            const QByteArray end = full ? "" : ", nothing there";
-            for (const auto *s : {"looks", "stage", "masks"}) QTest::newRow(s + end) << QString(s) << "hardware" << full;
-            for (const auto *t : {"hardware", "colour", "corners", "alpha"}) QTest::newRow(t + end) << "screens" << QString(t) << full;
+        QTest::addColumn<QString>("section"); QTest::addColumn<QString>("tab"); QTest::addColumn<bool>("full"); QTest::addColumn<bool>("small");
+        for (const int i : {0, 1, 2}) {
+            const bool full = i != 1, small = i == 2;
+            const QByteArray end = i == 0 ? "" : i == 1 ? ", nothing there" : ", smallest window";
+            for (const auto *s : {"looks", "stage", "masks"}) QTest::newRow(s + end) << QString(s) << "hardware" << full << small;
+            for (const auto *t : {"hardware", "colour", "corners", "alpha"}) QTest::newRow(t + end) << "screens" << QString(t) << full << small;
         }
     }
     void everyPageOpensWithoutComplaints()
     {
-        QFETCH(QString, section); QFETCH(QString, tab); QFETCH(bool, full);
+        QFETCH(QString, section); QFETCH(QString, tab); QFETCH(bool, full); QFETCH(bool, small);
         Desk d(section, [&](Room &r) {
             if (full) withEverything(r); else { r.ws.stageLayouts.set({}); r.ws.screens.set({}); }
             r.model.screens()->setTab(tab);
             if (full) r.model.screens()->put("cornersEnabled", true);
-        });
+        }, small ? QSize(904, 452) : QSize(984, 632));
         QVERIFY(d.page);
         const auto look = [&] {
             QCOMPARE(d.warnings, QStringList());

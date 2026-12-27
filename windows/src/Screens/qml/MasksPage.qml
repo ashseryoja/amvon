@@ -14,7 +14,7 @@ RowLayout {
     readonly property bool hasPart: !!part.id
     spacing: 0
     SideList {
-        Layout.preferredWidth: 226; Layout.maximumWidth: 226; Layout.fillHeight: true
+        Layout.preferredWidth: 226; Layout.minimumWidth: 226; Layout.maximumWidth: 226; Layout.fillHeight: true
         title: "Masks"; model: root.page.masks; rowMenu: "mask"
         IconMenu { symbol: "plus"; label: "Add a mask"; name: "newMask" }
         trailing: Symbol { visible: !!parent.row.used; name: "square.3.layers.3d"; size: 14; color: DS.ink3; HoverHandler { id: over } Tip { text: "Used in a Look"; shown: over.hovered } }
@@ -34,7 +34,7 @@ RowLayout {
         spacing: DS.space.m
         RowLayout {
             Layout.fillWidth: true; spacing: DS.space.s
-            NameBox { implicitWidth: 200; name: root.mask.name || ""; onRenamed: t => root.page.rename(t) }
+            NameBox { implicitWidth: 200; Layout.fillWidth: true; Layout.minimumWidth: 100; Layout.maximumWidth: implicitWidth; name: root.mask.name || ""; onRenamed: t => root.page.rename(t) }
             Item { Layout.fillWidth: true }
             IconMenu { symbol: "plus"; label: "Add to this mask"; name: "newPart" }
             DSButton { visible: root.page.canEditSlide; kind: "outline"; text: "Open in slide editor"; onClicked: root.page.openInEditor() }
@@ -42,7 +42,7 @@ RowLayout {
         CanvasRoom {
             Layout.fillWidth: true; Layout.fillHeight: true
             canvas: Qt.size(root.mask.width || 1920, root.mask.height || 1080)
-            below: Text { Layout.fillWidth: true; text: root.mask.isEmpty ? "Add a cover or an opening." : "The stripes stand for the picture. Black is hidden from the audience."; font: DS.small; color: DS.ink3; elide: Text.ElideRight }
+            below: Text { Layout.fillWidth: true; text: root.mask.isEmpty ? "Add a cover or an opening." : "The stripes stand for the picture. Black is hidden from the audience."; font: DS.small; color: DS.ink3; wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight }
             Boxes {
                 anchors.fill: parent
                 label: "Parts of the mask"; model: root.page.boxes; canvas: Qt.size(root.mask.width || 1920, root.mask.height || 1080); selected: root.part.id || ""
@@ -56,7 +56,7 @@ RowLayout {
     Hairline { visible: !!root.mask.id; vertical: true }
     ScrollColumn {
         visible: !!root.mask.id
-        Layout.preferredWidth: 252; Layout.maximumWidth: 252; Layout.fillHeight: true
+        Layout.preferredWidth: 252; Layout.minimumWidth: 252; Layout.maximumWidth: 252; Layout.fillHeight: true
         inset: DS.space.l; spacing: DS.space.m
         ColumnLayout {
             visible: !root.hasPart; spacing: DS.space.m; Layout.fillWidth: true
