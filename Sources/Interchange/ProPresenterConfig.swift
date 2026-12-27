@@ -1,6 +1,7 @@
 import Foundation
 import Core
 import ProFormat
+import Render
 
 /// Result of converting one settings file: what we understood, and in plain words what we did not.
 public struct Converted<T> { public var items: [T] = []; public var notes: [String] = []; public init(_ items: [T] = [], notes: [String] = []) { self.items = items; self.notes = notes } }
@@ -87,7 +88,7 @@ public enum ProPresenterConfig {
                 var b = StageLayoutSpec.Box(content, frame: e.frame)
                 b.id = UUID(uuidString: e.id) ?? UUID()
                 if let f = e.fontName { b.font = f }; if let z = e.fontSize { b.size = z }; if let c = e.textColor { b.color = c }
-                b.alignment = (e.alignment ?? .left).rawValue; b.fitsText = e.textScaling != .none
+                b.alignment = (e.alignment ?? .left).rawValue; TextFit(e).put(in: &b)
                 s.boxes.append(b)
             }
             out.items.append(s)

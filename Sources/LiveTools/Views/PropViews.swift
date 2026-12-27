@@ -198,16 +198,13 @@ struct ElementFields: View {
             ForEach(timers) { t in Tick("Timer: \(t.name)", link == .timer(t.id)) { PropArt.setLink(&element, .timer(t.id), timers: timers); PropArt.setText(&element, "5:00") } }
         } }
         if link == .none, !isTimer { TextField("Text", text: Binding(get: { RichText.plain(element) }, set: { PropArt.setText(&element, $0) }), axis: .vertical).lineLimit(2...5).padding(.vertical, DS.Space.s).dsField() }
-        HStack(spacing: DS.Space.s) {
-            Choice("Font", current: st.family) { ForEach(NSFontManager.shared.availableFontFamilies, id: \.self) { f in Tick(f, f == st.family) { PropArt.setFont(&element, family: f) } } }
-            NumberField("Size", Binding(get: { st.size }, set: { PropArt.setFont(&element, size: $0) }), in: 1...1000, width: 54)
-        }
+        Choice("Font", current: st.family) { ForEach(NSFontManager.shared.availableFontFamilies, id: \.self) { f in Tick(f, f == st.family) { PropArt.setFont(&element, family: f) } } }
+        TextFitFields(TextFit(element), shown: TextFit.shown(element), fits: !RichText.overflows(element)) { f in TextFit.edit(&element, f) }
         HStack(spacing: DS.Space.s) {
             Segments(Binding(get: { st.alignment }, set: { PropArt.setAlignment(&element, $0) }), [.init(.left, "Left", symbol: "text.alignleft"), .init(.center, "Centre", symbol: "text.aligncenter"), .init(.right, "Right", symbol: "text.alignright")], iconsOnly: true)
             IconButton("bold", "Bold", active: st.bold) { PropArt.setFont(&element, bold: !st.bold) }
             Spacer(minLength: 0); ColorDot("Text colour", Binding(get: { st.color }, set: { PropArt.setColor(&element, $0) }))
         }
-        Toggle("Shrink to fit", isOn: Binding(get: { element.textScaling == .fontDown }, set: { element.textScaling = $0 ? .fontDown : .none })).toggleStyle(.ds)
         Toggle("Shadow", isOn: $element.textShadowEnabled).toggleStyle(.ds)
         fill(isTimer ? "Bar behind" : "Bar behind the text")
     }

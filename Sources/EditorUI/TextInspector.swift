@@ -33,11 +33,8 @@ struct TextInspector: View {
         PropertyGroup("Font") {
             FontPicker(family: family, isMissing: missing) { f in editor.style("Font") { TextStyle.setFamily(f, &$0) } }
             if missing { Text("Not installed here. The name stays in the file.").font(DS.caption).foregroundStyle(DS.warn) }
-            HStack(spacing: DS.Space.s) {
-                let faces = family.map(FontList.faces) ?? [], face = shared(runs) { TextStyle.font($0).fontName }
-                Choice("Style", missing ? nil : face, faces.map { ($0.name, $0.title) }) { n in editor.style("Font style") { TextStyle.setFace(n, &$0) } }.disabled(faces.isEmpty || missing)
-                NumberField("", label: "Size", shared(runs) { TextStyle.font($0).pointSize }, in: 1...2000) { v in editor.style("Text size") { TextStyle.setSize(v, &$0) } }.frame(width: 76)
-            }
+            let faces = family.map(FontList.faces) ?? [], face = shared(runs) { TextStyle.font($0).fontName }
+            Choice("Style", missing ? nil : face, faces.map { ($0.name, $0.title) }) { n in editor.style("Font style") { TextStyle.setFace(n, &$0) } }.disabled(faces.isEmpty || missing)
             HStack(spacing: 2) {
                 let on = { (t: NSFontTraitMask) in !runs.isEmpty && runs.allSatisfy { TextStyle.has(t, $0) } }, line = { (k: NSAttributedString.Key) in !runs.isEmpty && runs.allSatisfy { ($0[k] as? Int ?? 0) != 0 } }
                 IconButton("bold", "Bold", active: on(.boldFontMask)) { TextStyle.toggle(.boldFontMask, in: editor) }
@@ -48,6 +45,7 @@ struct TextInspector: View {
                 IconButton("textformat.size.smaller", "Smaller text") { TextStyle.resize(1 / 1.1, in: editor) }; IconButton("textformat.size.larger", "Bigger text") { TextStyle.resize(1.1, in: editor) }
             }
             Choice("Capitals", shared(runs) { $0[.proCaps] as? Int ?? 0 }, [(0, "As typed"), (1, "All capitals"), (2, "Small capitals"), (3, "Title case"), (4, "Every word")]) { v in editor.style("Capitals") { $0[.proCaps] = v == 0 ? nil : v } }
+            size(runs)
         } extra: {
             HStack(spacing: 0) {
                 IconButton("paintbrush", "Copy style", size: 28) { editor.copyStyle() }.disabled(editor.selection.count != 1)
@@ -69,6 +67,16 @@ struct TextInspector: View {
             case .cutOut: Text("Letters become holes.").font(DS.small).foregroundStyle(DS.ink3)
             case .other: Text("Filled with a picture or effect from another program. It is kept as it is.").font(DS.small).foregroundStyle(DS.ink3)
             }
+        }
+    }
+    /// Letters chosen while typing have a size of their own; the rest is about the whole box.
+    @ViewBuilder private func size(_ runs: [Attributes]) -> some View {
+        if editor.typing?.isPart == true {
+            NumberField("Size", label: "Size of the chosen letters", shared(runs) { TextStyle.font($0).pointSize }, in: 1...2000) { v in editor.style("Text size") { TextStyle.setSize(v, &$0) } }
+        } else {
+            let boxes = editor.selected.filter { $0.isTextBox || $0.rtf != nil }, fits = boxes.map(TextFit.init), fit = fits.dropFirst().allSatisfy { $0 == fits[0] } ? fits.first : nil
+            TextFitFields(fit, shown: boxes.count == 1 ? boxes.first.map(TextFit.shown) : nil, fits: !boxes.contains(where: RichText.overflows)) { f in editor.fit(f) }
+            if fit?.fills == false { Toggle("Box grows with the text", isOn: Binding(get: { editor.common(\.textScaling) == .container }, set: { v in editor.applySelected("Text fit") { $0.textScaling = v ? .container : .none; SlideEditor.settle(&$0) } })).toggleStyle(.ds) }
         }
     }
     enum FillKind: Hashable { case color, gradient, cutOut, other
@@ -104,8 +112,6 @@ struct TextInspector: View {
                 Segments(Binding(get: { editor.common(\.verticalAlignment) }, set: { v in if let v { editor.applySelected("Vertical alignment") { $0.verticalAlignment = v } } }),
                          [.init(ProElement.VerticalAlignment.top, "Top", symbol: "align.vertical.top"), .init(.middle, "Middle", symbol: "align.vertical.center"), .init(.bottom, "Bottom", symbol: "align.vertical.bottom")], iconsOnly: true)
             }
-            Choice("When text does not fit", editor.common(\.textScaling), [(.none, "Keep size, cut off"), (.fontDown, "Make text smaller"), (.fontUp, "Make text bigger"), (.fontBoth, "Always fill the box"), (.container, "Grow the box")]) { v in editor.applySelected("Text fit") { $0.textScaling = v; SlideEditor.settle(&$0) } }
-            if editor.selected.contains(where: RichText.overflows) { Label("Text does not fit its box", systemImage: "exclamationmark.triangle").font(DS.small).foregroundStyle(DS.warn) }
         }
     }
     @ViewBuilder private func spacing(_ runs: [Attributes]) -> some View {

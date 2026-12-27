@@ -118,6 +118,11 @@ enum CanvasTool: Equatable { case select, pen, freehand, points(String) }
         let ids = Set(written.map(\.id))
         applySelected(name) { e in if ids.contains(e.id) { Self.restyle(&e, change); Self.settle(&e) } }
     }
+    /// Changes how big the words of the selected boxes get. Ends typing, because the sizes of what is typed may change.
+    func fit(_ change: @escaping (inout TextFit) -> Void) {
+        endTyping()
+        applySelected("Text size") { e in guard e.isTextBox || e.rtf != nil else { return }; TextFit.edit(&e, change); Self.settle(&e) }
+    }
     /// The selected objects whose words a style is about: text boxes, or shapes when only shapes are selected.
     private var written: [ProElement] { let all = selected.filter { $0.rtf != nil || $0.isTextBox }, boxes = all.filter(\.isTextBox); return boxes.isEmpty ? all : boxes }
     static func restyle(_ e: inout ProElement, _ change: (inout [NSAttributedString.Key: Any]) -> Void) {

@@ -41,6 +41,8 @@ extension NSAttributedString.Key {
         for r in ranges(false) { s.enumerateAttributes(in: r) { a, _, _ in out.append(Self.restored(a)) } }
         return out.isEmpty ? [Self.restored(view.typingAttributes)] : out
     }
+    /// Some of the letters are chosen, not all.
+    var isPart: Bool { let n = view.selectedRanges.reduce(0) { $0 + $1.rangeValue.length }; return n > 0 && n < view.textStorage?.length ?? 0 }
     private func ranges(_ paragraphs: Bool) -> [NSRange] {
         guard let s = view.textStorage else { return [] }
         let picked = view.selectedRanges.map(\.rangeValue).filter { $0.length > 0 }

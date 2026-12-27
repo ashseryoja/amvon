@@ -133,10 +133,9 @@ private struct BoxFields: View {
         if box.content.showsWords {
             SectionLabel("Text").padding(.top, DS.Space.m)
             FontPicker(font: $box.font)
-            Field("Size") { NumberField("Size", $box.size, in: 4...2000, width: 62) }
+            TextFitFields(TextFit(box)) { f in var n = TextFit(box); f(&n); n.put(in: &box) }
             Field("Colour") { ColorDot("Colour", $box.color) }
             Segments($box.alignment, [.init(ProElement.Alignment.left.rawValue, "Left", symbol: "text.alignleft"), .init(ProElement.Alignment.center.rawValue, "Centre", symbol: "text.aligncenter"), .init(ProElement.Alignment.right.rawValue, "Right", symbol: "text.alignright")], iconsOnly: true)
-            Toggle("Shrink to fit", isOn: $box.fitsText).toggleStyle(.ds)
         }
         SectionLabel("Place").padding(.top, DS.Space.m)
         PlaceFields(frame: $box.frame)

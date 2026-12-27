@@ -38,6 +38,7 @@ import SwiftUI
         if poll == nil { let t = Timer(timeInterval: 0.05, repeats: true) { [weak self] _ in MainActor.assumeIsolated { if NSEvent.pressedMouseButtons == 0 { self?.commit() } } }; RunLoop.main.add(t, forMode: .common); poll = t }
     }
     func style(_ name: String, paragraphs: Bool = false, _ f: @escaping (inout TextStyle.Attributes) -> Void) { change(name) { SlideEditor.restyle(&$0, f); SlideEditor.settle(&$0) } }
+    func fit(_ f: @escaping (inout TextFit) -> Void) { change("Text size") { TextFit.edit(&$0, f); SlideEditor.settle(&$0) } }
     private static func apply(_ f: (inout ProElement) -> Void, to s: inout ProSlide, where matches: (ProElement) -> Bool) {
         var l = s.elements; for i in l.indices where matches(l[i]) && !l[i].isLocked { f(&l[i]) }; if l != s.elements { s.elements = l }
     }
@@ -86,11 +87,9 @@ struct QuickStylePanel: View {
             PropertyGroup("Text") {
                 if names.count > 1 { Choice("Text boxes", Optional(model.box), [(nil, "Every text box")] + names.map { (Optional($0), $0) }) { model.box = $0; model.reload() } }
                 FontPicker(family: family, isMissing: missing) { f in model.style("Font") { TextStyle.setFamily(f, &$0) } }
-                HStack(spacing: DS.Space.s) {
-                    let faces = family.map(FontList.faces) ?? []
-                    Choice("Style", missing ? nil : shared { TextStyle.font($0).fontName }, faces.map { ($0.name, $0.title) }) { n in model.style("Font style") { TextStyle.setFace(n, &$0) } }.disabled(faces.isEmpty || missing)
-                    NumberField("", label: "Size", shared { TextStyle.font($0).pointSize }, in: 1...2000) { v in model.style("Text size") { TextStyle.setSize(v, &$0) } }.frame(width: 76)
-                }
+                let faces = family.map(FontList.faces) ?? []
+                Choice("Style", missing ? nil : shared { TextStyle.font($0).fontName }, faces.map { ($0.name, $0.title) }) { n in model.style("Font style") { TextStyle.setFace(n, &$0) } }.disabled(faces.isEmpty || missing)
+                TextFitFields(model.sample.map(TextFit.init), shown: model.sample.map(TextFit.shown)) { f in model.fit(f) }
                 HStack(spacing: DS.Space.s) {
                     ColorDot("Text colour", shared { ProColor($0[.foregroundColor] as? NSColor ?? .black) }) { v in model.style("Text colour") { $0[.foregroundColor] = v.ns; $0[.proFill] = nil } }
                     Choice("Capitals", shared { $0[.proCaps] as? Int ?? 0 }, [(0, "As typed"), (1, "All capitals"), (2, "Small capitals"), (3, "Title case"), (4, "Every word")]) { v in model.style("Capitals") { $0[.proCaps] = v == 0 ? nil : v } }

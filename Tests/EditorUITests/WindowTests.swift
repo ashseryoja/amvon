@@ -36,7 +36,7 @@ import Render
         let w = await window(EditMode(d.context)); let c = all(w.contentView, CanvasView.self); #expect(c.count == 1); let e = c[0].editor
         #expect(e.slideID == d.doc.content.cues[2].id); #expect(w.firstResponder === c[0]); #expect(seen.first == true); #expect(EditorFocus.shared.editor === e)
         // Typing in place: text goes in, Escape ends it.
-        e.selection = [e.elements[0].id]; e.beginTyping(e.elements[0].id, selectAll: true); await settle(); let t = e.typing!.view; #expect(t.window === w); #expect(w.firstResponder === t)
+        e.selection = [e.elements[0].id]; e.beginTyping(e.elements[0].id, selectAll: true); await settle(); let t = e.typing!.view; for _ in 0..<100 where w.firstResponder !== t { try await Task.sleep(for: .milliseconds(20)) }; #expect(t.window === w); #expect(w.firstResponder === t)
         t.insertText("Fresh words", replacementRange: t.selectedRange()); e.endTyping(); await settle(); #expect(RichText.plain(d.slide(2).elements[0]) == "Fresh words"); #expect(d.doc.undo.canUndo)
         // Another presentation, then none.
         let other = try d.context.documents.create(named: "Other", in: d.context.workspace.libraries[0]); d.context.documents.current = other; await settle(); #expect(all(w.contentView, CanvasView.self).first?.editor.host.document === other)
