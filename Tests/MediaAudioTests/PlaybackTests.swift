@@ -86,6 +86,18 @@ import ProFormat
         #expect(down < 0.95 && down > 0.02 && up > 0.05 && up < 0.98, "one goes down (\(down)) while the other comes up (\(up))")
         #expect(await soon { b.engine.sound?.fadeLevel == 1 })
     }
+    /// Timelines start their own copy of a track at any moment and take the time from it.
+    @Test func timelinesStartAnywhereAndReadFileTime() async throws {
+        let b = Bench(), u = b.file("song.wav"); try Make.tone(u, seconds: 5)
+        let kept = b.item(u, .audio) { $0.inPoint = 0.4; $0.outPoint = 1; $0.playback = .loop }; b.bin([kept], audio: true)
+        var own = b.item(u, .audio) { $0.playback = .stop }; own.inPoint = 2
+        b.live.audio = LiveMedia(own); var seen: [Double] = []
+        #expect(await soon { if let s = b.context.playback?.playback(.audio) { seen.append(s.position) }; return (seen.last ?? 0) > 2.3 })
+        #expect(seen.allSatisfy { $0 >= 1.99 }, "never the start of the file, also while loading: \(seen.min() ?? -1)"); #expect(zip(seen, seen.dropFirst()).allSatisfy { $1 >= $0 - 0.02 }, "and never backwards")
+        #expect(abs((b.context.playback?.playback(.audio)?.duration ?? 0) - 5) < 0.05, "the whole file, not the bin's part of it")
+        b.library.change([kept.id]) { $0.volume = 0.2 }; #expect(b.live.audio?.item.volume == 1 && b.live.audio?.item.inPoint == 2, "edits in the bin leave it alone")
+        b.context.commands.run(.audio(own)); #expect(b.live.audio?.item.inPoint == 0.4, "a command uses the bin's settings")
+    }
     @Test func clearingFadesThenReleases() async throws {
         let b = Bench(), u = try await b.clip(seconds: 3), i = b.item(u); b.bin([i]); b.live.mediaTransition = .init(.dissolve, duration: 0.5); b.engine.play(i)
         #expect(await soon { b.engine.picture?.phase == .playing && b.engine.picture?.fadeLevel == 1 })

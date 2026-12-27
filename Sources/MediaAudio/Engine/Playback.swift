@@ -147,7 +147,8 @@ struct MediaFile {
     var duration: Double? { file?.duration }
     var inPoint: Double { min(max(0, item.inPoint), max(0, (duration ?? .infinity) - 0.1)) }
     var outPoint: Double { let d = duration ?? .infinity, o = item.outPoint ?? d; return o > inPoint + 0.05 ? min(o, d) : d }
-    var position: Double { seekTarget ?? voice.map { min(max($0.time, 0), outPoint) } ?? inPoint }
+    /// While loading, the player still stands at the start of the file, so the place it will start from counts.
+    var position: Double { seekTarget ?? (phase == .loading ? nil : voice).map { min(max($0.time, 0), outPoint) } ?? inPoint }
     var remaining: Double? { duration == nil ? nil : max(0, outPoint - position) }
     /// The dissolve may not take more than half of the part that loops.
     private var overlap: Double { min(max(0, item.settings.softLoop), (outPoint - inPoint) / 2) }
