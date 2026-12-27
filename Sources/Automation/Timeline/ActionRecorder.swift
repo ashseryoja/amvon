@@ -28,18 +28,26 @@ import ProFormat
     func flush() {
         let all = events; events = []
         let ws = context.workspace
-        for a in Self.actions(all, macro: { id, name in (ws.macros.items.first { $0.id.caseInsensitiveCompare(id) == .orderedSame } ?? ws.macros.items.first { $0.name == name })?.commands ?? [] }) { recorded(a) }
+        for a in Self.actions(all, macro: { id, name in (ws.macros.items.first { $0.id.caseInsensitiveCompare(id) == .orderedSame } ?? ws.macros.items.first { $0.name == name })?.commands ?? [] }, own: { cue in cue.actions.filter(\.isEnabled).flatMap { $0.commands(in: self.context) } }) { recorded(a) }
+    }
+    /// The same command, even when it was put together twice: media get a new identifier each time a slide is read.
+    private static func same(_ a: Command, _ b: Command) -> Bool {
+        switch (a, b) {
+        case (.media(let x), .media(let y)), (.audio(let x), .audio(let y)): x.path == y.path
+        case (.macro(let x, let n), .macro(let y, let m)): x.caseInsensitiveCompare(y) == .orderedSame || (!n.isEmpty && n == m)
+        default: a == b
+        }
     }
 
-    static func actions(_ e: [Event], macro: (String, String) -> [Command]) -> [Action] {
+    /// `macro` gives the commands of a macro, `own` those a slide runs by itself.
+    static func actions(_ e: [Event], macro: (String, String) -> [Command], own: (ProCue) -> [Command]) -> [Action] {
         /// Index after the commands a slide ran by itself, if they lead straight to `shown`.
         func afterSlide(_ i: Int) -> Int? {
             for j in i..<e.count {
                 guard case .shown(_, let cue, _) = e[j] else { continue }
-                var k = i
-                for a in cue.actions where a.isEnabled && a.kind == .macro { if let m = a.macro, k < j, case .ran(.macro(let id, _)) = e[k], id.caseInsensitiveCompare(m.id) == .orderedSame { k = after(k) } }
-                let own = cue.actions.contains { $0.isEnabled && ($0.media != nil || $0.kind == .stage) }
-                while k < j, own, case .ran(let c) = e[k] { switch c { case .media, .audio, .stageLayout: k += 1; continue; default: break }; break }
+                // The order in which a slide runs its own actions is not this module's business, so each is ticked off once.
+                var k = i, left = own(cue)
+                while k < j, case .ran(let c) = e[k], let n = left.firstIndex(where: { same($0, c) }) { left.remove(at: n); k = after(k) }
                 return k == j ? j + 1 : nil
             }
             return nil
@@ -50,7 +58,7 @@ import ProFormat
             switch c {
             case .macro(let id, let name):
                 var k = i + 1
-                for child in macro(id, name) { if k < e.count, e[k] == .ran(child) { k = after(k) } }
+                for child in macro(id, name) { if k < e.count, case .ran(let c) = e[k], same(c, child) { k = after(k) } }
                 return k
             case .slide, .nextSlide, .previousSlide: return afterSlide(i + 1) ?? i + 1
             default: return i + 1

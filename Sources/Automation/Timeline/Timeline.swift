@@ -159,8 +159,8 @@ struct Timeline: Codable, Equatable, Identifiable, Sendable {
     private func startAudio() {
         guard var a = timeline?.audio, position < timeline?.audioLength ?? .infinity else { return }
         a.playback = .stop; a.inPoint = position
-        let was = recorder.isMuted; recorder.isMuted = true; defer { recorder.isMuted = was }
-        audioStarted = context.commands.run(.audio(a))
+        // Not `Command.audio`: for a track that is also in the bin it would use the bin's start, end and repeat.
+        context.live.audio = LiveMedia(a); audioStarted = true
     }
     private func stopAudio() {
         guard audioStarted else { return }

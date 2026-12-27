@@ -7,154 +7,135 @@ import Render
 struct CommandField: View {
     let context: AppContext
     @Binding var command: Command?
+    /// False inside a list row, which already has its own background.
+    var framed = true
     @State private var isOpen = false
     var body: some View {
+        let title = command.map { CommandText(context).title($0) }
         Button { isOpen = true } label: {
-            HStack(spacing: 6) {
-                Image(systemName: command.map(CommandText.symbol) ?? "plus.circle").foregroundStyle(.secondary).frame(width: 18)
-                Text(command.map { CommandText(context).title($0) } ?? "Choose an action…").lineLimit(1).truncationMode(.middle).foregroundStyle(command == nil ? .secondary : .primary)
-                Spacer(minLength: 0); Image(systemName: "chevron.up.chevron.down").font(.caption2).foregroundStyle(.tertiary)
-            }.padding(.horizontal, 8).frame(minHeight: 26).background(.quaternary.opacity(0.6), in: .rect(cornerRadius: 6)).contentShape(.rect)
-        }.buttonStyle(.plain).help(command.map { CommandText(context).title($0) } ?? "Choose what happens")
+            HStack(spacing: DS.Space.m) {
+                Image(systemName: command.map(CommandText.symbol) ?? "plus").font(DS.small).foregroundStyle(DS.ink3).frame(width: 18)
+                Text(title ?? "Choose an action…").lineLimit(1).truncationMode(.middle).foregroundStyle(command == nil ? DS.ink3 : DS.ink)
+                Spacer(minLength: 0); Image(systemName: "chevron.down").font(DS.caption).imageScale(.small).foregroundStyle(DS.ink4)
+            }.font(DS.body).padding(.horizontal, DS.Space.m).frame(minHeight: DS.Height.control).background(framed ? DS.raised : .clear, in: .rect(cornerRadius: DS.Radius.s, style: .continuous)).contentShape(.rect)
+        }.buttonStyle(.plain).help(title ?? "Choose what happens").accessibilityLabel("Action").accessibilityValue(title ?? "Not chosen")
             .popover(isPresented: $isOpen, arrowEdge: .bottom) { CommandPicker(context: context) { command = $0; isOpen = false } }
     }
 }
 
+/// Everything a cue, event or button can do. Type to search, arrows to move, Return to choose.
 struct CommandPicker: View {
     let context: AppContext, pick: (Command) -> Void
+    private struct Row: Identifiable { var id: String, title: String, detail = "", symbol = "", slide: ProSlide? = nil, leadsOn = false, act: () -> Void }
     @State private var section = "Slides"
     @State private var search = ""
-    @State private var library: URL?
     @State private var presentation: URL?
-    @State private var stageText = ""
-    @State private var midiText = ""
-    @State private var problem: String?
-    @State private var tokens: [String: String] = [:]
+    @State private var mark = 0
+    @FocusState private var typing: Bool
     private var text: CommandText { CommandText(context) }
-    private static let presentations = "From a presentation", typed = "Typed text and MIDI"
+    private static let presentations = "Presentations", typed = "Text and MIDI"
 
     var body: some View {
-        let all = text.sections()
+        let all = text.sections(), rows = rows(all)
         HStack(spacing: 0) {
-            List(selection: Binding(get: { section }, set: { section = $0 ?? section; search = "" })) {
-                ForEach(names(all), id: \.self) { Text($0).tag($0) }
-            }.listStyle(.sidebar).frame(width: 160)
-            Divider()
+            ScrollView { VStack(spacing: 2) { ForEach(names(all), id: \.self) { n in Button { section = n; search = ""; presentation = nil; mark = 0 } label: { Text(n).lineLimit(1).dsRow(selected: section == n && search.isEmpty) }.buttonStyle(.plain) } }.padding(DS.Space.m) }.frame(width: 156)
+            Hairline(vertical: true)
             VStack(spacing: 0) {
-                switch section {
-                case Self.presentations: presentationList
-                case Self.typed: typedForm
-                default:
-                    TextField("Search", text: $search).textFieldStyle(.roundedBorder).padding(8)
-                    let found = (all.first { $0.title == section }?.commands ?? []).filter { search.isEmpty || text.title($0).localizedStandardContains(search) }
-                    List(found, id: \.self) { c in
-                        Button { pick(c) } label: { Label(text.title(c), systemImage: CommandText.symbol(c)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect) }.buttonStyle(.plain)
-                    }.overlay { if found.isEmpty { ContentUnavailableView("Nothing found", systemImage: "magnifyingglass") } }
-                }
+                HStack(spacing: DS.Space.s) {
+                    if presentation != nil { IconButton("chevron.left", "All presentations") { presentation = nil; mark = 0 } }
+                    TextField("Search", text: $search, prompt: placeholder(presentation.map { "Slides of \($0.deletingPathExtension().lastPathComponent)" } ?? "Search every action")).focused($typing).dsField()
+                        .onKeyPress(.downArrow) { mark = min(rows.count - 1, mark + 1); return .handled }.onKeyPress(.upArrow) { mark = max(0, mark - 1); return .handled }
+                        .onSubmit { if rows.indices.contains(mark) { rows[mark].act() } }.onChange(of: search) { mark = 0 }
+                }.padding(DS.Space.m)
+                if section == Self.typed, search.isEmpty { TypedCommands(context: context, pick: pick) } else { list(rows) }
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
-        }.frame(width: 560, height: 380)
+        }.frame(width: 580, height: 400).dsText().onAppear { typing = true }
+    }
+    private func list(_ rows: [Row]) -> some View {
+        ScrollViewReader { scroll in
+            ScrollView {
+                LazyVStack(spacing: 2) {
+                    ForEach(Array(rows.enumerated()), id: \.element.id) { i, r in
+                        Button(action: r.act) {
+                            HStack(spacing: DS.Space.m) {
+                                if let s = r.slide { SlideThumbnail(s, width: 72).frame(width: 72).clipShape(.rect(cornerRadius: 4)) } else { Image(systemName: r.symbol).font(DS.small).foregroundStyle(DS.ink3).frame(width: 18) }
+                                Text(r.title).lineLimit(1).truncationMode(.middle); Spacer(minLength: 0)
+                                if !r.detail.isEmpty { Text(r.detail).font(DS.small).foregroundStyle(DS.ink3).lineLimit(1) }
+                                if r.leadsOn { Image(systemName: "chevron.right").font(DS.caption).foregroundStyle(DS.ink4) }
+                            }.padding(.vertical, r.slide == nil ? 0 : DS.Space.xs).dsRow(selected: i == mark)
+                        }.buttonStyle(.plain).id(r.id)
+                    }
+                }.padding([.horizontal, .bottom], DS.Space.m)
+            }.overlay { if rows.isEmpty { EmptyState("magnifyingglass", "Nothing found", hint: "Try another word.") } }
+                .onChange(of: mark) { if rows.indices.contains(mark) { scroll.scrollTo(rows[mark].id) } }
+        }
     }
     private func names(_ all: [CommandText.Section]) -> [String] {
         var n = all.map(\.title); n.insert(Self.presentations, at: min(1, n.count)); return n + [Self.typed]
     }
-    @ViewBuilder private var presentationList: some View {
-        let libraries = context.workspace.libraries, current = library.flatMap { u in libraries.first { $0.url == u } } ?? libraries.first
+    private func rows(_ all: [CommandText.Section]) -> [Row] {
+        func fits(_ s: String) -> Bool { search.isEmpty || s.localizedStandardContains(search) }
         if let u = presentation, let d = try? context.documents.document(u) {
-            HStack { Button { presentation = nil } label: { Label("All presentations", systemImage: "chevron.left") }.buttonStyle(.borderless); Spacer(); Text(u.deletingPathExtension().lastPathComponent).font(.headline).lineLimit(1) }.padding(8)
-            List {
-                Section("Timeline") {
-                    Button("Play the timeline") { pick(.timeline(presentation: u.path, play: true)) }.buttonStyle(.plain)
-                    Button("Pause the timeline") { pick(.timeline(presentation: u.path, play: false)) }.buttonStyle(.plain)
+            var seen: Set<String> = []
+            return [Row(id: "play", title: "Play the timeline", symbol: "play") { pick(.timeline(presentation: u.path, play: true)) }, Row(id: "pause", title: "Pause the timeline", symbol: "pause") { pick(.timeline(presentation: u.path, play: false)) }].filter { fits($0.title) }
+                + d.content.sequence().filter { seen.insert($0.cue.id).inserted }.enumerated().compactMap { i, s in
+                    let words = search.isEmpty ? "" : RemoteAPI.text(s.cue.slide)
+                    return fits("\(i + 1) \(s.group.name) \(words)") ? Row(id: s.cue.id, title: "\(i + 1)  \(s.group.name)", slide: s.cue.slide, act: { pick(.slide(presentation: u.path, cue: s.cue.id)) }) : nil
                 }
-                Section("Slides") {
-                    ForEach(Array(unique(d.content).enumerated()), id: \.element.cue.id) { i, s in
-                        Button { pick(.slide(presentation: u.path, cue: s.cue.id)) } label: {
-                            HStack { if let slide = s.cue.slide { SlideThumbnail(slide, width: 72).frame(width: 72).clipShape(.rect(cornerRadius: 3)) }
-                                Text("\(i + 1)").foregroundStyle(.secondary).monospacedDigit(); Text(s.group.name).lineLimit(1); Spacer() }.contentShape(.rect)
-                        }.buttonStyle(.plain)
-                    }
-                }
-            }
-        } else {
-            HStack {
-                Picker("Library", selection: Binding(get: { current?.url }, set: { library = $0 })) { ForEach(libraries) { Text($0.name).tag(Optional($0.url)) } }.labelsHidden().frame(width: 130)
-                TextField("Search", text: $search).textFieldStyle(.roundedBorder)
-            }.padding(8)
-            let files = current.map { context.workspace.presentations(in: $0) }?.filter { search.isEmpty || $0.deletingPathExtension().lastPathComponent.localizedStandardContains(search) } ?? []
-            List(files, id: \.self) { u in Button { presentation = u } label: { HStack { Text(u.deletingPathExtension().lastPathComponent).lineLimit(1); Spacer(); Image(systemName: "chevron.right").foregroundStyle(.tertiary) }.contentShape(.rect) }.buttonStyle(.plain) }
-                .overlay { if files.isEmpty { ContentUnavailableView("No presentations here", systemImage: "rectangle.on.rectangle", description: Text("Choose another library or change the search.")) } }
         }
-    }
-    private func unique(_ p: ProPresentation) -> [(group: ProGroup, cue: ProCue)] { var seen: Set<String> = []; return p.sequence().filter { seen.insert($0.cue.id).inserted } }
-
-    private var typedForm: some View {
-        Form {
-            Section("Stage message") {
-                TextField("Text", text: $stageText, axis: .vertical).lineLimit(1...3)
-                Button(stageText.isEmpty ? "Clear the stage message" : "Use this text") { pick(.stageMessage(stageText)) }
-            }
-            let messages = context.workspace.messages.items.filter { !CommandText.tokens(in: $0.template).isEmpty }
-            if !messages.isEmpty {
-                Section("Message with text to fill in") {
-                    ForEach(messages) { m in
-                        let names = CommandText.tokens(in: m.template)
-                        DisclosureGroup(m.name) {
-                            ForEach(names, id: \.self) { n in TextField(n, text: Binding(get: { tokens["\(m.id)\(n)"] ?? "" }, set: { tokens["\(m.id)\(n)"] = $0 })) }
-                            Button("Show with this text") { pick(.message(m.id, tokens: Dictionary(uniqueKeysWithValues: names.map { ($0, tokens["\(m.id)\($0)"] ?? "") }))) }
-                        }
-                    }
-                }
-            }
-            Section("Send MIDI") {
-                MIDIComposer { pick(.midi($0)) }
-                TextField("Bytes, such as 90 3C 7F", text: $midiText).font(.body.monospaced())
-                Button("Use these bytes") {
-                    let b = midiText.split(whereSeparator: { " ,".contains($0) }).map { UInt8($0, radix: 16) }
-                    if !b.contains(nil), MIDIMessage.split(b.compactMap { $0 }) != nil { pick(.midi(b.compactMap { $0 })) } else { problem = "These bytes are not a MIDI message." }
-                }.disabled(midiText.isEmpty)
-                if let problem { Text(problem).foregroundStyle(.orange) }
-            }
-        }.formStyle(.grouped)
+        func commands(_ s: CommandText.Section) -> [Row] { s.commands.enumerated().compactMap { i, c in let t = text.title(c); return fits(t) ? Row(id: "\(s.title)\(i)", title: t, symbol: CommandText.symbol(c)) { pick(c) } : nil } }
+        func files() -> [Row] {
+            let libraries = context.workspace.libraries
+            return libraries.flatMap { l in context.workspace.presentations(in: l).compactMap { u in
+                let n = u.deletingPathExtension().lastPathComponent
+                return fits(n) ? Row(id: u.path, title: n, detail: libraries.count > 1 ? l.name : "", symbol: "rectangle.on.rectangle", leadsOn: true) { presentation = u; search = ""; mark = 0 } : nil
+            } }
+        }
+        if !search.isEmpty { return all.flatMap(commands) + files() }
+        return section == Self.presentations ? files() : all.first { $0.title == section }.map(commands) ?? []
     }
 }
 
-/// Puts a note, control or program message together without knowing its bytes.
-private struct MIDIComposer: View {
-    let use: ([UInt8]) -> Void
+/// Actions with text or bytes of their own.
+private struct TypedCommands: View {
+    let context: AppContext, pick: (Command) -> Void
+    @State private var stage = ""
+    @State private var bytes = ""
+    @State private var problem: String?
+    @State private var tokens: [String: String] = [:]
     @State private var kind = MIDIMessage.Kind.note
     @State private var channel = 1
     @State private var number = 60
     @State private var value = 100
     var body: some View {
-        Picker("Message", selection: $kind) { Text("Note").tag(MIDIMessage.Kind.note); Text("Release note").tag(MIDIMessage.Kind.noteOff); Text("Control").tag(MIDIMessage.Kind.control); Text("Program").tag(MIDIMessage.Kind.program) }
-        Stepper("Channel \(channel)", value: $channel, in: 1...16)
-        if kind == .program { Stepper("Program \(number + 1)", value: $number, in: 0...127) }
-        else { Stepper(kind == .control ? "Control \(number)" : "\(MIDIMessage.noteName(number)) (\(number))", value: $number, in: 0...127) }
-        if kind == .note || kind == .control { Stepper(kind == .note ? "Velocity \(value)" : "Value \(value)", value: $value, in: 0...127) }
-        Button("Use this message") { use(MIDIMessage.make(kind, channel: channel, number: number, value: value)) }
+        ScrollView {
+            VStack(alignment: .leading, spacing: DS.Space.m) {
+                Block("Stage message") {
+                    TextField("Stage message", text: $stage, prompt: placeholder("Text for the stage"), axis: .vertical).lineLimit(1...3).dsField()
+                    Button(stage.isEmpty ? "Clear the stage message" : "Use this text") { pick(.stageMessage(stage)) }.buttonStyle(.ds(.outline))
+                }
+                ForEach(context.workspace.messages.items.filter { !CommandText.tokens(in: $0.template).isEmpty }) { m in
+                    let names = CommandText.tokens(in: m.template)
+                    Block("Message “\(m.name)”") {
+                        ForEach(names, id: \.self) { n in TextField(n, text: Binding(get: { tokens["\(m.id)\(n)"] ?? "" }, set: { tokens["\(m.id)\(n)"] = $0 }), prompt: placeholder(n)).dsField() }
+                        Button("Show with this text") { pick(.message(m.id, tokens: Dictionary(uniqueKeysWithValues: names.map { ($0, tokens["\(m.id)\($0)"] ?? "") }))) }.buttonStyle(.ds(.outline))
+                    }
+                }
+                Block("Send MIDI") {
+                    Field("Message") { Choice("Message", $kind, [(.note, "Note"), (.noteOff, "Release note"), (.control, "Control"), (.program, "Program")]) }
+                    Field("Channel") { NumberBox(label: "Channel", value: $channel, range: 1...16) }
+                    Field(kind == .program ? "Program" : kind == .control ? "Control" : "Note \(MIDIMessage.noteName(number))") { NumberBox(label: "Number", value: $number, range: 0...127, offset: kind == .program ? 1 : 0) }
+                    if kind == .note || kind == .control { Field(kind == .note ? "Velocity" : "Value") { NumberBox(label: "Value", value: $value, range: 0...127) } }
+                    Button("Use this message") { pick(.midi(MIDIMessage.make(kind, channel: channel, number: number, value: value))) }.buttonStyle(.ds(.outline))
+                    TextField("Bytes", text: $bytes, prompt: placeholder("Or bytes, such as 90 3C 7F")).font(DS.mono).dsField().onSubmit(useBytes).padding(.top, DS.Space.m)
+                    Button("Use these bytes", action: useBytes).buttonStyle(.ds(.outline)).disabled(bytes.isEmpty)
+                    if let problem { StateLine(problem, .problem) }
+                }
+            }.padding([.horizontal, .bottom], DS.Space.l)
+        }
     }
-}
-
-/// Titles and explanations used by every page here.
-struct PageSection<C: View>: View {
-    let title: String, note: String?; @ViewBuilder let content: C
-    init(_ title: String, note: String? = nil, @ViewBuilder content: () -> C) { self.title = title; self.note = note; self.content = content() }
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(title).font(.headline)
-            if let note { Text(note).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
-            content
-        }.frame(maxWidth: .infinity, alignment: .leading).padding(14).background(.quaternary.opacity(0.35), in: .rect(cornerRadius: 10))
+    private func useBytes() {
+        let b = bytes.split(whereSeparator: { " ,".contains($0) }).map { UInt8($0, radix: 16) }
+        if !b.contains(nil), MIDIMessage.split(b.compactMap { $0 }) != nil { pick(.midi(b.compactMap { $0 })) } else { problem = "These bytes are not a MIDI message." }
     }
-}
-/// A number field that applies when editing ends, so half-typed ports do nothing.
-struct PortField: View {
-    @Binding var port: UInt16
-    @State private var text = ""
-    @FocusState private var focused: Bool
-    var body: some View {
-        TextField("Port", text: $text).frame(width: 80).textFieldStyle(.roundedBorder).monospacedDigit().focused($focused).accessibilityLabel("Port")
-            .onAppear { text = String(port) }.onChange(of: port) { text = String(port) }.onSubmit(apply).onChange(of: focused) { if !focused { apply() } }
-    }
-    private func apply() { if let p = UInt16(text), p >= 1024 { if p != port { port = p } } else { text = String(port) } }
 }

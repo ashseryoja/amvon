@@ -1,4 +1,5 @@
 import CoreMIDI
+import SwiftUI
 import Foundation
 import Testing
 import Core
@@ -50,14 +51,23 @@ import Combine
         let u = URL(fileURLWithPath: "/a.pro"), item = MediaItem(name: "V", path: "/v.mov", kind: .video)
         var cue = ProCue.blank(size: ProSize(1920, 1080)), action = ProAction(kind: .media), macro = ProAction(kind: .macro); action.media = ProMedia(url: URL(fileURLWithPath: item.path), content: .video); macro.macro = ("ID", "Lights"); cue.actions += [action, macro]
         let shown = ActionRecorder.Event.shown(document: u, cue: cue, position: 4), slide = ActionRecorder.Action(command: .slide(presentation: "/a.pro", cue: cue.id), position: 4)
-        func roots(_ e: [ActionRecorder.Event]) -> [ActionRecorder.Action] { ActionRecorder.actions(e) { id, _ in id == "ID" ? [.look(UUID(uuidString: "00000000-0000-0000-0000-000000000001")!)] : id == "Outer" ? [.nextSlide, .clearAll] : [] } }
+        func roots(_ e: [ActionRecorder.Event]) -> [ActionRecorder.Action] { ActionRecorder.actions(e, macro: { id, _ in id == "ID" ? [.look(UUID(uuidString: "00000000-0000-0000-0000-000000000001")!)] : id == "Outer" ? [.nextSlide, .clearAll] : [] }, own: { _ in [.media(MediaItem(name: "V", path: "/v.mov", kind: .video)), .macro(id: "id", name: "")] }) }
         let own: [ActionRecorder.Event] = [.ran(.macro(id: "ID", name: "Lights")), .ran(.look(UUID(uuidString: "00000000-0000-0000-0000-000000000001")!)), .ran(.media(item)), shown]
         #expect(roots(own) == [slide]); #expect(roots([.ran(.nextSlide)] + own) == [slide]); #expect(roots([.ran(.media(item))]) == [.init(command: .media(item))]); #expect(roots([.ran(.nextSlide)]) == [])
         #expect(roots([.ran(.macro(id: "Outer", name: ""))] + [.ran(.nextSlide)] + own + [.ran(.clearAll), .ran(.stageMessage("x"))]) == [.init(command: .macro(id: "Outer", name: "")), .init(command: .stageMessage("x"))])
     }
+    /// Through the real command centre, with a slide that also clears a layer and starts a timer.
+    @Test func recordsOnlyTheSlideNotWhatItStarts() async throws {
+        let s = try Stage(), c = s.context, timer = TimerSpec(name: "Talk", kind: .countdown(seconds: 60)); c.workspace.timers.items = [timer]
+        s.document.edit("Actions") { p in let i = p.cues.firstIndex { $0.id == p.sequence()[1].cue.id }!; for k in [Command.timer(timer.id, .start), .clear(.props)] { p.cues[i].actions.append(ProAction(k, in: c)!) } }
+        s.player.isRecording = true; c.commands.run(s.slide(1)); #expect(s.ran.contains(.timer(timer.id, .start)) && s.ran.contains(.clear(.props)))
+        #expect(await until { !(s.player.timeline?.cues.isEmpty ?? true) }); c.commands.run(.timer(timer.id, .stop)); #expect(await until { s.player.timeline?.cues.count == 2 })
+        #expect(Set(s.player.timeline!.cues.map(\.command)) == [s.slide(1), .timer(timer.id, .stop)])
+    }
     @Test func soundLeadsTheTime() throws {
         let s = try Stage(), deck = Deck(); s.context.playback = deck; let song = MediaItem(name: "Song", path: "/song.mp3", kind: .audio)
         s.player.edit("Sound") { $0.audio = song; $0.audioLength = 60; $0.cues = [TimelineCue(time: 10, command: .stageMessage("x"))] }
+        s.context.commands.register { if case .audio(var m) = $0 { m.inPoint = 0; s.context.live.audio = LiveMedia(m); return true }; return false } // the bin has its own settings for this file
         s.player.seek(9); s.player.play(); #expect(s.context.live.audio?.item.inPoint == 9); #expect(s.context.live.audio?.item.playback == .stop)
         deck.status?.position = 9.4; s.pass(0.02); #expect(abs(s.player.position - 9.4) < 0.001); deck.status?.position = 10.1; s.pass(0.7, step: 0.7); #expect(s.context.live.stageMessage == "x")
         s.player.pause(); #expect(s.context.live.audio == nil)
@@ -121,6 +131,14 @@ import Combine
         #expect(m.addresses.allSatisfy { $0.hasPrefix("http://127.0.0.1:") }); m.settings.network.isOn = false; #expect(await until { m.serverState == .stopped })
         #expect(await until { FileManager.default.fileExists(atPath: c.workspace.root.appendingPathComponent("Settings/automation.json").path) }); let file = try String(contentsOf: c.workspace.root.appendingPathComponent("Settings/automation.json"), encoding: .utf8); #expect(!file.contains(code))
         let again = AutomationModel(AppContext(workspace: Workspace(root: c.workspace.root))); #expect(again.settings.network.interface == "lo0"); #expect(again.codes.isEmpty); #expect(again.auth.isReady)
+    }
+    /// The list of actions works without a mouse: type, arrows, Return.
+    @Test func picksAnActionWithTheKeyboard() async throws {
+        let c = temporaryContext(); c.workspace.timers.items = [TimerSpec(name: "Talk", kind: .countdown(seconds: 60))]; var picked: Command?
+        let w = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 580, height: 400), styleMask: [.titled], backing: .buffered, defer: false); w.isReleasedWhenClosed = false; w.contentView = NSHostingView(rootView: CommandPicker(context: c) { picked = $0 })
+        func press(_ s: String, _ code: UInt16) { w.sendEvent(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: w.windowNumber, context: nil, characters: s, charactersIgnoringModifiers: s, isARepeat: false, keyCode: code)!) }
+        #expect(await until { w.firstResponder is NSTextView }); press(String(UnicodeScalar(NSDownArrowFunctionKey)!), 125); try await Task.sleep(for: .milliseconds(80)); press("\r", 36); #expect(await until { picked == .previousSlide })
+        for (s, k) in [("t", 17), ("a", 0), ("l", 37), ("k", 40)] as [(String, UInt16)] { press(s, k) }; try await Task.sleep(for: .milliseconds(80)); press("\r", 36); #expect(await until { picked == .timer(c.workspace.timers.items[0].id, .start) }); w.close()
     }
     @Test func namesEveryCommandInPlainWords() throws {
         let c = temporaryContext(), d = try sample(c), t = CommandText(c), timer = TimerSpec(name: "Break", kind: .countdown(seconds: 5)); c.workspace.timers.items = [timer]

@@ -26,7 +26,7 @@ import ProFormat
         case .prop(let id, let on): return "\(on ? "Show" : "Hide") prop \(name(ws.props.items.first { $0.id == id }?.name))"
         case .media(let m): return "Play media “\(m.name)”"
         case .audio(let m): return "Play audio “\(m.name)”"
-        case .videoInput: return "Show video input"
+        case .videoInput(let id): return "Show video input \(name(inputs.first { $0.id == id }?.name))"
         case .slide(let path, let cue):
             let file = URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent
             guard let d = document(path) else { return "Show a slide from “\(file)”" }
@@ -47,6 +47,7 @@ import ProFormat
         case .slide: "rectangle.on.rectangle"; case .nextSlide: "forward.end"; case .previousSlide: "backward.end"; case .timeline: "point.topleft.down.to.point.bottomright.curvepath"; case .record: "record.circle"; case .midi: "pianokeys"
         }
     }
+    var inputs: [MediaItem] { context.workspace.media.items.flatMap(\.items).filter { $0.kind == .input } }
     func document(_ path: String) -> PresentationDocument? { FileManager.default.fileExists(atPath: path) ? try? context.documents.document(URL(fileURLWithPath: path)) : nil }
 
     struct Section: Identifiable { var title: String, commands: [Command]; var id: String { title } }
@@ -61,7 +62,8 @@ import ProFormat
             Section(title: "Timers", commands: ws.timers.items.flatMap { [.timer($0.id, .start), .timer($0.id, .stop), .timer($0.id, .reset)] }),
             Section(title: "Messages", commands: ws.messages.items.flatMap { [.message($0.id, tokens: [:]), .hideMessage($0.id)] }),
             Section(title: "Props", commands: ws.props.items.flatMap { [.prop($0.id, on: true), .prop($0.id, on: false)] }),
-            Section(title: "Media", commands: ws.media.items.filter { !$0.isAudio }.flatMap(\.items).map { .media($0) }),
+            Section(title: "Media", commands: ws.media.items.filter { !$0.isAudio }.flatMap(\.items).filter { $0.kind != .input }.map { .media($0) }),
+            Section(title: "Video inputs", commands: inputs.map { .videoInput($0.id) }),
             Section(title: "Audio", commands: ws.media.items.filter(\.isAudio).flatMap(\.items).map { .audio($0) }),
             Section(title: "Stage layouts", commands: ws.screens.items.filter(\.isStage).flatMap { s in ws.stageLayouts.items.map { .stageLayout(screen: s.id, layout: $0.id) } }),
             Section(title: "Recording", commands: [.record(true), .record(false)]),

@@ -85,7 +85,7 @@ import ProFormat
     }
 
     // MARK: State
-    private func text(_ s: ProSlide?) -> String {
+    static func text(_ s: ProSlide?) -> String {
         // Text boxes are stored back to front; people read them top to bottom.
         (s?.elements ?? []).filter { !$0.isHidden && $0.opacity > 0 }.map { (y: $0.frame.y, text: RichText.plain($0).replacingOccurrences(of: "\u{2028}", with: "\n").trimmingCharacters(in: .whitespacesAndNewlines)) }.filter { !$0.text.isEmpty }.sorted { $0.y < $1.y }.map(\.text).joined(separator: "\n")
     }
@@ -94,7 +94,7 @@ import ProFormat
         guard let s else { return NSNull() }
         let id = s.document.flatMap { catalog.id(path: $0.path) }
         return ["presentation": id as Any? ?? NSNull(), "name": s.document?.deletingPathExtension().lastPathComponent ?? "", "slide": s.cueID, "position": s.index, "total": s.total, "group": s.groupName,
-                "text": text(s.slide), "nextText": text(s.next), "notes": RichText.parse(s.slide.notesRTF).string] as [String: Any]
+                "text": Self.text(s.slide), "nextText": Self.text(s.next), "notes": RichText.parse(s.slide.notesRTF).string] as [String: Any]
     }
     func live() -> [String: Any] {
         let l = context.live
@@ -130,7 +130,7 @@ import ProFormat
     }
     private func presentation(_ d: PresentationDocument, id: String) -> [String: Any] {
         let slides = d.content.sequence().enumerated().map { i, s -> [String: Any] in
-            ["slide": s.cue.id, "position": i, "label": s.cue.name, "group": s.group.name, "color": hex(s.group.color), "text": text(s.cue.slide), "enabled": s.cue.isEnabled,
+            ["slide": s.cue.id, "position": i, "label": s.cue.name, "group": s.group.name, "color": hex(s.group.color), "text": Self.text(s.cue.slide), "enabled": s.cue.isEnabled,
              "version": s.cue.slide.map { Thumbnails.version(s.cue, $0) } ?? "", "media": s.cue.actions.contains { $0.isEnabled && $0.media != nil }]
         }
         let size = d.content.cues.lazy.compactMap(\.slide).first?.size ?? ProSize(1920, 1080)

@@ -50,11 +50,11 @@ private let folder = ProcessInfo.processInfo.environment["AMVON_DEMO"]
 
     func draw<V: View>(_ name: String, _ size: CGSize, _ v: V) async throws {
         let w = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false); w.isReleasedWhenClosed = false; w.appearance = NSAppearance(named: .darkAqua)
-        w.contentView = NSHostingView(rootView: v.background(Color(red: 0.12, green: 0.13, blue: 0.15)).preferredColorScheme(.dark)); w.setContentSize(size); w.layoutIfNeeded(); try await Task.sleep(for: .milliseconds(400)); w.displayIfNeeded()
+        let host = NSHostingView(rootView: v.frame(width: size.width, height: size.height, alignment: .top).background(DS.panel).font(DS.body).foregroundStyle(DS.ink).tint(.white).toggleStyle(.ds).preferredColorScheme(.dark)); host.sizingOptions = []; w.contentView = host; w.setContentSize(size); w.layoutIfNeeded(); try await Task.sleep(for: .milliseconds(400)); w.displayIfNeeded()
         let view = w.contentView!, rep = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds)); view.cacheDisplay(in: view.bounds, to: rep); try rep.representation(using: .png, properties: [:])?.write(to: root.appendingPathComponent(name + ".png")); w.close()
     }
-    try await draw("network", CGSize(width: 640, height: 900), NetworkSettingsPage(model: m).padding(20).frame(maxHeight: .infinity, alignment: .top)); try await draw("midi", CGSize(width: 640, height: 480), MIDISettingsPage(model: m, midi: m.midi).padding(20).frame(maxHeight: .infinity, alignment: .top)); try await draw("osc", CGSize(width: 640, height: 720), OSCSettingsPage(model: m, osc: m.osc).padding(20).frame(maxHeight: .infinity, alignment: .top))
-    try await draw("picker", CGSize(width: 560, height: 380), CommandPicker(context: c) { _ in })
+    try await draw("network", CGSize(width: 640, height: 900), NetworkSettingsPage(model: m).padding(20)); try await draw("midi", CGSize(width: 640, height: 480), MIDISettingsPage(model: m, midi: m.midi).padding(20)); try await draw("osc", CGSize(width: 640, height: 720), OSCSettingsPage(model: m, osc: m.osc).padding(20))
+    try await draw("picker", CGSize(width: 580, height: 400), CommandPicker(context: c) { _ in })
     [ws.playlists.save, ws.timers.save, ws.messages.save, ws.props.save, ws.macros.save, ws.looks.save, m.scheduler.store.save, m.player.library.store.save].forEach { $0() }
 
     // Stand-ins for the modules that own timers and sound.

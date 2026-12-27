@@ -19,64 +19,68 @@ struct TimelineWindow: View {
     @State private var startText = ""
     @State private var visibleWidth = 900.0
     init(_ m: AutomationModel) { model = m; player = m.player; documents = m.context.documents }
-    private static let lane = 44.0, ruler = 24.0
+    private static let lane = 44.0, ruler = 26.0
 
     var body: some View {
         VStack(spacing: 0) {
-            bar
-            Divider()
             if let t = player.timeline {
-                transport(t); Divider()
-                tracks(t).frame(height: Self.ruler + Self.lane * 3 + 26)
-                Divider()
-                list(t)
+                bar(t); transport(t); Hairline()
+                tracks(t).frame(height: Self.ruler + Self.lane * 3 + 30)
+                Hairline(); list(t)
             } else {
-                ContentUnavailableView { Label("No presentation chosen", systemImage: "timeline.selection") } description: { Text("A timeline shows slides and runs actions in time with a sound file.") } actions: { Button("Choose a presentation…") { picksPresentation = true } }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                EmptyState("timeline.selection", "Choose a presentation", hint: "Its timeline runs slides and actions in time with sound.") { Button("Choose…") { picksPresentation = true }.buttonStyle(.ds(.primary)).popover(isPresented: $picksPresentation, arrowEdge: .bottom) { presentationPicker } }
             }
-        }.background(Color(red: 0.075, green: 0.086, blue: 0.11)).tint(.teal).background(WindowUndo(undo: player.undo))
+        }.toggleStyle(.ds).background(WindowUndo(undo: player.undo))
             .onAppear { if player.timeline == nil, let u = documents.current?.url ?? player.library.store.items.last.map(player.library.url) { player.open(u) }; startText = start }
             .onChange(of: player.timeline?.id) { selected = []; scale = 0; startText = start }
             .task(id: player.timeline?.audio?.path) { wave = await loadWave() }
     }
-    private var bar: some View {
-        HStack(spacing: 10) {
-            Button { picksPresentation = true } label: { Label(player.timeline.map { player.library.url($0).deletingPathExtension().lastPathComponent } ?? "Choose a presentation…", systemImage: "rectangle.on.rectangle").lineLimit(1) }
-                .popover(isPresented: $picksPresentation, arrowEdge: .bottom) { presentationPicker }.help("Choose whose timeline to open")
-            if let d = documents.current, d.url != player.document?.url { Button("Use “\(d.url.deletingPathExtension().lastPathComponent)”") { player.open(d.url) }.lineLimit(1).help("Open the timeline of the presentation in the main window") }
+    private func bar(_ t: Timeline) -> some View {
+        HStack(spacing: DS.Space.m) {
+            Button { picksPresentation = true } label: { ChoiceFace(title: player.library.url(t).deletingPathExtension().lastPathComponent, symbol: "rectangle.on.rectangle") }
+                .buttonStyle(.plain).popover(isPresented: $picksPresentation, arrowEdge: .bottom) { presentationPicker }.help("Choose whose timeline to open")
+            if let d = documents.current, d.url != player.document?.url { Button("Use “\(d.url.deletingPathExtension().lastPathComponent)”") { player.open(d.url) }.buttonStyle(.ds()).help("Open the timeline of the presentation in the main window") }
             Spacer()
-            if let t = player.timeline {
-                Menu {
-                    ForEach(model.context.workspace.media.items.filter(\.isAudio)) { p in Section(p.name) { ForEach(p.items) { i in Button(i.name) { setAudio(i) } } } }
-                    Button("Choose a file…", action: chooseAudio)
-                    if t.audio != nil { Divider(); Button("Remove sound") { player.edit("Remove sound") { $0.audio = nil; $0.audioLength = nil } } }
-                } label: { Label(t.audio?.name ?? "Add sound", systemImage: "waveform") }.fixedSize().help("Sound that plays with this timeline")
-            }
-        }.padding(10)
+            Menu {
+                ForEach(model.context.workspace.media.items.filter(\.isAudio)) { p in Section(p.name) { ForEach(p.items) { i in Button(i.name) { setAudio(i) } } } }
+                Button("Choose a file…", action: chooseAudio)
+                if t.audio != nil { Divider(); Button("Remove sound") { player.edit("Remove sound") { $0.audio = nil; $0.audioLength = nil } } }
+            } label: { ChoiceFace(title: t.audio?.name ?? "Add sound", symbol: "waveform", isEmpty: t.audio == nil) }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help("Sound that plays with this timeline").accessibilityLabel("Sound")
+        }.padding([.horizontal, .top], DS.Space.l)
     }
     private var presentationPicker: some View {
-        VStack(spacing: 8) {
-            TextField("Search", text: $search).textFieldStyle(.roundedBorder)
+        VStack(spacing: 0) {
+            let used = Set(player.library.store.items.map(\.path))
             let all = model.context.workspace.libraries.flatMap { l in model.context.workspace.presentations(in: l).map { ($0, l.name) } }.filter { search.isEmpty || $0.0.deletingPathExtension().lastPathComponent.localizedStandardContains(search) }
-            List(all, id: \.0) { u, l in Button { player.open(u); picksPresentation = false } label: { HStack { Text(u.deletingPathExtension().lastPathComponent).lineLimit(1); Spacer(); if player.library.store.items.contains(where: { $0.path == player.library.key(u) }) { Image(systemName: "timeline.selection").foregroundStyle(.teal).help("Has a timeline") }; Text(l).foregroundStyle(.secondary) }.contentShape(.rect) }.buttonStyle(.plain) }
-        }.padding(10).frame(width: 360, height: 380)
+            TextField("Search", text: $search, prompt: placeholder("Search")).dsField().onSubmit { if let u = all.first?.0 { choose(u) } }.padding(DS.Space.m)
+            ScrollView { LazyVStack(spacing: 2) { ForEach(all, id: \.0) { u, l in
+                Button { choose(u) } label: { HStack(spacing: DS.Space.m) {
+                    Text(u.deletingPathExtension().lastPathComponent).lineLimit(1); Spacer(minLength: 0)
+                    if used.contains(player.library.key(u)) { Image(systemName: "timeline.selection").font(DS.small).foregroundStyle(DS.ink2).help("Has a timeline").accessibilityLabel("Has a timeline") }
+                    Text(l).font(DS.small).foregroundStyle(DS.ink3).lineLimit(1)
+                }.dsRow(selected: player.document?.url == u) }.buttonStyle(.plain)
+            } }.padding([.horizontal, .bottom], DS.Space.m) }.overlay { if all.isEmpty { EmptyState("magnifyingglass", "Nothing found", hint: "Try another word.") } }
+        }.frame(width: 360, height: 380).dsText()
     }
+    private func choose(_ u: URL) { player.open(u); picksPresentation = false; search = "" }
 
     // MARK: Transport
     private func transport(_ t: Timeline) -> some View {
-        HStack(spacing: 12) {
-            Button { player.seek(0) } label: { Image(systemName: "backward.end.fill") }.help("Back to the beginning").accessibilityLabel("Back to the beginning").keyboardShortcut(.leftArrow, modifiers: .command)
-            Button { player.isPlaying ? player.pause() : player.play() } label: { Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").frame(width: 26) }.buttonStyle(.borderedProminent).keyboardShortcut(.space, modifiers: []).help(player.isPlaying ? "Pause" : "Play").accessibilityLabel(player.isPlaying ? "Pause" : "Play").disabled(t.end == 0 && !player.isRecording)
-            Toggle(isOn: $player.isRecording) { Label("Record", systemImage: "record.circle") }.toggleStyle(.button).tint(.red).help("Everything you run lands on the timeline at the current time")
-            Toggle(isOn: Binding(get: { t.loops }, set: { v in player.edit("Loop") { $0.loops = v } })) { Image(systemName: "repeat") }.toggleStyle(.button).help("Start again at the end").accessibilityLabel("Loop")
-            Text(Self.time(player.position)).font(.title2.monospacedDigit()).frame(width: 104, alignment: .trailing).accessibilityLabel("Position")
-            Text("of \(Self.time(t.end))").foregroundStyle(.secondary).monospacedDigit()
+        HStack(spacing: DS.Space.m) {
+            IconButton("backward.end.fill", "Back to the beginning") { player.seek(0) }.keyboardShortcut(.leftArrow, modifiers: .command)
+            Button { player.isPlaying ? player.pause() : player.play() } label: { Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").frame(width: 24) }.buttonStyle(.ds(.primary)).keyboardShortcut(.space, modifiers: []).help(player.isPlaying ? "Pause" : "Play").accessibilityLabel(player.isPlaying ? "Pause" : "Play").disabled(t.end == 0 && !player.isRecording)
+            IconButton("repeat", "Start again at the end", active: t.loops) { player.edit("Loop") { $0.loops.toggle() } }
+            Button { player.isRecording.toggle() } label: { Label(player.isRecording ? "Recording" : "Record", systemImage: player.isRecording ? "record.circle.fill" : "record.circle") }.buttonStyle(.ds(.outline)).background(player.isRecording ? DS.selected : .clear, in: .capsule).help("Everything you run lands on the timeline at the current time").accessibilityAddTraits(player.isRecording ? .isSelected : [])
+            HStack(alignment: .firstTextBaseline, spacing: DS.Space.s) {
+                Text(Self.time(player.position)).font(DS.digits(22)).accessibilityLabel("Position")
+                Text("of \(Self.time(t.end))").font(DS.small).foregroundStyle(DS.ink3).monospacedDigit()
+            }.padding(.leading, DS.Space.m)
             Spacer()
-            Toggle("Follow timecode", isOn: Binding(get: { t.followsTimecode }, set: { v in player.edit("Follow timecode") { $0.followsTimecode = v } })).help("Moves with the timecode Amvon receives")
+            Toggle("Follow timecode", isOn: Binding(get: { t.followsTimecode }, set: { v in player.edit("Follow timecode") { $0.followsTimecode = v } })).fixedSize().help("Moves with the timecode Amvon receives")
             if t.followsTimecode {
-                Text("from").foregroundStyle(.secondary)
-                TextField("Start", text: $startText).font(.body.monospacedDigit()).textFieldStyle(.roundedBorder).frame(width: 112).help("Timecode at which this timeline begins").onSubmit { if let c = Timecode(text: startText, rate: .video30) { player.edit("Timecode start") { $0.timecodeStart = c.time } }; startText = start }
+                TextField("Start", text: $startText).monospacedDigit().multilineTextAlignment(.center).frame(width: 92).dsField().fixedSize().help("Timecode at which this timeline begins").accessibilityLabel("Timecode at the beginning").onSubmit { if let c = Timecode(text: startText, rate: .video30) { player.edit("Timecode start") { $0.timecodeStart = c.time } }; startText = start }
             }
-        }.padding(10)
+        }.padding(DS.Space.l)
     }
     private var start: String { Timecode(time: player.timeline?.timecodeStart ?? 0, rate: .video30).text }
     static func time(_ s: Double) -> String { let c = Int((max(0, s) * 100).rounded(.down)); return c >= 360_000 ? String(format: "%d:%02d:%02d.%02d", c / 360_000, c / 6000 % 60, c / 100 % 60, c % 100) : String(format: "%d:%02d.%02d", c / 6000, c / 100 % 60, c % 100) }
@@ -90,60 +94,64 @@ struct TimelineWindow: View {
 
     // MARK: Tracks
     private func tracks(_ t: Timeline) -> some View {
+        HStack(alignment: .top, spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
+                Color.clear.frame(height: Self.ruler)
+                ForEach(["Slides", "Actions", "Sound"], id: \.self) { Text($0).font(DS.small).foregroundStyle(DS.ink3).frame(height: Self.lane) }
+                HStack(spacing: 0) { IconButton("minus.magnifyingglass", "Show more time", size: 26) { zoom(1 / 1.6, t) }; IconButton("plus.magnifyingglass", "Show more detail", size: 26) { zoom(1.6, t) } }.offset(x: -7).frame(height: 28)
+            }.padding(.leading, DS.Space.l).frame(width: 84, alignment: .leading)
+            area(t)
+        }
+    }
+    private func span(_ t: Timeline) -> Double { max(t.end, player.position, 10) * 1.04 }
+    /// Zero means that everything fits.
+    private func zoom(_ by: Double, _ t: Timeline) { let fit = visibleWidth / span(t), k = max(scale, fit) * by; scale = k <= fit ? 0 : min(400, k) }
+    private func area(_ t: Timeline) -> some View {
         GeometryReader { g in
-            let span = max(t.end, player.position, 10) * 1.04, k = max(scale, g.size.width / span), width = max(g.size.width, span * k)
+            let span = span(t), k = max(scale, g.size.width / span), width = max(g.size.width, span * k)
             ScrollView(.horizontal) {
                 ZStack(alignment: .topLeading) {
                     rulerView(k, width).contentShape(.rect).gesture(DragGesture(minimumDistance: 0).onChanged { player.seek($0.location.x / k) })
-                    Group {
-                        lane("Slides", 0, width); lane("Actions", 1, width); lane(t.audio == nil ? "No sound" : "Sound", 2, width)
-                    }.onTapGesture { selected = [] }
+                    Group { ForEach(0..<3, id: \.self) { i in RoundedRectangle(cornerRadius: DS.Radius.s).fill(DS.well).frame(width: width, height: Self.lane - 4).offset(y: Self.ruler + Self.lane * Double(i) + 2) } }.onTapGesture { selected = [] }
                     waveform(t, k).offset(y: Self.ruler + Self.lane * 2)
                     ForEach(t.cues) { c in block(c, t, k).offset(x: x(c, k), y: Self.ruler + (c.isSlide ? 0 : Self.lane) + 4) }
-                    Rectangle().fill(player.isPlaying ? Color(red: 0.95, green: 0.33, blue: 0.31) : .teal).frame(width: 2, height: Self.ruler + Self.lane * 3).offset(x: player.position * k - 1).allowsHitTesting(false)
+                    Rectangle().fill(.white).frame(width: 1.5, height: Self.ruler + Self.lane * 3 - 12).offset(x: player.position * k - 0.75, y: 12).allowsHitTesting(false)
                 }.frame(width: width, height: Self.ruler + Self.lane * 3, alignment: .topLeading)
-            }.overlay(alignment: .bottomTrailing) {
-                HStack(spacing: 4) {
-                    Button { scale = max(0, k / 1.6 <= g.size.width / span ? 0 : k / 1.6) } label: { Image(systemName: "minus.magnifyingglass") }.help("Show more time").accessibilityLabel("Zoom out")
-                    Button { scale = min(400, k * 1.6) } label: { Image(systemName: "plus.magnifyingglass") }.help("Show more detail").accessibilityLabel("Zoom in")
-                }.buttonStyle(.borderless).padding(4)
-            }
-        }
+            }.onAppear { visibleWidth = g.size.width }.onChange(of: g.size.width) { visibleWidth = g.size.width }
+        }.padding(.trailing, DS.Space.l)
     }
     private func x(_ c: TimelineCue, _ k: Double) -> Double { max(0, c.time * k + (selected.contains(c.id) && drag != nil ? drag!.by * k : 0)) }
-    private func lane(_ title: String, _ i: Int, _ w: Double) -> some View {
-        Rectangle().fill(Color.white.opacity(i % 2 == 0 ? 0.04 : 0.02)).frame(width: w, height: Self.lane - 1).overlay(alignment: .topLeading) { Text(title).font(.caption2).foregroundStyle(.tertiary).padding(3) }.offset(y: Self.ruler + Self.lane * Double(i))
-    }
     private func rulerView(_ k: Double, _ w: Double) -> some View {
         Canvas { g, size in
             let step = [0.1, 0.5, 1, 5, 10, 30, 60, 300, 600, 1800, 3600].first { $0 * k >= 70 } ?? 3600
             for i in 0...Int(size.width / (step * k)) {
-                let x = Double(i) * step * k
-                g.fill(Path(CGRect(x: x, y: 14, width: 1, height: 10)), with: .color(.white.opacity(0.3)))
-                g.draw(Text(step < 1 ? String(format: "%.1f", Double(i) * step) : Timecode(time: Double(i) * step, rate: .film24).text.dropLast(3).description.replacingOccurrences(of: "^00:", with: "", options: .regularExpression)).font(.caption2).foregroundStyle(.secondary), at: CGPoint(x: x + 4, y: 9), anchor: .leading)
+                let x = Double(i) * step * k, s = Double(i) * step, whole = Int(s.rounded())
+                let label = step < 1 ? String(format: "%d:%04.1f", Int(s + 0.001) / 60, max(0, s - Double(Int(s + 0.001) / 60 * 60))) : whole >= 3600 ? String(format: "%d:%02d:%02d", whole / 3600, whole / 60 % 60, whole % 60) : String(format: "%d:%02d", whole / 60, whole % 60)
+                g.fill(Path(CGRect(x: x, y: 16, width: 1, height: 8)), with: .color(DS.line2))
+                g.draw(Text(label).font(DS.caption).foregroundStyle(DS.ink3), at: CGPoint(x: x + 5, y: 12), anchor: .leading)
             }
-        }.frame(width: w, height: Self.ruler).background(Color.white.opacity(0.05)).accessibilityLabel("Time ruler")
+        }.frame(width: w, height: Self.ruler).accessibilityLabel("Time ruler")
     }
     private func waveform(_ t: Timeline, _ k: Double) -> some View {
         Canvas { g, size in
             guard !wave.isEmpty else { return }
             var p = Path()
-            for i in 0..<Int(size.width / 2) { let v = Double(wave[min(wave.count - 1, i * 2 * wave.count / max(1, Int(size.width)))]), h = max(1, v * (size.height - 8)); p.addRect(CGRect(x: Double(i) * 2, y: (size.height - h) / 2, width: 1.2, height: h)) }
-            g.fill(p, with: .color(.teal.opacity(0.7)))
-        }.frame(width: max(1, (t.audioLength ?? 0) * k), height: Self.lane - 1).allowsHitTesting(false).accessibilityHidden(true)
+            for i in 0..<Int(size.width / 2) { let v = Double(wave[min(wave.count - 1, i * 2 * wave.count / max(1, Int(size.width)))]), h = max(1, v * (size.height - 14)); p.addRect(CGRect(x: Double(i) * 2, y: (size.height - h) / 2, width: 1.2, height: h)) }
+            g.fill(p, with: .color(DS.line3))
+        }.frame(width: max(1, (t.audioLength ?? 0) * k), height: Self.lane).allowsHitTesting(false).accessibilityHidden(true)
     }
     private func block(_ c: TimelineCue, _ t: Timeline, _ k: Double) -> some View {
         let same = t.cues.filter { $0.isSlide == c.isSlide }, i = same.firstIndex { $0.id == c.id } ?? 0
         let room = (i + 1 < same.count ? same[i + 1].time : t.end) - c.time, info = slide(c)
-        let width = max(12, min(c.isSlide ? .infinity : 170, room * k - 2)), on = selected.contains(c.id)
-        return HStack(spacing: 4) {
-            Rectangle().fill(info?.color ?? .teal).frame(width: 4)
-            if !c.isSlide { Image(systemName: CommandText.symbol(c.command)).font(.caption) }
-            Text(info?.title ?? model.text.title(c.command)).font(.caption).lineLimit(1)
+        let width = max(12, min(c.isSlide ? .infinity : 170, room * k - 2)), on = selected.contains(c.id), shape = RoundedRectangle(cornerRadius: DS.Radius.s, style: .continuous)
+        return HStack(spacing: DS.Space.s) {
+            Rectangle().fill(info?.color ?? DS.ink4).frame(width: 3)
+            if !c.isSlide { Image(systemName: CommandText.symbol(c.command)).foregroundStyle(DS.ink3) }
+            Text(info?.title ?? model.text.title(c.command)).lineLimit(1)
             Spacer(minLength: 0)
-        }.frame(width: width, height: Self.lane - 9).background(Color.white.opacity(on ? 0.26 : 0.12), in: .rect(cornerRadius: 5)).clipShape(.rect(cornerRadius: 5))
-            .overlay { if on { RoundedRectangle(cornerRadius: 5).stroke(.teal, lineWidth: 1.5) } }
-            .contentShape(.rect).help("\(Self.time(c.time)): \(model.text.title(c.command))").accessibilityLabel("\(Self.time(c.time)), \(model.text.title(c.command))")
+        }.font(DS.caption).frame(width: width, height: Self.lane - 8).background(on ? DS.pressed : DS.raised).clipShape(shape)
+            .overlay { if on { shape.strokeBorder(.white, lineWidth: 1.5) } }
+            .contentShape(.rect).help("\(Self.time(c.time)): \(model.text.title(c.command))").accessibilityLabel("\(Self.time(c.time)), \(model.text.title(c.command))").accessibilityAddTraits(on ? .isSelected : [])
             .onTapGesture { pick(c.id) }
             .gesture(DragGesture(minimumDistance: 3).onChanged { v in
                 if !selected.contains(c.id) { selected = [c.id] }
@@ -152,30 +160,48 @@ struct TimelineWindow: View {
             }.onEnded { _ in if let by = drag?.by { player.edit("Move") { $0.cues = $0.cues.map { var c = $0; if selected.contains(c.id) { c.time = max(0, c.time + by) }; return c } } }; drag = nil })
             .contextMenu { Button("Delete") { if !selected.contains(c.id) { selected = [c.id] }; remove() } }
     }
-    private func pick(_ id: UUID) { if NSEvent.modifierFlags.contains(.command) { if selected.remove(id) == nil { selected.insert(id) } } else { selected = [id] } }
+    private func pick(_ id: UUID) {
+        let cues = player.timeline?.cues ?? [], keys = NSEvent.modifierFlags
+        if keys.contains(.command) { if selected.remove(id) == nil { selected.insert(id) } }
+        else if keys.contains(.shift), let a = cues.firstIndex(where: { selected.contains($0.id) }), let b = cues.firstIndex(where: { $0.id == id }) { selected.formUnion(cues[min(a, b)...max(a, b)].map(\.id)) }
+        else { selected = [id] }
+    }
     private func slide(_ c: TimelineCue) -> (title: String, color: Color)? {
         guard case .slide(let path, let id) = c.command, let d = player.document ?? model.text.document(path) else { return nil }
         let seq = d.content.sequence()
-        guard let i = c.position.flatMap({ seq.indices.contains($0) && seq[$0].cue.id == id ? $0 : nil }) ?? seq.firstIndex(where: { $0.cue.id == id }) else { return ("Deleted slide", .orange) }
-        return ("\(i + 1) \(seq[i].group.name)", seq[i].group.color.map { Color(red: $0.r, green: $0.g, blue: $0.b) } ?? .teal)
+        guard let i = c.position.flatMap({ seq.indices.contains($0) && seq[$0].cue.id == id ? $0 : nil }) ?? seq.firstIndex(where: { $0.cue.id == id }) else { return ("Deleted slide", DS.bad) }
+        return ("\(i + 1) \(seq[i].group.name)", seq[i].group.color.map { Color(red: $0.r, green: $0.g, blue: $0.b) } ?? DS.ink4)
     }
 
     // MARK: List
     private func list(_ t: Timeline) -> some View {
         VStack(spacing: 0) {
-            Table(t.cues, selection: $selected) {
-                TableColumn("Time") { c in CueTime(time: c.time) { v in player.edit("Change time") { s in if let i = s.cues.firstIndex(where: { $0.id == c.id }) { s.cues[i].time = v } } } }.width(100)
-                TableColumn("Action") { c in CommandField(context: model.context, command: Binding(get: { c.command }, set: { n in if let n { player.edit("Change action") { s in if let i = s.cues.firstIndex(where: { $0.id == c.id }) { s.cues[i].command = n; s.cues[i].position = nil } } } })) }
-            }.onDeleteCommand(perform: remove)
-                .overlay { if t.cues.isEmpty { ContentUnavailableView("No cues yet", systemImage: "record.circle", description: Text("Press Record, then Play, and run the show. Every slide and action lands at its moment.")) } }
-            Divider()
-            HStack {
-                Button { adding = true } label: { Label("Add cue at \(Self.time(player.position))", systemImage: "plus") }.popover(isPresented: $adding, arrowEdge: .top) { CommandPicker(context: model.context) { c in adding = false; player.edit("Add cue") { $0.cues.append(TimelineCue(time: player.position, command: c)) } } }
-                Button("Delete", action: remove).disabled(selected.isEmpty)
+            ScrollViewReader { scroll in
+                ScrollView {
+                    LazyVStack(spacing: 2) {
+                        ForEach(t.cues) { c in
+                            HStack(spacing: DS.Space.m) {
+                                CueTime(time: c.time) { v in player.edit("Change time") { s in if let i = s.cues.firstIndex(where: { $0.id == c.id }) { s.cues[i].time = v } } }.frame(width: 84)
+                                CommandField(context: model.context, command: Binding(get: { c.command }, set: { n in if let n { player.edit("Change action") { s in if let i = s.cues.firstIndex(where: { $0.id == c.id }) { s.cues[i].command = n; s.cues[i].position = nil } } } }), framed: false)
+                            }.dsRow(selected: selected.contains(c.id)).onTapGesture { pick(c.id) }.id(c.id)
+                                .contextMenu { Button("Play from here") { player.seek(c.time); player.play() }; Button("Delete") { if !selected.contains(c.id) { selected = [c.id] }; remove() } }
+                        }
+                    }.padding(DS.Space.m)
+                }.listKeys(step: step, delete: remove).onChange(of: selected) { if selected.count == 1, let s = selected.first { scroll.scrollTo(s) } }
+            }.overlay { if t.cues.isEmpty { EmptyState("record.circle", "No cues yet", hint: "Press Record, then Play, and run the show.") } }
+            Hairline()
+            HStack(spacing: DS.Space.xs) {
+                Button { adding = true } label: { Label("Add cue at \(Self.time(player.position))", systemImage: "plus") }.buttonStyle(.ds()).popover(isPresented: $adding, arrowEdge: .top) { CommandPicker(context: model.context) { c in adding = false; player.edit("Add cue") { $0.cues.append(TimelineCue(time: player.position, command: c)) } } }
+                IconButton("trash", "Delete", action: remove).disabled(selected.isEmpty)
                 Spacer()
-                Text(t.cues.count == 1 ? "1 cue" : "\(t.cues.count) cues").foregroundStyle(.secondary)
-            }.padding(8)
+                Text(selected.count > 1 ? "\(selected.count) of \(t.cues.count) chosen" : t.cues.count == 1 ? "1 cue" : "\(t.cues.count) cues").font(DS.small).foregroundStyle(DS.ink3).padding(.trailing, DS.Space.m)
+            }.padding(DS.Space.m)
         }
+    }
+    private func step(_ d: Int) {
+        guard let cues = player.timeline?.cues, !cues.isEmpty else { return }
+        let i = d > 0 ? cues.lastIndex { selected.contains($0.id) } : cues.firstIndex { selected.contains($0.id) }
+        selected = [cues[min(cues.count - 1, max(0, (i ?? (d > 0 ? -1 : cues.count)) + d))].id]
     }
     private func remove() { let s = selected; selected = []; player.edit("Delete") { $0.cues.removeAll { s.contains($0.id) } } }
 
@@ -213,7 +239,7 @@ private struct CueTime: View {
     @State private var text = ""
     @FocusState private var focused: Bool
     var body: some View {
-        TextField("Time", text: $text).monospacedDigit().focused($focused).onAppear { text = TimelineWindow.time(time) }.onChange(of: time) { text = TimelineWindow.time(time) }
+        TextField("Time", text: $text).textFieldStyle(.plain).font(DS.body).monospacedDigit().focused($focused).accessibilityLabel("Time").onAppear { text = TimelineWindow.time(time) }.onChange(of: time) { text = TimelineWindow.time(time) }
             .onSubmit(apply).onChange(of: focused) { if !focused { apply() } }
     }
     private func apply() { if text != TimelineWindow.time(time), let s = TimelineWindow.seconds(text) { set(s) } else { text = TimelineWindow.time(time) } }
