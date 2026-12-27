@@ -1,6 +1,7 @@
 #include "Model.h"
 #include "Core/KeyShortcut.h"
 #include "BibleModel.h"
+#include "Interchange/ProPresenter/Import.h"
 #include "Interchange/Report.h"
 #include <QCoreApplication>
 #include <QFile>
@@ -57,7 +58,7 @@ QString InterchangeModel::counted(int n) const { return amvon::counted(n); }
 QStringList InterchangeModel::libraries() const
 {
     QStringList l;
-    for (const auto &x : ws().libraries()) if (!x.isExternal) l.append(x.name);
+    for (const auto &x : ws().libraries()) if (!x.isExternal || !propresenter::Source::contains(x.path)) l.append(x.name);
     return l;
 }
 QString InterchangeModel::library() const { const auto all = libraries(); return all.contains(options().library) ? options().library : all.value(0, u"Default"_s); }

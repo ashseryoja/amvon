@@ -77,6 +77,14 @@ std::optional<Source> Source::inside(const QString &folder)
     const auto l = discover(places);
     return l.size() == 1 ? std::optional(l.first()) : std::nullopt;
 }
+bool Source::contains(const QString &folder)
+{
+    const auto real = [](const QString &p) { const QString c = QFileInfo(p).canonicalFilePath(); return medialink::key(c.isEmpty() ? files::standard(p) : c) + u'/'; };
+    const QString p = real(folder);
+    if (p.contains(u"/renewedvision/")) return true;
+    for (const auto &s : discover()) if (p.startsWith(real(s.root))) return true;
+    return false;
+}
 std::optional<QByteArray> Source::settings(const QString &path) const { auto d = files::read(file(path)); return d && !d->isEmpty() ? d : std::nullopt; }
 QStringList Source::themeFolders() const
 {

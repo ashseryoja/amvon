@@ -41,6 +41,8 @@ struct Source {
     static QList<Source> discover(const QStringList &places);
     /// The workspace meant by a folder the user has chosen: itself, or the only one inside.
     static std::optional<Source> inside(const QString &folder);
+    /// Whether a folder belongs to ProPresenter's own data. Amvon never writes there.
+    static bool contains(const QString &folder);
     QString file(const QString &path) const { return root + u'/' + path; }
     std::optional<QByteArray> settings(const QString &path) const;
     /// Theme name is its path below Themes.

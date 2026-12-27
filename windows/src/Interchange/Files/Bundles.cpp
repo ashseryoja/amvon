@@ -174,7 +174,7 @@ static bundles::Contents listed(const ZipReader &zip, const QString &path)
         BundleManifest m;
         const auto o = QJsonDocument::fromJson(zip.data(u"manifest.json"_s)).object();
         if (o[u"format"_s].toString() != BundleManifest::kind()) throw Failure(Failure::Kind::NotAnArchive);
-        if (o[u"version"_s].toInteger() > BundleManifest::current) throw Failure(Failure::Kind::Unsupported, u"This bundle was made by a newer version of Amvon. It"_s);
+        if (o[u"version"_s].toInteger() > BundleManifest::current) throw Failure(Failure::Kind::Newer, QFileInfo(path).fileName());
         if (!json::read(QJsonValue(o), m)) throw Failure(Failure::Kind::NotAnArchive);
         for (const auto &p : m.presentations) if (!zip.entry(p.path)) throw Failure(Failure::Kind::ArchiveMissing, p.path);
         QSet<QString> media;

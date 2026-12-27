@@ -24,6 +24,9 @@ QString Failure::text() const
     case Kind::UnsafePath: return QStringLiteral("The archive tries to write outside its own folder (“") + name.left(80) + QStringLiteral("”), so it was not opened.");
     case Kind::ArchiveTooLarge: return q + QStringLiteral(" unpacks to an unreasonable size, so it was not opened.");
     case Kind::Encrypted: return q + QStringLiteral(" is protected with a password.");
+    case Kind::NoWorkspace: return q + QStringLiteral(" holds no Amvon workspace.");
+    case Kind::NoProPresenter: return q + QStringLiteral(" holds no ProPresenter workspace.");
+    case Kind::Newer: return q + QStringLiteral(" was made by a newer version of Amvon.");
     case Kind::Unsupported: return q + QStringLiteral(" uses a compression method this app cannot read.");
     case Kind::ArchiveMissing: return q + QStringLiteral(" is missing from the archive.");
     case Kind::BibleUnknown: return q + QStringLiteral(" is not a Bible text Amvon can read. It opens USFM, OSIS and Zefania XML files, ProPresenter modules (bible.db3) and SoftProjector .spb files.");

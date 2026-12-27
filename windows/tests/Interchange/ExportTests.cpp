@@ -277,7 +277,7 @@ private slots:
         QCOMPARE(wrong(zipped(s, {{u"Presentations/a.pro"_s, song(u"a"_s).encoded()}, {u"manifest.json"_s, m.encoded()}}, u"e.amvonbundle"_s)), Failure(Kind::UnsafePath, u"../../Themes"_s));
         m.themes = {};
         m.version = 99;
-        QCOMPARE(wrong(zipped(s, {{u"Presentations/a.pro"_s, {}}, {u"manifest.json"_s, m.encoded()}}, u"f.amvonbundle"_s))->kind, Kind::Unsupported);
+        QCOMPARE(wrong(zipped(s, {{u"Presentations/a.pro"_s, {}}, {u"manifest.json"_s, m.encoded()}}, u"f.amvonbundle"_s))->kind, Kind::Newer);
         const auto r = bundles::read(zipped(s, {{u"Presentations/bad.pro"_s, "\xFF\xFF\xFF"}, {u"x.pro"_s, song(u"Good"_s).encoded()}}, u"g.probundle"_s), u"Mixed"_s, ConflictPolicy::Skip, &b.c);
         QCOMPARE(r.count(Level::Failed), 1);
         QVERIFY(QFileInfo::exists(b.ws.librariesPath() + u"/Mixed/x.pro"_s));

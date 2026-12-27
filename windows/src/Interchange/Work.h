@@ -18,7 +18,7 @@ namespace amvon {
 struct Failure : std::exception {
     enum class Kind {
         // Files
-        Unreadable, Locked, Empty, UnknownKind, TooLarge, OldOffice, Missing, Disk, NoSpace,
+        Unreadable, Locked, Empty, UnknownKind, TooLarge, OldOffice, Missing, Disk, NoSpace, NoWorkspace, NoProPresenter, Newer,
         // XML
         XmlDamaged, XmlEntities,
         // Archives
