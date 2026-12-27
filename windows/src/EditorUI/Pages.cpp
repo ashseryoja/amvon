@@ -103,11 +103,11 @@ void ObjectList::refresh()
     }
     list->setRows(rows);
 }
-void ObjectList::click(const QString &id, bool more)
+void ObjectList::click(const QString &id)
 {
     if (!e) return;
     e->endTyping();
-    if (!more) { e->select({id}); return; }
+    if (!(QGuiApplication::keyboardModifiers() & (Qt::ControlModifier | Qt::ShiftModifier))) { e->select({id}); return; }
     auto s = e->selection();
     if (!s.remove(id)) s.insert(id);
     e->select(s);

@@ -1,5 +1,6 @@
 #include "Page.h"
 #include "EditorUI/Inspector.h"
+#include "EditorUI/Pickers.h"
 #include "EditorUI/Themes.h"
 #include <QImage>
 #include <QSettings>
@@ -99,6 +100,239 @@ private slots:
         if (tab == "build" && !chosen.isEmpty()) { x.sheet->set("appear", true); x.sheet->set("disappear", true); }
         x.p->settle(); x.p->settle();
         x.p->picture(QStringLiteral("i-") + QString::fromLatin1(QTest::currentDataTag()));
+        NO_COMPLAINTS(*x.p);
+    }
+    void toolsAddObjects()
+    {
+        Edit x;
+        const auto n = x.e->elements().size();
+        QVERIFY(x.p->click(QStringLiteral("Add text")));
+        QCOMPARE(x.e->elements().size(), n + 1);
+        QCOMPARE(x.sheet->tab(), QStringLiteral("text"));
+        QVERIFY(x.p->click(QStringLiteral("Add a shape"))); x.p->fade();
+        x.p->picture(QStringLiteral("p-shapes"));
+        QVERIFY(x.p->click(QStringLiteral("Star"))); x.p->fade();
+        QCOMPARE(x.e->elements().size(), n + 2);
+        QCOMPARE(shape(x.e->elements().last()).kind, ProShape::Kind::Star);
+        QCOMPARE(x.sheet->tab(), QStringLiteral("shape"));
+        QVERIFY(x.p->click(QStringLiteral("Draw with points")));
+        QCOMPARE(x.e->toolName(), QStringLiteral("pen"));
+        QVERIFY(x.p->says(QStringLiteral("Click for corners, drag for curves. Return finishes.")));
+        QVERIFY(x.p->click(QStringLiteral("Draw with points")));
+        QCOMPARE(x.e->toolName(), QStringLiteral("select"));
+        NO_COMPLAINTS(*x.p);
+    }
+    void zoomAndHelpers()
+    {
+        Edit x;
+        auto *c = x.p->part<CanvasItem>();
+        QVERIFY(c && c->fits());
+        QVERIFY(x.p->click(QStringLiteral("Zoom"))); x.p->fade();
+        x.p->picture(QStringLiteral("p-zoom"));
+        QVERIFY(x.p->click(QStringLiteral("100 %"))); x.p->fade();
+        QCOMPARE(x.e->zoom(), 1.0);
+        QVERIFY(x.p->click(QStringLiteral("Grid, guides and rulers"))); x.p->fade();
+        x.p->picture(QStringLiteral("options"));
+        QVERIFY(x.p->click(QStringLiteral("Grid"))); x.p->settle();
+        QVERIFY(CanvasOptions::shared()->showsGrid());
+        QVERIFY(x.p->write(QStringLiteral("Grid step"), QStringLiteral("40")));
+        QCOMPARE(CanvasOptions::shared()->gridStep(), 40.0);
+        QVERIFY(x.p->click(QStringLiteral("Add guides at the middle"))); x.p->settle();
+        QCOMPARE(guides(x.d.slide()).size(), 2);
+        x.p->picture(QStringLiteral("options-guides"));
+        QVERIFY(x.p->click(QStringLiteral("Use on all slides")));
+        QCOMPARE(guides(x.d.slide(2)).size(), 2);
+        QVERIFY(x.p->click(QStringLiteral("Remove guides"))); x.p->settle();
+        QVERIFY(guides(x.d.slide()).isEmpty());
+        QCOMPARE(guides(x.d.slide(2)).size(), 2);
+        CanvasOptions::shared()->setShowsGrid(false);
+        NO_COMPLAINTS(*x.p);
+    }
+    void slidesAreAddedMovedAndDeleted()
+    {
+        Edit x;
+        QVERIFY(x.p->click(QStringLiteral("Slide 2")));
+        QCOMPARE(x.e->slideID(), x.d.doc->content().cues[1].id());
+        QVERIFY(x.p->click(QStringLiteral("Slide 2"), Qt::RightButton)); x.p->fade();
+        x.p->picture(QStringLiteral("p-slide"));
+        QVERIFY(x.p->click(QStringLiteral("Duplicate slide"))); x.p->fade();
+        QCOMPARE(x.e->slides().size(), 4);
+        QCOMPARE(x.e->slideID(), x.e->slides()[2].id);
+        QVERIFY(x.p->click(QStringLiteral("Slide 3"), Qt::RightButton)); x.p->fade();
+        QVERIFY(x.p->click(QStringLiteral("Delete slide"))); x.p->fade();
+        QCOMPARE(x.e->slides().size(), 3);
+        QVERIFY(x.p->click(QStringLiteral("Add slide"))); x.p->settle();
+        QCOMPARE(x.e->slides().size(), 4);
+        QCOMPARE(x.d.changes(), 3);
+        QVERIFY(x.p->click(QStringLiteral("Slide 1"), Qt::RightButton)); x.p->fade();
+        QVERIFY(x.p->click(QStringLiteral("Copy slide"))); x.p->fade();
+        QVERIFY(x.p->click(QStringLiteral("Slide 2"), Qt::RightButton)); x.p->fade();
+        QVERIFY(x.p->click(QStringLiteral("Paste after"))); x.p->fade();
+        QCOMPARE(x.e->slides().size(), 5);
+        QCOMPARE(RichText::parse(x.e->slides()[2].slide.elements()[0].rtf().value_or(QByteArray())).text, QStringLiteral("Morning light\nover the hills"));
+        NO_COMPLAINTS(*x.p);
+    }
+    void objectsAreChosenLockedHiddenAndOrdered()
+    {
+        Edit x(1, everything);
+        const auto names = [&] { QStringList l; for (const auto &e : x.e->elements()) l.append(e.name()); return l; };
+        QVERIFY(x.p->click(QStringLiteral("Star")));
+        QCOMPARE(x.e->selection(), QSet<QString>{x.id(3)});
+        x.p->click(x.p->centre(x.p->find(QStringLiteral("Shape"))), Qt::LeftButton, Qt::ShiftModifier); // the row, not the tab
+        auto *row = [&] { QQuickItem *r = nullptr; for (auto *i : x.p->visible()) if (Page::nameOf(i) == QStringLiteral("Picture") && i->height() == 32) r = i; return r; }();
+        QVERIFY(row);
+        x.p->click(x.p->centre(row), Qt::LeftButton, Qt::ControlModifier);
+        QVERIFY(x.e->selection().contains(x.id(4)) && x.e->selection().contains(x.id(3)));
+        x.p->mouse(QEvent::MouseMove, x.p->centre(row)); x.p->settle();
+        QVERIFY(x.p->click(QStringLiteral("Lock"))); x.p->settle();
+        QVERIFY(x.e->elements()[4].isLocked());
+        QVERIFY(x.p->has(QStringLiteral("Picture, locked")));
+        x.p->mouse(QEvent::MouseMove, x.p->centre(row) + QPointF(1, 0)); x.p->settle();
+        QVERIFY(x.p->click(QStringLiteral("Hide"))); x.p->settle();
+        QVERIFY(x.e->elements()[4].isHidden());
+        // Dragged below the two under it.
+        const auto before = names();
+        QCOMPARE(before, (QStringList{"Main", "Translation", "Shape", "Star", "Picture", "Lost"}));
+        x.p->drag(x.p->centre(row), {0, 76});
+        QCOMPARE(names(), (QStringList{"Main", "Translation", "Picture", "Shape", "Star", "Lost"}));
+        QCOMPARE(x.d.changes(), 3);
+        x.p->click(x.p->centre(x.p->find(QStringLiteral("Star"))), Qt::RightButton); x.p->fade();
+        x.p->picture(QStringLiteral("p-object"));
+        QVERIFY(x.p->click(QStringLiteral("Send to back"))); x.p->fade();
+        QCOMPARE(names().mid(0, 3), (QStringList{"Picture", "Shape", "Star"})); // all three are chosen, and keep their order
+        NO_COMPLAINTS(*x.p);
+    }
+    void numbersAreTypedSteppedAndDragged()
+    {
+        Edit x(1, everything);
+        x.select({2});
+        const auto frame = [&] { return x.d.slide().elements()[2].frame(); };
+        QVERIFY(x.p->write(QStringLiteral("Width"), QStringLiteral("412,5")));
+        QCOMPARE(frame().width, 412.5);
+        QCOMPARE(x.d.changes(), 1);
+        auto *field = x.p->find(QStringLiteral("X"));
+        QVERIFY(field);
+        field->forceActiveFocus();
+        x.p->key(Qt::Key_Up); x.p->key(Qt::Key_Up, Qt::ShiftModifier); x.p->key(Qt::Key_Down);
+        QCOMPARE(frame().x, 210.0);
+        QCOMPARE(x.d.changes(), 4);
+        // By its caption: one step for the whole way.
+        const QPointF caption = field->mapToScene(QPointF(12, 15));
+        x.p->drag(caption, {60, 0});
+        QCOMPARE(frame().x, 240.0);
+        QCOMPARE(x.d.changes(), 5);
+        // Nonsense puts back what was there.
+        QVERIFY(x.p->write(QStringLiteral("Width"), QStringLiteral("wide")));
+        QCOMPARE(frame().width, 412.5);
+        QCOMPARE(x.p->find(QStringLiteral("Width"))->property("text").toString(), QStringLiteral("412.5"));
+        QCOMPARE(x.d.changes(), 5);
+        // Below the limits.
+        QVERIFY(x.p->write(QStringLiteral("Height"), QStringLiteral("-20")));
+        QCOMPARE(frame().height, 1.0);
+        // Leaving the field for another object keeps the number with the one it was typed for.
+        auto *w = x.p->find(QStringLiteral("Width"));
+        w->forceActiveFocus(); QMetaObject::invokeMethod(w, "selectAll");
+        x.p->type(QStringLiteral("99"));
+        auto *c = x.p->part<CanvasItem>();
+        x.p->click(c->mapToScene(c->toView({1500, 200})));
+        QCOMPARE(x.e->selection(), QSet<QString>{x.id(3)});
+        QCOMPARE(frame().width, 99.0);
+        NO_COMPLAINTS(*x.p);
+    }
+    void slidersMakeOneStep()
+    {
+        Edit x(1, everything);
+        x.select({2});
+        auto *slider = [&] { QQuickItem *r = nullptr; for (auto *i : x.p->visible()) if (Page::nameOf(i) == QStringLiteral("Opacity") && i->property("text").isNull()) r = i; return r; }();
+        QVERIFY(slider);
+        const QPointF end = slider->mapToScene(QPointF(slider->width() - 7, slider->height() / 2));
+        x.p->drag(end, {-40, 0});
+        QTest::qWait(80);
+        const double o = x.d.slide().elements()[2].opacity();
+        QVERIFY2(o > 0.3 && o < 0.8, qPrintable(QString::number(o)));
+        QCOMPARE(x.d.changes(), 1);
+    }
+    void coloursAreChosen()
+    {
+        Edit x(1, everything);
+        x.select({2});
+        QVERIFY(x.p->click(QStringLiteral("Fill colour"))); x.p->fade();
+        x.p->picture(QStringLiteral("p-colour"));
+        QVERIFY(x.p->write(QStringLiteral("Hex colour"), QStringLiteral("#ff8000")));
+        const auto fill = [&] { return x.sheet->value("fillColor").value<QColor>().name(); };
+        QCOMPARE(fill(), QStringLiteral("#ff8000"));
+        QVERIFY(x.p->write(QStringLiteral("Hex colour"), QStringLiteral("0af")));
+        QCOMPARE(fill(), QStringLiteral("#00aaff"));
+        QVERIFY(x.p->click(QStringLiteral("#D94245")));
+        QCOMPARE(fill(), QStringLiteral("#d94245"));
+        QCOMPARE(x.d.changes(), 3);
+        // Over the field: one step.
+        auto *field = x.p->find(QStringLiteral("Saturation and brightness"));
+        QVERIFY(field);
+        x.p->drag(x.p->centre(field), {30, 20});
+        QTest::qWait(80);
+        QCOMPARE(x.d.changes(), 4);
+        x.p->key(Qt::Key_Escape); x.p->fade();
+        QCOMPARE(QSettings().value(QStringLiteral("recentColors")).toList().size(), 1);
+        NO_COMPLAINTS(*x.p);
+    }
+    void fontsAreFoundByName()
+    {
+        Edit x(1);
+        x.select({0});
+        QVERIFY(x.p->click(QStringLiteral("Font"))); x.p->fade();
+        x.p->picture(QStringLiteral("p-font"));
+        x.p->type(QStringLiteral("courier new"));
+        x.p->key(Qt::Key_Return, {}, QStringLiteral("\r"));
+        QCOMPARE(x.sheet->value("family").toString(), QStringLiteral("Courier New"));
+        QCOMPARE(x.d.changes(), 1);
+        x.p->key(Qt::Key_Escape); x.p->fade();
+        QCOMPARE(FontList::recent().first(), QStringLiteral("Courier New"));
+        NO_COMPLAINTS(*x.p);
+    }
+    void notesAreKept()
+    {
+        Edit x(2);
+        QVERIFY(x.p->click(QStringLiteral("Notes")));
+        x.p->type(QStringLiteral("Slowly"));
+        QVERIFY(x.p->click(QStringLiteral("Slide 2")));
+        QCOMPARE(RichText::parse(x.d.slide(0).notesRTF().value_or(QByteArray())).text, QStringLiteral("Slowly"));
+        QVERIFY(!x.d.slide(1).notesRTF());
+        QCOMPARE(x.p->find(QStringLiteral("Notes"))->property("text").toString(), QString());
+        QCOMPARE(x.d.changes(), 1);
+    }
+    void themesAreApplied()
+    {
+        Edit x(2);
+        ThemeStore store(&x.d.ws);
+        QVERIFY(!store.create(QStringLiteral("Evening/Plain")).isEmpty());
+        QVERIFY(x.p->click(QStringLiteral("Apply a theme"))); x.p->fade();
+        x.p->picture(QStringLiteral("theme-choice"));
+        QVERIFY(x.p->click(QStringLiteral("Evening/Plain, Words"))); x.p->fade();
+        QCOMPARE(x.d.slide(0).elements()[0].frame(), ProRect(120, 140, 1680, 800));
+        QCOMPARE(x.d.slide(1).elements()[0].frame(), ProRect(160, 340, 1600, 300));
+        QCOMPARE(x.d.changes(), 1);
+        QVERIFY(x.p->click(QStringLiteral("Apply a theme"))); x.p->fade();
+        QVERIFY(x.p->click(QStringLiteral("Whole presentation")));
+        QVERIFY(x.p->click(QStringLiteral("Evening/Plain, Two languages"))); x.p->fade();
+        QCOMPARE(x.d.slide(1).elements()[0].frame(), ProRect(120, 140, 1680, 500));
+        QCOMPARE(x.d.changes(), 2);
+        NO_COMPLAINTS(*x.p);
+    }
+    void showOpensOnTheSlideThatWasEdited()
+    {
+        Edit x;
+        const QString third = x.d.doc->content().cues[2].id();
+        x.e->show(third);
+        x.p.reset();
+        QCOMPARE(x.d.context.documents()->selectedCues(), QSet<QString>{third});
+    }
+    void aNarrowWindowKeepsRoomForTheCanvas()
+    {
+        Edit x(3, everything, {940, 560});
+        QVERIFY(x.p->part<CanvasItem>()->width() >= 360);
+        x.select({0});
+        x.p->picture(QStringLiteral("edit-narrow"));
         NO_COMPLAINTS(*x.p);
     }
 };

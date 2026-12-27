@@ -22,17 +22,17 @@ FieldFace {
             TextBox { id: words; Layout.fillWidth: true; Layout.margins: DS.space.m; placeholderText: "Search fonts"; symbol: "magnifyingglass"; onTextEdited: list.model = FontList.find(text); onAccepted: if (list.count) root.sheet.set("family", list.model[0].name) }
             ListView {
                 id: list
-                implicitWidth: 270; Layout.fillWidth: true; Layout.preferredHeight: 334
+                implicitWidth: 254; Layout.fillWidth: true; Layout.leftMargin: DS.space.m; Layout.rightMargin: DS.space.m; Layout.preferredHeight: 334
                 clip: true; reuseItems: true; boundsBehavior: Flickable.StopAtBounds
                 bottomMargin: DS.space.s
                 ScrollBar.vertical: SlimScrollBar {}
                 WheelScroll { flickable: list }
                 section.property: "modelData.section"
-                section.delegate: SectionLabel { required property string section; visible: section !== ""; x: DS.space.l; height: section ? 24 : 0; verticalAlignment: Text.AlignVCenter; text: section }
+                section.delegate: SectionLabel { required property string section; visible: section !== ""; leftPadding: DS.space.m; height: section ? 24 : 0; verticalAlignment: Text.AlignVCenter; text: section }
                 delegate: ListRow {
                     id: row
                     required property var modelData
-                    x: DS.space.s; width: ListView.view.width - 2 * DS.space.s
+                    width: ListView.view.width
                     selected: modelData.name === root.family
                     text: modelData.name
                     font: Qt.font({ family: modelData.name, pixelSize: 14 })

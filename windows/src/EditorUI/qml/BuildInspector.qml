@@ -45,12 +45,12 @@ ColumnLayout {
                 selected: isSelected
                 Accessible.name: number + ". " + title + (isIn ? " appears" : " disappears")
                 onClicked: root.sheet.selectStep(index)
-                ReorderDrag { list: list; row: row }
+                ReorderDrag { on: row }
                 Text { Layout.preferredWidth: 14; text: row.number; font: DS.caption; color: DS.ink4 }
                 Symbol { name: row.isIn ? "arrow.right.to.line" : "arrow.left.to.line"; size: 13; color: DS.ink3 }
                 Text { Layout.fillWidth: true; text: row.title; font: DS.body; color: row.inkColor; elide: Text.ElideRight }
                 Symbol { name: ["cursorarrow.click", "equal", "arrow.turn.down.right", "rectangle.on.rectangle"][row.start]; size: 13; color: DS.ink3 }
-                TapHandler { acceptedButtons: Qt.RightButton; onTapped: menu.show([{ id: -1, title: "Move up", enabled: row.index > 0 }, { id: 1, title: "Move down", enabled: row.index < list.count - 1 }]) }
+                TapHandler { parent: row; acceptedButtons: Qt.RightButton; onTapped: menu.show([{ id: -1, title: "Move up", enabled: row.index > 0 }, { id: 1, title: "Move down", enabled: row.index < list.count - 1 }]) }
                 CommandMenu { id: menu; onChosen: id => root.sheet.moveStep(row.key, id === "-1" ? list.model.keyAt(row.index - 1) : list.model.keyAt(row.index + 2)) }
             }
         }

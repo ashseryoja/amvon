@@ -79,8 +79,8 @@ public:
     SlideEditor *editor() const { return e; }
     void setEditor(SlideEditor *v);
     RowList *rows() const { return list; }
-    /// `more`: adds it to those chosen, or takes it away again.
-    Q_INVOKABLE void click(const QString &id, bool more);
+    /// With Shift or Ctrl it is added to those chosen, or taken away again.
+    Q_INVOKABLE void click(const QString &id);
     Q_INVOKABLE void toggleLock(const QString &id);
     Q_INVOKABLE void toggleHidden(const QString &id);
     /// Puts an object before another one in the list; an empty `before` to the end.

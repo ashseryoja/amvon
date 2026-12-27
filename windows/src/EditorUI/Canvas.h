@@ -18,7 +18,7 @@ class CanvasOptions : public QObject {
     Q_PROPERTY(bool showsSafeArea READ showsSafeArea WRITE setShowsSafeArea NOTIFY changed)
 public:
     /// `kept`: write changes down for the next launch.
-    explicit CanvasOptions(QObject *parent = nullptr, bool kept = true);
+    CanvasOptions(QObject *parent, bool kept); // no default: QML would make one of its own instead of asking `create`
     static CanvasOptions *shared();
     static CanvasOptions *create(QQmlEngine *, QJSEngine *);
     bool showsGrid() const { return grid; }

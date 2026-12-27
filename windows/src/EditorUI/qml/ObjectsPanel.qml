@@ -36,10 +36,9 @@ Item {
             width: ListView.view.width
             selected: isSelected
             Accessible.name: title + (isLocked ? ", locked" : "") + (isHidden ? ", hidden" : "")
-            // The buttons at the end take their own clicks.
-            TapHandler { onTapped: e => objects.click(row.key, (e.modifiers & (Qt.ControlModifier | Qt.ShiftModifier)) !== 0) }
-            TapHandler { acceptedButtons: Qt.RightButton; onTapped: menu.show(objects.menu(row.key)) }
-            ReorderDrag { list: list; row: row }
+            onClicked: objects.click(key)
+            TapHandler { parent: row; acceptedButtons: Qt.RightButton; onTapped: menu.show(objects.menu(row.key)) }
+            ReorderDrag { on: row }
             Symbol { name: row.symbol; size: 14; color: DS.ink3 }
             Text { Layout.fillWidth: true; text: row.title; font: DS.body; color: row.inkColor; opacity: row.isHidden ? 0.4 : 1; elide: Text.ElideRight }
             Symbol { visible: row.isOutside; name: "rectangle.portrait.and.arrow.right"; size: 13; color: DS.warn; Accessible.role: Accessible.Graphic; Accessible.name: "Outside the slide"; HoverHandler { id: out } Tip { text: "Outside the slide, so nobody sees it"; shown: out.hovered } }

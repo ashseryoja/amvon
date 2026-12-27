@@ -14,9 +14,9 @@ DSMenu {
     }
     function fill(menu, items) {
         for (const i of items) {
-            if (i.line) { if (menu.count > 0) menu.addItem(line.createObject(menu)); if (i.title) menu.addItem(section.createObject(menu, { text: i.title })) }
+            if (i.line) { if (menu.count > 0) menu.addItem(line.createObject(menu.contentItem)); if (i.title) menu.addItem(section.createObject(menu.contentItem, { text: i.title })) }
             else if (i.items) { const m = inner.createObject(menu, { title: i.title, symbol: i.symbol || "" }); fill(m, i.items); menu.addMenu(m) }
-            else menu.addItem(one.createObject(menu, { text: i.title, symbol: i.symbol || "", key: i.key || "", enabled: i.enabled !== false, checkable: i.checked !== undefined, checked: i.checked === true, danger: i.danger === true, choice: String(i.id) }))
+            else menu.addItem(one.createObject(menu.contentItem, { text: i.title, symbol: i.symbol || "", key: i.key || "", enabled: i.enabled !== false, checkable: i.checked !== undefined, checked: i.checked === true, danger: i.danger === true, choice: String(i.id) }))
         }
     }
     readonly property Component one: Component { DSMenuItem { property string choice; onTriggered: root.chosen(choice) } }

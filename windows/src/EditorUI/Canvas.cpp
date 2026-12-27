@@ -25,7 +25,7 @@ void CanvasOptions::store(const char *key, const QVariant &v) { if (kept) QSetti
 CanvasOptions *CanvasOptions::shared()
 {
     static QPointer<CanvasOptions> one;
-    if (!one) { one = new CanvasOptions(QCoreApplication::instance()); QJSEngine::setObjectOwnership(one, QJSEngine::CppOwnership); }
+    if (!one) { one = new CanvasOptions(QCoreApplication::instance(), true); QJSEngine::setObjectOwnership(one, QJSEngine::CppOwnership); }
     return one;
 }
 CanvasOptions *CanvasOptions::create(QQmlEngine *, QJSEngine *) { return shared(); }
@@ -720,7 +720,9 @@ bool CanvasItem::deletePoint()
 void CanvasItem::mousePressEvent(QMouseEvent *event)
 {
     event->accept();
+    // A number still being typed beside the canvas goes to the objects it was meant for, as a step of its own.
     forceActiveFocus(Qt::MouseFocusReason);
+    if (e) e->flush();
     const QPointF v = event->position();
     if (event->button() == Qt::MiddleButton) { drag = Pan{v, corner}; setCursor(Qt::ClosedHandCursor); return; }
     if (!e || !e->hasSlide()) return;

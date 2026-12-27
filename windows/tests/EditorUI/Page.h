@@ -61,12 +61,16 @@ struct Page {
     /// The last one with this name, which lies on top.
     QQuickItem *find(const QString &name) const { QQuickItem *r = nullptr; for (auto *i : visible()) if (i->width() > 0 && nameOf(i) == name) r = i; if (!r) qWarning("nothing is called %s", qPrintable(name)); return r; }
     QPointF centre(QQuickItem *i) const { return i->mapToScene(QPointF(i->width() / 2, i->height() / 2)); }
+    /// Goes through the whole program like a real one, so it knows that a button is down.
     void mouse(QEvent::Type t, const QPointF &p, Qt::MouseButton b = Qt::LeftButton, Qt::KeyboardModifiers m = {})
     {
-        QMouseEvent e(t, p, p, p, t == QEvent::MouseMove ? Qt::NoButton : b, t == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::MouseButtons(b), m, QPointingDevice::primaryPointingDevice());
-        e.setTimestamp(time += 40);
-        QCoreApplication::sendEvent(&window, &e);
+        if (t == QEvent::MouseButtonPress) held |= b; else if (t == QEvent::MouseButtonRelease) held &= ~Qt::MouseButtons(b);
+        qt_handleMouseEvent(&window, p, p, held, t == QEvent::MouseMove ? Qt::NoButton : b, t, m, int(time += 40));
+        QCoreApplication::processEvents();
     }
+    Qt::MouseButtons held;
+    /// For looking into a test that fails: everything under a point.
+    void who(const QPointF &p) const { for (auto *i : visible()) if (i->contains(i->mapFromScene(p)) && i->width() > 0) qWarning("%s '%s' %gx%g z%g", i->metaObject()->className(), qPrintable(nameOf(i)), i->width(), i->height(), i->z()); }
     void click(const QPointF &p, Qt::MouseButton b = Qt::LeftButton, Qt::KeyboardModifiers m = {}) { time += 2000; mouse(QEvent::MouseButtonPress, p, b, m); mouse(QEvent::MouseButtonRelease, p, b, m); settle(); }
     bool click(const QString &name, Qt::MouseButton b = Qt::LeftButton) { auto *i = find(name); if (i) click(centre(i), b); return i; }
     void drag(const QPointF &from, const QPointF &by, Qt::KeyboardModifiers m = {})
