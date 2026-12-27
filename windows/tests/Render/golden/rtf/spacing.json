@@ -1,0 +1,261 @@
+{
+  "runs" : [
+    {
+      "color" : null,
+      "font" : "HelveticaNeue",
+      "length" : 2,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "multiple" : 1,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 20
+    },
+    {
+      "color" : null,
+      "font" : "HelveticaNeue",
+      "length" : 6,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "least" : 30,
+        "most" : 30,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 20
+    },
+    {
+      "color" : null,
+      "font" : "HelveticaNeue",
+      "length" : 6,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "least" : 30,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 20
+    },
+    {
+      "color" : null,
+      "font" : "HelveticaNeue",
+      "length" : 5,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 20
+    },
+    {
+      "color" : null,
+      "font" : "HelveticaNeue",
+      "length" : 4,
+      "paragraph" : {
+        "after" : 10,
+        "alignment" : 0,
+        "before" : 5,
+        "direction" : 1,
+        "leading" : 7,
+        "least" : 50,
+        "most" : 60,
+        "multiple" : 1.2,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 20
+    },
+    {
+      "color" : null,
+      "font" : "HelveticaNeue",
+      "length" : 5,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "most" : 60.5,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 20
+    },
+    {
+      "color" : null,
+      "font" : "HelveticaNeue",
+      "length" : 3,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "first" : 7.5,
+        "head" : 5,
+        "tabs" : [
+
+        ],
+        "tail" : 402
+      },
+      "size" : 20
+    },
+    {
+      "color" : null,
+      "font" : "HelveticaNeue",
+      "length" : 6,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "tabs" : [
+
+        ],
+        "tail" : 500
+      },
+      "size" : 20
+    },
+    {
+      "color" : null,
+      "font" : "HelveticaNeue",
+      "length" : 17,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 2,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 20
+    },
+    {
+      "color" : null,
+      "font" : "HelveticaNeue",
+      "length" : 5,
+      "paragraph" : {
+        "alignment" : 3,
+        "direction" : 1,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 20
+    },
+    {
+      "color" : null,
+      "font" : "HelveticaNeue",
+      "length" : 5,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "tabs" : [
+          [
+            25,
+            1
+          ],
+          [
+            75,
+            2
+          ],
+          [
+            100,
+            3
+          ],
+          [
+            150,
+            0
+          ]
+        ]
+      },
+      "size" : 20
+    },
+    {
+      "baseline" : 3,
+      "color" : null,
+      "font" : "HelveticaNeue",
+      "length" : 2,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 20
+    },
+    {
+      "baseline" : -2.5,
+      "color" : null,
+      "font" : "HelveticaNeue",
+      "length" : 2,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 20
+    },
+    {
+      "color" : null,
+      "font" : "HelveticaNeue",
+      "length" : 1,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 20
+    },
+    {
+      "baseline" : 2,
+      "color" : null,
+      "font" : "HelveticaNeue",
+      "length" : 4,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 20,
+      "superscript" : 1
+    },
+    {
+      "baseline" : 2,
+      "color" : null,
+      "font" : "HelveticaNeue",
+      "length" : 4,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 20
+    },
+    {
+      "color" : null,
+      "font" : "HelveticaNeue",
+      "length" : 5,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 12
+    }
+  ],
+  "text" : "a\nexact\nleast\nzero\nall\nmost\nri\nminus\nright\nright left\nleft\ntabs\nupdn0bothnoneplain"
+}

@@ -1,0 +1,9 @@
+#!/bin/zsh
+# Builds and runs Reference.swift against the modules of the Mac app, which has to be built already in the main checkout (or in $AMVON_MAC).
+here=${0:A:h}; mac=${AMVON_MAC:-${here:h:h:h:h:h:h:h}/.build/debug}; out=${TMPDIR:-/tmp}/amvon-reference; mkdir -p $out
+sdk=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk; [ -d $sdk ] && export SDKROOT=$sdk
+if [[ ! -x $out/Reference || $here/Reference.swift -nt $out/Reference || $mac/Render.o -nt $out/Reference ]]; then
+  cp $here/Reference.swift $out/main.swift
+  swiftc -I $mac $out/main.swift $mac/{Render,Core,ProFormat,NDIBridge}.o -o $out/Reference 2>&1 | grep -E "error" && exit 1
+fi
+exec $out/Reference "$@"

@@ -1,0 +1,757 @@
+{
+  "runs" : [
+    {
+      "color" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "font" : "HelveticaNeue",
+      "kern" : 2.5,
+      "length" : 1,
+      "paragraph" : {
+        "alignment" : 2
+      },
+      "size" : 80
+    },
+    {
+      "color" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "font" : "HelveticaNeue",
+      "kern" : -1,
+      "length" : 1,
+      "paragraph" : {
+        "alignment" : 2
+      },
+      "size" : 80
+    },
+    {
+      "baseline" : 5,
+      "color" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "font" : "HelveticaNeue",
+      "length" : 1,
+      "paragraph" : {
+        "alignment" : 2
+      },
+      "size" : 80
+    },
+    {
+      "baseline" : -5.5,
+      "color" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "font" : "HelveticaNeue",
+      "length" : 1,
+      "paragraph" : {
+        "alignment" : 2
+      },
+      "size" : 80
+    },
+    {
+      "color" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "font" : "HelveticaNeue",
+      "length" : 1,
+      "paragraph" : {
+        "alignment" : 2
+      },
+      "size" : 80,
+      "superscript" : 1
+    },
+    {
+      "color" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "font" : "HelveticaNeue",
+      "length" : 1,
+      "paragraph" : {
+        "alignment" : 2
+      },
+      "size" : 80,
+      "superscript" : -1
+    },
+    {
+      "color" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "font" : "HelveticaNeue",
+      "length" : 1,
+      "paragraph" : {
+        "alignment" : 2
+      },
+      "size" : 80,
+      "superscript" : 2
+    },
+    {
+      "color" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "font" : "HelveticaNeue",
+      "length" : 1,
+      "paragraph" : {
+        "alignment" : 2
+      },
+      "size" : 80,
+      "stroke" : -3,
+      "strokeColor" : [
+        1,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "color" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "font" : "HelveticaNeue",
+      "length" : 1,
+      "paragraph" : {
+        "alignment" : 2
+      },
+      "size" : 80,
+      "stroke" : 4.5,
+      "strokeColor" : [
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "background" : [
+        0.20000000000000001,
+        0.40000000000000002,
+        0.59999999999999998,
+        0.5
+      ],
+      "color" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "font" : "HelveticaNeue",
+      "length" : 1,
+      "paragraph" : {
+        "alignment" : 2
+      },
+      "size" : 80,
+      "strokeColor" : [
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "color" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "font" : "HelveticaNeue",
+      "length" : 1,
+      "paragraph" : {
+        "alignment" : 2
+      },
+      "size" : 80,
+      "strokeColor" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "underline" : 1,
+      "underlineColor" : [
+        0,
+        1,
+        0,
+        1
+      ]
+    },
+    {
+      "color" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "font" : "HelveticaNeue",
+      "length" : 1,
+      "paragraph" : {
+        "alignment" : 2
+      },
+      "size" : 80,
+      "strokeColor" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "underline" : 2,
+      "underlineColor" : [
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "color" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "font" : "HelveticaNeue",
+      "length" : 1,
+      "paragraph" : {
+        "alignment" : 2
+      },
+      "size" : 80,
+      "strokeColor" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "underline" : 9,
+      "underlineColor" : [
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "color" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "font" : "HelveticaNeue",
+      "length" : 2,
+      "paragraph" : {
+        "alignment" : 2
+      },
+      "size" : 80,
+      "strokeColor" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "underline" : 257,
+      "underlineColor" : [
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "color" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "font" : "HelveticaNeue",
+      "length" : 2,
+      "paragraph" : {
+        "alignment" : 2
+      },
+      "size" : 80,
+      "strokeColor" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "underline" : 258,
+      "underlineColor" : [
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "color" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "font" : "HelveticaNeue",
+      "length" : 2,
+      "paragraph" : {
+        "alignment" : 2
+      },
+      "size" : 80,
+      "strokeColor" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "underline" : 513,
+      "underlineColor" : [
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "color" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "font" : "HelveticaNeue",
+      "length" : 2,
+      "paragraph" : {
+        "alignment" : 2
+      },
+      "size" : 80,
+      "strokeColor" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "underline" : 514,
+      "underlineColor" : [
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "color" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "font" : "HelveticaNeue",
+      "length" : 2,
+      "paragraph" : {
+        "alignment" : 2
+      },
+      "size" : 80,
+      "strokeColor" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "underline" : 769,
+      "underlineColor" : [
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "color" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "font" : "HelveticaNeue",
+      "length" : 2,
+      "paragraph" : {
+        "alignment" : 2
+      },
+      "size" : 80,
+      "strokeColor" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "underline" : 770,
+      "underlineColor" : [
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "color" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "font" : "HelveticaNeue",
+      "length" : 2,
+      "paragraph" : {
+        "alignment" : 2
+      },
+      "size" : 80,
+      "strokeColor" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "underline" : 1025,
+      "underlineColor" : [
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "color" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "font" : "HelveticaNeue",
+      "length" : 2,
+      "paragraph" : {
+        "alignment" : 2
+      },
+      "size" : 80,
+      "strokeColor" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "underline" : 1026,
+      "underlineColor" : [
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "color" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "font" : "HelveticaNeue",
+      "length" : 1,
+      "paragraph" : {
+        "alignment" : 2
+      },
+      "size" : 80,
+      "strokeColor" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "underline" : 32769,
+      "underlineColor" : [
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "color" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "font" : "HelveticaNeue",
+      "length" : 1,
+      "paragraph" : {
+        "alignment" : 2
+      },
+      "size" : 80,
+      "strike" : 1,
+      "strikeColor" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "strokeColor" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "underlineColor" : [
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "color" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "font" : "HelveticaNeue",
+      "length" : 1,
+      "paragraph" : {
+        "alignment" : 2
+      },
+      "size" : 80,
+      "strike" : 9,
+      "strikeColor" : [
+        0,
+        0,
+        1,
+        1
+      ],
+      "strokeColor" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "underlineColor" : [
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "color" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "font" : "HelveticaNeue",
+      "length" : 1,
+      "paragraph" : {
+        "alignment" : 2
+      },
+      "size" : 80,
+      "strike" : 258,
+      "strikeColor" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "strokeColor" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "underlineColor" : [
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "color" : [
+        0.123,
+        0.40000000000000002,
+        0.59999999999999998,
+        0.25
+      ],
+      "font" : "HelveticaNeue",
+      "length" : 1,
+      "paragraph" : {
+        "alignment" : 2
+      },
+      "size" : 80,
+      "strokeColor" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "underlineColor" : [
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "color" : [
+        0.5,
+        0.5,
+        0.5,
+        1
+      ],
+      "font" : "HelveticaNeue",
+      "length" : 1,
+      "paragraph" : {
+        "alignment" : 2
+      },
+      "size" : 80,
+      "strokeColor" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "underlineColor" : [
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "color" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "font" : "HelveticaNeue",
+      "length" : 1,
+      "paragraph" : {
+        "alignment" : 2
+      },
+      "size" : 80,
+      "strokeColor" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "underlineColor" : [
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "color" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "font" : "HelveticaNeue-BoldItalic",
+      "length" : 1,
+      "paragraph" : {
+        "alignment" : 2
+      },
+      "size" : 42.25,
+      "strokeColor" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "underlineColor" : [
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "color" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "font" : "HelveticaNeue-Bold",
+      "length" : 1,
+      "paragraph" : {
+        "alignment" : 2
+      },
+      "size" : 42.5,
+      "strokeColor" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "underlineColor" : [
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "color" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "font" : "TimesNewRomanPS-ItalicMT",
+      "length" : 1,
+      "paragraph" : {
+        "alignment" : 2
+      },
+      "size" : 42.5,
+      "strokeColor" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "underlineColor" : [
+        1,
+        1,
+        1,
+        1
+      ]
+    }
+  ],
+  "text" : "abcdefghijklmn1t1n2t2n3t3n4t4opqrstuvwx"
+}

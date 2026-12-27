@@ -1,0 +1,96 @@
+{
+  "runs" : [
+    {
+      "color" : null,
+      "font" : "HelveticaNeue",
+      "length" : 8,
+      "paragraph" : {
+        "alignment" : 0,
+        "head" : 36,
+        "interval" : 36,
+        "list" : [
+          "{hyphen}",
+          1
+        ],
+        "tabs" : [
+          [
+            11,
+            0
+          ],
+          [
+            36,
+            0
+          ]
+        ]
+      },
+      "size" : 40
+    },
+    {
+      "color" : null,
+      "font" : "HelveticaNeue",
+      "length" : 6,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "head" : 72,
+        "level" : 2,
+        "list" : [
+          "{lower-alpha})",
+          2
+        ],
+        "tabs" : [
+
+        ]
+      },
+      "size" : 40
+    },
+    {
+      "color" : null,
+      "font" : "HelveticaNeue",
+      "length" : 5,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "list" : [
+          "{decimal}.",
+          5
+        ],
+        "tabs" : [
+
+        ]
+      },
+      "size" : 40
+    },
+    {
+      "color" : null,
+      "font" : "HelveticaNeue",
+      "length" : 7,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "list" : [
+          "{disc}",
+          1
+        ],
+        "tabs" : [
+
+        ]
+      },
+      "size" : 40
+    },
+    {
+      "color" : null,
+      "font" : "HelveticaNeue",
+      "length" : 5,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 40
+    }
+  ],
+  "text" : "one\ntwo\ninner\nfive\nbullet\nplain"
+}

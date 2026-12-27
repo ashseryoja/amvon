@@ -136,43 +136,6 @@ bool TextLayout::overflows(const ProElement &e)
     return l.height > l.area.height() + 1;
 }
 
-// MARK: Fonts
-namespace fontbook {
-QFont font(const QString &name, double size)
-{
-    static QHash<QString, QFont> known;
-    static QMutex lock;
-    QMutexLocker l(&lock);
-    auto i = known.constFind(name);
-    if (i == known.constEnd()) {
-        const auto cut = name.indexOf(u'-');
-        QString family = cut < 0 ? name : name.left(cut);
-        const QString face = cut < 0 ? QString() : name.mid(cut + 1);
-        const auto all = QFontDatabase::families();
-        const auto key = [](QString s) { return s.remove(u' ').toLower(); };
-        QString found;
-        for (const auto &f : all) if (key(f) == key(family) || key(f) == key(family.chopped(family.endsWith(QStringLiteral("MT")) ? 2 : 0))) { found = f; break; }
-        QFont f(found.isEmpty() ? QStringLiteral("Arial") : found);
-        const auto low = face.toLower();
-        if (low.contains(u"black") || low.contains(u"heavy")) f.setWeight(QFont::Black); else if (low.contains(u"semibold") || low.contains(u"demi")) f.setWeight(QFont::DemiBold); else if (low.contains(u"bold")) f.setWeight(QFont::Bold); else if (low.contains(u"medium")) f.setWeight(QFont::Medium); else if (low.contains(u"light")) f.setWeight(QFont::Light);
-        f.setItalic(low.contains(u"italic") || low.contains(u"oblique"));
-        i = known.insert(name, f);
-    }
-    QFont f = *i;
-    f.setPixelSize(qMax(1, qRound(size)));
-    f.setHintingPreference(QFont::PreferNoHinting);
-    f.setStyleStrategy(QFont::PreferAntialias);
-    return f;
-}
-bool isInstalled(const QString &name) { return QFontInfo(font(name, 20)).family().remove(u' ').startsWith(name.section(u'-', 0, 0).left(4), Qt::CaseInsensitive); }
-QStringList families() { auto l = QFontDatabase::families(); l.removeIf([](const QString &f) { return f.startsWith(u'.') || f.startsWith(u'@'); }); return l; }
-QList<Face> faces(const QString &family) { QList<Face> o; for (const auto &s : QFontDatabase::styles(family)) o.append({s, QString(family).remove(u' ') + (s == u"Regular" ? QString() : u'-' + QString(s).remove(u' '))}); return o; }
-QString familyOf(const QString &name) { return font(name, 20).family(); }
-QString withTraits(const QString &name, bool bold, bool italic) { return name.section(u'-', 0, 0) + (bold || italic ? QStringLiteral("-") : QString()) + (bold ? QStringLiteral("Bold") : QString()) + (italic ? QStringLiteral("Italic") : QString()); }
-bool isBold(const QString &name) { return name.contains(QStringLiteral("Bold"), Qt::CaseInsensitive); }
-bool isItalic(const QString &name) { return name.contains(QStringLiteral("Italic"), Qt::CaseInsensitive) || name.contains(QStringLiteral("Oblique"), Qt::CaseInsensitive); }
-}
-
 // MARK: Size
 TextFit::TextFit(const ProElement &e) { size = RichText::baseStyle(e).character.size; }
 void TextFit::put(ProElement &e) const { auto t = RichText::styled(e); t.apply(0, t.length(), [&](TextStyle &s) { s.character.size = size; }); t.store(e); }

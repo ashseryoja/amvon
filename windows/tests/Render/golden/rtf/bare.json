@@ -1,0 +1,46 @@
+{
+  "runs" : [
+    {
+      "color" : null,
+      "font" : "Helvetica",
+      "length" : 4,
+      "paragraph" : {
+        "alignment" : 4
+      },
+      "size" : 12
+    },
+    {
+      "color" : null,
+      "font" : "Helvetica-Bold",
+      "length" : 4,
+      "paragraph" : {
+        "alignment" : 4
+      },
+      "size" : 12
+    },
+    {
+      "color" : null,
+      "font" : "Helvetica",
+      "length" : 5,
+      "paragraph" : {
+        "alignment" : 4
+      },
+      "size" : 12
+    },
+    {
+      "color" : null,
+      "font" : "Helvetica",
+      "length" : 5,
+      "paragraph" : {
+        "alignment" : 1,
+        "direction" : 1,
+        "interval" : 36,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 12
+    }
+  ],
+  "text" : "one bold two\nthree"
+}

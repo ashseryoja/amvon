@@ -1,0 +1,122 @@
+{
+  "runs" : [
+    {
+      "color" : null,
+      "font" : "Georgia",
+      "length" : 6,
+      "paragraph" : {
+        "after" : 10,
+        "alignment" : 0,
+        "direction" : 1,
+        "interval" : 36,
+        "multiple" : 1.1499999999999999,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 11
+    },
+    {
+      "color" : null,
+      "font" : "Georgia-Bold",
+      "length" : 5,
+      "paragraph" : {
+        "after" : 10,
+        "alignment" : 0,
+        "direction" : 1,
+        "interval" : 36,
+        "multiple" : 1.1499999999999999,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 11
+    },
+    {
+      "color" : null,
+      "font" : "Georgia",
+      "length" : 1,
+      "paragraph" : {
+        "after" : 10,
+        "alignment" : 0,
+        "direction" : 1,
+        "interval" : 36,
+        "multiple" : 1.1499999999999999,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 11
+    },
+    {
+      "color" : null,
+      "font" : "ArialMT",
+      "length" : 5,
+      "paragraph" : {
+        "after" : 10,
+        "alignment" : 0,
+        "direction" : 1,
+        "interval" : 36,
+        "multiple" : 1.1499999999999999,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 11
+    },
+    {
+      "color" : [
+        0,
+        0.56000000000000005,
+        0,
+        1
+      ],
+      "font" : "ArialMT",
+      "length" : 5,
+      "paragraph" : {
+        "after" : 10,
+        "alignment" : 0,
+        "direction" : 1,
+        "interval" : 36,
+        "multiple" : 1.1499999999999999,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 20
+    },
+    {
+      "color" : null,
+      "font" : "ArialMT",
+      "length" : 1,
+      "paragraph" : {
+        "after" : 10,
+        "alignment" : 0,
+        "direction" : 1,
+        "interval" : 36,
+        "multiple" : 1.1499999999999999,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 20
+    },
+    {
+      "color" : null,
+      "font" : "Verdana",
+      "length" : 17,
+      "paragraph" : {
+        "after" : 10,
+        "alignment" : 0,
+        "direction" : 1,
+        "interval" : 36,
+        "multiple" : 1.1499999999999999,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 20
+    }
+  ],
+  "text" : "Слово жирно plaingreen\nSecond ԱԲ 😀 end\n"
+}

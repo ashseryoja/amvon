@@ -1,0 +1,73 @@
+{
+  "runs" : [
+    {
+      "color" : [
+        1,
+        0.14899999999999999,
+        0,
+        1
+      ],
+      "font" : "Helvetica",
+      "length" : 3,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 24
+    },
+    {
+      "color" : [
+        0.122,
+        0.40100000000000002,
+        0.59999999999999998,
+        1
+      ],
+      "font" : "Helvetica",
+      "length" : 4,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 24
+    },
+    {
+      "color" : null,
+      "font" : "Helvetica",
+      "length" : 8,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 24
+    },
+    {
+      "background" : [
+        0,
+        0,
+        0,
+        1
+      ],
+      "color" : null,
+      "font" : "Helvetica",
+      "length" : 2,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 24
+    }
+  ],
+  "text" : "redbluenonebackno"
+}

@@ -1,0 +1,266 @@
+{
+  "runs" : [
+    {
+      "color" : [
+        1,
+        0.14899999999999999,
+        0,
+        1
+      ],
+      "font" : "Arial-BoldMT",
+      "length" : 6,
+      "paragraph" : {
+        "after" : 8,
+        "alignment" : 2,
+        "direction" : 1,
+        "interval" : 36,
+        "multiple" : 1.079,
+        "tabs" : [
+
+        ],
+        "tail" : 420.25
+      },
+      "size" : 24
+    },
+    {
+      "color" : null,
+      "font" : "Arial-ItalicMT",
+      "length" : 7,
+      "paragraph" : {
+        "after" : 8,
+        "alignment" : 2,
+        "direction" : 1,
+        "interval" : 36,
+        "multiple" : 1.079,
+        "tabs" : [
+
+        ],
+        "tail" : 420.25
+      },
+      "size" : 24
+    },
+    {
+      "color" : null,
+      "font" : "Georgia",
+      "length" : 10,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "first" : 18,
+        "head" : 36,
+        "interval" : 36,
+        "least" : 24,
+        "most" : 24,
+        "tabs" : [
+
+        ],
+        "tail" : 420.25
+      },
+      "size" : 11,
+      "underline" : 1
+    },
+    {
+      "color" : null,
+      "font" : "Georgia",
+      "length" : 6,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "first" : 18,
+        "head" : 36,
+        "interval" : 36,
+        "least" : 24,
+        "most" : 24,
+        "tabs" : [
+
+        ],
+        "tail" : 420.25
+      },
+      "size" : 11,
+      "strike" : 1
+    },
+    {
+      "color" : null,
+      "font" : "Georgia",
+      "length" : 8,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "first" : 18,
+        "head" : 36,
+        "interval" : 36,
+        "least" : 24,
+        "most" : 24,
+        "tabs" : [
+
+        ],
+        "tail" : 420.25
+      },
+      "size" : 11,
+      "underline" : 32769
+    },
+    {
+      "color" : null,
+      "font" : "Georgia",
+      "length" : 6,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "first" : 18,
+        "head" : 36,
+        "interval" : 36,
+        "least" : 24,
+        "most" : 24,
+        "tabs" : [
+
+        ],
+        "tail" : 420.25
+      },
+      "size" : 11,
+      "underline" : 9
+    },
+    {
+      "color" : null,
+      "font" : "Georgia",
+      "length" : 1,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "first" : 18,
+        "head" : 36,
+        "interval" : 36,
+        "least" : 24,
+        "most" : 24,
+        "tabs" : [
+
+        ],
+        "tail" : 420.25
+      },
+      "size" : 11
+    },
+    {
+      "color" : null,
+      "font" : "Georgia",
+      "length" : 2,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "first" : 18,
+        "head" : 36,
+        "interval" : 36,
+        "least" : 24,
+        "most" : 24,
+        "tabs" : [
+
+        ],
+        "tail" : 420.25
+      },
+      "size" : 11,
+      "superscript" : 1
+    },
+    {
+      "color" : null,
+      "font" : "Georgia",
+      "length" : 4,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "first" : 18,
+        "head" : 36,
+        "interval" : 36,
+        "least" : 24,
+        "most" : 24,
+        "tabs" : [
+
+        ],
+        "tail" : 420.25
+      },
+      "size" : 11,
+      "superscript" : -1
+    },
+    {
+      "color" : null,
+      "font" : "Georgia",
+      "kern" : 2,
+      "length" : 4,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "first" : 18,
+        "head" : 36,
+        "interval" : 36,
+        "least" : 24,
+        "most" : 24,
+        "tabs" : [
+
+        ],
+        "tail" : 420.25
+      },
+      "size" : 11
+    },
+    {
+      "color" : null,
+      "font" : "Georgia",
+      "length" : 31,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "first" : 18,
+        "head" : 36,
+        "interval" : 36,
+        "least" : 24,
+        "most" : 24,
+        "tabs" : [
+
+        ],
+        "tail" : 420.25
+      },
+      "size" : 11
+    },
+    {
+      "color" : [
+        0,
+        0.52200000000000002,
+        0.79900000000000004,
+        1
+      ],
+      "font" : "Georgia",
+      "length" : 4,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "first" : 18,
+        "head" : 36,
+        "interval" : 36,
+        "least" : 24,
+        "most" : 24,
+        "tabs" : [
+
+        ],
+        "tail" : 420.25
+      },
+      "size" : 11,
+      "underline" : 1
+    },
+    {
+      "color" : null,
+      "font" : "Georgia",
+      "length" : 7,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "first" : 18,
+        "head" : 36,
+        "interval" : 36,
+        "least" : 24,
+        "most" : 24,
+        "tabs" : [
+
+        ],
+        "tail" : 420.25
+      },
+      "size" : 11
+    }
+  ],
+  "text" : "Привет, мир!\nunderlinedstruckwords ofdouble updownwidelit smallbig —–•‘a’“b”~ nb‑xy\n\tlinkhidden\n"
+}

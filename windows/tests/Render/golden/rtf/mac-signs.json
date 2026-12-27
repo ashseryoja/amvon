@@ -1,0 +1,19 @@
+{
+  "runs" : [
+    {
+      "color" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "font" : "HelveticaNeue",
+      "length" : 64,
+      "paragraph" : {
+        "alignment" : 2
+      },
+      "size" : 80
+    }
+  ],
+  "text" : "Hello {x} \\ wörld — “q” привет Բարեւ 😀\nsecond line\ttab nbsp\nend"
+}

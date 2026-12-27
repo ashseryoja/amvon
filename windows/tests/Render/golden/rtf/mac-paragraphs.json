@@ -1,0 +1,442 @@
+{
+  "runs" : [
+    {
+      "color" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "font" : "HelveticaNeue",
+      "length" : 13,
+      "paragraph" : {
+        "alignment" : 0
+      },
+      "size" : 80
+    },
+    {
+      "color" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "font" : "HelveticaNeue",
+      "length" : 10,
+      "paragraph" : {
+        "alignment" : 3
+      },
+      "size" : 80
+    },
+    {
+      "color" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "font" : "HelveticaNeue",
+      "length" : 6,
+      "paragraph" : {
+        "alignment" : 1
+      },
+      "size" : 80
+    },
+    {
+      "color" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "font" : "HelveticaNeue",
+      "length" : 8,
+      "paragraph" : {
+        "alignment" : 0,
+        "first" : 20.5,
+        "head" : 10,
+        "tail" : 402
+      },
+      "size" : 80
+    },
+    {
+      "color" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "font" : "HelveticaNeue",
+      "length" : 5,
+      "paragraph" : {
+        "alignment" : 0,
+        "tail" : 500
+      },
+      "size" : 80
+    },
+    {
+      "color" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "font" : "HelveticaNeue",
+      "length" : 9,
+      "paragraph" : {
+        "alignment" : 0,
+        "multiple" : 0.80000000000000004
+      },
+      "size" : 80
+    },
+    {
+      "color" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "font" : "HelveticaNeue",
+      "length" : 5,
+      "paragraph" : {
+        "alignment" : 0,
+        "most" : 60.5
+      },
+      "size" : 80
+    },
+    {
+      "color" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "font" : "HelveticaNeue",
+      "length" : 6,
+      "paragraph" : {
+        "alignment" : 0,
+        "least" : 50,
+        "most" : 50
+      },
+      "size" : 80
+    },
+    {
+      "color" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "font" : "HelveticaNeue",
+      "length" : 6,
+      "paragraph" : {
+        "alignment" : 0
+      },
+      "size" : 80
+    },
+    {
+      "color" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "font" : "HelveticaNeue",
+      "length" : 5,
+      "paragraph" : {
+        "alignment" : 0,
+        "most" : 50
+      },
+      "size" : 80
+    },
+    {
+      "color" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "font" : "HelveticaNeue",
+      "length" : 8,
+      "paragraph" : {
+        "after" : 8.5,
+        "alignment" : 0,
+        "before" : 9,
+        "leading" : 7
+      },
+      "size" : 80
+    },
+    {
+      "color" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "font" : "HelveticaNeue",
+      "length" : 4,
+      "paragraph" : {
+        "alignment" : 0,
+        "leading" : 7,
+        "least" : 50,
+        "most" : 60,
+        "multiple" : 1.2
+      },
+      "size" : 80
+    },
+    {
+      "color" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "font" : "HelveticaNeue",
+      "length" : 5,
+      "paragraph" : {
+        "alignment" : 0,
+        "interval" : 50,
+        "tabs" : [
+          [
+            100,
+            0
+          ],
+          [
+            200,
+            1
+          ],
+          [
+            300.5,
+            2
+          ],
+          [
+            400,
+            3
+          ]
+        ]
+      },
+      "size" : 80
+    },
+    {
+      "color" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "font" : "HelveticaNeue",
+      "length" : 8,
+      "paragraph" : {
+        "alignment" : 0,
+        "head" : 36,
+        "list" : [
+          "{disc}",
+          1
+        ],
+        "tabs" : [
+          [
+            28,
+            0
+          ],
+          [
+            56,
+            0
+          ],
+          [
+            84,
+            0
+          ],
+          [
+            112,
+            0
+          ],
+          [
+            140,
+            0
+          ],
+          [
+            168,
+            0
+          ],
+          [
+            196,
+            0
+          ],
+          [
+            224,
+            0
+          ],
+          [
+            252,
+            0
+          ],
+          [
+            280,
+            0
+          ],
+          [
+            308,
+            0
+          ],
+          [
+            336,
+            0
+          ]
+        ]
+      },
+      "size" : 80
+    },
+    {
+      "color" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "font" : "HelveticaNeue",
+      "length" : 11,
+      "paragraph" : {
+        "alignment" : 0,
+        "list" : [
+          "{decimal}.",
+          3
+        ],
+        "tabs" : [
+          [
+            28,
+            0
+          ],
+          [
+            56,
+            0
+          ],
+          [
+            84,
+            0
+          ],
+          [
+            112,
+            0
+          ],
+          [
+            140,
+            0
+          ],
+          [
+            168,
+            0
+          ],
+          [
+            196,
+            0
+          ],
+          [
+            224,
+            0
+          ],
+          [
+            252,
+            0
+          ],
+          [
+            280,
+            0
+          ],
+          [
+            308,
+            0
+          ],
+          [
+            336,
+            0
+          ]
+        ]
+      },
+      "size" : 80
+    },
+    {
+      "color" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "font" : "HelveticaNeue",
+      "length" : 6,
+      "paragraph" : {
+        "alignment" : 0,
+        "list" : [
+          "({upper-roman})",
+          1
+        ],
+        "tabs" : [
+          [
+            28,
+            0
+          ],
+          [
+            56,
+            0
+          ],
+          [
+            84,
+            0
+          ],
+          [
+            112,
+            0
+          ],
+          [
+            140,
+            0
+          ],
+          [
+            168,
+            0
+          ],
+          [
+            196,
+            0
+          ],
+          [
+            224,
+            0
+          ],
+          [
+            252,
+            0
+          ],
+          [
+            280,
+            0
+          ],
+          [
+            308,
+            0
+          ],
+          [
+            336,
+            0
+          ]
+        ]
+      },
+      "size" : 80
+    },
+    {
+      "color" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "font" : "HelveticaNeue",
+      "length" : 10,
+      "paragraph" : {
+        "alignment" : 1,
+        "direction" : 2
+      },
+      "size" : 80
+    }
+  ],
+  "text" : "left\nnatural\njustified\nright\nindents\ntail\nmultiple\nboth\nexact\nleast\nmost\nspacing\nall\ntabs\none\ntwo\nthree\nfour\nroman\nbackwards\n"
+}

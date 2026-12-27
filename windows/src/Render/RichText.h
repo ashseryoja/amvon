@@ -33,6 +33,10 @@ struct CharStyle {
     std::optional<TextFill> fill;
     /// Other stored range attributes, kept as they are: encoded value by field number.
     QMap<int, QByteArray> custom;
+    /// Slant and stretch that RTF can hold beside the font; 0 leaves letters as they are.
+    double obliqueness = 0, expansion = 0;
+    /// Letters such as "fi" may join.
+    bool ligatures = true;
     bool operator==(const CharStyle &) const = default;
 };
 struct ListStyle {
@@ -45,10 +49,14 @@ struct ParagraphStyle {
     ProElement::Alignment alignment = ProElement::Alignment::Natural;
     double firstIndent = 0, headIndent = 0, tailIndent = 0;
     double lineHeightMultiple = 0, minLineHeight = 0, maxLineHeight = 0, lineSpacing = 0, spacing = 0, spacingBefore = 0;
+    /// `alignment`: 0 left, 1 right, 2 centre, 3 at the decimal point.
     struct Tab { double position = 0; int alignment = 0; bool operator==(const Tab &) const = default; };
+    /// Empty: one every 28 points, as text on the Mac has them.
     QList<Tab> tabs;
     double tabInterval = 0;
     std::optional<ListStyle> list;
+    /// 0 by the letters, 1 left to right, 2 right to left.
+    int direction = 0;
     bool operator==(const ParagraphStyle &) const = default;
 };
 struct TextStyle {
@@ -106,6 +114,8 @@ public:
     static RichText display(const ProElement &e, const RichText *override = nullptr);
     /// Marker formats with the numbers files use for them.
     static const QList<std::pair<QString, int>> &listFormats();
+    /// What stands in front of a paragraph of a list: marker(3) of "{decimal}." is "3.".
+    static QString marker(const ListStyle &l, int number);
 };
 
 /// Fonts by the names files use, on every system.
@@ -118,6 +128,10 @@ QStringList families();
 struct Face { QString title, name; };
 QList<Face> faces(const QString &family);
 QString familyOf(const QString &postScriptName);
+/// The name of the face within its family: "Bold Italic". Empty when nothing is known about the font.
+QString styleOf(const QString &postScriptName);
+/// The PostScript name for any name of a font: "Arial" → "ArialMT", "Arial Bold" → "Arial-BoldMT". A name nobody knows comes back as it is.
+QString postScriptName(const QString &anyName);
 /// The same font with other traits, where it has such a face.
 QString withTraits(const QString &postScriptName, bool bold, bool italic);
 bool isBold(const QString &postScriptName);

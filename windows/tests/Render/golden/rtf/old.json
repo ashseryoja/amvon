@@ -1,0 +1,167 @@
+{
+  "runs" : [
+    {
+      "color" : [
+        0,
+        0.80800000000000005,
+        0.46700000000000003,
+        0.5
+      ],
+      "font" : "Helvetica-Bold",
+      "length" : 3,
+      "paragraph" : {
+        "alignment" : 2,
+        "direction" : 1,
+        "interval" : 35.450000000000003,
+        "multiple" : 0.69999999999999996,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 72,
+      "stroke" : -2,
+      "strokeColor" : [
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "color" : [
+        0.5,
+        0.5,
+        0.5,
+        0.40000000000000002
+      ],
+      "font" : "Helvetica-Bold",
+      "length" : 5,
+      "paragraph" : {
+        "alignment" : 2,
+        "direction" : 1,
+        "interval" : 35.450000000000003,
+        "multiple" : 0.69999999999999996,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 72,
+      "stroke" : -2,
+      "strokeColor" : [
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "color" : [
+        0.5,
+        0.5,
+        0.5,
+        0.40000000000000002
+      ],
+      "font" : "Arial-BoldItalicMT",
+      "length" : 5,
+      "paragraph" : {
+        "alignment" : 2,
+        "direction" : 1,
+        "interval" : 35.450000000000003,
+        "multiple" : 0.69999999999999996,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 72,
+      "stroke" : -2,
+      "strokeColor" : [
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "color" : [
+        0.5,
+        0.5,
+        0.5,
+        0.40000000000000002
+      ],
+      "font" : "TimesNewRomanPSMT",
+      "length" : 5,
+      "paragraph" : {
+        "alignment" : 2,
+        "direction" : 1,
+        "interval" : 35.450000000000003,
+        "multiple" : 0.69999999999999996,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 72,
+      "stroke" : -2,
+      "strokeColor" : [
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "color" : [
+        0.5,
+        0.5,
+        0.5,
+        0.40000000000000002
+      ],
+      "font" : "TimesNewRomanPS-BoldMT",
+      "length" : 4,
+      "paragraph" : {
+        "alignment" : 2,
+        "direction" : 1,
+        "interval" : 35.450000000000003,
+        "multiple" : 0.69999999999999996,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 72,
+      "stroke" : -2,
+      "strokeColor" : [
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "color" : [
+        0.5,
+        0.5,
+        0.5,
+        0.40000000000000002
+      ],
+      "font" : "PTSans-Regular",
+      "length" : 7,
+      "paragraph" : {
+        "alignment" : 2,
+        "direction" : 1,
+        "interval" : 35.450000000000003,
+        "multiple" : 0.69999999999999996,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 72,
+      "stroke" : -2,
+      "strokeColor" : [
+        0,
+        0,
+        0,
+        1
+      ]
+    }
+  ],
+  "text" : "one two\nthreefour fourfive Пр"
+}

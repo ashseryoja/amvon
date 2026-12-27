@@ -1,0 +1,609 @@
+{
+  "runs" : [
+    {
+      "color" : null,
+      "font" : "Helvetica-Bold",
+      "length" : 14,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "most" : 60.5,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 20
+    },
+    {
+      "color" : null,
+      "font" : "HelveticaNeue-Light",
+      "length" : 6,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "most" : 60.5,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 20
+    },
+    {
+      "color" : null,
+      "font" : "HelveticaNeue-Bold",
+      "length" : 2,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "most" : 60.5,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 20
+    },
+    {
+      "color" : null,
+      "font" : "HelveticaNeue-BoldItalic",
+      "length" : 3,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "most" : 60.5,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 20
+    },
+    {
+      "color" : null,
+      "font" : "HelveticaNeue-Light",
+      "length" : 1,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "most" : 60.5,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 20
+    },
+    {
+      "color" : null,
+      "font" : "Foo-Medium",
+      "length" : 9,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "most" : 60.5,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 20
+    },
+    {
+      "color" : null,
+      "font" : "ArialMT",
+      "length" : 3,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "most" : 60.5,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 20
+    },
+    {
+      "color" : null,
+      "font" : "Arial-BoldMT",
+      "length" : 3,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "most" : 60.5,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 20
+    },
+    {
+      "color" : null,
+      "font" : "HelveticaNeue",
+      "length" : 3,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "most" : 60.5,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 20
+    },
+    {
+      "color" : null,
+      "font" : "Arial-BoldMT",
+      "length" : 3,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "most" : 60.5,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 20
+    },
+    {
+      "color" : null,
+      "font" : "Unbounded",
+      "length" : 8,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "most" : 60.5,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 20
+    },
+    {
+      "color" : null,
+      "font" : "Unbounded",
+      "length" : 2,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "most" : 60.5,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 20,
+      "stroke" : 2
+    },
+    {
+      "color" : [
+        1,
+        0,
+        0,
+        1
+      ],
+      "font" : "Helvetica-Bold",
+      "length" : 2,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "most" : 60.5,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 20
+    },
+    {
+      "color" : [
+        1,
+        0.14899999999999999,
+        0,
+        1
+      ],
+      "font" : "Helvetica-Bold",
+      "length" : 3,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "most" : 60.5,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 20
+    },
+    {
+      "color" : [
+        0.5,
+        0,
+        0,
+        1
+      ],
+      "font" : "Helvetica-Bold",
+      "length" : 1,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "most" : 60.5,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 20
+    },
+    {
+      "color" : [
+        0.104,
+        0.40600000000000003,
+        0.61699999999999999,
+        0.5
+      ],
+      "font" : "Helvetica-Bold",
+      "length" : 4,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "most" : 60.5,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 20
+    },
+    {
+      "color" : [
+        0.104,
+        0.40600000000000003,
+        0.61699999999999999,
+        0.5
+      ],
+      "font" : "Helvetica-Bold",
+      "length" : 5,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "most" : 60.5,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 20,
+      "underline" : 2,
+      "underlineColor" : [
+        1,
+        0.14899999999999999,
+        0,
+        1
+      ]
+    },
+    {
+      "color" : [
+        0.104,
+        0.40600000000000003,
+        0.61699999999999999,
+        0.5
+      ],
+      "font" : "Helvetica-Bold",
+      "length" : 1,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "most" : 60.5,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 20,
+      "strike" : 258,
+      "strikeColor" : [
+        1,
+        0,
+        0,
+        1
+      ],
+      "underlineColor" : [
+        1,
+        0.14899999999999999,
+        0,
+        1
+      ]
+    },
+    {
+      "color" : [
+        0.104,
+        0.40600000000000003,
+        0.61699999999999999,
+        0.5
+      ],
+      "font" : "Helvetica-Bold",
+      "length" : 1,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "most" : 60.5,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 20,
+      "strike" : 9,
+      "underlineColor" : [
+        1,
+        0.14899999999999999,
+        0,
+        1
+      ]
+    },
+    {
+      "background" : [
+        1,
+        0,
+        0,
+        1
+      ],
+      "color" : [
+        0.104,
+        0.40600000000000003,
+        0.61699999999999999,
+        0.5
+      ],
+      "font" : "Helvetica-Bold",
+      "length" : 2,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "most" : 60.5,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 20,
+      "underlineColor" : [
+        1,
+        0.14899999999999999,
+        0,
+        1
+      ]
+    },
+    {
+      "color" : [
+        0.104,
+        0.40600000000000003,
+        0.61699999999999999,
+        0.5
+      ],
+      "font" : "Helvetica-Bold",
+      "length" : 3,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "most" : 60.5,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 20,
+      "underlineColor" : [
+        1,
+        0.14899999999999999,
+        0,
+        1
+      ]
+    },
+    {
+      "background" : [
+        0,
+        0,
+        0,
+        1
+      ],
+      "color" : [
+        0.104,
+        0.40600000000000003,
+        0.61699999999999999,
+        0.5
+      ],
+      "font" : "Helvetica-Bold",
+      "length" : 4,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "most" : 60.5,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 20,
+      "underlineColor" : [
+        1,
+        0.14899999999999999,
+        0,
+        1
+      ]
+    },
+    {
+      "background" : [
+        0,
+        0,
+        0,
+        1
+      ],
+      "color" : [
+        0.104,
+        0.40600000000000003,
+        0.61699999999999999,
+        0.5
+      ],
+      "font" : "Helvetica-Bold",
+      "kern" : 2.5,
+      "length" : 1,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "most" : 60.5,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 20,
+      "underlineColor" : [
+        1,
+        0.14899999999999999,
+        0,
+        1
+      ]
+    },
+    {
+      "background" : [
+        0,
+        0,
+        0,
+        1
+      ],
+      "color" : [
+        0.104,
+        0.40600000000000003,
+        0.61699999999999999,
+        0.5
+      ],
+      "font" : "Helvetica-Bold",
+      "length" : 3,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "most" : 60.5,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 20,
+      "underlineColor" : [
+        1,
+        0.14899999999999999,
+        0,
+        1
+      ]
+    },
+    {
+      "background" : [
+        0,
+        0,
+        0,
+        1
+      ],
+      "color" : [
+        0.104,
+        0.40600000000000003,
+        0.61699999999999999,
+        0.5
+      ],
+      "font" : "Helvetica-Bold",
+      "length" : 1,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "most" : 60.5,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 42.25,
+      "underlineColor" : [
+        1,
+        0.14899999999999999,
+        0,
+        1
+      ]
+    },
+    {
+      "background" : [
+        0,
+        0,
+        0,
+        1
+      ],
+      "color" : [
+        0.104,
+        0.40600000000000003,
+        0.61699999999999999,
+        0.5
+      ],
+      "font" : "Helvetica-Bold",
+      "length" : 1,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "most" : 60.5,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 42.5,
+      "underlineColor" : [
+        1,
+        0.14899999999999999,
+        0,
+        1
+      ]
+    },
+    {
+      "background" : [
+        0,
+        0,
+        0,
+        1
+      ],
+      "color" : [
+        0.104,
+        0.40600000000000003,
+        0.61699999999999999,
+        0.5
+      ],
+      "font" : "Helvetica-Bold",
+      "length" : 1,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "most" : 60.5,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 42.5,
+      "superscript" : 2,
+      "underlineColor" : [
+        1,
+        0.14899999999999999,
+        0,
+        1
+      ]
+    },
+    {
+      "background" : [
+        0,
+        0,
+        0,
+        1
+      ],
+      "color" : [
+        0.104,
+        0.40600000000000003,
+        0.61699999999999999,
+        0.5
+      ],
+      "font" : "Helvetica-Bold",
+      "length" : 2,
+      "paragraph" : {
+        "alignment" : 0,
+        "direction" : 1,
+        "most" : 60.5,
+        "tabs" : [
+
+        ]
+      },
+      "size" : 42.5,
+      "underlineColor" : [
+        1,
+        0.14899999999999999,
+        0,
+        1
+      ]
+    }
+  ],
+  "text" : "nobold on off light lblbi foo foob ar arbhn ab unb unbbstp3gensp3a thickxybgbg1bg0 knk abzob"
+}
