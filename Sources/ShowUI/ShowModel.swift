@@ -50,6 +50,7 @@ import SwiftUI
         c.live.$announcement.map { $0?.stamp }.removeDuplicates().receive(on: RunLoop.main).sink { [weak self] _ in self?.followLive() }.store(in: &bag)
         Publishers.Merge4(c.live.$lookID.map { _ in () }, c.live.$editedLook.map { _ in () }, c.workspace.looks.$items.map { _ in () }, c.workspace.screens.$items.map { _ in () })
             .debounce(for: .milliseconds(30), scheduler: RunLoop.main).sink { [weak self] in self?.refreshTheme() }.store(in: &bag)
+        c.workspace.groupColors.objectWillChange.receive(on: RunLoop.main).sink { [weak self] _ in self?.rebuild() }.store(in: &bag)
         NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification).sink { [weak self] _ in self?.store.save() }.store(in: &bag)
         refreshTheme()
     }
@@ -80,17 +81,19 @@ import SwiftUI
     }
     func rebuild() {
         guard let d = document else { return }
-        entries = Self.entries(d.content, arrangement: d.arrangement, cache: &infos)
+        entries = Self.entries(d.content, arrangement: d.arrangement, keys: groupKeys, cache: &infos)
         let ids = Set(entries.map(\.id))
         if !selection.isSubset(of: ids) { selection.formIntersection(ids) }
         if let a = anchor, !ids.contains(a) { anchor = nil }
         followLive(); collectFacts()
     }
-    static func entries(_ p: ProPresentation, arrangement: String?, cache: inout [String: SlideInfo]) -> [SlideEntry] {
+    /// Keys of the workspace's groups, for groups without a key of their own.
+    private var groupKeys: [String: String] { Dictionary(context.workspace.groupColors.items.compactMap { g in g.key.map { (g.name, $0.uppercased()) } }, uniquingKeysWith: { a, _ in a }) }
+    static func entries(_ p: ProPresentation, arrangement: String?, keys: [String: String] = [:], cache: inout [String: SlideInfo]) -> [SlideEntry] {
         let cues = Dictionary(p.cues.map { ($0.id.key, $0) }, uniquingKeysWith: { a, _ in a })
         var out: [SlideEntry] = [], seen: [String: Int] = [:], fresh: [String: SlideInfo] = [:]
         for (n, g) in p.runningGroups(arrangement: arrangement).enumerated() {
-            let list = g.cueIDs.compactMap { cues[$0.key] }, tag = SlideEntry.Group(id: g.id, name: g.name, color: g.color, key: g.hotKey.flatMap(ProKey.name), occurrence: n, count: list.count)
+            let list = g.cueIDs.compactMap { cues[$0.key] }, tag = SlideEntry.Group(id: g.id, name: g.name, color: g.color, key: g.hotKey.flatMap(ProKey.name) ?? keys[g.name], occurrence: n, count: list.count)
             for (i, c) in list.enumerated() {
                 let k = c.id.key, info = fresh[k] ?? cache[k].flatMap { $0.cue == c ? $0 : nil } ?? SlideInfo(c)
                 fresh[k] = info; let turn = seen[k, default: 0]; seen[k] = turn + 1
@@ -189,9 +192,8 @@ import SwiftUI
         let now = entries.first { $0.id == liveID }?.position ?? -1
         func next(_ list: [SlideEntry]) -> SlideEntry? { list.first { $0.position > now } ?? list.first }
         let slides = entries.filter { $0.info.hotKey == key && $0.info.isEnabled }
-        let keys = Dictionary(context.workspace.groupColors.items.compactMap { g in g.key.map { (g.name, $0.uppercased()) } }, uniquingKeysWith: { a, _ in a })
         let current = entries.first { $0.id == liveID }?.group.occurrence
-        let groups = entries.filter { ($0.group.key ?? keys[$0.group.name]) == key && $0.info.isEnabled }
+        let groups = entries.filter { $0.group.key == key && $0.info.isEnabled }
         let starts = Dictionary(grouping: groups, by: \.group.occurrence).values.compactMap { $0.min { $0.position < $1.position } }.sorted { $0.position < $1.position }
         guard let e = next(slides) ?? starts.first(where: { $0.group.occurrence > (current ?? -1) }) ?? starts.first else { return false }
         typed = ""; select(e.id); show(e); return true

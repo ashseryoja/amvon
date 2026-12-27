@@ -41,6 +41,20 @@ import Testing
         #expect(model.press("V")); #expect(live == "e"); await settle()
         #expect(model.press("V")); #expect(live == "a"); #expect(!model.press("Z"))
         model.setHotKey(ProKey.code("V"), [d.content.id("d")]); model.rebuild(); #expect(model.press("V")); #expect(live == "d")
+        // The badge shows the key that works, also when it comes from the workspace, and follows the settings.
+        #expect(model.entries[2].group.key == "C"); c.workspace.groupColors.items[1].key = "R"; await settle(); #expect(model.entries[2].group.key == "R"); #expect(model.press("R")); #expect(!model.press("C"))
+    }
+    @Test func thumbnailsFollowTheLook() async throws {
+        #expect(model.theme == nil)
+        // A theme with one narrow strip for the words, so that long words do not fit any more.
+        var t = ProTheme(), s = ProSlide(size: ProSize(1920, 1080)); s.elements = [ProElement(name: "Words", frame: ProRect(100, 900, 400, 60), rtf: rtf("Words", size: 60))]
+        var part = ProTheme.Slide(raw: s.raw); part.name = "Strip"; t.slides = [part]
+        let folder = c.workspace.themesURL.appendingPathComponent("Narrow"); try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true); try t.encoded().write(to: folder.appendingPathComponent("Theme"))
+        d.edit("Type") { p in p.change([p.cues[0].id]) { var x = $0.slide!; x.elements[0].rtf = rtf("Many words that will never fit into one narrow strip"); $0.slide = x } }; model.rebuild()
+        let id = model.entries[0].cueID.key; #expect(await wait { model.facts[id]?.overflows == false })
+        c.workspace.looks.items[0].screens[model.previewScreen!, default: .init()].theme = ThemeReference(theme: "Narrow", slideID: t.slides[0].id); c.live.lookID = c.workspace.looks.items[0].id
+        #expect(await wait { model.theme != nil }); #expect(await wait { model.facts[id]?.overflows == true })
+        model.options.usesTheme = false; #expect(model.theme == nil); #expect(await wait { model.facts[id]?.overflows == false })
     }
     @Test func numbersAndKeysOfTheKeyboard() {
         let keys = ShowKeys(model)

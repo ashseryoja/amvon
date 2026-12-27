@@ -114,7 +114,7 @@ struct ActionChoice: View {
     /// Placeholders the operator fills in; clocks and timers fill themselves.
     static func tokens(_ template: String) -> [String] {
         var seen: Set<String> = []
-        return template.matches(of: #/\{([^{}]+)\}/#).map { String($0.1) }.filter { $0 != "clock" && !$0.hasPrefix("timer:") && seen.insert($0).inserted }
+        return template.matches(of: #/\{([^{}]+)\}/#).map { String($0.1) }.filter { $0 != "clock" && !$0.hasPrefix("clock:") && !$0.hasPrefix("timer:") && seen.insert($0).inserted }
     }
     private func add(_ m: MessageSpec) {
         let t = Self.tokens(m.template)

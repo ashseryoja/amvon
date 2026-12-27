@@ -82,5 +82,6 @@ import Testing
         p.change([id]) { $0.label = nil; $0.hotKey = nil; $0.advance = nil; $0.isEnabled = true }
         let back = p.cue(id)!; #expect(back.label == nil); #expect(back.hotKey == nil); #expect(back.advance == nil); #expect(back.raw.int(5) == 1); #expect(back.raw.string(900) == "later version")
     }
+    @Test func messagesAskOnlyForWhatThePersonKnows() { #expect(ActionChoice.tokens("Car {number}, {number} {colour} at {clock} {clock:seconds} {clock:date} {timer:123}") == ["number", "colour"]) }
     @Test func keysHaveNamesBothWays() { for n in 1...36 { #expect(ProKey.code(ProKey.name(n)!) == n) }; #expect(ProKey.name(0) == nil); #expect(ProKey.code("Я") == nil) }
 }
