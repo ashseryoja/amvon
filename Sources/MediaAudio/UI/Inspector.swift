@@ -127,7 +127,7 @@ private struct ItemInspector: View {
                 ValueSlider(title: "Blend the loop", value: bind(\.settings.softLoop), range: 0...5, neutral: 0, suffix: " s", digits: 1).help("The end dissolves into the start")
                 Field("Times") { Choice("Times", bind(\.settings.loopCount), [(nil, "Until cleared")] + [2, 3, 4, 5, 10].map { (n: Int) in (Optional(n), "\(n) times") }) }
             }
-            if item.kind == .video, item.playback != .loop || item.settings.loopCount != nil { Toggle("Clear the screen at the end", isOn: bind(\.settings.clearsAtEnd)).frame(minHeight: DS.Height.control) }
+            if item.kind == .video, item.playback != .loop || item.settings.loopCount != nil { Toggle("Clear the screen at the end", isOn: bind(\.settings.clearsAtEnd)).frame(minHeight: DS.Height.control).help("The picture or video that was on before comes back") }
             if plays { ValueSlider(title: "Volume", value: bind(\.volume), range: 0...1, neutral: 1, suffix: " %", scale: 100) }
             fadeField("Fade in", \.settings.fadeIn, general: item.kind == .audio ? settings.value.fadeIn : engine.context.live.mediaTransition.duration)
             fadeField("Fade out", \.settings.fadeOut, general: item.kind == .audio ? settings.value.fadeOut : engine.context.live.mediaTransition.duration)

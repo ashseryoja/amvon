@@ -22,6 +22,8 @@ struct Notice: Identifiable, Equatable {
     @Published var duration: Double?
     @Published var end = 0.0
     @Published var phase = MediaPlayback.Phase.paused
+    /// Name of what comes back when this item is over.
+    @Published var back: String?
     init(_ l: OutputLayer) { layer = l }
     var isPlaying: Bool { phase == .playing || phase == .loading }
     var remaining: Double? { duration == nil ? nil : max(0, end - position) }
@@ -45,6 +47,10 @@ struct Notice: Identifiable, Equatable {
     /// The picture or video of the announcements. It runs beside the main one.
     private(set) var announced: MediaPlayback?
     private var leaving: [MediaPlayback] = []
+    /// What was on the main picture and on the announcements before.
+    private var before: [OutputLayer: Before] = [:]
+    /// An item that ended is starting the one after it.
+    private var movesOn = false
     private var sessions: [UUID: InputSession] = [:], sessionUsers: [UUID: Int] = [:], liveInput: UUID?
     private let clock = FrameClock(), silent: Bool
     private var bag: Set<AnyCancellable> = [], restart = false, lastPublish = 0.0, previews: [ObjectIdentifier: MediaPlayback] = [:]
@@ -116,6 +122,12 @@ struct Notice: Identifiable, Equatable {
                 if now.item != r { live[keyPath: place]?.item = r }
                 return true
             }
+            // The same background was only waiting for a video to end: it goes on where it was.
+            let layer: OutputLayer = announces ? .announcements : .media
+            if !restart, !r.isForeground, !r.leavesAtEnd, let b = before[layer], b.playback != nil, b.media.item.path == r.path {
+                before[layer]?.media.item = r
+                if goBack(on: layer) { return true }
+            }
             live[keyPath: place] = LiveMedia(r)
             // Something shown for its own sake replaces the words.
             if r.isForeground { if announces { live.announcement = nil } else { live.slide = nil } }
@@ -136,23 +148,63 @@ struct Notice: Identifiable, Equatable {
     }
     /// A slide takes over from something that was shown for its own sake, unless the slide brought it.
     private func shown(_ cue: ProCue, _ slide: KeyPath<LiveState, LiveSlide?>, _ media: ReferenceWritableKeyPath<LiveState, LiveMedia?>) {
-        guard let m = context.live[keyPath: media], m.item.isForeground, context.live[keyPath: slide]?.cueID == cue.id, !cue.actions.contains(where: { $0.media != nil && $0.isEnabled }) else { return }
-        context.live[keyPath: media] = nil
+        guard context.live[keyPath: slide]?.cueID == cue.id, !cue.actions.contains(where: { $0.media != nil && $0.isEnabled }) else { return }
+        let layer: OutputLayer = media == \.announcementMedia ? .announcements : .media
+        if before[layer]?.media.item.isForeground == true { forget(layer) }
+        if context.live[keyPath: media]?.item.isForeground == true, !goBack(on: layer) { context.live[keyPath: media] = nil }
     }
 
     // MARK: Following what is on air
     private var pictureFade: Double { let t = context.live.mediaTransition; return t.kind == .cut ? 0 : max(0, t.duration) }
     /// `place` is the main picture or the one of the announcements.
     private func pictureChanged(_ new: LiveMedia?, _ place: ReferenceWritableKeyPath<MediaEngine, MediaPlayback?>) {
-        let old = self[keyPath: place], d = pictureFade
+        let old = self[keyPath: place], d = pictureFade, layer: OutputLayer = place == \.announced ? .announcements : .media
         if let new, new.stamp == old?.stamp { old?.update(new.item); publish(force: true); return }
-        old.map { retire($0, over: $0.item.settings.fadeOut ?? d, visible: d) }
+        let back = before[layer].flatMap { $0.media.stamp == new?.stamp ? $0 : nil }
+        if back != nil { before[layer] = nil; old.map { retire($0, over: $0.item.settings.fadeOut ?? d, visible: d) } } else { replace(old, by: new, on: layer, over: d) }
         guard let new else { self[keyPath: place] = nil; publish(force: true); return }
+        if let back, let p = back.playback {
+            self[keyPath: place] = p
+            p.update(new.item); p.fade(to: 1, over: new.item.settings.fadeIn ?? d); if back.plays, p.phase != .ended { p.play() }
+            clock.run(true); publish(force: true); return
+        }
         let p = make(new, volume: settings.value.masterVolume)
         p.lead = { [weak self] in self?.pictureFade ?? 0 }
         p.isAnnounced = place == \.announced
+        if let back { p.seek(back.position); if !back.plays { p.pause() } }
         self[keyPath: place] = p
         begin(p, fadeIn: new.item.settings.fadeIn ?? d, still: d < 0.2)
+    }
+    /// Something else comes onto a layer: keeps what has to come back and lets the rest go.
+    private func replace(_ old: MediaPlayback?, by new: LiveMedia?, on layer: OutputLayer, over d: Double) {
+        func go(_ p: MediaPlayback) { retire(p, over: p.item.settings.fadeOut ?? d, visible: d) }
+        guard let old, let new else { old.map(go); forget(layer); return }
+        var passes = movesOn || old.item.leavesAtEnd || old.item.id == new.item.id
+        if case .failed = old.phase { passes = true }
+        // Nobody wants to come back to something that was itself only passing through, so what was there earlier stays the one.
+        if passes { go(old) } else { forget(layer); before[layer] = Before(old) }
+        guard let kept = before[layer]?.playback else { return }
+        if new.item.leavesAtEnd {
+            guard kept === old else { return }
+            let fade = kept.item.settings.fadeOut ?? d
+            kept.fade(to: 0, over: fade)
+            // It runs on under the transition and then waits.
+            DispatchQueue.main.asyncAfter(deadline: .now() + max(d, fade) + 0.15) { [weak self, weak kept] in if let kept, self?.before[layer]?.playback === kept { kept.pause() } }
+        } else {
+            // Its place is enough: the new item stays, unless somebody decides otherwise while it runs.
+            before[layer]?.position = kept.position; before[layer]?.playback = nil
+            if kept === old { go(kept) } else { drop(kept) }
+        }
+    }
+    private func forget(_ layer: OutputLayer) { let b = before.removeValue(forKey: layer); b?.playback.map(drop) }
+    /// Ends what is on a layer and lets the picture or video from before go on. False when there is none.
+    @discardableResult func goBack(on layer: OutputLayer) -> Bool {
+        guard var m = before[layer]?.media, layer == .media || layer == .announcements else { return false }
+        if case .failed = before[layer]?.playback?.phase { return false }
+        if before[layer]?.playback == nil, catalog.url(m.item) == nil { return false }
+        if var i = library.item(m.item.id) { i.path = m.item.path; i.isForeground = m.item.isForeground; m.item = i }
+        if layer == .media { context.live.media = m } else { context.live.announcementMedia = m }
+        return true
     }
     private func soundChanged(_ new: LiveMedia?) {
         if let new, new.stamp == sound?.stamp { sound?.update(new.item); publish(force: true); return }
@@ -208,11 +260,16 @@ struct Notice: Identifiable, Equatable {
         if p === sound, dj.current != nil { return dj.ended(p, early: early) }
         if p.item.playback == .next {
             if p === sound, let id = upNext.first, let i = library.item(id) { upNext.removeFirst(); play(i); return true }
-            if let n = library.next(after: p.item.id), n.id != p.item.id || !early { if p === announced { context.commands.announcing { play(n) } } else { play(n) }; return true }
+            if let n = library.next(after: p.item.id), n.id != p.item.id || !early { movesOn = true; defer { movesOn = false }; if p === announced { context.commands.announcing { play(n) } } else { play(n) }; return true }
         }
         guard !early else { return false }
         if p === sound { DispatchQueue.main.async { [weak self] in if self?.sound === p { self?.context.live.audio = nil } } }
-        else if p.item.settings.clearsAtEnd { DispatchQueue.main.async { [weak self] in if self?.picture === p { self?.context.live.media = nil } else if self?.announced === p { self?.context.live.announcementMedia = nil } } }
+        else if p.item.settings.clearsAtEnd {
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                if self.picture === p, !self.goBack(on: .media) { self.context.live.media = nil } else if self.announced === p, !self.goBack(on: .announcements) { self.context.live.announcementMedia = nil }
+            }
+        }
         return false
     }
     /// Edits in the bin reach what is on air at once.
@@ -309,7 +366,8 @@ struct Notice: Identifiable, Equatable {
     }
 
     // MARK: Clock
-    private var audible: [MediaPlayback] { [picture, sound, announced, dj.held?.playback].compactMap { $0 } + leaving }
+    private var waiting: [MediaPlayback] { [dj.held?.playback].compactMap { $0 } + before.values.compactMap(\.playback) }
+    private var audible: [MediaPlayback] { [picture, sound, announced].compactMap { $0 } + waiting + leaving }
     private func frame(_ host: Double) { for p in audible { p.pull(host) }; for p in previews.values { p.pull(host) } }
     private func tick(_ now: Double) {
         audible.forEach { $0.tick(now) }; previews.values.forEach { $0.tick(now) }
@@ -321,6 +379,7 @@ struct Notice: Identifiable, Equatable {
         for (lane, p) in [(video, picture), (audio, sound), (announcements, announced)] {
             func set<T: Equatable>(_ k: ReferenceWritableKeyPath<TransportLane, T>, _ v: T) { if lane[keyPath: k] != v { lane[keyPath: k] = v } }
             set(\.item, p?.item); set(\.duration, p?.isStill == true ? nil : p?.duration); set(\.phase, p?.phase ?? .paused)
+            set(\.back, p.flatMap { $0.item.leavesAtEnd && $0.item.playback != .next ? before[lane.layer]?.media.item.name : nil })
             set(\.position, p?.position ?? 0); set(\.end, p.map { $0.duration == nil ? 0 : $0.outPoint } ?? 0)
         }
         // Outputs redraw whenever LiveState changes, so tell it only when the shown second changes.
@@ -337,7 +396,7 @@ struct Notice: Identifiable, Equatable {
     /// The chosen device while it is connected, otherwise the system's.
     private var outputDevice: String? { settings.value.outputDevice.flatMap { d in outputs.outputs.contains { $0.id == d } ? d : nil } }
     private func applySettings(_ s: MediaSettings) {
-        for p in [picture, sound, announced, dj.held?.playback].compactMap({ $0 }) where p.master != s.masterVolume { p.master = s.masterVolume }
+        for p in [picture, sound, announced].compactMap({ $0 }) + waiting where p.master != s.masterVolume { p.master = s.masterVolume }
         if let id = liveInput { sessions[id]?.setLevel(s.masterVolume) }
         DispatchQueue.main.async { [weak self] in self?.applyDevice() }
         if context.live.mediaTransition != s.transition { DispatchQueue.main.async { [weak self] in if let self, self.context.live.mediaTransition != self.settings.value.transition { self.context.live.mediaTransition = self.settings.value.transition } } }

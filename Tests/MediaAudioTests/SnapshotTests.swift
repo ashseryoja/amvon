@@ -45,6 +45,10 @@ import Render
         m.playlist = MediaPlaylist.inputsID; let id = b.library.addInput("Test pattern", device: InputSession.patternID); b.library.addInput("Balcony camera", device: "gone"); b.context.commands.run(.videoInput(id)); await shoot("inputs", 1000, 216, wait: 1, MediaBin(b.engine, m))
         b.engine.inspected = id; await shoot("inspector-input", 960, 620, wait: 1, MediaInspector(b.engine))
     }
+    @Test func returning() async throws {
+        let (b, v, a) = try await filled(); b.library.change([v[2].id]) { MediaEnd.clear.apply(to: &$0) }; b.engine.play(v[0]); b.engine.play(a[0]); #expect(await soon { b.engine.picture?.phase == .playing }); b.engine.play(b.library.item(v[2].id)!); #expect(await soon { b.engine.picture?.phase == .playing }); await pause(1)
+        await shoot("transport-back", 328, 250, TransportPanel(b.engine)); await shoot("transport-back-narrow", 280, 250, TransportPanel(b.engine))
+    }
     @Test func dj() async throws {
         let e = Bench(), m0 = e.module.dj!; await shoot("dj-empty", 328, 420, DJPanel(m0)); await shoot("dj-new", 340, 330, NewDJPlaylist(model: m0) {})
         let (b, _, audio) = try await filled(), m = b.module.dj!, back = m.add("Background", .next), one = m.add("Walking on stage", .back), pause = m.add("Breaks, loud and long name of a list", .next); m.add("Stings", .stop)

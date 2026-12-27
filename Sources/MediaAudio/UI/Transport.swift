@@ -46,6 +46,14 @@ struct LaneView: View {
                     IconButton("slider.horizontal.3", "Edit “\(item.name)”", size: 28) { engine.inspect(item.id) }.opacity(engine.library.item(item.id) == nil ? 0 : 1).disabled(engine.library.item(item.id) == nil)
                     IconButton("xmark", layer == .announcements ? "Clear announcements" : item.kind == .audio ? "Clear audio" : "Clear media", size: 28) { engine.context.commands.run(.clear(layer)) }
                 }.frame(height: 28)
+                if let back = lane.back {
+                    HStack(spacing: DS.Space.m) {
+                        Image(systemName: "arrow.uturn.backward").frame(width: 14)
+                        Text("Then “\(back)”").lineLimit(1).truncationMode(.middle)
+                        Spacer(minLength: 0)
+                        Button("Go back now") { engine.goBack(on: layer) }.buttonStyle(.plain).foregroundStyle(DS.ink2).fixedSize().help("End “\(item.name)” and go on with “\(back)”")
+                    }.font(DS.caption).foregroundStyle(DS.ink3).padding(.trailing, DS.Space.s).padding(.bottom, DS.Space.xs)
+                }
                 if case .failed(let why) = lane.phase {
                     Text(why).font(DS.small).foregroundStyle(DS.bad).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true).padding(.bottom, DS.Space.s)
                 } else if runs {

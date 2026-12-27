@@ -35,6 +35,7 @@ import ProFormat
         ui.addMenu("Media", "Jump forward in media", key: right, modifiers: v) { [weak e] in e.map { _ = $0.perform(.skip($0.settings.value.jump), on: .media) } }
         ui.addMenu("Media", "Last 30 seconds of media", key: "e", modifiers: v) { [weak e] in e?.jumpToLast(30, on: .media) }
         ui.addMenu("Media", "Next marker in media", key: "m", modifiers: v) { [weak e] in e?.jumpToNextMarker(on: .media) }
+        ui.addMenu("Media", "Go back to the media before", key: "b", modifiers: v) { [weak e] in guard let e else { return }; if e.announcements.back != nil { e.goBack(on: .announcements) } else if e.video.back != nil { e.goBack(on: .media) } }
         ui.addMenu("Media", "Play or pause audio", key: "p", modifiers: a) { [weak e] in e?.perform(.toggle, on: .audio) }
         ui.addMenu("Media", "Previous track", key: left, modifiers: a) { [weak e] in e?.step(-1, on: .audio) }
         ui.addMenu("Media", "Next track", key: right, modifiers: a) { [weak e] in e?.step(1, on: .audio) }
