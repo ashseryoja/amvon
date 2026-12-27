@@ -83,6 +83,8 @@ public struct OutputTarget: Codable, Hashable, Sendable {
     /// Corner offsets in unit space: top-left, top-right, bottom-right, bottom-left.
     public var corners: [ProSize] = Array(repeating: ProSize(0, 0), count: 4); public var cornersEnabled = false
     public var red = 0.0, green = 0.0, blue = 0.0, gamma = 0.0, black = 0.0; public var alphaKey = false
+    /// Finds the display again after it was unplugged; without it the name is used.
+    public var displayUUID: String?
     public init() {}
 }
 public struct ScreenSpec: Codable, Identifiable, Hashable, Sendable {
