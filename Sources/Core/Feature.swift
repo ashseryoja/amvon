@@ -16,6 +16,7 @@ import ProFormat
     public private(set) lazy var commands = CommandCenter(self)
     public let ui = UIRegistry()
     public weak var mediaSurfaces: MediaSurfaceProvider?
+    public weak var playback: PlaybackController?
     public let didShow = PassthroughSubject<(PresentationDocument, ProCue), Never>()
     /// Sent when next/previous runs past a presentation; the value is the direction. Playlists use it to continue.
     public let reachedEnd = PassthroughSubject<Int, Never>()
