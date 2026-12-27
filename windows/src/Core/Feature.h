@@ -86,6 +86,8 @@ public:
     Q_INVOKABLE void activate(const QString &menuItem);
     /// Opens a `window` entry, "settings" or "main" by id.
     Q_INVOKABLE void openWindow(const QString &id) { emit windowRequested(id); }
+    /// Opens a window of ours around `view`, for what can be open several times, such as the slide of a prop. It is deleted when it closes. Set by the app.
+    std::function<QQuickWindow *(const QString &title, const QUrl &view, const QVariantMap &properties)> newWindow;
     /// Asked before the menus while a shortcut is looked up: what has the keyboard, for example the canvas of the editor, may take it. True when it did.
     std::function<bool(const KeyShortcut &s, bool typing)> keysFirst;
     /// What Ctrl+F does in a mode that has something of its own to search, by its id. Elsewhere it looks for songs.

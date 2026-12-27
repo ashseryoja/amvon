@@ -31,6 +31,7 @@ static void bringOntoScreen(QQuickWindow *w)
 Windows::Windows(AppContext *c, QQmlApplicationEngine *e, bool visible, QObject *parent) : QObject(parent), context(c), engine(e), visible(visible)
 {
     connect(c->ui(), &UIRegistry::windowRequested, this, [this](const QString &id) { open(id); });
+    c->ui()->newWindow = [this](const QString &title, const QUrl &view, const QVariantMap &properties) { return open(title, view, properties); };
 }
 QQuickWindow *Windows::open(const QString &id)
 {
@@ -48,11 +49,22 @@ QQuickWindow *Windows::open(const QString &id)
         if (found.isEmpty()) { qWarning("Amvon: there is no window named %s", qPrintable(id)); return nullptr; }
         properties = {{"title", found["title"]}, {"view", found["view"]}, {"name", id}};
     }
+    auto *w = make(file, properties);
+    if (w) all.insert(id, w);
+    return w;
+}
+QQuickWindow *Windows::open(const QString &title, const QUrl &view, const QVariantMap &properties)
+{
+    auto *w = make(QStringLiteral("ModuleWindow"), {{"title", title}, {"view", view}, {"name", QStringLiteral("own")}, {"properties", properties}});
+    if (w) connect(w, &QWindow::visibleChanged, w, [w](bool on) { if (!on) w->deleteLater(); });
+    return w;
+}
+QQuickWindow *Windows::make(const QString &file, const QVariantMap &properties)
+{
     QQmlComponent component(engine, QUrl(QStringLiteral("qrc:/qt/qml/Amvon/App/") + file + QStringLiteral(".qml")));
     auto *w = qobject_cast<QQuickWindow *>(component.createWithInitialProperties(properties));
     if (!w) { for (const auto &e : component.errors()) qWarning().noquote() << e.toString(); return nullptr; }
     static_cast<QObject *>(w)->setParent(this);
-    all.insert(id, w);
     connect(w, SIGNAL(systemMenuWanted()), this, SLOT(systemMenu()));
     if (visible) { platform::frame(w); platform::dress(w); bringOntoScreen(w); w->show(); w->requestActivate(); }
     return w;

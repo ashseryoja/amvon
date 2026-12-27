@@ -13,9 +13,12 @@ public:
     Windows(AppContext *c, QQmlApplicationEngine *e, bool visible, QObject *parent = nullptr);
     QQuickWindow *open(const QString &id);
     QQuickWindow *window(const QString &id) const { return all.value(id); }
+    /// A window for a view of a module that can be open several times. Deleted when it closes.
+    QQuickWindow *open(const QString &title, const QUrl &view, const QVariantMap &properties);
 private slots:
     void systemMenu();
 private:
+    QQuickWindow *make(const QString &file, const QVariantMap &properties);
     AppContext *context;
     QQmlApplicationEngine *engine;
     bool visible;
