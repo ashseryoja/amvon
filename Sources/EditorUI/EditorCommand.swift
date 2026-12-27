@@ -3,20 +3,36 @@ import Core
 import ProFormat
 import Render
 
-/// The canvas the menu bar works on: the one used last.
-@MainActor final class EditorFocus: ObservableObject {
+/// Which editor the menu bar works on: the one in the window in front.
+@MainActor final class EditorFocus {
     static let shared = EditorFocus()
-    private weak var last: SlideEditor?
-    var editor: SlideEditor? { get { last } set { guard newValue !== last else { return }; objectWillChange.send(); last = newValue } }
+    private struct Entry { weak var window: NSWindow?; weak var canvas: CanvasView? }
+    private var entries: [Entry] = []
+    private var observer: Any?
+    /// Fills or empties the Object menu.
+    var changed: ((SlideEditor?) -> Void)?
+    private(set) weak var editor: SlideEditor?
+    init() { observer = NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { n in MainActor.assumeIsolated { EditorFocus.shared.update(n.object as? NSWindow) } } }
+    func placed(_ c: CanvasView, in w: NSWindow?) {
+        entries.removeAll { $0.canvas == nil || $0.window == nil || $0.canvas === c }
+        if let w { entries.append(Entry(window: w, canvas: c)) }
+        update(NSApp?.keyWindow ?? w)
+    }
+    private func update(_ w: NSWindow?) {
+        // Panels such as popovers belong to the window they came from.
+        var w = w; while let p = w?.parent { w = p }
+        let e = entries.last { $0.window != nil && $0.window === w }?.canvas?.editor
+        if e !== editor { editor = e; changed?(e) }
+    }
 }
 
 /// Everything that can be done to objects, once: for the menu bar, the context menu and the keyboard.
 @MainActor enum EditorCommand {
     struct Item { var title: String, key = "", mods: NSEvent.ModifierFlags = .command, code: UInt16? = nil, isEnabled: @MainActor (SlideEditor) -> Bool = { !$0.selection.isEmpty }, run: @MainActor (SlideEditor) -> Void }
     static let insert: [Item] = [
-        Item(title: "Add text", key: "t", mods: [.command, .option], code: 17, isEnabled: { _ in true }) { $0.insertText() },
+        Item(title: "Add text", key: "t", mods: [.command, .shift], code: 17, isEnabled: { _ in true }) { $0.insertText() },
         Item(title: "Add rectangle", isEnabled: { _ in true }) { $0.insertShape(.rectangle, name: "Rectangle") },
-        Item(title: "Add image or video…", key: "i", mods: [.command, .option], code: 34, isEnabled: { _ in true }) { MediaPicker.choose(into: $0) },
+        Item(title: "Add image or video…", key: "i", mods: [.command, .shift], code: 34, isEnabled: { _ in true }) { MediaPicker.choose(into: $0) },
     ]
     static let arrange: [Item] = [
         Item(title: "Duplicate", key: "d", code: 2) { $0.duplicate() },

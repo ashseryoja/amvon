@@ -46,12 +46,12 @@ extension CanvasView {
 }
 
 /// Pictures for looking at, made only when AMVON_PICTURES names a folder.
-@MainActor func photograph<V: View>(_ name: String, _ size: CGSize, _ view: V) {
+@MainActor func photograph<V: View>(_ name: String, _ size: CGSize, _ view: V) async {
     guard let dir = ProcessInfo.processInfo.environment["AMVON_PICTURES"] else { return }
     let host = NSHostingView(rootView: view.frame(width: size.width, height: size.height).background(DS.panel).tint(.white).foregroundStyle(DS.ink).font(DS.body).preferredColorScheme(.dark))
     let w = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
     w.appearance = NSAppearance(named: .darkAqua); w.backgroundColor = .black; w.contentView = host; w.setContentSize(size)
-    host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date() + 0.4); host.layoutSubtreeIfNeeded(); w.displayIfNeeded()
+    host.layoutSubtreeIfNeeded(); try? await Task.sleep(for: .milliseconds(450)); host.layoutSubtreeIfNeeded(); w.displayIfNeeded()
     guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
     host.cacheDisplay(in: host.bounds, to: rep)
     try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)

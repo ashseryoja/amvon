@@ -20,9 +20,20 @@ struct HostSlide: Identifiable, Equatable {
     /// Adds a slide after `id`; a copy of `slide`, or a blank one. Returns its identifier.
     func insert(_ slide: ProSlide?, after id: String?, _ action: String) -> String?
     func remove(_ ids: [String])
+    /// Writes the file at once, when the app is about to quit.
+    func saveNow()
     var canAddSlides: Bool { get }
     /// Slides of a presentation have notes, a transition and actions; others do not.
     var document: PresentationDocument? { get }
+}
+
+extension UndoManager {
+    /// Starts a new step for the change that follows at once, so two changes made by one key or click are undone one at a time: words typed, then the slide they were split into.
+    func newStep() { if groupsByEvent, groupingLevel == 1, !isUndoing, !isRedoing { endUndoGrouping(); beginUndoGrouping() } }
+}
+extension PresentationDocument {
+    /// `edit` as an undo step of its own.
+    func step(_ name: String, _ change: (inout ProPresentation) -> Void) { var next = content; change(&next); if next != content { undo.newStep(); edit(name) { $0 = next } } }
 }
 
 @MainActor final class DocumentHost: EditorHost {
@@ -39,12 +50,12 @@ struct HostSlide: Identifiable, Equatable {
     }
     func slide(_ id: String) -> ProSlide? { doc.content.cue(id)?.slide }
     func replace(_ id: String, with slide: ProSlide, _ action: String) {
-        doc.edit(action) { p in if let i = p.cues.firstIndex(where: { $0.id == id }) { p.cues[i].slide = slide } }
+        doc.step(action) { p in if let i = p.cues.firstIndex(where: { $0.id == id }) { p.cues[i].slide = slide } }
     }
     func insert(_ slide: ProSlide?, after id: String?, _ action: String) -> String? {
         var cue = ProCue.blank(size: slide?.size ?? doc.content.cues.first?.slide?.size ?? ProSize(1920, 1080))
         if let slide { cue.slide = slide.withNewIdentity() }
-        doc.edit(action) { p in
+        doc.step(action) { p in
             if p.groups.isEmpty { p.groups = [ProGroup(name: "Verse 1", color: ProColor(0.13, 0.55, 0.60))] }
             p.cues.append(cue)
             if let id, let g = p.groups.firstIndex(where: { $0.cueIDs.contains(id) }), let at = p.groups[g].cueIDs.firstIndex(of: id) { p.groups[g].cueIDs.insert(cue.id, at: at + 1) }
@@ -52,8 +63,9 @@ struct HostSlide: Identifiable, Equatable {
         }
         return cue.id
     }
+    func saveNow() { doc.saveNow() }
     func remove(_ ids: [String]) {
-        doc.edit(ids.count == 1 ? "Delete slide" : "Delete slides") { p in
+        doc.step(ids.count == 1 ? "Delete slide" : "Delete slides") { p in
             p.cues.removeAll { ids.contains($0.id) }
             for g in p.groups.indices where p.groups[g].cueIDs.contains(where: ids.contains) { p.groups[g].cueIDs.removeAll(where: ids.contains) }
         }
@@ -73,12 +85,13 @@ struct HostSlide: Identifiable, Equatable {
     func replace(_ id: String, with slide: ProSlide, _ action: String) {
         guard slide != content else { return }
         let old = content
-        undo.registerUndo(withTarget: self) { h in MainActor.assumeIsolated { h.replace(id, with: old, action) } }
+        undo.newStep(); undo.registerUndo(withTarget: self) { h in MainActor.assumeIsolated { h.replace(id, with: old, action) } }
         undo.setActionName(action)
         content = slide; save(slide); changed.send()
     }
     func insert(_ slide: ProSlide?, after id: String?, _ action: String) -> String? { nil }
     func remove(_ ids: [String]) {}
+    func saveNow() {}
 }
 
 extension ProElement {

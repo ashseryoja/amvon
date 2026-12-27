@@ -1,10 +1,42 @@
-import SwiftUI
+import AppKit
 import Core
-import Render
 import ProFormat
+import Render
+import SwiftUI
 
 @MainActor public final class EditorUIModule: FeatureModule {
     public static let title = "EditorUI"
+    private var windows: [NSWindow] = []
     public init() {}
-    public func activate(_ context: AppContext) {}
+    public func activate(_ context: AppContext) {
+        let ui = context.ui
+        ui.add(.mode, id: "edit", title: "Edit", symbol: "square.and.pencil", order: 2) { EditMode(context) }
+        ui.add(.mode, id: "reflow", title: "Reflow", symbol: "text.justify.left", order: 3) { ReflowMode(context) }
+        ui.add(.toolbar, id: "quickStyle", title: "Quick text style", symbol: "textformat.alt", order: 20) { QuickStyleButton(context) }
+        ui.add(.window, id: "themes", title: "Themes", symbol: "paintpalette", order: 30) { ThemeWindow(context) }
+        ui.addMenu("Window", "Themes") { [weak ui] in ui?.openWindow("themes") }
+        context.editSlide = { [weak self, weak context] title, slide, save in if let context { self?.open(title, slide, context, save) } }
+        // The menu lists what can be done to objects only while there are objects to do it to.
+        EditorFocus.shared.changed = { [weak ui] e in
+            DispatchQueue.main.async { ui?.setMenu("Object", owner: "editor", e == nil ? [] : EditorCommand.menu.map { i in (title: i.title, key: i.key, modifiers: i.mods, action: { EditorCommand.perform(i) }) }) }
+        }
+    }
+    /// A window for one slide kept somewhere else, such as a prop or a mask.
+    func open(_ title: String, _ slide: ProSlide, _ c: AppContext, _ save: @escaping (ProSlide) -> Void) {
+        let host = SingleHost(title, slide, save: save), editor = SlideEditor(c, host)
+        let w = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1060, height: 680), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+        w.title = title; w.titlebarAppearsTransparent = true; w.titleVisibility = .hidden; w.backgroundColor = .black; w.isReleasedWhenClosed = false; w.appearance = NSAppearance(named: .darkAqua); w.minSize = CGSize(width: 760, height: 460)
+        w.contentView = NSHostingView(rootView: SlideWindow(title: title, editor: editor, host: host)); w.setContentSize(CGSize(width: 1060, height: 680)); w.center()
+        windows.removeAll { !$0.isVisible }; windows.append(w); w.makeKeyAndOrderFront(nil)
+    }
+}
+struct SlideWindow: View {
+    let title: String, editor: SlideEditor, host: SingleHost
+    var body: some View {
+        VStack(spacing: 0) {
+            Text(title).font(DS.display(13)).frame(maxWidth: .infinity).frame(height: 40)
+            EditorPanes(editor: editor).dsPanel().padding([.horizontal, .bottom], 8)
+        }.background(DS.bg).ignoresSafeArea().tint(.white).foregroundStyle(DS.ink).font(DS.body).preferredColorScheme(.dark)
+            .background(WindowUndo { host.undo }).onDisappear { editor.endTyping(); editor.flush() }
+    }
 }

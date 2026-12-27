@@ -13,8 +13,6 @@ final class CanvasView: NSView {
     private(set) var scale = 0.5
     private(set) var origin = CGPoint.zero
     private(set) var fits = true
-    /// Tells the toolbar about zooming.
-    var onZoom: ((Double) -> Void)?
     private var bag: Set<AnyCancellable> = []
 
     // One gesture at a time.
@@ -46,7 +44,7 @@ final class CanvasView: NSView {
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
     override func acceptsFirstMouse(for e: NSEvent?) -> Bool { true }
-    override func becomeFirstResponder() -> Bool { EditorFocus.shared.editor = editor; needsDisplay = true; return true }
+    override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); EditorFocus.shared.placed(self, in: window); if let w = window { DispatchQueue.main.async { [weak self] in if let self, w.firstResponder === w { w.makeFirstResponder(self) } } } }
 
     func refresh() {
         if case .points(let id) = editor.tool, editor.slide.element(id) == nil { editor.tool = .select }
@@ -68,14 +66,14 @@ final class CanvasView: NSView {
         let pad = 28.0, area = CGRect(x: ruler + pad, y: ruler + pad, width: bounds.width - ruler - 2 * pad, height: bounds.height - ruler - 2 * pad)
         let k = max(0.02, min(area.width / slideSize.width, area.height / slideSize.height))
         origin = CGPoint(x: (area.midX - slideSize.width * k / 2).rounded(), y: (area.midY - slideSize.height * k / 2).rounded())
-        if k != scale { scale = k; onZoom?(k) }; editor.currentZoom = scale
+        scale = k; editor.currentZoom = k
     }
     /// Nil fits the slide into the view.
     func zoom(to k: Double?, around p: CGPoint? = nil) {
-        guard let k else { fits = true; layoutSlide(); onZoom?(scale); refresh(); return }
+        guard let k else { fits = true; layoutSlide(); refresh(); return }
         let p = p ?? CGPoint(x: bounds.midX, y: bounds.midY), at = toSlide(p)
         fits = false; scale = min(8, max(0.05, k)); origin = CGPoint(x: p.x - at.x * scale, y: p.y - at.y * scale)
-        keepInSight(); editor.currentZoom = scale; onZoom?(scale); refresh()
+        keepInSight(); editor.currentZoom = scale; refresh()
     }
     private func pan(_ d: CGPoint) { fits = false; origin = origin + d; keepInSight(); refresh() }
     private func keepInSight() {
@@ -562,10 +560,6 @@ private final class TypingHost: NSView { override var isFlipped: Bool { true } }
 
 struct CanvasHost: NSViewRepresentable {
     let editor: SlideEditor
-    @Binding var zoom: Double
-    func makeNSView(context: Context) -> CanvasView {
-        let v = CanvasView(editor, options: .shared); v.onZoom = { k in DispatchQueue.main.async { if zoom != k { zoom = k } } }
-        return v
-    }
+    func makeNSView(context: Context) -> CanvasView { CanvasView(editor, options: .shared) }
     func updateNSView(_ v: CanvasView, context: Context) {}
 }

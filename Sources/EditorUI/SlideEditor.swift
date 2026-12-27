@@ -24,9 +24,11 @@ enum CanvasTool: Equatable { case select, pen, freehand, points(String) }
     /// Asks the canvas to show the whole slide or the actual size.
     let zoomRequest = PassthroughSubject<Double?, Never>()
     /// View points per slide unit, kept by the canvas.
-    var currentZoom = 0.5
+    var currentZoom = 0.5 { didSet { if currentZoom != oldValue { zoomed.send(currentZoom) } } }
+    let zoomed = PassthroughSubject<Double, Never>()
     private var bag: Set<AnyCancellable> = []
     private var pending: String?
+    private var follow: AnyCancellable?
     private var poll: Timer?
 
     init(_ c: AppContext, _ h: EditorHost, slide id: String? = nil) {
@@ -34,6 +36,7 @@ enum CanvasTool: Equatable { case select, pen, freehand, points(String) }
         slides = h.slides
         show(id.flatMap { id in slides.contains { $0.id == id } ? id : nil } ?? slides.first?.id)
         h.changes.receive(on: DispatchQueue.main).sink { [weak self] in self?.reload() }.store(in: &bag)
+        NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification).sink { [weak self] _ in MainActor.assumeIsolated { guard let self else { return }; self.endTyping(); self.flush(); self.host.saveNow() } }.store(in: &bag)
     }
 
     // MARK: Slides
@@ -124,6 +127,8 @@ enum CanvasTool: Equatable { case select, pen, freehand, points(String) }
         TypingSession.change(m, m.fullRange, change)
         RichText.store(m, in: &e)
     }
+    /// The value all selected objects share, or nil when they differ.
+    func common<T: Equatable>(_ get: (ProElement) -> T) -> T? { let v = selected.map(get); return v.dropFirst().allSatisfy { $0 == v[0] } ? v.first : nil }
     /// Attributes to show in the inspector, one set per run in use.
     var textAttributes: [[NSAttributedString.Key: Any]] {
         if let t = typing { return t.attributes }
@@ -137,7 +142,8 @@ enum CanvasTool: Equatable { case select, pen, freehand, points(String) }
     func beginTyping(_ id: String, selectAll: Bool = false) {
         guard let e = slide.element(id), !e.isLocked, typing?.id != id else { return }
         endTyping(); flush(); selection = [id]; tool = .select
-        typing = TypingSession(self, e, selectAll: selectAll)
+        let t = TypingSession(self, e, selectAll: selectAll); typing = t
+        follow = t.$revision.dropFirst().sink { [weak self] _ in self?.objectWillChange.send() }
     }
     func endTyping() {
         guard let t = typing else { return }
@@ -271,7 +277,7 @@ enum CanvasTool: Equatable { case select, pen, freehand, points(String) }
     }
     func fillSlide() { let s = slide.size; applySelected("Fill slide") { $0.setFrame(ProRect(0, 0, s.width, s.height)) } }
     /// Makes a growing box exactly as tall as its text.
-    static func settle(_ e: inout ProElement) {
+    nonisolated static func settle(_ e: inout ProElement) {
         guard e.textScaling == .container, e.isTextBox else { return }
         let l = TextLayout(e), m = e.margins, h = (l.height + m.top + m.bottom).rounded(.up); var f = e.frame
         guard l.height > 0, abs(h - f.height) > 0.5 else { return }

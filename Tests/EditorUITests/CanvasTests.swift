@@ -102,10 +102,10 @@ import Render
         #expect((r.attribute(.font, at: 30, effectiveRange: nil) as! NSFont).pointSize == 96); #expect(d.slide().element(id)!.raw.string(66) == "future element")
         d.doc.undo.undo(); #expect(RichText.plain(d.slide().element(id)!) == "Morning light\nover the hills"); #expect(!d.doc.undo.canUndo)
     }
-    @Test func pictures() throws {
+    @Test func pictures() async throws {
         let d = try Desk(), e = d.editor(), c = canvas(e); c.options.showsGrid = true
         e.insertShape(.star(points: 5, inner: 0.4), name: "Star"); e.commit(); e.applySelected("r") { $0.rotation = 20; $0.frame.x = 1300; $0.frame.y = 60 }; e.commit()
-        photograph("canvas", CGSize(width: 1000, height: 640), Holder(view: c))
+        await photograph("canvas", CGSize(width: 1000, height: 640), Holder(view: c))
     }
 }
 func solidShape(_ f: ProRect) -> ProElement { ProElement.shape("Shape", frame: f) }
