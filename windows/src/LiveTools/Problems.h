@@ -18,6 +18,7 @@ class Problems : public QAbstractListModel {
     Q_OBJECT
     QML_ANONYMOUS
     Q_PROPERTY(int count READ count NOTIFY countChanged)
+    Q_PROPERTY(QString first READ first NOTIFY countChanged)
 public:
     struct Problem {
         QString id, title, detail;
@@ -31,6 +32,7 @@ public:
     using QAbstractListModel::QAbstractListModel;
     const QList<Problem> &items() const { return list; }
     int count() const { return int(list.size()); }
+    QString first() const { return list.isEmpty() ? QString() : list.first().title; }
     void report(const Problem &p);
     /// Stays reported, so it does not come back during this show.
     Q_INVOKABLE void dismiss(const QString &id);

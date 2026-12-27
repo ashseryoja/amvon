@@ -125,7 +125,7 @@ void LiveTools::fillEntries()
     }
     QList<RowList::Row> rows;
     for (qsizetype n = 0; n < names.size(); ++n) {
-        if (names.size() > 1) rows.append({QStringLiteral("collection/") + names[n], {QStringLiteral("header"), names[n], {}, {}, {}, names[n], n > 0, false, false}});
+        if (names.size() > 1) rows.append({QStringLiteral("collection/") + names[n], {QStringLiteral("header"), names[n], QString(), QString(), QVariant(), names[n], n > 0, false, false}});
         QList<const Item *> own;
         for (const auto &i : std::as_const(items)) if (names.size() == 1 || i.collection == names[n]) own.append(&i);
         for (qsizetype i = 0; i < own.size(); ++i)
@@ -187,11 +187,6 @@ void LiveTools::move(const QString &section, const QString &id, const QString &b
 {
     const auto next = before.isEmpty() ? std::nullopt : std::optional(QUuid(before));
     const auto s = sectionOf(section);
-    // Among collections an entry goes where it is dropped.
-    if (s != ToolSection::Timers && !before.isEmpty()) {
-        if (s == ToolSection::Props && propCollections().size() > 1) { const auto *b = ws()->props.find(*next); if (b) { const QString c = b->collection; ws()->props.editItem(QUuid(id), [&](PropSpec &p) { p.collection = c; }); } }
-        if (s == ToolSection::Macros && macroCollections().size() > 1) { const auto *b = ws()->macros.find(before); if (b) { const QString c = b->collection; ws()->macros.editItem(id, [&](MacroSpec &m) { m.collection = c; }); } }
-    }
     switch (s) {
     case ToolSection::Timers: moveIn(ws()->timers, QUuid(id), next); break;
     case ToolSection::Props: moveIn(ws()->props, QUuid(id), next); break;
@@ -204,6 +199,17 @@ template<class T, class ID> static bool copyIn(Store<T> &store, const ID &id, co
     if (i < 0) return false;
     store.edit([&](QList<T> &l) { T n = l[i]; n.id = fresh; n.name += QStringLiteral(" copy"); l.insert(i + 1, n); });
     return true;
+}
+void LiveTools::shift(const QString &id, int by)
+{
+    // Its neighbours are the ones of the same collection.
+    QStringList own;
+    QString group;
+    for (const auto &r : entryList.rows()) if (r.key == id) group = r.values[5].toString();
+    for (const auto &r : entryList.rows()) if (r.values[0].toString() == u"row" && r.values[5].toString() == group) own.append(r.key);
+    const auto i = own.indexOf(id), n = i + by;
+    if (i < 0 || n < 0 || n >= own.size()) return;
+    if (by < 0) move(sectionName(), id, own[n]); else move(sectionName(), own[n], id);
 }
 void LiveTools::duplicate(const QString &section, const QString &id)
 {

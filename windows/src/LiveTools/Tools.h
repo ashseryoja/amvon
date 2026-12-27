@@ -76,6 +76,8 @@ public:
     Q_INVOKABLE void runMacro(const QString &id);
     /// Moves an entry in front of another, or to the end.
     Q_INVOKABLE void move(const QString &section, const QString &id, const QString &before);
+    /// Moves an entry of the open page by one place within its collection.
+    Q_INVOKABLE void shift(const QString &id, int by);
     Q_INVOKABLE void duplicate(const QString &section, const QString &id);
     Q_INVOKABLE void remove(const QString &section, const QString &id);
     Q_INVOKABLE QString name(const QString &section, const QString &id) const;
