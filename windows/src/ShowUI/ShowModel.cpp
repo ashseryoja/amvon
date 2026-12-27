@@ -3,7 +3,6 @@
 #include "Desk.h"
 #include "LibraryModel.h"
 #include "Render/ElementStyle.h"
-#include <QClipboard>
 #include <QFileInfo>
 #include <QFontMetricsF>
 #include <QGuiApplication>
@@ -611,11 +610,11 @@ void ShowModel::duplicate(const Cues &ids)
     if (!made.isEmpty()) selectCues(made);
 }
 std::unique_ptr<QMimeData> ShowModel::dragData(const Cues &ids) const { const auto clip = doc ? SlideClip::of(QStringList(ids.begin(), ids.end()), doc->content()) : std::nullopt; return std::unique_ptr<QMimeData>(clip ? clip->mimeData() : nullptr); }
-void ShowModel::copy(const Cues &ids) { if (auto m = dragData(ids)) QGuiApplication::clipboard()->setMimeData(m.release()); }
-bool ShowModel::canPaste() const { return doc && SlideClip::isIn(QGuiApplication::clipboard()->mimeData()); }
+void ShowModel::copy(const Cues &ids) { if (auto m = dragData(ids)) desk::copy(m.release()); }
+bool ShowModel::canPaste() const { return doc && SlideClip::isIn(desk::copied()); }
 void ShowModel::paste(const QString &after)
 {
-    const auto clip = SlideClip::read(QGuiApplication::clipboard()->mimeData());
+    const auto clip = SlideClip::read(desk::copied());
     if (!clip || !doc) return;
     QString near;
     if (const auto *e = entry(after)) near = e->cueID();

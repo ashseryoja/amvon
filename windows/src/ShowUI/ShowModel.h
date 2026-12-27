@@ -4,10 +4,9 @@
 #include "Sheet.h"
 #include "SlideInfo.h"
 #include <QPointer>
+#include <QQuickWindow>
 #include <QThreadPool>
 #include <atomic>
-
-class QQuickWindow;
 
 namespace amvon {
 

@@ -1,7 +1,6 @@
 #include "Menus.h"
 #include "Desk.h"
 #include "Render/SlideRenderer.h"
-#include <QClipboard>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QQmlEngine>
@@ -248,7 +247,7 @@ MenuRows Menus::addToPlaylist(const QUuid &list, const QUuid &before)
     return {{QStringLiteral("Presentations…"), [this, list, before] { show->present(Sheet::pick(list, before)); }}, {QStringLiteral("Media…"), [this, list] { lib->addMedia(list); }}, {QStringLiteral("Heading…"), [this, list, before] { lib->addHeader(list, before); }},
             {QStringLiteral("Placeholder…"), [this, list, before] { lib->addPlaceholder(list, before); }}};
 }
-static bool canPasteSlides() { return SlideClip::isIn(QGuiApplication::clipboard()->mimeData()); }
+static bool canPasteSlides() { return SlideClip::isIn(desk::copied()); }
 MenuRows Menus::presentations(const QStringList &paths)
 {
     if (paths.isEmpty()) return {};
