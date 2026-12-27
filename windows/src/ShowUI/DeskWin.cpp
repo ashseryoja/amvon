@@ -27,7 +27,7 @@ void reveal(const QStringList &paths)
         for (const auto &p : f.value()) if (auto *id = place(p)) files.append(id);
         QList<PCUITEMID_CHILD> names;
         for (auto *id : files) names.append(ILFindLastID(id));
-        SHOpenFolderAndSelectItems(folder, UINT(names.size()), names.isEmpty() ? nullptr : names.constData(), 0);
+        SHOpenFolderAndSelectItems(folder, UINT(names.size()), names.isEmpty() ? nullptr : names.data(), 0);
         for (auto *id : files) CoTaskMemFree(id);
         CoTaskMemFree(folder);
     }
