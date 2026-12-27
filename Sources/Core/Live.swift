@@ -7,6 +7,8 @@ public struct LiveSlide: Equatable { public var document: URL?; public var cueID
     public var buildStep = 0
     /// The words are fitted into the style of the screen: verses are longer than the lines of a song.
     public var fits = false
+    /// The same for `next`.
+    public var nextFits = false
     public init(document: URL?, cueID: String, slide: ProSlide, groupName: String = "", index: Int = 0, total: Int = 1, next: ProSlide? = nil) {
         self.document = document; self.cueID = cueID; self.slide = slide; self.groupName = groupName; self.index = index; self.total = total; self.next = next } }
 /// A timer shown over the slides by itself. Its slide is tied to that timer already, so only `timerText` changes while it runs.
@@ -117,9 +119,9 @@ public struct LiveMedia: Equatable { public var item: MediaItem; public var stam
         if var slide = cue.slide {
             // A slide without its own transition uses the presentation's.
             if !ProAction.setsTransition(slide.raw.message(5)), let t = doc.content.raw.message(18), ProAction.setsTransition(t) { slide.raw.set(5, message: t) }
-            let next = seq[(i + 1)...].first { $0.cue.isEnabled }?.cue.slide
+            let after = seq[(i + 1)...].first { $0.cue.isEnabled }?.cue, next = after?.slide
             var l = LiveSlide(document: doc.url, cueID: cue.id, slide: slide, groupName: seq[i].group.name, index: i, total: seq.count, next: next)
-            l.fits = doc.content.isScripture
+            l.fits = doc.content.isScripture(cue); l.nextFits = after.map(doc.content.isScripture) ?? false
             if announces { context.live.announcement = l } else { context.live.slide = l }
         }
         context.didShow.send((doc, cue))

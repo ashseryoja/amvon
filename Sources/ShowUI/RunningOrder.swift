@@ -178,18 +178,6 @@ extension ProGroup {
 }
 
 extension ProCue {
-    /// The same slide with identifiers of its own. References inside the slide, such as the order of builds, follow; those to macros, looks and other outside things stay.
-    func copy() -> ProCue {
-        var ids = [id] + actions.flatMap { [$0.id, $0.media?.id ?? ""] }
-        if let s = slide { ids.append(s.id); for e in s.elements { ids.append(e.id); ids += [2, 3].compactMap { e.raw.at($0, 1)?.string(1) } } }
-        var data = raw.encoded()
-        // Every identifier is 36 characters long, so replacing the text keeps all lengths in the message right.
-        for old in Set(ids) where old.utf8.count == 36 {
-            let from = Data(old.utf8), to = Data(newProID().utf8); var start = data.startIndex
-            while let r = data.range(of: from, in: start..<data.endIndex) { data.replaceSubrange(r, with: to); start = r.lowerBound + 36 }
-        }
-        return (try? WireMessage(data: data)).map(ProCue.init(raw:)) ?? self
-    }
     /// Adds an action. Kinds that make sense once per slide replace the earlier one.
     mutating func add(_ a: ProAction) {
         var list = actions

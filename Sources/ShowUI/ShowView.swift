@@ -123,17 +123,17 @@ struct SlideBoard: View {
     @ObservedObject var model: ShowModel
     @Environment(\.accessibilityReduceMotion) private var still
     var body: some View {
-        let o = model.options, theme = model.theme
+        let o = model.options
         GeometryReader { area in ScrollViewReader { proxy in
             ScrollView {
                 Group {
                     if o.style == .list {
-                        LazyVStack(spacing: 2) { ForEach(model.entries) { e in item(e, vertical: true) { SlideRow(entry: e, facts: model.facts[e.cueID.key], state: state(e), theme: theme, options: o, find: model.findMedia).equatable() } } }.padding(DS.Space.m)
+                        LazyVStack(spacing: 2) { ForEach(model.entries) { e in item(e, vertical: true) { SlideRow(entry: e, facts: model.facts[e.cueID.key], state: state(e), theme: model.theme(for: e.info), options: o, find: model.findMedia).equatable() } } }.padding(DS.Space.m)
                     } else {
                         let width = o.style == .text ? max(o.size, 200) : o.size
                         let columns = max(1, Int((area.size.width - 2 * DS.Space.xl + ShowView.gap) / (width + ShowView.gap)))
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible(maximum: width * 1.6), spacing: ShowView.gap, alignment: .top), count: columns), spacing: DS.Space.l) {
-                            ForEach(model.entries) { e in item(e, vertical: false) { SlideCell(entry: e, facts: model.facts[e.cueID.key], state: state(e), theme: theme, options: o, find: model.findMedia, endsRow: (e.position + 1) % columns == 0).equatable() } }
+                            ForEach(model.entries) { e in item(e, vertical: false) { SlideCell(entry: e, facts: model.facts[e.cueID.key], state: state(e), theme: model.theme(for: e.info), options: o, find: model.findMedia, endsRow: (e.position + 1) % columns == 0).equatable() } }
                         }.padding(DS.Space.xl)
                     }
                 }.frame(maxWidth: .infinity).background { Color.clear.contentShape(.rect).onTapGesture { model.selection = []; model.takeKeys() } }

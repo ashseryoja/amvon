@@ -17,6 +17,9 @@ import SwiftUI
     @Published private(set) var entries: [SlideEntry] = []
     @Published private(set) var facts: [String: SlideFacts] = [:]
     @Published private(set) var theme: ThemeLook?
+    /// The look of Bible verses, if they have one of their own. It takes the place of the theme.
+    @Published private(set) var verses: ThemeLook?
+    func theme(for i: SlideInfo) -> ThemeLook? { i.fits ? verses ?? theme : theme }
     @Published private(set) var liveID: String?
     @Published private(set) var announcedID: String?
     /// The presentation on the announcements layer, open or not.
@@ -78,7 +81,6 @@ import SwiftUI
         // Published values arrive before they are stored, so read the document on the next turn.
         Publishers.Merge(d.$content.dropFirst().map { _ in () }, d.$arrangement.dropFirst().map { _ in () }).receive(on: RunLoop.main).sink { [weak self] in self?.rebuild() }.store(in: &docBag)
         d.$lastError.receive(on: RunLoop.main).sink { [weak self] in self?.problem = $0 }.store(in: &docBag)
-        if context.live.scriptureLook != nil || theme?.isScripture == true { refreshTheme() }
         rebuild()
         // The place where the operator will most likely go on.
         if let id = currentID { selection = [id]; anchor = id; reveal.send(id) }
@@ -103,7 +105,7 @@ import SwiftUI
         for (n, g) in p.runningGroups(arrangement: arrangement).enumerated() {
             let list = g.cueIDs.compactMap { cues[$0.key] }, tag = SlideEntry.Group(id: g.id, name: g.name, color: g.color, key: g.hotKey.flatMap(ProKey.name) ?? keys[g.name], occurrence: n, count: list.count)
             for (i, c) in list.enumerated() {
-                let k = c.id.key, info = fresh[k] ?? cache[k].flatMap { $0.cue == c ? $0 : nil } ?? SlideInfo(c, fits: p.isScripture)
+                let k = c.id.key, info = fresh[k] ?? cache[k].flatMap { $0.cue == c ? $0 : nil } ?? SlideInfo(c, fits: p.isScripture(c))
                 fresh[k] = info; let turn = seen[k, default: 0]; seen[k] = turn + 1
                 out.append(SlideEntry(id: turn == 0 ? k : "\(k)#\(turn)", position: out.count, group: tag, indexInGroup: i, info: info))
             }
@@ -112,27 +114,28 @@ import SwiftUI
         return out
     }
     private func collectFacts() {
-        let theme = theme, todo = infos.values.filter { factKeys[$0.cue.id.key] != $0.hash &* 31 &+ (theme?.hash ?? 0) }
+        func key(_ i: SlideInfo) -> Int { i.hash &* 31 &+ (theme(for: i)?.hash ?? 0) }
+        let todo = infos.values.filter { factKeys[$0.cue.id.key] != key($0) }
         guard !todo.isEmpty else { return }
         work?.cancel()
         let find = findMedia, order = Dictionary(entries.map { ($0.cueID.key, $0.position) }, uniquingKeysWith: min)
-        let list = todo.sorted { order[$0.cue.id.key, default: 0] < order[$1.cue.id.key, default: 0] }
+        let list = todo.sorted { order[$0.cue.id.key, default: 0] < order[$1.cue.id.key, default: 0] }.map { (info: $0, look: theme(for: $0), key: key($0)) }
         work = Task { [weak self] in
             for part in stride(from: 0, to: list.count, by: 40).map({ Array(list[$0..<min($0 + 40, list.count)]) }) {
-                let done = await Task.detached(priority: .utility) { part.map { ($0.cue.id.key, $0.hash, SlideWork.facts($0, theme: theme, find: find)) } }.value
+                let done = await Task.detached(priority: .utility) { part.map { ($0.info.cue.id.key, $0.info.hash, $0.key, SlideWork.facts($0.info, theme: $0.look, find: find)) } }.value
                 guard !Task.isCancelled, let self else { return }
                 var next = self.facts
-                for (k, h, f) in done where self.infos[k]?.hash == h { next[k] = f; self.factKeys[k] = h &* 31 &+ (theme?.hash ?? 0) }
+                for (k, h, key, f) in done where self.infos[k]?.hash == h { next[k] = f; self.factKeys[k] = key }
                 if next != self.facts { self.facts = next }
             }
         }
     }
     func refreshTheme() {
         let ref = options.usesTheme ? previewScreen.map { context.look.screen($0).theme } ?? nil : nil
-        var new = context.workspace.themeSlide(ref).map(ThemeLook.init)
+        let new = context.workspace.themeSlide(ref).map(ThemeLook.init)
         // Bible verses may have a look of their own, on every screen.
-        if options.usesTheme, document?.content.isScripture == true, let own = context.live.scriptureLook { new = ThemeLook(own); new?.isScripture = true }
-        if new != theme { theme = new; collectFacts() }
+        var own = options.usesTheme ? context.live.scriptureLook.map(ThemeLook.init) : nil; own?.isScripture = true
+        if new != theme || own != verses { if new != theme { theme = new }; if own != verses { verses = own }; collectFacts() }
     }
     /// The audience screen whose picture and theme the operator looks at.
     var previewScreen: UUID? {
@@ -169,7 +172,7 @@ import SwiftUI
         let seq = d.sequence()
         guard let i = seq.indices.filter({ seq[$0].cue.id.key == s.cueID.key }).min(by: { abs($0 - s.index) < abs($1 - s.index) }) else { return }
         let old = s
-        s.index = i; s.total = seq.count; s.groupName = seq[i].group.name; s.next = seq[(i + 1)...].first { $0.cue.isEnabled }?.cue.slide
+        s.index = i; s.total = seq.count; s.groupName = seq[i].group.name; let after = seq[(i + 1)...].first { $0.cue.isEnabled }?.cue; s.next = after?.slide; s.nextFits = after.map(d.content.isScripture) ?? false
         if options.updatesLive, var new = seq[i].cue.slide {
             // What is on air may carry the presentation's transition; that alone is no change.
             new.raw.set(5, message: s.slide.raw.message(5))
@@ -284,13 +287,15 @@ import SwiftUI
     }
     func copy(_ ids: Set<String>, to board: NSPasteboard = .general) { document.flatMap { SlideClip(ids, from: $0.content) }?.write(to: board) }
     func cut(_ ids: Set<String>, to board: NSPasteboard = .general) { copy(ids, to: board); delete(ids) }
-    func canPaste(_ board: NSPasteboard = .general) -> Bool { document != nil && board.availableType(from: [SlideClip.type]) != nil }
+    func canPaste(_ board: NSPasteboard = .general) -> Bool { document != nil && SlideClip.isOn(board) }
     func paste(after id: String? = nil, from board: NSPasteboard = .general) {
         guard let clip = SlideClip.read(board) else { return }
         let near = id.flatMap(entry)?.cueID ?? lastSelected ?? entries.last?.cueID; var made: [String] = []
         edit(clip.count == 1 ? "Paste slide" : "Paste slides") { made = $0.paste(clip, after: near) }
         if !made.isEmpty { selectCues(made) }
     }
+    /// Behind the last slide, for a presentation chosen in a list.
+    func pasteAtEnd(from board: NSPasteboard = .general) { paste(after: entries.last?.id, from: board) }
     /// Drops dragged slides next to another one. Complete groups dropped at the edge of a group stay groups.
     func drop(_ ids: Set<String>, at mark: Mark, copying: Bool) {
         guard let d = document else { return }

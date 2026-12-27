@@ -108,7 +108,7 @@ import ProFormat
         // The next slide is drawn ahead, so it appears the moment it is asked for.
         if !sync, on(.slide), let next = live.slide?.next, prepared != next.id + (look.theme?.slideID ?? "") + "\(size)" {
             prepared = next.id + (look.theme?.slideID ?? "") + "\(size)"
-            let (size, scale, fits, own) = (size, scale, live.slide?.fits ?? false, live.scriptureLook)
+            let (size, scale, fits, own) = (size, scale, live.slide?.nextFits ?? false, live.scriptureLook)
             LayerTransitions.later(0.15) { SlideNode.prepare(ThemeSource.shared.apply(theme, to: next, fits: fits, look: own), size: size, scale: scale, live: values) }
         }
     }

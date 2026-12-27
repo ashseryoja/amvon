@@ -15,10 +15,24 @@ import Core
     static let letters: [UInt16: String] = [0: "A", 11: "B", 8: "C", 2: "D", 14: "E", 3: "F", 5: "G", 4: "H", 34: "I", 38: "J", 40: "K", 37: "L", 46: "M", 45: "N", 31: "O", 35: "P", 12: "Q", 15: "R", 1: "S", 17: "T", 32: "U", 9: "V", 13: "W", 7: "X", 16: "Y", 6: "Z"]
     static let digits: [UInt16: String] = [29: "0", 18: "1", 19: "2", 20: "3", 21: "4", 23: "5", 22: "6", 26: "7", 28: "8", 25: "9", 82: "0", 83: "1", 84: "2", 85: "3", 86: "4", 87: "5", 88: "6", 89: "7", 91: "8", 92: "9"]
 
-    func take(_ e: NSEvent) -> Bool {
-        guard model.context.ui.mode == "show", let w = model.window, e.window === w, w.attachedSheet == nil, !(w.firstResponder is NSText),
-              e.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return false }
+    func take(_ e: NSEvent, board: NSPasteboard = .general) -> Bool {
+        guard model.context.ui.mode == "show", let w = model.window, e.window === w, w.attachedSheet == nil, !(w.firstResponder is NSText) else { return false }
+        let held = e.modifierFlags.intersection([.command, .control, .option, .shift])
+        // Control works like Command for the clipboard, unless a shortcut of the user's is on that key.
+        if held == .control, [7, 8, 9].contains(e.keyCode) { return NSApp.mainMenu?.performKeyEquivalent(with: e) == true || clip(e.keyCode, board) }
+        // After another mode nothing may have the keys yet: then Command-V still pastes.
+        if held == .command, e.keyCode == 9, !(w.firstResponder is SlideResponder) { return clip(9, board) }
+        guard e.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return false }
         return press(e.keyCode, shift: e.modifierFlags.contains(.shift))
+    }
+    /// Cut, copy and paste by the place of the key.
+    private func clip(_ code: UInt16, _ board: NSPasteboard) -> Bool {
+        switch code {
+        case 7: guard !model.selection.isEmpty else { return false }; model.cut(model.targets(), to: board)
+        case 8: guard !model.selection.isEmpty else { return false }; model.copy(model.targets(), to: board)
+        default: guard model.canPaste(board) else { return false }; model.paste(from: board)
+        }
+        return true
     }
     func press(_ code: UInt16, shift: Bool = false) -> Bool {
         switch code {
