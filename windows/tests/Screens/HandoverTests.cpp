@@ -46,10 +46,10 @@ class HandoverTests : public QObject {
             window.setGeometry(0, 0, 320, 180);
             number = new Number(window.contentItem());
             if (isMoving) Stagehand::of(&window)->shared()->add(&always);
-            if (handsOver && !qEnvironmentVariableIsSet("AMVON_ALONE")) new Handover(&window);
+            if (handsOver) new Handover(&window);
             connect(&window, &QQuickWindow::afterRendering, &window, [this] {
                 const double step = 1.0 / 60, until = (std::floor(steadySeconds() / step) + 1) * step;
-                if (qEnvironmentVariableIsSet("AMVON_COARSE")) std::this_thread::sleep_for(std::chrono::duration<double>(until - steadySeconds())); else { static thread_local Pace pace; pace.until(until); } ++frames;
+                static thread_local Pace pace; pace.until(until); ++frames;
             }, Qt::DirectConnection);
             window.show();
         }
@@ -70,15 +70,23 @@ class HandoverTests : public QObject {
         return l[l.size() / 2];
     }
 private slots:
-    void elsewhere_data() { QTest::addColumn<QString>("test"); for (const char *t : {"itIsDrawnAsInTheProgram", "theMainThreadDoesNotWaitForDisplays", "aStillWindowTakesAChangeAtOnce", "aBusyMainThreadLosesNothing", "windowsComeAndGoWhileTheyMove", "everything"}) QTest::newRow(t) << QString::fromLatin1(t); }
+    void elsewhere_data() { QTest::addColumn<QString>("test"); for (const char *t : {"itIsDrawnAsInTheProgram", "theMainThreadDoesNotWaitForDisplays", "aStillWindowTakesAChangeAtOnce", "aBusyMainThreadLosesNothing", "windowsComeAndGoWhileTheyMove", "everything", "everything in real windows"}) QTest::newRow(t) << QString::fromLatin1(t); }
     void elsewhere()
     {
         if (isInside()) return;
         QFETCH(QString, test);
+        // Real windows, drawn by Direct3D as in the program. Only on the servers, where nobody looks at the display.
+        const bool isReal = test == QLatin1String("everything in real windows");
+#ifdef Q_OS_WIN
+        if (isReal && !qEnvironmentVariableIsSet("GITHUB_ACTIONS")) QSKIP("only on the servers, where nobody looks at the display");
+#else
+        if (isReal) QSKIP("only on the Windows servers, where nobody looks at the display");
+#endif
         QProcess p; auto e = QProcessEnvironment::systemEnvironment();
         for (const auto &[k, v] : {std::pair("QT_QPA_PLATFORM", "offscreen"), std::pair("QT_QUICK_BACKEND", "rhi"), std::pair("QSG_RHI_BACKEND", "null"), std::pair("QSG_RENDER_LOOP", "threaded"), std::pair("AMVON_UNSEEN", "1")}) e.insert(QLatin1String(k), QLatin1String(v));
+        if (isReal) { e.remove(QStringLiteral("QT_QPA_PLATFORM")); e.insert(QStringLiteral("QSG_RHI_BACKEND"), QStringLiteral("d3d11")); }
         p.setProcessEnvironment(e); p.setProcessChannelMode(QProcess::MergedChannels);
-        p.start(QCoreApplication::applicationFilePath(), test == QLatin1String("everything") ? QStringList{QStringLiteral("HandoverTests")} : QStringList{QStringLiteral("HandoverTests"), test});
+        p.start(QCoreApplication::applicationFilePath(), test.startsWith(QLatin1String("everything")) ? QStringList{QStringLiteral("HandoverTests")} : QStringList{QStringLiteral("HandoverTests"), test});
         if (!p.waitForFinished(25000)) {
 #ifdef Q_OS_WIN
             QProcess c; c.setProcessChannelMode(QProcess::MergedChannels);
@@ -88,7 +96,7 @@ private slots:
             p.kill(); p.waitForFinished(5000); QFAIL(p.readAll().constData());
         }
         const auto said = p.readAll(); QVERIFY2(p.exitCode() == 0, said.constData());
-        for (const auto &l : said.split('\n')) if (l.contains("SPEED")) qInfo("%s", l.mid(l.indexOf("SPEED")).trimmed().constData());
+        for (const auto &l : said.split('\n')) if (l.contains("SPEED") || l.contains("drawn by")) qInfo("%s", l.mid(qMax(l.indexOf("SPEED"), l.indexOf("drawn by"))).trimmed().constData());
     }
     /// Where there is no display Qt may draw by a software of its own, whose threads work differently: then all this would say nothing about the program.
     void itIsDrawnAsInTheProgram()
@@ -97,7 +105,7 @@ private slots:
         Slow w(true, true); std::atomic<const char *> name{""};
         connect(&w.window, &QQuickWindow::beforeRendering, &w.window, [&] { name = QThread::currentThread()->metaObject()->className(); }, Qt::DirectConnection);
         QTRY_VERIFY(w.frames > 3); qInfo() << "drawn by" << name.load() << int(w.window.rendererInterface()->graphicsApi());
-        if (!qEnvironmentVariableIsSet("AMVON_ANY")) { QVERIFY(QSGRendererInterface::isApiRhiBased(w.window.rendererInterface()->graphicsApi())); QCOMPARE(QByteArray(name.load()), QByteArray("QSGRenderThread")); }
+        QVERIFY(QSGRendererInterface::isApiRhiBased(w.window.rendererInterface()->graphicsApi())); QCOMPARE(QByteArray(name.load()), QByteArray("QSGRenderThread"));
     }
     void theMainThreadDoesNotWaitForDisplays()
     {
