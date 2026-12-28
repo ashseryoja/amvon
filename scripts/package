@@ -1,9 +1,13 @@
 #!/bin/zsh
 # Builds dist/Amvon.app: optimised, with icon and fonts, signed for this Mac.
+# With --download it is for Apple and Intel chips, and packed into dist/Amvon-Mac.dmg for others.
 cd ${0:A:h:h}; set -e
-scripts/sw build -c release --product Amvon
-bin=$(ls -d .build/release(N) .build/*/release(N) .build/out/Products/Release(N) | head -1)
-[ -x $bin/Amvon ] || { echo "no release build found"; exit 1; }
+[ "$1" = --download ] && chips=(--arch arm64 --arch x86_64) || chips=()
+scripts/sw build -c release --product Amvon $chips
+for bin in ${chips:+.build/apple/Products/Release(N)} .build/release(N) .build/*/release(N) .build/out/Products/Release(N); do
+  [ -x $bin/Amvon ] && { [ -z "$chips" ] || [ "$(lipo -archs $bin/Amvon | tr " " "\n" | sort | xargs)" = "arm64 x86_64" ]; } && break; bin=
+done
+[ -n "$bin" ] || { echo "no release build found"; exit 1; }
 work=$(mktemp -d ${TMPDIR:-/tmp}/amvon-package.XXXXXX); app=$work/Amvon.app/Contents
 mkdir -p $app/MacOS $app/Resources
 cp $bin/Amvon $app/MacOS/; cp -R $bin/Amvon_Render.bundle $app/Resources/; cp packaging/Info.plist $app/
@@ -14,3 +18,8 @@ strip -x $app/MacOS/Amvon 2>/dev/null || true
 codesign --force --deep --sign - $work/Amvon.app 2>/dev/null; codesign --verify --deep --strict $work/Amvon.app
 mkdir -p dist; [ -d dist/Amvon.app ] && mv dist/Amvon.app $work/previous.app
 mv $work/Amvon.app dist/; echo dist/Amvon.app $(du -sh dist/Amvon.app | cut -f1)
+[ -z "$chips" ] && exit
+# A window with the app beside the Applications folder: drag it over and it is installed.
+mkdir $work/image; cp -R dist/Amvon.app $work/image/; ln -s /Applications $work/image/Applications
+for try in 1 2 3; do hdiutil create -quiet -ov -volname Amvon -srcfolder $work/image -format UDZO dist/Amvon-Mac.dmg && break; [ $try = 3 ] && exit 1; sleep 5; done
+echo dist/Amvon-Mac.dmg $(du -h dist/Amvon-Mac.dmg | cut -f1)

@@ -1,0 +1,19 @@
+#!/bin/zsh
+# Opens dist/Amvon-Mac.dmg as a person would, and lets the app inside draw its main window for both kinds of chip. Shows nothing on the screen.
+cd ${0:A:h:h}; set -e
+work=$(mktemp -d ${TMPDIR:-/tmp}/amvon-try.XXXXXX)
+hdiutil verify -quiet dist/Amvon-Mac.dmg
+hdiutil attach -quiet -nobrowse -readonly -mountpoint $work/disk dist/Amvon-Mac.dmg
+trap 'hdiutil detach -quiet $work/disk -force' EXIT
+[ -L $work/disk/Applications ]; cp -R $work/disk/Amvon.app $work/
+codesign --verify --deep --strict $work/Amvon.app
+[ "$(lipo -archs $work/Amvon.app/Contents/MacOS/Amvon | tr " " "\n" | sort | xargs)" = "arm64 x86_64" ]
+echo "version $(plutil -extract CFBundleShortVersionString raw $work/Amvon.app/Contents/Info.plist)"
+for chip in arm64 x86_64; do
+  arch -$chip /usr/bin/true 2>/dev/null || { echo "$chip: not on this Mac, not tried"; continue; }
+  song=$(ls $PWD/samples/*.pro | head -1); picture=$PWD/dist/try-$chip.png; rm -f $picture
+  AMVON_SILENT=1 AMVON_WORKSPACE=$work/$chip arch -$chip $work/Amvon.app/Contents/MacOS/Amvon --mode show --open $song --wait 4 --snapshot $picture > $work/$chip.log 2>&1 &
+  app=$!; for n in {1..90}; do kill -0 $app 2>/dev/null || break; sleep 1; done; kill $app 2>/dev/null && echo "$chip: did not end by itself" || true
+  [ -s $picture ] || { echo "$chip: no picture"; tail -20 $work/$chip.log; exit 1; }
+  echo "$chip: starts and draws"
+done

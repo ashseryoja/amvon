@@ -1,0 +1,30 @@
+name: Mac
+on:
+  push:
+    branches: [main, windows]
+    paths: [Sources/**, Package.swift, packaging/**, scripts/package, scripts/sw, .github/workflows/mac.yml]
+  workflow_dispatch:
+  workflow_call:
+permissions:
+  contents: read
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build for Apple and Intel chips
+        run: scripts/package --download || { tail -60 .build/last.log; exit 1; }
+      - name: Try the download
+        run: scripts/try-download
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: Amvon for Mac
+          path: |
+            dist/Amvon-Mac.dmg
+            dist/*.png
+          if-no-files-found: ignore

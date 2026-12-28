@@ -1,0 +1,45 @@
+# A tag like v1.0.0 builds and tests both programs and puts them on the page Releases under names that never change,
+# so that the links in README.md always lead to the newest version.
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: The tag and both programs name the same version
+        run: |
+          v=${GITHUB_REF_NAME#v}
+          grep -q "project(Amvon VERSION $v " windows/CMakeLists.txt
+          grep -q "<key>CFBundleShortVersionString</key><string>$v</string>" packaging/Info.plist
+          test -f "docs/releases/$v.md"
+  windows:
+    needs: version
+    uses: ./.github/workflows/windows.yml
+  mac:
+    needs: version
+    uses: ./.github/workflows/mac.yml
+  publish:
+    needs: [windows, mac]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: files
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=${GITHUB_REF_NAME#v}
+          mkdir out
+          mv "files/Amvon for Mac/dist/Amvon-Mac.dmg" out/ 2>/dev/null || mv "files/Amvon for Mac/Amvon-Mac.dmg" out/
+          mv "files/Amvon for Windows/Amvon-$v-Setup.exe" out/Amvon-Windows.exe
+          ls -l out
+          gh release create "$GITHUB_REF_NAME" out/Amvon-Mac.dmg out/Amvon-Windows.exe --title "Amvon $v" --notes-file "docs/releases/$v.md" --verify-tag

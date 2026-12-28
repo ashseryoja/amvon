@@ -1,12 +1,14 @@
 name: Windows
 on:
   push:
-    branches: [windows]
+    branches: [main, windows]
+    paths: [windows/**, samples/**, .github/workflows/windows.yml]
   workflow_dispatch:
+  workflow_call:
 permissions:
   contents: read
 concurrency:
-  group: windows
+  group: windows-${{ github.ref }}
   cancel-in-progress: false
 env:
   QT: 6.12.1
