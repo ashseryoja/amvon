@@ -1,5 +1,6 @@
 #include "OutputWindow.h"
 #include "Core/Feature.h"
+#include "Handover.h"
 #include "SystemDisplays.h"
 #include <QCoreApplication>
 #include <QCursor>
@@ -30,6 +31,7 @@ OutputWindow::OutputWindow(const OutputPlan::Item &i) : now(i)
         setFlags(Qt::Window);
         setMinimumSize({160, 90});
     }
+    new Handover(this);
     // The first picture was shown. Said by the thread that draws.
     connect(this, &QQuickWindow::frameSwapped, this, [this] { if (!isRevealed && surface) { isRevealed = true; native::reveal(this); } }, Qt::QueuedConnection);
 }

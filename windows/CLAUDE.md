@@ -54,6 +54,7 @@ Need something in a folder that is not yours: a small additive change (a new fun
 ## Speed
 - Showing a slide has to take less than a frame of the main thread. Drawing, decoding, reading and writing files: other threads.
 - Scrolling the slides with a video in the background: no frame above 16 ms. Delegates light (reuse items, few bindings, no `layer.enabled`, no blur, no shadows while scrolling), pictures drawn once and kept.
+- Qt lets the main thread wait for the display of every window it hands a change to. Windows of outputs have a `Handover` (`src/Screens/Outputs`) that avoids it; a new kind of window that moves by itself needs one too.
 - Nothing polls. Timers run only while something moves.
 - 8 GB computers with a weak graphics chip are common in churches: one decoder per video however many outputs show it, no copies through the processor for what stays on the graphics chip.
 

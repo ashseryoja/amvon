@@ -26,10 +26,12 @@ Stagehand::Stagehand(QQuickWindow *w) : QObject(w), window(w)
     connect(w, &QWindow::screenChanged, this, [this] { measure(); });
     // Before a frame is drawn, on the thread that draws it.
     connect(w, &QQuickWindow::beforeRendering, this, [w, s = s] {
+        s->isMoving = false;
         if (s->movers.isEmpty()) return;
         const double now = s->next();
         bool again = false;
         for (auto *m : std::as_const(s->movers)) again = m->move(now) || again;
+        s->isMoving = again;
         if (again) w->update(); // from here this draws again without waiting for the main thread
     }, Qt::DirectConnection);
 }

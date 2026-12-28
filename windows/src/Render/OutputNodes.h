@@ -35,6 +35,7 @@ public:
         QList<Mover *> movers;
         std::atomic<double> fixed{-1}, period{1.0 / 60};
         double last = 0;
+        bool isMoving = false; ///< another frame follows at once. Of the thread that draws.
         double next();
         void add(Mover *m) { if (!movers.contains(m)) movers.append(m); }
         void remove(Mover *m) { movers.removeAll(m); }
