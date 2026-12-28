@@ -21,6 +21,7 @@ class SpeedTests : public QObject {
     struct Hold {
         std::atomic<bool> isOver{false};
         std::atomic<double> longest{0};
+        std::atomic<int> over8{0}, over16{0};
         QObject ear;
         std::thread asker;
         Hold() : asker([this] {
@@ -29,7 +30,8 @@ class SpeedTests : public QObject {
                 const double asked = steadySeconds();
                 QMetaObject::invokeMethod(&ear, [&isHeard] { isHeard = true; }, Qt::QueuedConnection);
                 while (!isHeard && !isOver) std::this_thread::sleep_for(std::chrono::microseconds(100));
-                longest = std::max(longest.load(), (steadySeconds() - asked) * 1000);
+                const double took = (steadySeconds() - asked) * 1000;
+                longest = std::max(longest.load(), took); over8 += took > 8; over16 += took > 16;
                 std::this_thread::sleep_for(std::chrono::microseconds(300));
             }
         }) {}
@@ -71,6 +73,7 @@ private slots:
     void aSlideChangesUnderAVideo()
     {
         QFETCH(int, outputs);
+        if (isServer() && !qEnvironmentVariableIsSet("AMVON_SPEED")) QSKIP("measured by itself, after the other tests");
         Film film; Place p; p.context.mediaSurfaces = &film; auto &live = p.live;
         live.setSlideTransition({Transition::Kind::Dissolve, 0.5});
         struct Out { std::atomic<int> drawn{0}; std::unique_ptr<SignalCanvas> canvas; OutputSurface *surface = nullptr; };
@@ -108,38 +111,48 @@ private slots:
         QVERIFY(least >= 31);
     }
     /// The same in windows, which wait for their display. They can be tried only where nobody looks at it, so this measures on the Windows servers and sets no limit.
-    void inRealWindows_data() { QTest::addColumn<int>("outputs"); QTest::newRow("one window") << 1; QTest::newRow("three windows") << 3; }
+    /// Small windows cost a processor that has to draw them itself next to nothing: what is left is the waiting for the display, as on a computer with a graphics chip.
+    void inRealWindows_data()
+    {
+        QTest::addColumn<int>("outputs"); QTest::addColumn<double>("part");
+        QTest::newRow("one window") << 1 << 1.0; QTest::newRow("three windows") << 3 << 1.0; QTest::newRow("one small window") << 1 << 0.2; QTest::newRow("three small windows") << 3 << 0.2;
+    }
     void inRealWindows()
     {
 #ifndef Q_OS_WIN
         QSKIP("only on the Windows servers, where nobody looks at the display");
 #endif
         if (!isServer()) QSKIP("only on the servers, where nobody looks at the display");
+        if (!qEnvironmentVariableIsSet("AMVON_SPEED")) QSKIP("measured by itself, after the other tests");
         if (qgetenv("QSG_RENDER_LOOP") != "threaded") { // as in the program; it is read once, before the first window
             QProcess c; auto e = QProcessEnvironment::systemEnvironment(); e.insert(QStringLiteral("QSG_RENDER_LOOP"), QStringLiteral("threaded")); c.setProcessEnvironment(e); c.setProcessChannelMode(QProcess::MergedChannels);
             c.start(QCoreApplication::applicationFilePath(), {QStringLiteral("SpeedTests"), QStringLiteral("inRealWindows:") + QLatin1String(QTest::currentDataTag())});
             QVERIFY(c.waitForFinished(60000)); QVERIFY2(c.exitCode() == 0, c.readAll().constData());
             return;
         }
-        QFETCH(int, outputs);
+        QFETCH(int, outputs); QFETCH(double, part);
+        const auto look = [](Hold &h) { return QStringLiteral("%1 ms (%2 over 8, %3 over 16)").arg(h.most(), 0, 'f', 1).arg(int(h.over8)).arg(int(h.over16)); };
+        QString nothing, still, playing; { Hold h; go(1000); nothing = look(h); }
         Film film; Place p; p.context.mediaSurfaces = &film; auto &live = p.live;
         live.setSlideTransition({Transition::Kind::Dissolve, 0.5});
         SystemDisplays all; const auto l = all.displays(); QVERIFY(!l.isEmpty());
         std::vector<std::unique_ptr<OutputWindow>> windows; std::atomic<int> drawn{0};
         for (int k = 0; k < outputs; ++k) {
             OutputPlan::Item i; i.key = {p.screen(), k}; i.size = {1920, 1080}; i.place.kind = OutputPlan::Place::Kind::Display; i.place.display = l[0]; i.place.frame = l[0].frame;
+            if (part < 1) { i.target.frame = {k * 0.3, 0.1, part, part}; i.place.frame = area(i.target, l[0].frame); }
             windows.push_back(std::make_unique<OutputWindow>(i)); windows.back()->open(i, false, {});
         }
         connect(windows.back().get(), &QQuickWindow::frameSwapped, this, [&drawn] { ++drawn; }, Qt::DirectConnection);
+        go(500); { Hold h; go(1000); still = look(h); }
         live.setMedia(LiveMedia{MediaItem(), QUuid::createUuid()});
         const auto change = [&](int n) { LiveSlide s; s.cueID = QString::number(n); s.slide = verse(n); live.setSlide(s); };
         change(0); go(1000);
-        double quiet = 0; { Hold h; go(700); quiet = h.most(); }
+        { Hold h; go(1000); playing = look(h); }
         std::vector<double> changes, quick; int least = 1000;
         for (int n = 1; n <= 10; ++n) { const int before = drawn; Hold h; change(n); go(600); changes.push_back(h.most()); least = std::min(least, drawn - before); }
         for (int n = 11; n <= 20; ++n) { Hold h; change(n); go(150); quick.push_back(h.most()); } // each cuts the transition before it short
-        tell(QStringLiteral("%1, %2 Hz: the main thread is held for %3 ms at a slide change, %4 at worst; %5 while skipping through slides; %6 with the video alone; at least %7 frames in 0.6 s")
-            .arg(QLatin1String(QTest::currentDataTag())).arg(l[0].refresh).arg(middle(changes), 0, 'f', 1).arg(*std::max_element(changes.begin(), changes.end()), 0, 'f', 1).arg(middle(quick), 0, 'f', 1).arg(quiet, 0, 'f', 1).arg(least));
+        tell(QStringLiteral("%1, %2 Hz: the main thread is held for %3 ms at a slide change, %4 at worst; %5 while skipping through slides; at least %6 frames in 0.6 s. In a second: before any window %7, with still windows %8, with a video %9")
+            .arg(QLatin1String(QTest::currentDataTag())).arg(l[0].refresh).arg(middle(changes), 0, 'f', 1).arg(*std::max_element(changes.begin(), changes.end()), 0, 'f', 1).arg(middle(quick), 0, 'f', 1).arg(least).arg(nothing, still, playing));
         QVERIFY(least > 0);
         windows.clear(); p.context.mediaSurfaces = nullptr;
     }

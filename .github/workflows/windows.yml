@@ -56,6 +56,9 @@ jobs:
           ctest --test-dir build --output-on-failure -j 4
           set RESULT=%ERRORLEVEL%
           if not exist pictures mkdir pictures
+          set AMVON_SPEED=1
+          build\ScreensTests.exe SpeedTests > pictures\SpeedTests.txt || set RESULT=1
+          findstr SPEED pictures\SpeedTests.txt
           if exist "%GITHUB_STEP_SUMMARY%" copy "%GITHUB_STEP_SUMMARY%" pictures\Speed.txt
           exit /b %RESULT%
       - name: Pictures of the program
