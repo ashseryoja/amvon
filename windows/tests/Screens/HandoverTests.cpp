@@ -67,14 +67,23 @@ class HandoverTests : public QObject {
         return l[l.size() / 2];
     }
 private slots:
+    void elsewhere_data() { QTest::addColumn<QString>("test"); for (const char *t : {"theMainThreadDoesNotWaitForDisplays", "aStillWindowTakesAChangeAtOnce", "aBusyMainThreadLosesNothing", "windowsComeAndGoWhileTheyMove"}) QTest::newRow(t) << QString::fromLatin1(t); }
     void elsewhere()
     {
         if (isInside()) return;
+        QFETCH(QString, test);
         QProcess p; auto e = QProcessEnvironment::systemEnvironment();
         for (const auto &[k, v] : {std::pair("QT_QPA_PLATFORM", "offscreen"), std::pair("QSG_RHI_BACKEND", "null"), std::pair("QSG_RENDER_LOOP", "threaded"), std::pair("AMVON_UNSEEN", "1")}) e.insert(QLatin1String(k), QLatin1String(v));
         p.setProcessEnvironment(e); p.setProcessChannelMode(QProcess::MergedChannels);
-        p.start(QCoreApplication::applicationFilePath(), {QStringLiteral("HandoverTests")});
-        QVERIFY(p.waitForFinished(60000));
+        p.start(QCoreApplication::applicationFilePath(), {QStringLiteral("HandoverTests"), test});
+        if (!p.waitForFinished(25000)) {
+#ifdef Q_OS_WIN
+            QProcess c; c.setProcessChannelMode(QProcess::MergedChannels);
+            c.start(QStringLiteral("C:/Program Files (x86)/Windows Kits/10/Debuggers/x64/cdb.exe"), {QStringLiteral("-pv"), QStringLiteral("-p"), QString::number(p.processId()), QStringLiteral("-c"), QStringLiteral(".lines -d; ~*kn 40; qd")});
+            c.waitForFinished(60000); qWarning().noquote() << "STACKS" << c.errorString() << c.readAll();
+#endif
+            p.kill(); p.waitForFinished(5000); QFAIL(p.readAll().constData());
+        }
         const auto said = p.readAll(); QVERIFY2(p.exitCode() == 0, said.constData());
         for (const auto &l : said.split('\n')) if (l.contains("SPEED")) qInfo("%s", l.mid(l.indexOf("SPEED")).trimmed().constData());
     }
