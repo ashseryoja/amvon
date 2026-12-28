@@ -54,7 +54,12 @@ struct Desk {
         context.documents()->setCurrent(doc);
         start = steps();
     }
-    ~Desk() { qDeleteAll(made); }
+    ~Desk()
+    {
+        qDeleteAll(made);
+        // What the editor made of the file, for `scripts/check-format`: AMVON_WRITTEN=<folder>.
+        if (const auto to = qEnvironmentVariable("AMVON_WRITTEN"); !to.isEmpty()) { static int n = 0; files::write(QStringLiteral("%1/%2.pro").arg(to).arg(++n), doc->content().encoded()); }
+    }
     SlideEditor *editor(int slide = 0) { return keep(new SlideEditor(&context, new DocumentHost(doc), doc->content().cues[slide].id())); }
     SlideEditor *keep(SlideEditor *e)
     {
