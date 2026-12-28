@@ -7,6 +7,7 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QScreen>
+#include <QTimer>
 #include <windows.h>
 #include <shellapi.h>
 #include <windowsx.h>
@@ -120,7 +121,19 @@ void frame(QQuickWindow *w)
     if (!frames) { frames = new Frames; qApp->installNativeEventFilter(frames); }
     const auto h = reinterpret_cast<HWND>(w->winId());
     frames->all.insert(h, {w, w->contentItem()->findChild<QQuickItem *>(QStringLiteral("maximize")), false});
-    SetWindowPos(h, nullptr, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE);
+    constexpr UINT still = SWP_NOMOVE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE;
+    SetWindowPos(h, nullptr, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOSIZE | still);
+    // While a window is made, Windows measures it with a title, and Qt keeps that smaller size for the contents. Two real changes of size tell it the right one.
+    RECT r;
+    GetWindowRect(h, &r);
+    for (const int more : {1, 0}) SetWindowPos(h, nullptr, 0, 0, r.right - r.left, r.bottom - r.top + more, still);
+    QTimer::singleShot(2000, w, [w, h] {
+        RECT c;
+        if (!GetClientRect(h, &c) || IsIconic(h)) return;
+        const QSize real(c.right, c.bottom), known = (QSizeF(w->size()) * w->devicePixelRatio()).toSize();
+        if (qAbs(real.width() - known.width()) > 2 || qAbs(real.height() - known.height()) > 2)
+            qWarning("Amvon: the window “%s” is %d × %d, its contents %d × %d", qPrintable(w->title()), int(c.right), int(c.bottom), known.width(), known.height());
+    });
 }
 
 void systemMenu(QQuickWindow *w)

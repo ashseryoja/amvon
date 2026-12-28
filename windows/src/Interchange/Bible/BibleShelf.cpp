@@ -104,7 +104,8 @@ PresentationDocument *passages::open(const ProPresentation &p, AppContext &conte
     for (const auto &s : {context.live()->slide(), context.live()->announcement()}) if (s) used.append(s->document);
     if (auto *d = context.documents()->current()) used.append(d->path());
     auto all = QDir(folder).entryInfoList({u"*.pro"_s}, QDir::Files);
-    const auto made = [](const QFileInfo &f) { const auto d = f.birthTime(); return d.isValid() ? d : f.lastModified(); };
+    // The later of both times: Windows gives a new file the birthday of one that had its name a moment ago.
+    const auto made = [](const QFileInfo &f) { const auto d = f.birthTime(), l = f.lastModified(); return d.isValid() && d > l ? d : l; };
     std::stable_sort(all.begin(), all.end(), [&](const QFileInfo &a, const QFileInfo &b) { return made(a) > made(b); });
     for (const auto &old : all.mid(keep)) {
         if (std::any_of(used.begin(), used.end(), [&](const QString &u) { return files::same(u, old.filePath()); })) continue;

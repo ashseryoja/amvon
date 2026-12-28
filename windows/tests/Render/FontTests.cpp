@@ -4,6 +4,7 @@
 #include <QElapsedTimer>
 #include <QFontDatabase>
 #include <QMap>
+#include <QPainterPath>
 #include <QRawFont>
 #include <QTextLayout>
 #include <cmath>
@@ -77,7 +78,8 @@ private slots:
             for (const auto &f : faces) {
                 const auto d = fontbook::drawn(f.name);
                 const auto r = fontbook::raw(f.name);
-                double wide = 0;
+                // Some fonts keep the width of every letter in all weights; then the strokes tell.
+                double wide = r.pathForGlyph(r.glyphIndexesForString(QStringLiteral("I")).value(0)).boundingRect().width() * 10;
                 for (const auto &p : r.advancesForGlyphIndexes(r.glyphIndexesForString(QStringLiteral("The quick brown fox")))) wide += p.x();
                 told.append(QStringLiteral("%1=%2 (%3, %4)").arg(f.title, f.name).arg(d.weight).arg(qRound(wide)));
                 if (names.contains(f.name)) wrong.append(f.name + QStringLiteral(" stands there twice"));

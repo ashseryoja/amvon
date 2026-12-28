@@ -12,6 +12,8 @@ class Windows : public QObject {
 public:
     Windows(AppContext *c, QQmlApplicationEngine *e, bool visible, QObject *parent = nullptr);
     QQuickWindow *open(const QString &id);
+    /// For windows that are never shown, in snapshots: tells the contents the size.
+    static void settle(QQuickWindow *w);
     QQuickWindow *window(const QString &id) const { return all.value(id); }
     /// A window for a view of a module that can be open several times. Deleted when it closes.
     QQuickWindow *open(const QString &title, const QUrl &view, const QVariantMap &properties);

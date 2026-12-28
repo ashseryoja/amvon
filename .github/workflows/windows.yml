@@ -54,6 +54,10 @@ jobs:
           set PATH=C:\Qt\%QT%\msvc2022_64\bin;%PATH%
           set QSG_RHI_PREFER_SOFTWARE_RENDERER=1
           ctest --test-dir build --output-on-failure -j 4
+          set RESULT=%ERRORLEVEL%
+          if not exist pictures mkdir pictures
+          if exist "%GITHUB_STEP_SUMMARY%" copy "%GITHUB_STEP_SUMMARY%" pictures\Speed.txt
+          exit /b %RESULT%
       - name: Pictures of the program
         if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         run: powershell -NoProfile -File scripts\pictures.ps1

@@ -3,6 +3,7 @@ main --mode show --open test --slide 2
 settings --window settings
 desktop --mode show --open test --slide 2 --size 960x640
 desktop-settings --window settings
+desktop-looks --window screens --section looks
 desktop-maximized --mode show --open test --size max
 edit --mode edit --open test --slide 1
 bible --mode bible

@@ -3,6 +3,7 @@
 #include <QGuiApplication>
 #include <QQmlComponent>
 #include <QQuickItem>
+#include <QResizeEvent>
 #include <QScreen>
 
 namespace amvon {
@@ -18,6 +19,7 @@ static void bringOntoScreen(QQuickWindow *w)
     const bool reachable = best && best->availableGeometry().intersects(QRect(r.x() + 80, r.y(), qMax(1, r.width() - 160), 48));
     if (!best) best = QGuiApplication::primaryScreen();
     if (!best) return;
+    w->setScreen(best);
     const QRect a = best->availableGeometry();
     const QSize size = r.size().boundedTo(a.size()).expandedTo(w->minimumSize().boundedTo(a.size()));
     if (w->minimumWidth() > a.width()) w->setMinimumWidth(a.width());
@@ -27,6 +29,12 @@ static void bringOntoScreen(QQuickWindow *w)
     if (reachable) to.moveTo(qBound(a.left(), r.x(), a.right() - size.width() + 1), qBound(a.top(), r.y(), a.bottom() - size.height() + 1));
     else to.moveCenter(a.center());
     w->setGeometry(to);
+}
+
+void Windows::settle(QQuickWindow *w)
+{
+    QResizeEvent e(w->size(), {});
+    QCoreApplication::sendEvent(w, &e);
 }
 
 Windows::Windows(AppContext *c, QQmlApplicationEngine *e, bool visible, QObject *parent) : QObject(parent), context(c), engine(e), visible(visible)
@@ -67,9 +75,14 @@ QQuickWindow *Windows::make(const QString &file, const QVariantMap &properties)
     if (!w) { for (const auto &e : component.errors()) qWarning().noquote() << e.toString(); return nullptr; }
     static_cast<QObject *>(w)->setParent(this);
     connect(w, SIGNAL(systemMenuWanted()), this, SLOT(systemMenu()));
-    if (visible) { platform::frame(w); platform::dress(w); bringOntoScreen(w); w->show(); w->requestActivate(); }
-    // A window that is never shown does not tell its contents how big it is; menus and windows over the page ask for that.
-    else w->contentItem()->setSize(QSizeF(w->size()));
+    if (visible) {
+        bringOntoScreen(w); // before the window is made: it gets the scaling of its screen right away
+        platform::frame(w);
+        platform::dress(w);
+        if (w->property("startsMaximized").toBool()) w->showMaximized(); else w->show();
+        w->requestActivate();
+    }
+    else settle(w);
     return w;
 }
 

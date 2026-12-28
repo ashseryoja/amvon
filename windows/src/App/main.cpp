@@ -137,8 +137,7 @@ int main(int argc, char **argv)
     if (!main) return 1;
     if (const auto s = option("--size").split(u'x'); s.size() == 2) main->resize(s[0].toInt(), s[1].toInt());
     if (option("--size") == QStringLiteral("max") && !quiet) main->showMaximized();
-    // A window that is never shown does not tell its contents how big it is; menus and windows over the page ask for that.
-    if (quiet) main->contentItem()->setSize(main->size());
+    if (quiet) Windows::settle(main);
     QObject::connect(main, &QWindow::visibleChanged, &app, [&](bool visible) { if (!visible && !quiet) app.quit(); });
     if (const QString id = option("--window"); !id.isEmpty()) windows.open(id);
     if (const QString p = option("--page"); !p.isEmpty()) if (auto *w = windows.window(QStringLiteral("settings"))) w->setProperty("selected", p); // QML does not see the property set above
