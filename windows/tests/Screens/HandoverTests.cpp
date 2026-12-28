@@ -1,5 +1,6 @@
 #include "Core/DayTime.h"
 #include "Render/OutputNodes.h"
+#include "Screens/NDI/Pace.h"
 #include "Screens/Outputs/Handover.h"
 #include "Tests.h"
 #include <QElapsedTimer>
@@ -46,7 +47,7 @@ class HandoverTests : public QObject {
             if (handsOver) new Handover(&window);
             connect(&window, &QQuickWindow::afterRendering, &window, [this] {
                 const double step = 1.0 / 60, until = (std::floor(steadySeconds() / step) + 1) * step;
-                std::this_thread::sleep_for(std::chrono::duration<double>(until - steadySeconds())); ++frames;
+                static thread_local Pace pace; pace.until(until); ++frames;
             }, Qt::DirectConnection);
             window.show();
         }
@@ -67,7 +68,7 @@ class HandoverTests : public QObject {
         return l[l.size() / 2];
     }
 private slots:
-    void elsewhere_data() { QTest::addColumn<QString>("test"); for (const char *t : {"theMainThreadDoesNotWaitForDisplays", "aStillWindowTakesAChangeAtOnce", "aBusyMainThreadLosesNothing", "windowsComeAndGoWhileTheyMove"}) QTest::newRow(t) << QString::fromLatin1(t); }
+    void elsewhere_data() { QTest::addColumn<QString>("test"); for (const char *t : {"theMainThreadDoesNotWaitForDisplays", "aStillWindowTakesAChangeAtOnce", "aBusyMainThreadLosesNothing", "windowsComeAndGoWhileTheyMove", "everything"}) QTest::newRow(t) << QString::fromLatin1(t); }
     void elsewhere()
     {
         if (isInside()) return;
@@ -75,7 +76,7 @@ private slots:
         QProcess p; auto e = QProcessEnvironment::systemEnvironment();
         for (const auto &[k, v] : {std::pair("QT_QPA_PLATFORM", "offscreen"), std::pair("QSG_RHI_BACKEND", "null"), std::pair("QSG_RENDER_LOOP", "threaded"), std::pair("AMVON_UNSEEN", "1")}) e.insert(QLatin1String(k), QLatin1String(v));
         p.setProcessEnvironment(e); p.setProcessChannelMode(QProcess::MergedChannels);
-        p.start(QCoreApplication::applicationFilePath(), {QStringLiteral("HandoverTests"), test});
+        p.start(QCoreApplication::applicationFilePath(), test == QLatin1String("everything") ? QStringList{QStringLiteral("HandoverTests")} : QStringList{QStringLiteral("HandoverTests"), test});
         if (!p.waitForFinished(25000)) {
 #ifdef Q_OS_WIN
             QProcess c; c.setProcessChannelMode(QProcess::MergedChannels);
