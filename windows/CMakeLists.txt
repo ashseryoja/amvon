@@ -14,7 +14,7 @@ set(AMVON_ALL ShowUI EditorUI Screens MediaAudio LiveTools Automation Interchang
 set(AMVON_MODULES "${AMVON_ALL}" CACHE STRING "Feature modules to build")
 option(AMVON_TESTS "Build the tests" ON)
 
-find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 QuickDialogs2 QuickShapes Svg Multimedia ShaderTools WebSockets Network Concurrent Test)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 QuickDialogs2 QuickShapes Svg Multimedia ShaderTools WebSockets Network Concurrent Test TestPrivate)
 qt_standard_project_setup(REQUIRES 6.8)
 qt_policy(SET QTP0001 NEW)
 qt_policy(SET QTP0004 NEW)
@@ -160,7 +160,7 @@ if(AMVON_TESTS)
     set_target_properties(${name}Tests PROPERTIES MACOSX_BUNDLE OFF WIN32_EXECUTABLE OFF)
     target_include_directories(${name}Tests PRIVATE tests)
     target_compile_definitions(${name}Tests PRIVATE AMVON_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/${name}" AMVON_SAMPLES="${CMAKE_CURRENT_SOURCE_DIR}/../samples")
-    target_link_libraries(${name}Tests PRIVATE Qt6::Test Qt6::Network ${ARGN})
+    target_link_libraries(${name}Tests PRIVATE Qt6::Test Qt6::TestPrivate Qt6::Network ${ARGN})
     if(WIN32)   # the same words of the system as the app: letters of every language in messages, long paths
       target_sources(${name}Tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/packaging/Amvon.manifest)
     endif()

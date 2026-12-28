@@ -3,6 +3,8 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QSettings>
+#include <QtTest/private/qtestlog_p.h>
+#include <QtTest/private/qtestresult_p.h>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -63,6 +65,8 @@ int main(int argc, char **argv)
     for (const auto &e : amvon::tests::all()) {
         if (!only.isEmpty() && only != QLatin1String(e.name)) continue;
         ++ran;
+        // A class that skips itself in initTestCase leaves this set, and Qt then passes over every test of the classes after it without a word.
+        QTestResult::setSkipCurrentTest(false);
         const std::unique_ptr<QObject> t(e.make());
 #ifdef Q_OS_WIN
         // Without a console Qt keeps its report to itself.
@@ -73,6 +77,7 @@ int main(int argc, char **argv)
 #else
         failed += QTest::qExec(t.get(), rest);
 #endif
+        if (QTestLog::totalCount() == 0) { ++failed; std::printf("FAIL!  : %s ran no test at all\n", e.name); }
     }
     std::printf("%s: %d classes, %d failed\n", failed ? "FAILED" : "PASSED", ran, failed);
     return failed || !ran ? 1 : 0;
