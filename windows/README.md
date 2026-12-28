@@ -29,6 +29,7 @@ No administrator password is needed. `Amvon\Amvon.exe` in the same download star
 
 - **From ProPresenter:** File → Import from ProPresenter… Media stays where it is and is played from there.
 - **From Amvon on a Mac:** make a backup there (File → Back up now) and restore it here on the page Backups. File → Find missing media… looks for videos and pictures that lie somewhere else on this computer.
+- **Fonts** are not inside the files. Install the ones your songs use on this computer too, also those that come with macOS. Without them Windows shows a similar font. The editor says when the font of a text is not installed.
 
 Everything is kept in `%LOCALAPPDATA%\Amvon`. Removing the program leaves it there.
 
