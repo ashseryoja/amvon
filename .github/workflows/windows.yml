@@ -58,6 +58,8 @@ jobs:
           mkdir pictures
           build\ScreensTests.exe HandoverTests > pictures\Handover.txt
           type pictures\Handover.txt
+          powershell -NoProfile -File scripts\stress.ps1 > pictures\Stress.txt
+          type pictures\Stress.txt
       - name: Tests
         if: env.QUICK != 'true'
         run: |

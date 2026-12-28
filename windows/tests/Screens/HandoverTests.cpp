@@ -47,7 +47,7 @@ class HandoverTests : public QObject {
             if (handsOver) new Handover(&window);
             connect(&window, &QQuickWindow::afterRendering, &window, [this] {
                 const double step = 1.0 / 60, until = (std::floor(steadySeconds() / step) + 1) * step;
-                static thread_local Pace pace; pace.until(until); ++frames;
+                if (qEnvironmentVariableIsSet("AMVON_COARSE")) std::this_thread::sleep_for(std::chrono::duration<double>(until - steadySeconds())); else { static thread_local Pace pace; pace.until(until); } ++frames;
             }, Qt::DirectConnection);
             window.show();
         }
