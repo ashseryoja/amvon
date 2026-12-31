@@ -19,15 +19,15 @@ import SwiftUI
         context.quickEdit = { [quick, weak context] cue, doc, place, room, window in if let context { quick.open(cue, doc, over: place, within: room, in: window, context) } }
         // The menu lists what can be done to objects only while there are objects to do it to.
         EditorFocus.shared.changed = { [weak ui] e in
-            DispatchQueue.main.async { ui?.setMenu("Object", owner: "editor", e == nil ? [] : EditorCommand.menu.map { i in (title: i.title, key: i.key, modifiers: i.mods, action: { EditorCommand.perform(i) }) }) }
+            DispatchQueue.main.async { ui?.setMenu("Object", owner: "editor", items: e == nil ? [] : EditorCommand.menu.map { i in (i.title, i.key, i.mods, { EditorFocus.shared.editor.map(i.isEnabled) ?? false }, { EditorCommand.perform(i) }) }) }
         }
     }
     /// A window for one slide kept somewhere else, such as a prop or a mask.
     func open(_ title: String, _ slide: ProSlide, _ c: AppContext, _ save: @escaping (ProSlide) -> Void) {
         let host = SingleHost(title, slide, save: save), editor = SlideEditor(c, host)
         let w = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1060, height: 680), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
-        w.title = title; w.titlebarAppearsTransparent = true; w.titleVisibility = .hidden; w.backgroundColor = .black; w.isReleasedWhenClosed = false; w.appearance = NSAppearance(named: .darkAqua); w.minSize = CGSize(width: 760, height: 460)
-        w.contentView = NSHostingView(rootView: SlideWindow(title: title, editor: editor, host: host)); w.setContentSize(CGSize(width: 1060, height: 680)); w.center()
+        w.title = title; w.titlebarAppearsTransparent = true; w.titleVisibility = .hidden; w.backgroundColor = .black; w.isReleasedWhenClosed = false; w.appearance = NSAppearance(named: .darkAqua)
+        w.contentView = NSHostingView(rootView: SlideWindow(title: title, editor: editor, host: host)); w.setContentSize(CGSize(width: 1060, height: 680)); w.center(); w.keepPlace("Slide", smallest: CGSize(width: 760, height: 480))
         windows.removeAll { !$0.isVisible }; windows.append(w); w.makeKeyAndOrderFront(nil)
     }
 }

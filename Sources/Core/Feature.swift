@@ -85,7 +85,7 @@ public extension FeatureModule { func finish() {} }
     /// The setting that shows the icon in the menu bar of the Mac, on unless switched off.
     public nonisolated static let menuBarKey = "showsInMenuBar"
     public struct Entry: Identifiable { public let id: String; public let slot: Slot; public let title: String; public let symbol: String; public let order: Int; public let view: () -> AnyView }
-    public struct MenuItem: Identifiable { public let id: String; public let menu: String; public let title: String; public let key: String; public let modifiers: NSEvent.ModifierFlags; public let action: () -> Void
+    public struct MenuItem: Identifiable { public fileprivate(set) var id: String; public let menu: String; public let title: String; public let key: String; public let modifiers: NSEvent.ModifierFlags; public let action: () -> Void
         /// Asked when the menu opens: whether it can do something now, and what it is called now. Nil: always, and as `title` says.
         public var isEnabled: (() -> Bool)?, titleNow: (() -> String)?
     }
@@ -123,8 +123,15 @@ public extension FeatureModule { func finish() {} }
     }
     /// Replaces the items `owner` added to a menu before, for menus built from the user's own lists such as clear groups.
     public func setMenu(_ menu: String, owner: String, _ items: [(title: String, key: String, modifiers: NSEvent.ModifierFlags, action: () -> Void)]) {
+        put(items.map { MenuItem(id: "", menu: menu, title: $0.title, key: $0.key, modifiers: $0.modifiers, action: $0.action) }, into: menu, owner)
+    }
+    /// The same for items that are grey while there is nothing for them to do.
+    public func setMenu(_ menu: String, owner: String, items: [(title: String, key: String, modifiers: NSEvent.ModifierFlags, isEnabled: () -> Bool, action: () -> Void)]) {
+        put(items.map { MenuItem(id: "", menu: menu, title: $0.title, key: $0.key, modifiers: $0.modifiers, action: $0.action, isEnabled: $0.isEnabled) }, into: menu, owner)
+    }
+    private func put(_ items: [MenuItem], into menu: String, _ owner: String) {
         let prefix = "\(owner)>\(menu)/"
-        menuItems = menuItems.filter { !$0.id.hasPrefix(prefix) } + items.enumerated().map { MenuItem(id: "\(prefix)\($0)", menu: menu, title: $1.title, key: $1.key, modifiers: $1.modifiers, action: $1.action) }
+        menuItems = menuItems.filter { !$0.id.hasPrefix(prefix) } + items.enumerated().map { n, i in var i = i; i.id = prefix + "\(n)"; return i }
     }
     public func entries(_ slot: Slot) -> [Entry] { entries.filter { $0.slot == slot } }
 }

@@ -75,28 +75,22 @@ import Render
     }
     static func perform(_ i: Item) { guard let e = EditorFocus.shared.editor, i.isEnabled(e) else { NSSound.beep(); return }; i.run(e); e.commit() }
 
-    final class Entry: NSMenuItem {
-        private let run: () -> Void
-        init(_ title: String, _ key: String = "", _ mods: NSEvent.ModifierFlags = .command, enabled: Bool = true, _ run: @escaping () -> Void) { self.run = run; super.init(title: title, action: #selector(fire), keyEquivalent: key); keyEquivalentModifierMask = mods; target = self; isEnabled = enabled }
-        required init(coder: NSCoder) { fatalError("not used") }
-        @objc private func fire() { run() }
-    }
     static func contextMenu(_ e: SlideEditor, under: [ProElement]) -> NSMenu {
-        let m = NSMenu(); m.autoenablesItems = false
-        func add(_ i: Item) { m.addItem(Entry(i.title, i.key, i.mods, enabled: i.isEnabled(e)) { i.run(e); e.commit() }) }
+        let m = NSMenu()
+        func add(_ i: Item) { m.addItem(ActionItem(i.title, i.key, i.mods, isEnabled: { i.isEnabled(e) }) { i.run(e); e.commit() }) }
         func item(_ t: String, _ list: [Item]) -> Item? { list.first { $0.title == t } }
-        if e.selection.isEmpty { insert.forEach(add); m.addItem(.separator()); m.addItem(Entry("Paste", "v") { e.paste(); e.commit() }); m.addItem(Entry("Select all", "a") { e.selectAll() }) } else {
+        if e.selection.isEmpty { insert.forEach(add); m.addItem(.separator()); m.addItem(ActionItem("Paste", "v") { e.paste(); e.commit() }); m.addItem(ActionItem("Select all", "a") { e.selectAll() }) } else {
             if e.selected.count == 1, let o = e.selected.first {
-                m.addItem(Entry(o.isTextBox ? "Edit text" : "Add text to shape", "", []) { e.beginTyping(o.id) })
-                if !o.isTextBox, o.fillMedia == nil { m.addItem(Entry("Edit points", "", []) { e.tool = .points(o.id) }) }
+                m.addItem(ActionItem(o.isTextBox ? "Edit text" : "Add text to shape", "", []) { e.beginTyping(o.id) })
+                if !o.isTextBox, o.fillMedia == nil { m.addItem(ActionItem("Edit points", "", []) { e.tool = .points(o.id) }) }
                 m.addItem(.separator())
             }
-            m.addItem(Entry("Cut", "x") { e.cut(); e.commit() }); m.addItem(Entry("Copy", "c") { e.copy() }); m.addItem(Entry("Paste", "v") { e.paste(); e.commit() })
+            m.addItem(ActionItem("Cut", "x") { e.cut(); e.commit() }); m.addItem(ActionItem("Copy", "c") { e.copy() }); m.addItem(ActionItem("Paste", "v") { e.paste(); e.commit() })
             arrange.prefix(2).forEach(add); m.addItem(.separator()); arrange[2..<6].forEach(add); m.addItem(.separator()); arrange[6..<9].forEach(add); m.addItem(.separator()); style.forEach(add)
         }
         if under.count > 1 {
-            let i = NSMenuItem(title: "Select", action: nil, keyEquivalent: ""), s = NSMenu(); s.autoenablesItems = false; i.submenu = s; m.addItem(.separator()); m.addItem(i)
-            for o in under { let n = Entry(o.title, "", []) { e.selection = [o.id] }; n.state = e.selection.contains(o.id) ? .on : .off; s.addItem(n) }
+            let i = NSMenuItem(title: "Select", action: nil, keyEquivalent: ""), s = NSMenu(); i.submenu = s; m.addItem(.separator()); m.addItem(i)
+            for o in under { let n = ActionItem(o.title, "", []) { e.selection = [o.id] }; n.state = e.selection.contains(o.id) ? .on : .off; s.addItem(n) }
         }
         return m
     }

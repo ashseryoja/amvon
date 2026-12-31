@@ -126,13 +126,15 @@ struct Air: View {
     }
 }
 struct SettingsRoot: View {
-    let context: AppContext; @State private var selected: String? = option("--page")
+    let context: AppContext
+    @ObservedObject private var ui: UIRegistry
+    init(_ c: AppContext) { context = c; ui = c.ui }
     var body: some View {
-        let all = context.ui.entries(.settings), current = all.first { $0.id == selected } ?? all.first
+        let all = ui.entries(.settings), current = all.first { $0.id == ui.settingsPage } ?? all.first
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Settings").font(DS.display(17)).padding(.horizontal, DS.Space.m).padding(.bottom, DS.Space.m)
-                ForEach(all) { e in Button { selected = e.id } label: { Label(e.title, systemImage: e.symbol).dsRow(selected: e.id == current?.id) }.buttonStyle(.plain) }
+                ForEach(all) { e in Button { ui.settingsPage = e.id } label: { HStack(spacing: DS.Space.m) { Image(systemName: e.symbol).frame(width: 20).accessibilityHidden(true); Text(e.title).lineLimit(1) }.dsRow(selected: e.id == current?.id) }.buttonStyle(.plain) }
                 Spacer()
             }.padding(DS.Space.m).frame(width: 210).dsPanel()
             Group {

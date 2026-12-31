@@ -32,9 +32,9 @@ import Interchange
 //   --open <text>              open the first presentation whose name contains the text;  --slide <n>  also present its slide n
 //   --play <names>              play these media items, tracks and DJ playlists, with commas between them
 //   --tool <id>, --page <id>   choose a tool in the right column, or a page in settings;  --wait <seconds>  before the snapshot
-//   --menus                    print the menus and any shortcut used twice, then quit
+//   --menus                    print the menus, what is grey now and any shortcut used twice, then quit
 //   --gallery                  sample content instead of the modules: the design reference
-//   --snapshot <file.png>      draw the front window to a picture and quit; nothing appears on outputs
+//   --snapshot <file.png>      draw the front window to a picture and quit; nothing appears on outputs;  --size <width>x<height>  of its windows
 //   --bench                    measure how smoothly the open presentation scrolls and steps, then quit; see Bench.swift
 let arguments = CommandLine.arguments
 func option(_ n: String) -> String? { arguments.firstIndex(of: n).flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil } }
@@ -73,9 +73,11 @@ func option(_ n: String) -> String? { arguments.firstIndex(of: n).flatMap { argu
         context.ui.openWindow = { [weak self] in self?.open($0) }
         if arguments.contains("--gallery") { Gallery.install(context.ui) } else { modules.forEach { $0.activate(context) } }
         if let m = option("--mode") { context.ui.mode = m }
-        let w = make("main", "Amvon", CGSize(width: 1440, height: 860), Shell(context))
-        w.setFrameAutosaveName(option("--snapshot") == nil && !arguments.contains("--bench") ? "Main" : "")
-        if !arguments.contains("--bench") { w.makeKeyAndOrderFront(nil) }
+        context.ui.settingsPage = option("--page")
+        WindowPlace.isRemembered = isShown
+        // Its smallest size follows its panels: see `Shell`.
+        let w = make("main", "Amvon", CGSize(width: 1440, height: 860), smallest: CGSize(width: 960, height: 560), Shell(context))
+        if !arguments.contains("--bench"), !arguments.contains("--menus") { w.makeKeyAndOrderFront(nil) }
         context.ui.$menuItems.receive(on: DispatchQueue.main).sink { [weak self] _ in self?.buildMenu() }.store(in: &bag)
         if let t = option("--tool") { context.ui.tool = t }
         if let text = option("--open") { openForDevelopment(text) }
@@ -92,13 +94,13 @@ func option(_ n: String) -> String? { arguments.firstIndex(of: n).flatMap { argu
         isReady = true; open(files: waiting); waiting = []
         // Snapshots and measuring leave the menu bar of the Mac alone.
         let isMenuBar = option("--window") == "menubar"
-        if isMenuBar || option("--snapshot") == nil, !arguments.contains("--bench"), !arguments.contains("--menus") { menuBar = MenuBar(context) }
+        if isMenuBar || isShown { menuBar = MenuBar(context) }
         if isMenuBar { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.windows["menubar"] = self.menuBar?.sample() } } else if let id = option("--window") { open(id) }
         if arguments.contains("--menus") { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.printMenus(); exit(0) } }
         if arguments.contains("--bench") { let b = Bench(context, w); bench = b; w.orderBack(nil); Task { await b.run() }; return }
         // Runs a menu item by its title once everything is open, to look at what it does.
         if let title = option("--do") { DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self.context.ui.menuItems.first { $0.title == title }?.action() } }
-        if let path = option("--snapshot") { DispatchQueue.main.asyncAfter(deadline: .now() + (option("--wait").flatMap(Double.init) ?? 2)) { self.snapshot(path) } } else { NSApp.activate() }
+        if let path = option("--snapshot") { DispatchQueue.main.asyncAfter(deadline: .now() + (option("--wait").flatMap(Double.init) ?? 2)) { self.snapshot(path) } } else if isShown { NSApp.activate() }
     }
     private var isReady = false, waiting: [URL] = [], menuBar: MenuBar?
     /// Files opened from Finder. Edits are saved in the file itself, as with files in a library.
@@ -116,7 +118,7 @@ func option(_ n: String) -> String? { arguments.firstIndex(of: n).flatMap { argu
     }
     /// Quitting asks only when something would be lost or people would notice.
     func applicationShouldTerminate(_ s: NSApplication) -> NSApplication.TerminateReply {
-        guard option("--snapshot") == nil, !arguments.contains("--bench") else { return .terminateNow }
+        guard isShown else { return .terminateNow }
         func ask(_ title: String, _ text: String, _ quit: String) -> Bool {
             let a = NSAlert(); a.messageText = title; a.informativeText = text
             a.addButton(withTitle: "Cancel"); a.addButton(withTitle: quit).hasDestructiveAction = true
@@ -131,20 +133,25 @@ func option(_ n: String) -> String? { arguments.firstIndex(of: n).flatMap { argu
         let reasons = [live.isRecording ? "The recording ends." : nil, isSeen ? "The screens go dark." : nil, isHeard ? "What plays now stops." : nil].compactMap { $0 }
         return reasons.isEmpty || ask("Quit Amvon now?", reasons.joined(separator: " "), "Quit") ? .terminateNow : .terminateCancel
     }
-    func make<V: View>(_ id: String, _ title: String, _ size: CGSize, _ view: V) -> NSWindow {
+    /// Somebody sits in front of it: no snapshot, no measuring.
+    private var isShown: Bool { option("--snapshot") == nil && !arguments.contains("--bench") && !arguments.contains("--menus") }
+    private func make<V: View>(_ id: String, _ title: String, _ size: CGSize, smallest: CGSize, _ view: V) -> NSWindow {
         let w = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         w.title = title; w.titlebarAppearsTransparent = true; w.titleVisibility = .hidden; w.backgroundColor = .black; w.isMovableByWindowBackground = false; w.isReleasedWhenClosed = false; w.appearance = NSAppearance(named: .darkAqua); 
         // Left to itself the hosting view measures the whole interface for its smallest size after every change, however small.
         // The main window sets its own: see `Shell`.
         let v = NSHostingView(rootView: view); if id == "main" { v.sizingOptions = [] }; w.contentView = v; w.setContentSize(size); w.center()
+        w.keepPlace(id == "main" ? "Main" : "Window " + id, smallest: smallest)
+        if !isShown { w.alphaValue = 0 } // it is drawn all the same, and nobody sees it flash up
+        if !isShown, let s = option("--size")?.split(separator: "x").compactMap({ Double($0) }), s.count == 2 { w.setContentSize(CGSize(width: s[0], height: s[1])) }
         windows[id] = w
         return w
     }
     func open(_ id: String) {
         if let w = windows[id] { w.makeKeyAndOrderFront(nil); return }
-        if id == "settings" { make(id, "Settings", CGSize(width: 860, height: 600), SettingsRoot(context: context)).makeKeyAndOrderFront(nil); return }
+        if id == "settings" { make(id, "Settings", CGSize(width: 860, height: 600), smallest: CGSize(width: 700, height: 420), SettingsRoot(context)).makeKeyAndOrderFront(nil); return }
         guard let e = context.ui.entries(.window).first(where: { $0.id == id }) else { return }
-        make(id, e.title, CGSize(width: 1000, height: 680), WindowRoot(title: e.title, notices: context.ui.notices, content: e.view())).makeKeyAndOrderFront(nil)
+        make(id, e.title, CGSize(width: 1000, height: 680), smallest: CGSize(width: 760, height: 480), WindowRoot(title: e.title, notices: context.ui.notices, content: e.view())).makeKeyAndOrderFront(nil)
     }
     private var edited: NSWindow?, bench: Bench?
     func snapshot(_ path: String) {
@@ -173,10 +180,11 @@ func option(_ n: String) -> String? { arguments.firstIndex(of: n).flatMap { argu
     private func printMenus() {
         var used: [String: [String]] = [:]
         func walk(_ m: NSMenu, _ path: String) {
+            m.update() // as when it opens: names and what is grey
             for i in m.items where !i.isSeparatorItem {
                 let f = i.keyEquivalentModifierMask, k = i.keyEquivalent, shift = f.contains(.shift) || (k.count == 1 && k != k.lowercased())
                 let name = k.isEmpty ? "" : (f.contains(.control) ? "⌃" : "") + (f.contains(.option) ? "⌥" : "") + (shift ? "⇧" : "") + (f.contains(.command) ? "⌘" : "") + (k.unicodeScalars.first.map { $0.value > 0xF700 ? String(format: "key%04X", $0.value) : k.uppercased() } ?? "")
-                print("\(path) ▸ \(i.title)\t\(name)"); if !name.isEmpty { used[name, default: []].append("\(path) ▸ \(i.title)") }
+                print("\(path) ▸ \(i.title)\t\(name)\(i.isEnabled ? "" : "\tgrey")"); if !name.isEmpty { used[name, default: []].append("\(path) ▸ \(i.title)") }
                 if let s = i.submenu { walk(s, "\(path) ▸ \(i.title)") }
             }
         }
@@ -185,12 +193,6 @@ func option(_ n: String) -> String? { arguments.firstIndex(of: n).flatMap { argu
     }
 
     // MARK: Menu
-    final class ActionItem: NSMenuItem {
-        private let run: () -> Void
-        init(_ title: String, _ key: String, _ mods: NSEvent.ModifierFlags, _ run: @escaping () -> Void) { self.run = run; super.init(title: title, action: #selector(fire), keyEquivalent: key); keyEquivalentModifierMask = mods; target = self }
-        required init(coder: NSCoder) { fatalError("not used") }
-        @objc func fire() { run() }
-    }
     func buildMenu() {
         let bar = NSMenu()
         func menu(_ t: String) -> NSMenu { let i = NSMenuItem(), m = NSMenu(title: t); i.submenu = m; bar.addItem(i); return m }
@@ -199,7 +201,7 @@ func option(_ n: String) -> String? { arguments.firstIndex(of: n).flatMap { argu
         app.addItem(ActionItem("Settings…", ",", .command) { [weak self] in self?.open("settings") }); app.addItem(.separator())
         app.addItem(withTitle: "Hide Amvon", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h"); app.addItem(withTitle: "Quit Amvon", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         var custom = Dictionary(grouping: context.ui.menuItems, by: \.menu)
-        func fill(_ m: NSMenu) { custom.removeValue(forKey: m.title)?.forEach { m.addItem(ActionItem($0.title, $0.key, $0.modifiers, $0.action)) } }
+        func fill(_ m: NSMenu) { custom.removeValue(forKey: m.title)?.forEach { m.addItem(ActionItem($0)) } }
         fill(menu("File"))
         let edit = menu("Edit")
         edit.addItem(ActionItem("Undo", "z", .command) { [weak self] in self?.undo(#selector(UndoManager.undo)) }); edit.addItem(ActionItem("Redo", "z", [.command, .shift]) { [weak self] in self?.undo(#selector(UndoManager.redo)) }); edit.addItem(.separator())
@@ -229,7 +231,7 @@ func option(_ n: String) -> String? { arguments.firstIndex(of: n).flatMap { argu
     @MainActor static func main() {
         let app = NSApplication.shared, delegate = AppDelegate()
         app.delegate = delegate
-        app.setActivationPolicy(option("--snapshot") == nil && !arguments.contains("--bench") ? .regular : .accessory)
+        app.setActivationPolicy(option("--snapshot") == nil && !arguments.contains("--bench") && !arguments.contains("--menus") ? .regular : .accessory)
         withExtendedLifetime(delegate) { app.run() }
     }
 }

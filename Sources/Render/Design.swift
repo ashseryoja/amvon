@@ -53,9 +53,11 @@ enum DSFonts {
     }()
     /// Read straight from the file: works without installing or registering the font.
     private static let unbounded: CTFontDescriptor? = (CTFontManagerCreateFontDescriptorsFromURL(resources.appendingPathComponent("Unbounded.ttf") as CFURL) as? [CTFontDescriptor])?.first
-    /// The font of `DS.text` for AppKit fields, with digits of one width.
+    /// The font of `DS.text` for AppKit fields.
+    static func words(_ size: Double) -> NSFont { NSFont(name: "Garet-Book", size: size) ?? .systemFont(ofSize: size, weight: .regular, width: .init(rawValue: 0.09)) }
+    /// The same with digits of one width.
     static func digits(_ size: Double) -> NSFont {
-        let f = NSFont(name: "Garet-Book", size: size) ?? .systemFont(ofSize: size, weight: .regular, width: .init(rawValue: 0.09))
+        let f = words(size)
         let d = f.fontDescriptor.addingAttributes([.featureSettings: [[NSFontDescriptor.FeatureKey.typeIdentifier: kNumberSpacingType, .selectorIdentifier: kMonospacedNumbersSelector]]])
         return NSFont(descriptor: d, size: size) ?? f
     }
@@ -248,13 +250,34 @@ public struct Chip: View {
 public struct EmptyState<Actions: View>: View {
     let symbol: String, title: String, hint: String, actions: Actions
     public init(_ symbol: String, _ title: String, hint: String, @ViewBuilder actions: () -> Actions = { EmptyView() }) { self.symbol = symbol; self.title = title; self.hint = hint; self.actions = actions() }
+    /// The room there is, and what the words and buttons need.
+    @State private var room = Double.infinity
+    @State private var need = 0.0
+    private static var symbolHeight: Double { 28 }
     public var body: some View {
         VStack(spacing: DS.Space.m) {
-            Image(systemName: symbol).font(.system(size: 22, weight: .light)).foregroundStyle(DS.ink3)
-            Text(title).font(DS.display(15)).tracking(-0.2).foregroundStyle(DS.ink)
-            Text(hint).font(DS.small).foregroundStyle(DS.ink3).multilineTextAlignment(.center).frame(maxWidth: 280)
-            HStack(spacing: DS.Space.m) { actions }.padding(.top, DS.Space.xs)
-        }.padding(DS.Space.xl).frame(maxWidth: .infinity, maxHeight: .infinity)
+            // In a low panel the words come first.
+            if room >= need + Self.symbolHeight + DS.Space.m + 2 * DS.Space.s { Image(systemName: symbol).font(.system(size: 22, weight: .light)).foregroundStyle(DS.ink3).frame(height: Self.symbolHeight) }
+            VStack(spacing: DS.Space.m) {
+                Text(title).font(DS.display(15)).tracking(-0.2).foregroundStyle(DS.ink)
+                EvenLines(width: 280) { Text(hint).font(DS.small).foregroundStyle(DS.ink3).multilineTextAlignment(.center) }
+                HStack(spacing: DS.Space.m) { actions }.padding(.top, DS.Space.xs)
+            }.onGeometryChange(for: Double.self) { $0.size.height } action: { need = $0 }
+        }.padding(.horizontal, DS.Space.xl).padding(.vertical, DS.Space.s).frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity).onGeometryChange(for: Double.self) { $0.size.height } action: { room = $0 }
+    }
+}
+/// Breaks a text into lines of about the same length, at most `width`, so that no word is left alone on the last one. It is never cut off.
+struct EvenLines: Layout {
+    let width: Double
+    func sizeThatFits(proposal p: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let t = subviews.first else { return .zero }
+        let most = min(p.width ?? width, width), whole = t.sizeThatFits(ProposedViewSize(width: most, height: nil))
+        var low = most / 2, high = most
+        for _ in 0..<6 where high - low > 4 { let w = (low + high) / 2; if t.sizeThatFits(ProposedViewSize(width: w, height: nil)).height > whole.height + 1 { low = w } else { high = w } }
+        return CGSize(width: high.rounded(.up), height: whole.height)
+    }
+    func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: CGPoint(x: b.midX, y: b.minY), anchor: .top, proposal: ProposedViewSize(width: b.width, height: nil))
     }
 }
 /// The gap between two panels, which can be dragged to resize one of them.
