@@ -5,7 +5,7 @@
 #   AMVON_ONLY=ShowUI scripts/w test [TestClass [testName]]
 #   AMVON_ONLY=ShowUI scripts/w snap <workspace folder> <picture.png> [--mode show --open Song …]
 #   AMVON_RELEASE=1 …                   an optimised build beside it, for measuring
-# It is the user's own Mac, and it has crashed under too much work before: at most two builds run at once, with low priority, and only while there is memory; others wait.
+# It is the user's own Mac, and it has crashed under too much work before: at most two builds run at once, those of the Mac version counted, with low priority, and only while there is memory; others wait.
 # Do not go around this with cmake, ninja or clang of your own. Full output: build.log in the build folder.
 tools=$HOME/.amvon-tools
 qt=(${tools}/Qt/6.12.1/*(/N)); qt=${qt[1]}
@@ -13,7 +13,7 @@ root=${0:A:h:h}; name=${AMVON_ONLY:-all}; out=$root/.build/${name//,/+}${AMVON_R
 mkdir -p $out
 export PATH=$tools/py/bin:$PATH
 if [[ $1 == build || $1 == test ]] && [ -z "$AMVON_SLOT" ]; then
-  slots=${TMPDIR:-/tmp}/amvon-w; mkdir -p $slots
+  slots=${TMPDIR:-/tmp}/amvon-build; mkdir -p $slots
   while true; do for n in 1 2; do
     # With less than a third of the memory free only one builds, with less than a fifth nobody starts.
     free=$(sysctl -n kern.memorystatus_level); [ $free -lt 20 ] && break; [ $n -eq 2 ] && [ $free -lt 35 ] && break

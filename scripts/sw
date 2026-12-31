@@ -1,7 +1,7 @@
 #!/bin/zsh
 # Swift with this project's settings:  scripts/sw build | scripts/sw test --filter CoreTests | scripts/sw run Amvon …
 # - Uses the macOS 26.5 SDK: the 27.0 one needs macro plugins that ship only with full Xcode.
-# - At most two builds run at once on this Mac, whichever worktree they belong to; others wait.
+# - At most two builds run at once on this Mac, whichever worktree they belong to; others wait. The Windows version counts too.
 # - AMVON_ONLY=<Module> builds the app with one feature module, in its own folder: .build-only/<Module>
 # - Prints short, colourless diagnostics. Full output: last.log in the build folder
 sdk=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk
@@ -12,6 +12,8 @@ mkdir -p $out
 if [ -z "$AMVON_SLOT" ]; then
   slots=${TMPDIR:-/tmp}/amvon-build; mkdir -p $slots
   while true; do for n in 1 2; do
+    # With little memory left only one builds, and with very little nobody starts.
+    free=$(sysctl -n kern.memorystatus_level 2>/dev/null || echo 100); [ $free -lt 15 ] && break; [ $n -eq 2 ] && [ $free -lt 30 ] && break
     AMVON_SLOT=$n lockf -s -t 0 $slots/$n $0 "$@"; r=$?
     [ $r -ne 75 ] && exit $r
   done; sleep 1; done
