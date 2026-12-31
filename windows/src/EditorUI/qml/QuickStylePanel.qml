@@ -31,13 +31,13 @@ Item {
                 visible: style.hasText; anchors.fill: parent; spacing: DS.space.xl
                 PropertyGroup {
                     title: "Text"
-                    Choice { visible: style.names.length > 1; label: "Text boxes"; value: style.box; options: [["", "Every text box"]].concat(style.names.map(n => [n, n])); onPicked: v => style.box = v }
-                    FontPicker { sheet: style }
+                    SheetChoice { visible: style.names.length > 1; label: "Text boxes"; value: style.box; items: [["", "Every text box"]].concat(style.names.map(n => [n, n])); onPicked: v => style.box = v }
+                    SheetFont { sheet: style }
                     FaceChoice { sheet: style }
                     TextFitFields { Layout.fillWidth: true; fit: root.now.fit; onTaken: c => style.set("fit", c) }
                     RowLayout {
                         spacing: DS.space.s
-                        ColorDot { label: "Text colour"; sheet: style; key: "letterColor" }
+                        SheetColor { label: "Text colour"; sheet: style; key: "letterColor" }
                         CapitalsChoice { sheet: style }
                     }
                     RowLayout {
@@ -53,9 +53,10 @@ Item {
                 Hairline {}
                 PropertyGroup {
                     title: "Theme"
-                    FieldFace {
+                    MenuButton {
                         id: theme
-                        label: "Apply a theme"; text: "Apply a theme…"; isOpen: themes.visible; onClicked: themes.open()
+                        Layout.fillWidth: true
+                        label: "Apply a theme"; text: "Apply a theme…"; isOpen: themes.visible; onOpening: themes.open()
                         SidePopover { id: themes; anchor: theme; contentItem: ThemeChoice { scopes: [style.whole ? "For the whole presentation" : "For the chosen slides"]; onApplied: slide => { themes.close(); style.applyTheme(slide) } onClosed: themes.close() } }
                     }
                 }

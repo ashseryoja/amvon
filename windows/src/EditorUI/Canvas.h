@@ -1,6 +1,8 @@
 #pragma once
 #include "Commands.h"
+#include "Render/Snapping.h"
 #include "Surface.h"
+#include <QBasicTimer>
 #include <variant>
 
 namespace amvon::editor {
@@ -88,6 +90,7 @@ protected:
     void dragEnterEvent(QDragEnterEvent *event) override;
     void dragMoveEvent(QDragMoveEvent *event) override;
     void dropEvent(QDropEvent *event) override;
+    void timerEvent(QTimerEvent *event) override;
 private:
     // One gesture at a time.
     struct Press { QPointF at; QString only; };
@@ -120,7 +123,7 @@ private:
     void pressRuler(const QPointF &v);
     QList<ProElement> movable() const;
     QList<ProElement> under(const QPointF &v) const;
-    geometry::Targets targets(const QSet<QString> &without) const;
+    Snapping targets(const QSet<QString> &without) const;
     void finishPen(bool closed);
     /// Handles a click while points are being edited; false when it hit nothing of the outline.
     bool points(const QString &id, const QPointF &v, int clicks);
@@ -132,6 +135,9 @@ private:
     void showCursor();
 
     void paintLine(QPainter *p, bool vertical, double at, bool dashed = false) const;
+    void paintAlignment(QPainter *p) const;
+    void showNudge();
+    bool isPlacing() const;
     void paintGrid(QPainter *p, const QRectF &seen) const;
     void paintObjects(QPainter *p) const;
     void paintKnob(QPainter *p, const QPointF &at, bool round = false, bool filled = true, double size = 8) const;
@@ -143,7 +149,10 @@ private:
     bool isFitted = true;
     Drag drag;
     std::optional<QRectF> marquee;
-    std::optional<double> snapX, snapY;
+    /// Lines the dragged object is on, in points of the slide.
+    QList<double> snapX, snapY;
+    /// Runs a moment after a step with the arrow keys, while the lines stay.
+    QBasicTimer nudged;
     QString readout;
     QPointF pointer;
     QList<ProPathPoint> draft;

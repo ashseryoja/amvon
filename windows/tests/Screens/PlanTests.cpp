@@ -1,5 +1,4 @@
 #include "Room.h"
-#include "Screens/Setup/BoxMath.h"
 
 using namespace amvon;
 using namespace amvon::tests;
@@ -102,26 +101,6 @@ private slots:
         for (const auto p : {DisplayPart::Full, DisplayPart::Halves, DisplayPart::Quarters, DisplayPart::Thirds})
             for (int i = 0; i < grid(p).width() * grid(p).height(); ++i) QCOMPARE(partOf(cell(p, i)), (FoundPart{p, i}));
         QCOMPARE(partOf({0.1, 0, 0.5, 1}).part, DisplayPart::Own);
-    }
-    void movingSnapsToTheMiddle()
-    {
-        using setup::BoxMath;
-        const QSizeF all(1920, 1080);
-        const auto r = BoxMath::move(QRectF(0, 0, 400, 200), {757, 300}, all, 10);
-        QCOMPARE(r.frame, QRectF(760, 300, 400, 200));
-        QCOMPARE(r.x, 960.0);
-        QVERIFY(!r.y);
-        QCOMPARE(BoxMath::move(QRectF(0, 0, 400, 200), {757, 0}, all, 0).frame.x(), 757.0);
-        QCOMPARE(BoxMath::moved(QRectF(0, 0, 400, 200), {757, 300}, all, 10).keys(), QStringList({"frame", "x"}));
-    }
-    void resizingKeepsTheOtherEdge()
-    {
-        using setup::BoxMath;
-        const QSizeF all(1920, 1080);
-        QCOMPARE(BoxMath::resize(QRectF(100, 100, 300, 200), 0, {50, 20}, all, 0), QRectF(150, 120, 250, 180));
-        QCOMPARE(BoxMath::resize(QRectF(100, 100, 300, 200), 0, {5000, 0}, all, 0).width(), 10.0); // never turns inside out
-        QCOMPARE(BoxMath::resize(QRectF(0, 0, 400, 200), 4, {200, 0}, all, 0, true), QRectF(0, 0, 600, 300));
-        QCOMPARE(BoxMath::resize(QRectF(0, 0, 400, 200), 3, {558, 40}, all, 8), QRectF(0, 0, 960, 200)); // holds on to the middle
     }
 };
 AMVON_TEST(PlanTests)

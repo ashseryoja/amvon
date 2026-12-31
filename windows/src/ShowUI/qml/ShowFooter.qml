@@ -10,8 +10,8 @@ Item {
         anchors { fill: parent; leftMargin: DS.space.m; rightMargin: DS.space.l }
         spacing: DS.space.m
         IconButton { symbol: "plus"; label: "Add slide"; onClicked: Show.addSlideAtEnd() }
-        DropMenu { symbol: "square.on.square.dashed"; text: Show.transition; menu: "transition"; tip: "Transition between slides" }
-        DropMenu { symbol: "forward.end"; text: Show.advance; menu: "advance"; tip: "Auto-advance" }
+        ShowChoice { symbol: "square.on.square.dashed"; text: Show.transition; name: "transition"; label: "Transition between slides" }
+        ShowChoice { symbol: "forward.end"; text: Show.advance; name: "advance"; label: "Auto-advance" }
         Text { visible: Show.clock.isRunning; text: Show.clock.left + " s"; font.family: DS.small.family; font.pixelSize: DS.small.pixelSize; font.features: { "tnum": 1 } color: DS.ink2; Accessible.name: "Next slide in " + text }
         IconButton { visible: Show.clock.isRunning; symbol: "pause"; label: "Pause auto-advance"; onClicked: Show.clock.isPaused = true }
         DSButton { visible: !Show.clock.isRunning && Show.clock.isPaused; kind: "outline"; text: "Resume auto-advance"; onClicked: Show.clock.isPaused = false }

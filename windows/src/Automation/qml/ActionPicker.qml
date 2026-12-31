@@ -36,7 +36,7 @@ Popover {
             RowLayout {
                 Layout.margins: DS.space.m; spacing: DS.space.s
                 IconButton { visible: list.isInside; symbol: "chevron.left"; label: "All presentations"; onClicked: { field.text = ""; list.search = ""; list.leave(); field.forceActiveFocus() } }
-                TextBox {
+                SearchBox {
                     id: field
                     Layout.fillWidth: true
                     placeholderText: list.isInside ? "Slides of " + list.presentation : "Search every action"

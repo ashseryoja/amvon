@@ -1,39 +1,18 @@
-import QtQuick
-import QtQuick.Controls.Basic
 import Amvon.Design
 import Amvon.Interchange
 
 /// A style for new slides. `path`: the setting it belongs to.
-DropMenu {
+MenuButton {
     id: root
     required property string path
     property var choice
-    symbol: "paintpalette"; tip: "Style"
+    look: "pill"; label: "Style"; symbol: "paintpalette"
     text: { Interchange.themes; return Interchange.themeTitle(choice || {}) }
-    onClicked: Interchange.loadThemes()
-    menu: DSMenu {
-        id: list
-        DSMenuItem { text: "Plain"; checkable: true; checked: !root.choice; onTriggered: Interchange.setTheme(root.path, "", "") }
-        DSMenuSeparator { visible: Interchange.themes.length > 0; height: visible ? implicitHeight : 0 }
-        Instantiator {
-            model: Interchange.themes.filter(t => t.slides.length === 1)
-            delegate: DSMenuItem { required property var modelData; text: modelData.title; checkable: true; checked: !!root.choice && root.choice.theme === modelData.name; onTriggered: Interchange.setTheme(root.path, modelData.name, modelData.slides[0].id) }
-            onObjectAdded: (i, o) => list.insertItem(2 + i, o)
-            onObjectRemoved: (i, o) => list.removeItem(o)
-        }
-        Instantiator {
-            model: Interchange.themes.filter(t => t.slides.length > 1)
-            delegate: DSMenu {
-                id: below
-                required property var modelData
-                title: modelData.title
-                Repeater {
-                    model: below.modelData.slides
-                    DSMenuItem { required property var modelData; text: modelData.name; checkable: true; checked: !!root.choice && root.choice.slideID === modelData.id; onTriggered: Interchange.setTheme(root.path, below.modelData.name, modelData.id) }
-                }
-            }
-            onObjectAdded: (i, o) => list.addMenu(o)
-            onObjectRemoved: (i, o) => list.removeMenu(o)
-        }
+    entries: () => {
+        Interchange.loadThemes()
+        const pair = (t, s) => JSON.stringify([t.name, s.id]), isNow = (t, s) => !!choice && choice.theme === t.name && (t.slides.length === 1 || choice.slideID === s.id)
+        const themes = Interchange.themes.map(t => t.slides.length === 1 ? { id: pair(t, t.slides[0]), title: t.title, checked: isNow(t, t.slides[0]) } : { title: t.title, items: t.slides.map(s => ({ id: pair(t, s), title: s.name, checked: isNow(t, s) })) })
+        return [{ id: JSON.stringify(["", ""]), title: "Plain", checked: !choice }].concat(themes.length ? [{ line: true }] : [], themes)
     }
+    onChosen: id => { const c = JSON.parse(id); Interchange.setTheme(path, c[0], c[1]) }
 }

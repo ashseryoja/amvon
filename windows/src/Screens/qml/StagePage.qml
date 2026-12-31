@@ -52,9 +52,9 @@ RowLayout {
                 Text { visible: !root.hasBox; Layout.fillWidth: true; text: root.layout.isEmpty ? "Add a box to start." : "Drag boxes to place them, or use the arrow keys."; font: DS.small; color: DS.ink3; elide: Text.ElideRight }
                 Item { visible: root.hasBox; Layout.fillWidth: true }
             }
-            Boxes {
+            BoxCanvas {
                 anchors.fill: parent
-                label: "Boxes of the layout"; model: root.page.boxes; canvas: Qt.size(root.layout.width || 1920, root.layout.height || 1080); selected: root.box.id || ""
+                label: "Boxes of the layout"; boxes: root.page.boxes.values; removable: true; canvas: Qt.size(root.layout.width || 1920, root.layout.height || 1080); selected: root.box.id || ""
                 onPicked: id => root.page.chooseBox(id)
                 onMoved: (id, f) => root.page.moveBox(id, f)
                 onRemoved: id => root.page.removeBox(id)
@@ -89,19 +89,19 @@ RowLayout {
                 }
             }
             SectionLabel { Layout.topMargin: DS.space.m; text: "Layout" }
-            Field { title: "Size"; Num { implicitWidth: 58; label: "Width"; from: 16; to: 16384; value: root.layout.width || 0; onChanged: v => root.page.put("width", v) } Times {} Num { implicitWidth: 58; label: "Height"; from: 16; to: 16384; value: root.layout.height || 0; onChanged: v => root.page.put("height", v) } }
+            Field { title: "Size"; NumberBox { implicitWidth: 58; label: "Width"; from: 16; to: 16384; value: root.layout.width || 0; onChanged: v => root.page.put("width", v) } Times {} NumberBox { implicitWidth: 58; label: "Height"; from: 16; to: 16384; value: root.layout.height || 0; onChanged: v => root.page.put("height", v) } }
             Field { title: "Background"; ColorWell { label: "Background"; color: root.layout.background || "#000000"; onPicked: c => root.page.put("background", c) } }
         }
         ColumnLayout {
             visible: root.hasBox; spacing: DS.space.m; Layout.fillWidth: true
             SectionLabel { text: "Shows" }
-            Choice { Layout.fillWidth: true; label: "Shows"; name: "boxContent"; current: root.box.title || "" }
-            Words { visible: !!root.box.isTyped; Layout.fillWidth: true; words: root.box.text || ""; onTyped: t => root.page.putBox("text", t) }
+            SetupChoice { Layout.fillWidth: true; label: "Shows"; name: "boxContent"; text: root.box.title || "" }
+            WordsBox { visible: !!root.box.isTyped; Layout.fillWidth: true; words: root.box.text || ""; onTyped: t => root.page.putBox("text", t) }
             ColumnLayout {
                 visible: !!root.box.showsWords; Layout.fillWidth: true; spacing: DS.space.m
                 SectionLabel { Layout.topMargin: DS.space.m; text: "Text" }
-                FontChoice { Layout.fillWidth: true; family: root.box.family || ""; families: root.page.families; onPicked: f => root.page.putBox("family", f) }
-                Choice { visible: (root.box.faces || []).length > 1; Layout.fillWidth: true; label: "Style"; name: "boxFace"; current: { for (const f of root.box.faces || []) if (f.value === root.box.face) return f.title; return "Regular" } }
+                FontField { Layout.fillWidth: true; family: root.box.family || ""; onPicked: f => root.page.putBox("family", f) }
+                SetupChoice { visible: (root.box.faces || []).length > 1; Layout.fillWidth: true; label: "Style"; name: "boxFace"; text: { for (const f of root.box.faces || []) if (f.value === root.box.face) return f.title; return "Regular" } }
                 TextFitFields { Layout.fillWidth: true; fit: root.box.fit; onTaken: c => root.page.setFit(c) }
                 Field { title: "Colour"; ColorWell { label: "Colour"; color: root.box.color || "#ffffff"; onPicked: c => root.page.putBox("color", c) } }
                 Segments { iconsOnly: true; items: [{ value: 0, title: "Left", symbol: "text.alignleft" }, { value: 2, title: "Centre", symbol: "text.aligncenter" }, { value: 1, title: "Right", symbol: "text.alignright" }]; value: root.box.alignment; onPicked: v => root.page.putBox("alignment", v) }

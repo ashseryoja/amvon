@@ -44,31 +44,13 @@ Item {
         anchors.fill: parent; spacing: 0
         RowLayout {
             Layout.margins: DS.space.l; Layout.bottomMargin: 0; spacing: DS.space.m
-            Choice { id: whose; label: "Choose whose timeline to open"; symbol: "rectangle.on.rectangle"; shown: page.name; menu: null; onClicked: picking.openAt(whose) }
+            MenuButton { id: whose; look: "pill"; label: "Choose whose timeline to open"; symbol: "rectangle.on.rectangle"; text: page.name; onOpening: picking.openAt(whose) }
             DSButton { visible: page.other !== ""; text: "Use “" + page.other + "”"; tip: "Open the timeline of the presentation in the main window"; onClicked: page.openOther() }
             Item { Layout.fillWidth: true }
-            Choice {
-                id: sound
-                label: "Sound that plays with this timeline"; symbol: "waveform"; shown: page.audioName; placeholder: "Add sound"
-                property var lists: []
-                onPressed: lists = page.sounds()
-                menu: DSMenu {
-                    id: sounds
-                    Instantiator {
-                        model: sound.lists
-                        delegate: DSMenu {
-                            id: one
-                            required property var modelData
-                            title: modelData.name; symbol: "music.note.list"
-                            Instantiator { model: one.modelData.items; delegate: DSMenuItem { required property var modelData; text: modelData.name; onTriggered: page.useSound(modelData.id) } onObjectAdded: (i, o) => one.insertItem(i, o); onObjectRemoved: (i, o) => one.removeItem(o) }
-                        }
-                        onObjectAdded: (i, o) => sounds.insertMenu(i, o)
-                        onObjectRemoved: (i, o) => sounds.removeMenu(o)
-                    }
-                    DSMenuSeparator {}
-                    DSMenuItem { text: "Choose a file…"; symbol: "folder"; onTriggered: App.choose({ title: "Choose the sound for this timeline", kinds: ["audio"] }, urls => page.useFile(urls[0])) }
-                    DSMenuItem { text: "Remove sound"; symbol: "trash"; enabled: page.audioName !== ""; onTriggered: page.removeSound() }
-                }
+            MenuButton {
+                look: "pill"; label: "Sound that plays with this timeline"; symbol: "waveform"; text: page.audioName || "Add sound"
+                entries: () => page.sounds().map(l => ({ title: l.name, symbol: "music.note.list", enabled: l.items.length > 0, items: l.items.map(i => ({ id: i.id, title: i.name })) })).concat([{ line: true }, { id: "file", title: "Choose a file…", symbol: "folder" }, { id: "none", title: "Remove sound", symbol: "trash", enabled: page.audioName !== "" }])
+                onChosen: id => { if (id === "file") App.choose({ title: "Choose the sound for this timeline", kinds: ["audio"] }, urls => page.useFile(urls[0])); else if (id === "none") page.removeSound(); else page.useSound(id) }
             }
         }
         RowLayout {
@@ -182,7 +164,7 @@ Item {
                 Accessible.name: timeText + ", " + title; Accessible.selected: isChosen
                 property int held: 0
                 onClicked: { root.settle(); page.pick(key, held & Qt.ControlModifier, held & Qt.ShiftModifier); held = 0 }
-                CueTime { Layout.preferredWidth: 84; value: row.timeText; onTaken: t => page.setTime(row.key, t) }
+                ValueBox { Layout.preferredWidth: 84; label: "Time"; background: null; leftPadding: 0; horizontalAlignment: TextInput.AlignLeft; value: row.timeText; onTaken: t => page.setTime(row.key, t) }
                 ActionField { Layout.fillWidth: true; framed: false; command: row.command; onPicked: c => page.setCommand(row.key, c) }
                 PointHandler { parent: row; onActiveChanged: if (active) row.held = point.modifiers }
                 TapHandler { parent: row; acceptedButtons: Qt.RightButton; onTapped: { if (!row.isChosen) page.pick(row.key, false, false); menu.key = row.key; menu.popup() } }

@@ -1,8 +1,52 @@
 #include "Fields.h"
 #include "Core/SlideActions.h"
+#include "RichText.h"
+#include <QSettings>
 #include <cmath>
 
 namespace amvon {
+
+// MARK: Transitions and fonts to choose from
+QVariantMap transitions::map(const Transition &t) { return {{QStringLiteral("kind"), int(t.kind)}, {QStringLiteral("duration"), t.duration}}; }
+Transition transitions::read(const QVariantMap &m, Transition now)
+{
+    using Kind = Transition::Kind;
+    if (const auto k = m.constFind(QStringLiteral("kind")); k != m.constEnd()) now.kind = Kind(qBound(0, k->toInt(), int(Kind::Wipe)));
+    if (const auto d = m.constFind(QStringLiteral("duration")); d != m.constEnd()) now.duration = d->toDouble();
+    now.duration = now.kind == Kind::Cut ? 0 : now.duration > 0 ? qBound(Transitions::least, now.duration, Transitions::most) : 0.5;
+    return now;
+}
+QVariantList Transitions::kinds()
+{
+    QVariantList l;
+    for (int k = 0; k <= int(Transition::Kind::Wipe); ++k) l.append(QVariantMap{{QStringLiteral("value"), k}, {QStringLiteral("title"), amvon::title(Transition::Kind(k))}});
+    return l;
+}
+static const QString recentKey = QStringLiteral("editor/recentFonts");
+QStringList FontList::recent()
+{
+    const auto all = fontbook::families();
+    auto l = QSettings().value(recentKey).toStringList();
+    l.removeIf([&](const QString &f) { return !all.contains(f); });
+    return l;
+}
+void FontList::remember(const QString &family)
+{
+    if (family.isEmpty()) return;
+    auto l = recent();
+    l.removeAll(family); l.prepend(family);
+    QSettings().setValue(recentKey, l.mid(0, 5));
+}
+QVariantList FontList::find(const QString &words, const QStringList &fitting)
+{
+    QVariantList out;
+    const auto add = [&](const QString &f, const QString &section) { if (f.contains(words, Qt::CaseInsensitive)) out.append(QVariantMap{{QStringLiteral("title"), f}, {QStringLiteral("font"), f}, {QStringLiteral("section"), section}}); };
+    const auto last = words.isEmpty() ? recent() : QStringList();
+    for (const auto &f : last) add(f, QStringLiteral("Recent"));
+    if (!fitting.isEmpty()) for (const auto &f : fitting) add(f, QStringLiteral("With the letters of this text"));
+    for (const auto &f : fontbook::families()) if (!fitting.contains(f)) add(f, !fitting.isEmpty() ? QStringLiteral("Without these letters") : last.isEmpty() ? QString() : QStringLiteral("All"));
+    return out;
+}
 
 // MARK: Sizes of text
 static QVariant limit(const std::optional<double> &v) { return v ? QVariant(*v) : QVariant::fromValue(nullptr); }
@@ -28,42 +72,6 @@ void textfit::take(TextFit &f, const QVariantMap &change)
     if (const auto i = change.constFind(QStringLiteral("smallest")); i != change.constEnd()) f.setSmallest(number(*i));
     if (const auto i = change.constFind(QStringLiteral("largest")); i != change.constEnd()) f.setLargest(number(*i));
     if (const auto i = change.constFind(QStringLiteral("size")); i != change.constEnd()) if (const auto v = number(*i)) { f.size = *v; f.isEven = true; f.fills = false; }
-}
-
-// MARK: Boxes
-void SlideBoxes::setSlide(const QVariant &v)
-{
-    const auto s = v.value<ProSlide>();
-    if (s == current) return;
-    current = s;
-    const auto before = list.size();
-    list.clear();
-    if (!s.raw.isEmpty()) for (const auto &e : s.elements()) {
-        const auto f = e.frame();
-        list.append(QVariantMap{{QStringLiteral("id"), e.id()}, {QStringLiteral("name"), e.name()}, {QStringLiteral("x"), f.x}, {QStringLiteral("y"), f.y}, {QStringLiteral("width"), f.width}, {QStringLiteral("height"), f.height}, {QStringLiteral("rotation"), e.rotation()}});
-    }
-    emit changed();
-    if (before != list.size()) emit countChanged();
-}
-QRectF SlideBoxes::dragged(const QRectF &f, const QPointF &by, bool resizes, const QSizeF &s)
-{
-    const auto snap = [](double v, double length, double full) { for (const double p : {0.0, (full - length) / 2, full - length}) if (std::abs(p - v) < full * 0.01) return p; return v; };
-    if (resizes) return {f.x(), f.y(), std::round(qMax(20.0, f.width() + by.x())), std::round(qMax(20.0, f.height() + by.y()))};
-    return {std::round(snap(f.x() + by.x(), f.width(), s.width())), std::round(snap(f.y() + by.y(), f.height(), s.height())), f.width(), f.height()};
-}
-QVariant SlideBoxes::with(const QString &id, const QRectF &f) const
-{
-    auto s = current;
-    auto all = s.elements();
-    for (auto &e : all) if (sameID(e.id(), id)) e.setFrame({f.x(), f.y(), f.width(), f.height()});
-    s.setElements(all);
-    return QVariant::fromValue(s);
-}
-QVariant SlideBoxes::dragged(const QString &id, const QRectF &from, const QPointF &by, bool resizes) const { return with(id, dragged(from, by, resizes, size())); }
-QVariant SlideBoxes::moved(const QString &id, const QPointF &by) const
-{
-    for (const auto &e : current.elements()) if (sameID(e.id(), id)) { const auto f = e.frame(); return with(id, {f.x + by.x(), f.y + by.y(), f.width, f.height}); }
-    return slide();
 }
 
 // MARK: Media

@@ -22,7 +22,7 @@ class BibleLook : public QObject {
     Q_PROPERTY(int trial READ trial WRITE setTrial NOTIFY changed)
     Q_PROPERTY(bool hasReference READ hasReference WRITE setHasReference NOTIFY changed)
     Q_PROPERTY(bool addsTranslation READ addsTranslation WRITE setAddsTranslation NOTIFY changed)
-    /// The boxes of the look for the canvas: [{part, title, x, y, width, height, rotation}], and the size of the slide.
+    /// The boxes of the look for the canvas: [{id, name, x, y, width, height, rotation}] with the number of the part as `id`, and the size of the slide.
     Q_PROPERTY(QVariantList boxes READ boxes NOTIFY changed)
     Q_PROPERTY(QSizeF canvas READ canvas NOTIFY changed)
     /// A verse as people will see it, what it is called and how many slides it takes.
@@ -37,9 +37,8 @@ class BibleLook : public QObject {
     Q_PROPERTY(bool live READ isLive NOTIFY changed)
     /// The full editor for slides is there.
     Q_PROPERTY(bool canEdit READ canEdit NOTIFY changed)
-    /// Fonts that can draw the letters of the text, and the others.
+    /// Fonts that can draw the letters of the text.
     Q_PROPERTY(QStringList fittingFonts READ fittingFonts NOTIFY fontsChanged)
-    Q_PROPERTY(QStringList otherFonts READ otherFonts NOTIFY fontsChanged)
 public:
     using Part = scripturelook::Part;
     explicit BibleLook(BibleModel *b);
@@ -64,8 +63,8 @@ public:
     Q_INVOKABLE void set(const QString &name, const QVariant &value);
     /// What changed of `fit`; null takes a limit away.
     Q_INVOKABLE void setFit(const QVariantMap &change);
-    /// From the canvas: where a drag of (dx, dy) leaves a box that began at `from`, in whole points of the slide. Edges and the centre pull a little.
-    Q_INVOKABLE void drag(int part, const QVariantMap &from, qreal dx, qreal dy, bool resizes);
+    /// From the canvas.
+    Q_INVOKABLE void place(int part, const QRectF &frame);
     /// Both boxes: 0 the whole picture, 1 its upper part, 2 its lower part.
     Q_INVOKABLE void arrange(int place);
     Q_INVOKABLE void startOver();
@@ -93,7 +92,6 @@ private:
     bool isLive() const;
     bool canEdit() const;
     QStringList fittingFonts() const { return fitting; }
-    QStringList otherFonts() const { return others; }
 
     BibleModel *const bible;
     std::optional<ProSlide> slide_;
@@ -101,7 +99,7 @@ private:
     int part_ = 0, trial_ = 0;
     QTimer pause;
     mutable std::optional<std::optional<Shown>> kept;
-    QStringList fitting, others;
+    QStringList fitting;
 };
 
 } // namespace amvon

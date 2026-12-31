@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import Amvon.Design
+import Amvon.Render
 import Amvon.Screens
 
 /// The Look on air and the saved ones on the left; on the right what each audience screen shows.
@@ -36,7 +37,7 @@ RowLayout {
             onPicked: id => root.page.choose(id)
             onRemoved: (id, name) => root.remove(id, name)
             onPassedTop: { root.page.choose(""); live.forceActiveFocus() }
-            trailing: Symbol { visible: !!parent.row.live; name: "checkmark"; size: 13; color: DS.ink3; HoverHandler { id: over } Tip { text: "Live"; shown: over.hovered } }
+            trailing: Symbol { visible: !!parent.row.live; name: "checkmark"; size: 13; color: DS.ink3; HoverHandler { id: overTick } Tip { text: "Live"; shown: overTick.hovered } }
         }
     }
     Hairline { vertical: true }
@@ -74,26 +75,17 @@ RowLayout {
             Layout.fillWidth: true; Layout.preferredHeight: 52; Layout.leftMargin: DS.space.xl; Layout.rightMargin: DS.space.xl
             spacing: DS.space.l
             Symbol { name: "square.on.square"; size: 17; color: DS.ink3 }
-            Choice { implicitWidth: 190; label: "Change of Look"; name: "lookTransition"; current: root.look.transitionTitle || "" }
-            SlimSlider { visible: !root.look.isCut; implicitWidth: 180; label: "Seconds"; from: 0; to: 5; value: Math.min(5, root.look.seconds || 0); onMoved: root.page.setSeconds(value) }
-            Num { visible: !root.look.isCut; implicitWidth: 48; label: "Seconds"; from: 0; to: 10; decimals: 1; step: 0.1; value: root.look.seconds || 0; onChanged: v => root.page.setSeconds(v) }
-            Text { visible: !root.look.isCut; text: "s"; font: DS.body; color: DS.ink3 }
+            Text { text: "Change of Look"; font: DS.body; color: DS.ink2 }
+            TransitionFields { look: "pill"; label: "Change of Look"; value: root.look.transition; onTaken: v => root.page.setTransition(v) }
             Item { Layout.fillWidth: true }
         }
     }
     function remove(id, name) { if (look.canDelete) ask.ask("Delete “" + name + "”?", "The screens keep what they show now. Slides and macros that use this Look will do nothing. This cannot be undone.", "Delete", () => root.page.remove(id)) }
     Ask { id: ask }
-    Modal {
-        id: naming
-        width: 380; title: "Save as a new Look"
-        function done() { const n = field.text.trim(); if (n !== "") { root.page.saveAs(n); close() } }
-        onOpened: { field.forceActiveFocus(); field.selectAll() }
-        TextBox { id: field; x: DS.space.xxl; width: naming.width - 2 * DS.space.xxl; placeholderText: "Name"; Accessible.name: "Name"; onAccepted: naming.done() }
-        footer: [DSButton { kind: "primary"; text: "Save"; enabled: field.text.trim() !== ""; onClicked: naming.done() }, DSButton { kind: "outline"; text: "Cancel"; onClicked: naming.close() }]
-    }
+    NameAsk { id: naming }
     Connections {
         target: root.page
         function onAskDelete(id, name) { root.remove(id, name) }
-        function onAskName(suggestion) { field.text = suggestion; naming.open() }
+        function onAskName(suggestion) { naming.ask("Save as a new Look", suggestion, "Save", n => root.page.saveAs(n)) }
     }
 }

@@ -130,7 +130,7 @@ static QString titleOf(const ProElement &e)
     const QString t = e.rtf() ? RichText::plain(e).trimmed() : QString();
     return !t.isEmpty() ? t.left(40) : !e.name().isEmpty() ? e.name() : e.fillMedia() ? QStringLiteral("Picture") : QStringLiteral("Shape");
 }
-QVariantList SlideEdit::objects() const { QVariantList r; const auto l = slide().elements(); for (const auto &e : l) { auto m = entry(e.id(), titleOf(e)); const auto f = e.frame(); m.insert({{"x", f.x}, {"y", f.y}, {"width", f.width}, {"height", f.height}, {"rotation", e.rotation()}}); r.append(m); } return r; }
+QVariantList SlideEdit::objects() const { QVariantList r; const auto l = slide().elements(); for (const auto &e : l) { auto m = entry(e.id(), titleOf(e)); const auto f = e.frame(); m.insert({{"id", e.id()}, {"name", titleOf(e)}, {"x", f.x}, {"y", f.y}, {"width", f.width}, {"height", f.height}, {"rotation", e.rotation()}}); r.append(m); } return r; }
 QVariantList SlideEdit::sources() const
 {
     QVariantList r{entry(QStringLiteral("typed"), QStringLiteral("Typed text")), entry(QStringLiteral("clock"), QStringLiteral("Clock"))};
@@ -150,12 +150,9 @@ QVariantMap SlideEdit::facts() const
     if (e.rtf()) {
         const auto t = propArt::style(e);
         const auto l = propArt::link(e, timers());
-        const TextFit fit(e);
-        auto limit = [](const std::optional<double> &v) { return v ? QVariant(*v) : QVariant::fromValue(nullptr); };
         m.insert({{"text", RichText::plain(e)}, {"source", l.kind == propArt::Link::Kind::None ? QStringLiteral("typed") : l.kind == propArt::Link::Kind::Clock ? QStringLiteral("clock") : l.kind == propArt::Link::Kind::Timer ? text(l.timer) : QStringLiteral("other")},
                   {"font", fontbook::familyOf(t.character.font)}, {"bold", fontbook::isBold(t.character.font)}, {"alignment", t.paragraph.alignment == ProElement::Alignment::Center ? 1 : t.paragraph.alignment == ProElement::Alignment::Right ? 2 : 0},
-                  {"color", t.character.color.color()}, {"shadow", e.textShadowEnabled()}, {"shown", TextFit::shown(e)}, {"fitsBox", !TextLayout::overflows(e)},
-                  {"fit", QVariantMap{{"fills", fit.fills}, {"size", fit.size}, {"smallest", limit(fit.smallest)}, {"largest", limit(fit.largest)}, {"isEven", fit.isEven}}}});
+                  {"color", t.character.color.color()}, {"shadow", e.textShadowEnabled()}, {"fit", textfit::map(e)}});
     }
     if (const auto k = propArt::shapeOf(e)) m.insert("shape", int(*k));
     if (const auto p = e.fillMedia()) { const QUrl u = p->url().value_or(QUrl()); m.insert("file", QFileInfo(u.toLocalFile()).fileName()); m.insert("missing", !tools->context->resolve(*p)); }
@@ -191,18 +188,7 @@ void SlideEdit::set(const QString &what, const QVariant &v)
         else if (what == u"height") frame(&ProRect::height);
     });
 }
-void SlideEdit::setFit(const QVariantMap &c)
-{
-    auto limit = [&](const char *k) { const QVariant v = c.value(QString::fromLatin1(k)); return v.isNull() || !v.canConvert<double>() ? std::optional<double>() : std::optional(v.toDouble()); };
-    changeObject([&](ProElement &e) {
-        TextFit::edit(e, [&](TextFit &f) {
-            if (c.contains("fills")) f.fills = c.value("fills").toBool();
-            if (c.contains("size")) { f.size = c.value("size").toDouble(); f.isEven = true; f.fills = false; }
-            if (c.contains("smallest")) f.setSmallest(limit("smallest"));
-            if (c.contains("largest")) f.setLargest(limit("largest"));
-        });
-    });
-}
+void SlideEdit::setFit(const QVariantMap &c) { changeObject([&](ProElement &e) { TextFit::edit(e, [&](TextFit &f) { textfit::take(f, c); }); }); }
 void SlideEdit::place(int x, int y) { const auto size = slide().size(); changeObject([&](ProElement &e) { e.setFrame(propArt::placed(e.frame(), {x, y}, size)); }); }
 bool SlideEdit::isAt(int x, int y) const
 {
@@ -212,10 +198,10 @@ bool SlideEdit::isAt(int x, int y) const
     const auto f = s.elements()[i].frame();
     return propArt::placed(f, {x, y}, s.size()) == f;
 }
-void SlideEdit::moveObject(const QString &object, double x, double y, double width, double height)
+void SlideEdit::moveObject(const QString &object, const QRectF &f)
 {
     chosen = object;
-    changeObject([&](ProElement &e) { e.setFrame({x, y, width, height}); });
+    changeObject([&](ProElement &e) { e.setFrame({f.x(), f.y(), f.width(), f.height()}); });
 }
 void SlideEdit::add(const ProElement &e)
 {
@@ -240,10 +226,10 @@ void SlideEdit::shift(int by)
     change([&](ProSlide &s) { auto l = s.elements(); if (i < 0 || i + by < 0 || i + by >= l.size()) return; l.swapItemsAt(i, i + by); s.setElements(l); });
 }
 void SlideEdit::removeObject() { const int i = index(); if (i < 0) return; change([&](ProSlide &s) { auto l = s.elements(); l.removeAt(i); s.setElements(l); }); select({}); }
-QVariantMap SlideEdit::transition() const { const auto *p = spec(); return LiveTools::map(p ? p->transition : tools ? tools->settings->config().timerLook.transition : Transition()); }
+QVariantMap SlideEdit::transition() const { const auto *p = spec(); return transitions::map(p ? p->transition : tools ? tools->settings->config().timerLook.transition : Transition()); }
 void SlideEdit::setTransition(const QVariantMap &m)
 {
-    const auto t = LiveTools::transition(m);
+    const auto t = transitions::read(m);
     if (look && tools) tools->settings->edit([&](LiveToolsConfig &c) { c.timerLook.transition = t; });
     else changeProp([&](PropSpec &p) { p.transition = t; });
 }

@@ -85,7 +85,7 @@ public:
     Q_INVOKABLE void toggleHidden(const QString &id);
     /// Puts an object before another one in the list; an empty `before` to the end.
     Q_INVOKABLE void move(const QString &id, const QString &before);
-    /// Chooses the object if it is not yet, and gives the menu for CommandMenu.qml.
+    /// Chooses the object if it is not yet, and gives the menu for ListMenu.qml.
     Q_INVOKABLE QVariantList menu(const QString &id);
     Q_INVOKABLE void choose(const QString &command);
 signals:

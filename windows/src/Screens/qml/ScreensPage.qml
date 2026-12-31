@@ -33,7 +33,7 @@ RowLayout {
             Layout.fillWidth: true; Layout.leftMargin: DS.space.xl; Layout.rightMargin: DS.space.xl; Layout.topMargin: DS.space.m; Layout.bottomMargin: DS.space.m
             spacing: DS.space.xs
             Toggle { id: identify; Layout.fillWidth: true; text: "Identify displays"; checked: Setup.identifying; onToggled: { Setup.identifying = checked; checked = Qt.binding(() => Setup.identifying) } Tip { text: "Shows a number on every display"; shown: identify.hovered } }
-            Choice { visible: !!root.screen.id; Layout.fillWidth: true; label: "Test picture on " + (root.screen.name || ""); name: "pattern"; current: root.screen.pattern ? "Test: " + root.screen.pattern : "Test picture" }
+            SetupChoice { visible: !!root.screen.id; Layout.fillWidth: true; label: "Test picture on " + (root.screen.name || ""); name: "pattern"; text: root.screen.pattern ? "Test: " + root.screen.pattern : "Test picture" }
         }
     }
     Hairline { vertical: true }
@@ -52,7 +52,7 @@ RowLayout {
                 RowLayout {
                     visible: !!root.screen.isStage; spacing: DS.space.s
                     Text { text: "Layout"; font: DS.body; color: DS.ink2 }
-                    Choice { implicitWidth: 170; label: "Stage layout"; name: "stageLayout"; current: root.screen.layout || "" }
+                    SetupChoice { implicitWidth: 170; label: "Stage layout"; name: "stageLayout"; text: root.screen.layout || "" }
                     IconButton { symbol: "pencil"; label: "Edit layout"; onClicked: root.page.editLayout() }
                 }
                 Text { visible: !root.screen.isStage; text: "Background"; font: DS.body; color: DS.ink2 }

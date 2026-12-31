@@ -99,7 +99,7 @@ Item {
             onAccepted: { const n = title.text.trim(), t = target, s = size; Show.dismiss(); Show.library.create(n, t, s) }
             onOpened: title.forceActiveFocus()
             TextBox { id: title; Layout.fillWidth: true; placeholderText: "Name"; Accessible.name: "Name" }
-            Field { title: "Library"; Choice { items: Show.library.libraryNames.map(l => ({ value: l.path, title: l.name })); value: fresh.target; placeholder: "None"; onPicked: v => fresh.target = v } }
+            Field { title: "Library"; Choice { look: "pill"; items: Show.library.libraryNames.map(l => ({ value: l.path, title: l.name })); value: fresh.target; placeholder: "None"; onPicked: v => fresh.target = v } }
             Field { title: "Slide size"; SizePicker { size: fresh.size; onChanged: s => fresh.size = s } }
         }
     }
@@ -121,8 +121,8 @@ Item {
                     Layout.fillWidth: true; Layout.fillHeight: true; Layout.leftMargin: DS.space.xxl - DS.space.s; Layout.rightMargin: DS.space.xxl - DS.space.s
                     topMargin: 0; bottomMargin: 0
                     model: pick.rows
-                    function add(i) { const p = pick.rows[i].path; Show.library.addPicked(p); const a = Object.assign({}, pick.added); a[p] = true; pick.added = a }
-                    onOpened: row => add(row)
+                    function take(i) { const p = pick.rows[i].path; Show.library.addPicked(p); const a = Object.assign({}, pick.added); a[p] = true; pick.added = a }
+                    onOpened: row => take(row)
                     delegate: SideRowItem {
                         id: row
                         required property int index

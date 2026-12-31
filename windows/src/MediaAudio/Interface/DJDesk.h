@@ -63,7 +63,7 @@ public:
     Q_INVOKABLE void setShortcut(const QString &id, const QVariant &shortcut);
     Q_INVOKABLE void pickQLab();
     void importQLab(const QString &path);
-    MenuLines menu(const QString &name, const QUuid &id);
+    MenuRows menu(const QString &name, const QUuid &id);
 signals:
     void changed();
     void openChanged();

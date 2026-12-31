@@ -24,5 +24,5 @@ RowLayout {
         Tip { text: "Double-click to reset"; shown: over.hovered }
     }
     SlimSlider { id: slider; Layout.fillWidth: true; label: root.title; from: root.from; to: root.to; onMoved: root.changed(value); Binding on value { value: root.value; when: !slider.pressed } }
-    SmallNumber { label: root.title; from: root.from * root.factor; to: root.to * root.factor; value: root.value * root.factor; step: root.decimals > 0 ? 0.1 : 1; decimals: root.decimals; unit: root.unit; onChanged: v => root.changed(v / root.factor) }
+    NumberBox { small: true; label: root.title; from: root.from * root.factor; to: root.to * root.factor; value: root.value * root.factor; step: root.decimals > 0 ? 0.1 : 1; decimals: root.decimals; unit: root.unit; onChanged: v => root.changed(v / root.factor) }
 }

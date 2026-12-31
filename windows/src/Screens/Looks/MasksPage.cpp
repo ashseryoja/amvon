@@ -176,27 +176,27 @@ void MasksPage::openInEditor()
 
 void MasksPage::addMenus()
 {
-    using E = MenuEntry;
+    using E = MenuRow;
     auto &m = model->menus;
     m.add(QStringLiteral("newMask"), [this](const QString &) {
-        QList<E> l{E::item(QStringLiteral("Empty"), [this] { addEmpty(); }), E::line()};
-        for (const auto &s : maskart::starters(canvas())) l.append(E::item(s.name, [this, s] { add(s.name, s.parts); }));
+        MenuRows l{E(QStringLiteral("Empty"), [this] { addEmpty(); }), E::line()};
+        for (const auto &s : maskart::starters(canvas())) l.append(E(s.name, [this, s] { add(s.name, s.parts); }));
         return l;
     });
     m.add(QStringLiteral("mask"), [this](const QString &id) {
         const auto *x = model->context->workspace()->masks.find(QUuid(id));
-        if (!x) return QList<E>();
-        return QList<E>{E::item(QStringLiteral("Duplicate"), [this, id] { duplicate(id); }), E::line(), E::danger(QStringLiteral("Delete…"), [this, id, name = x->name] { emit askDelete(id, name); })};
+        if (!x) return MenuRows();
+        return MenuRows{E(QStringLiteral("Duplicate"), [this, id] { duplicate(id); }), E::line(), E(QStringLiteral("Delete…"), [this, id, name = x->name] { emit askDelete(id, name); }).asDanger()};
     });
     m.add(QStringLiteral("newPart"), [this](const QString &) {
         const auto now = selected();
         const auto s = now ? maskart::slide(*now).size() : ProSize();
         const ProRect middle{std::round(s.width * 0.3), std::round(s.height * 0.25), std::round(s.width * 0.4), std::round(s.height * 0.5)};
-        QList<E> l{E::heading(QStringLiteral("Cover"))};
-        for (const auto k : maskart::allShapes) l.append(E::item(maskart::title(k), [=, this] { insert(maskart::cover(k, middle)); }));
+        MenuRows l{E::heading(QStringLiteral("Cover"))};
+        for (const auto k : maskart::allShapes) l.append(E(maskart::title(k), [=, this] { insert(maskart::cover(k, middle)); }));
         l.append(E::heading(QStringLiteral("Opening")));
-        for (const auto k : maskart::allShapes) l.append(E::item(maskart::title(k), [=, this] { insert(maskart::opening(k, middle, s)); }));
-        return l + QList<E>{E::line(), E::item(QStringLiteral("Picture…"), [this] { emit askPicture(); })};
+        for (const auto k : maskart::allShapes) l.append(E(maskart::title(k), [=, this] { insert(maskart::opening(k, middle, s)); }));
+        return l + MenuRows{E::line(), E(QStringLiteral("Picture…"), [this] { emit askPicture(); })};
     });
 }
 

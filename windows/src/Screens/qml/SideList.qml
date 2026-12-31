@@ -37,7 +37,7 @@ ColumnLayout {
         Keys.onUpPressed: { if (chosen() === 0) root.passedTop(); else step(-1) }
         Keys.onDownPressed: step(1)
         Keys.onDeletePressed: { const i = chosen(); if (i >= 0) root.removed(model.at(i).id, model.at(i).name) }
-        Keys.onMenuPressed: { const i = chosen(); if (i >= 0) menu.here(model.at(i).id) }
+        Keys.onMenuPressed: { const i = chosen(); if (i >= 0) menu.at(model.at(i).id) }
         delegate: Item {
             id: item
             required property var row
@@ -47,11 +47,11 @@ ColumnLayout {
                 text: item.row.name; selected: item.row.selected
                 Accessible.role: Accessible.ListItem; Accessible.name: item.row.name; Accessible.selected: selected
                 onClicked: { list.forceActiveFocus(); root.picked(item.row.id) }
-                TapHandler { acceptedButtons: Qt.RightButton; onTapped: menu.here(item.row.id) }
+                TapHandler { acceptedButtons: Qt.RightButton; onTapped: menu.at(item.row.id) }
                 Loader { property var row: item.row; active: root.trailing !== null; sourceComponent: root.trailing; Layout.alignment: Qt.AlignVCenter }
                 Rectangle { parent: item; visible: list.activeFocus && item.row.selected; anchors { fill: parent; leftMargin: DS.space.m; rightMargin: DS.space.m } radius: DS.radius.s; color: "transparent"; border.color: DS.line3 }
             }
         }
     }
-    ChoiceMenu { id: menu; name: root.rowMenu }
+    SetupMenu { id: menu; name: root.rowMenu }
 }

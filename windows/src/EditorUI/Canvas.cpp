@@ -117,6 +117,49 @@ void CanvasItem::paintLine(QPainter *p, bool vertical, double at, bool dashed) c
     outline(p, m, color("ink"), dashed);
     p->restore();
 }
+bool CanvasItem::isPlacing() const { return std::holds_alternative<Move>(drag) || std::holds_alternative<Resize>(drag) || std::holds_alternative<End>(drag) || std::holds_alternative<Point>(drag) || std::holds_alternative<Guide>(drag); }
+/// The centre of the slide, quietly, and every line that what is dragged is on.
+void CanvasItem::paintAlignment(QPainter *p) const
+{
+    const QRectF slide = slideRect().adjusted(-14, -14, 14, 14), all = boundingRect();
+    const QSizeF size = slideSize();
+    const auto line = [&](bool vertical, double at, const QRectF &from, bool dashed) {
+        const double v = std::round(vertical ? toView({at, 0}).x() : toView({0, at}).y()) + 0.5;
+        const QLineF l = vertical ? QLineF(v, from.top(), v, from.bottom()) : QLineF(from.left(), v, from.right(), v);
+        // A dark edge keeps it apart from light pictures.
+        for (const bool under : {true, false}) {
+            QColor c = under ? QColor(Qt::black) : color("guide");
+            c.setAlphaF(under ? dashed ? 0.25f : 0.4f : dashed ? 0.55f : 1.f);
+            QPen pen(c, under ? 3 : 1);
+            pen.setCapStyle(Qt::FlatCap);
+            if (dashed) pen.setDashPattern(under ? QList<qreal>{4.0 / 3, 4.0 / 3} : QList<qreal>{4, 4});
+            p->setPen(pen);
+            p->drawLine(l);
+        }
+    };
+    line(true, size.width() / 2, slide, true); line(false, size.height() / 2, slide, true);
+    for (const double x : snapX) line(true, x, all, false);
+    for (const double y : snapY) line(false, y, all, false);
+}
+/// After a step with the arrow keys the lines stay for a moment.
+void CanvasItem::showNudge()
+{
+    const auto list = movable();
+    if (list.isEmpty()) return;
+    QSet<QString> ids;
+    for (const auto &x : list) ids.insert(x.id());
+    const QRectF b = boundsOf(list);
+    const auto t = targets(ids);
+    snapX = Snapping::touched(Snapping::across(b), t.x); snapY = Snapping::touched(Snapping::down(b), t.y);
+    nudged.start(900, this);
+    touch();
+}
+void CanvasItem::timerEvent(QTimerEvent *event)
+{
+    if (event->timerId() != nudged.timerId()) { SlideSurface::timerEvent(event); return; }
+    nudged.stop();
+    touch();
+}
 void CanvasItem::paintGrid(QPainter *p, const QRectF &seen) const
 {
     double step = o->gridStep();
@@ -271,8 +314,7 @@ void CanvasItem::paintOver(QPainter *p)
         }
         if (o->showsGuides()) for (const auto &g : guides(e->slide())) paintLine(p, g.isVertical, g.position, true);
         paintObjects(p);
-        if (snapX) paintLine(p, true, *snapX);
-        if (snapY) paintLine(p, false, *snapY);
+        if (isPlacing() || nudged.isActive()) paintAlignment(p);
         if (marquee) { const QRectF v = placement().mapRect(*marquee); p->fillRect(v, color("hover")); QPainterPath m; m.addRect(v); outline(p, m, color("ink")); }
         paintPaths(p);
     }
@@ -407,11 +449,10 @@ void CanvasItem::pressRuler(const QPointF &v)
     drag = Guide{g.id};
     e->preview(QStringLiteral("Add guide"), s);
 }
-geometry::Targets CanvasItem::targets(const QSet<QString> &without) const
+Snapping CanvasItem::targets(const QSet<QString> &without) const
 {
-    const QSizeF s = slideSize();
-    geometry::Targets t{{0, s.width() / 2, s.width()}, {0, s.height() / 2, s.height()}, std::nullopt};
-    for (const auto &x : e->elements()) if (!without.contains(x.id()) && !x.isHidden()) { const QRectF b = boundsOf(x); t.x << b.left() << b.center().x() << b.right(); t.y << b.top() << b.center().y() << b.bottom(); }
+    Snapping t(slideSize());
+    for (const auto &x : e->elements()) if (!without.contains(x.id()) && !x.isHidden()) t.add(boundsOf(x));
     if (o->showsGuides()) for (const auto &g : guides(e->slide())) (g.isVertical ? t.x : t.y).append(g.position);
     if (o->showsGrid()) t.grid = o->gridStep();
     return t;
@@ -421,7 +462,7 @@ void CanvasItem::moved(const QPointF &v, Qt::KeyboardModifiers m)
     pointer = v;
     if (!e || std::holds_alternative<std::monostate>(drag)) return;
     const QPointF p = toSlide(v);
-    snapX.reset(); snapY.reset(); readout.clear();
+    snapX.clear(); snapY.clear(); readout.clear();
     // A copy: a gesture may turn into another one on the way.
     const Drag now = drag;
     const bool isFree = m & Qt::ControlModifier || !o->snaps();
@@ -459,14 +500,15 @@ void CanvasItem::drags(const Move &d, const QPointF &, const QPointF &p, Qt::Key
     if (straight) { if (qAbs(x) > qAbs(y)) y = 0; else x = 0; }
     QSet<QString> ids;
     for (const auto &one : movable()) ids.insert(one.id());
+    const auto t = targets(ids);
     if (!isFree) {
-        const auto t = targets(ids);
         const QRectF b = d.box.translated(x, y);
-        if (!straight || x != 0) { const auto s = geometry::snap({b.left(), b.center().x(), b.right()}, t.x, t.grid, within); x += s.shift; snapX = s.line; }
-        if (!straight || y != 0) { const auto s = geometry::snap({b.top(), b.center().y(), b.bottom()}, t.y, t.grid, within); y += s.shift; snapY = s.line; }
+        if (!straight || x != 0) { const auto s = Snapping::hold(Snapping::across(b), t.x, t.grid, within); x += s.shift; snapX = s.lines; }
+        if (!straight || y != 0) { const auto s = Snapping::hold(Snapping::down(b), t.y, t.grid, within); y += s.shift; snapY = s.lines; }
     }
-    if (!snapX) x = std::round(d.box.left() + x) - d.box.left();
-    if (!snapY) y = std::round(d.box.top() + y) - d.box.top();
+    // Whole numbers read better; what they happen to meet is shown as well.
+    if (snapX.isEmpty()) { x = std::round(d.box.left() + x) - d.box.left(); snapX = Snapping::touched(Snapping::across(d.box.translated(x, 0)), t.x); }
+    if (snapY.isEmpty()) { y = std::round(d.box.top() + y) - d.box.top(); snapY = Snapping::touched(Snapping::down(d.box.translated(0, y)), t.y); }
     ProSlide s = d.was;
     auto list = s.elements();
     for (auto &one : list) if (ids.contains(one.id())) { auto f = one.frame(); f.x += x; f.y += y; one.setFrame(f); }
@@ -486,13 +528,13 @@ void CanvasItem::drags(const Resize &d, const QPointF &, const QPointF &p, Qt::K
     const auto &h = d.handle;
     if (!isFree && d.turn == 0) {
         const auto t = targets(ids);
-        if (h.dx) { const auto s = geometry::snap({q.x()}, t.x, t.grid, within); q.rx() += s.shift; snapX = s.line; }
-        if (h.dy && !(ratio && h.dx && snapX)) { const auto s = geometry::snap({q.y()}, t.y, t.grid, within); q.ry() += s.shift; snapY = s.line; }
+        if (h.dx) { const auto s = Snapping::hold({q.x()}, t.x, t.grid, within); q.rx() += s.shift; snapX = s.lines; }
+        if (h.dy && !(ratio && h.dx && !snapX.isEmpty())) { const auto s = Snapping::hold({q.y()}, t.y, t.grid, within); q.ry() += s.shift; snapY = s.lines; }
     }
     QRectF f = geometry::resize(d.box, d.turn, h, q, ratio, m & Qt::AltModifier);
     if (d.turn == 0 && !ratio) { // whole numbers read better; edges on a snap line stay on it
-        if (!snapX && h.dx) { if (h.dx > 0) f.setWidth(qMax(1.0, std::round(f.right()) - f.left())); else { const double x = std::round(f.left()); f = QRectF(x, f.top(), qMax(1.0, f.right() - x), f.height()); } }
-        if (!snapY && h.dy) { if (h.dy > 0) f.setHeight(qMax(1.0, std::round(f.bottom()) - f.top())); else { const double y = std::round(f.top()); f = QRectF(f.left(), y, f.width(), qMax(1.0, f.bottom() - y)); } }
+        if (snapX.isEmpty() && h.dx) { if (h.dx > 0) f.setWidth(qMax(1.0, std::round(f.right()) - f.left())); else { const double x = std::round(f.left()); f = QRectF(x, f.top(), qMax(1.0, f.right() - x), f.height()); } }
+        if (snapY.isEmpty() && h.dy) { if (h.dy > 0) f.setHeight(qMax(1.0, std::round(f.bottom()) - f.top())); else { const double y = std::round(f.top()); f = QRectF(f.left(), y, f.width(), qMax(1.0, f.bottom() - y)); } }
     }
     ProSlide s = d.was;
     for (auto &x : all) if (ids.contains(x.id())) { const QRectF to = one ? f : geometry::rescale(rectOf(x), d.box, f); place(x, {to.x(), to.y(), to.width(), to.height()}); }
@@ -528,8 +570,8 @@ void CanvasItem::drags(const End &d, const QPointF &, const QPointF &p, Qt::Keyb
         q = fixed + QPointF(std::cos(a), std::sin(a)) * len;
     } else if (!isFree) {
         const auto t = targets({old->id()});
-        const auto a = geometry::snap({q.x()}, t.x + QList{fixed.x()}, t.grid, within), b = geometry::snap({q.y()}, t.y + QList{fixed.y()}, t.grid, within);
-        q += QPointF(a.shift, b.shift); snapX = a.line; snapY = b.line;
+        const auto a = Snapping::hold({q.x()}, t.x + QList{fixed.x()}, t.grid, within), b = Snapping::hold({q.y()}, t.y + QList{fixed.y()}, t.grid, within);
+        q += QPointF(a.shift, b.shift); snapX = a.lines; snapY = b.lines;
     }
     ProSlide s = d.was;
     editElement(s, old->id(), [&](ProElement &x) { if (d.index == 0) setLine(x, q, fixed); else setLine(x, fixed, q); });
@@ -546,7 +588,9 @@ void CanvasItem::drags(const Guide &d, const QPointF &, const QPointF &p, Qt::Ke
             const auto t = targets({});
             auto l = g.isVertical ? t.x : t.y;
             l.removeAll(g.position);
-            at += geometry::snap({at}, l, t.grid, within).shift;
+            const auto h = Snapping::hold({at}, l, t.grid, within);
+            at += h.shift;
+            (g.isVertical ? snapX : snapY) = h.lines;
         }
         g.position = std::round(at);
         readout = number(g.position);
@@ -572,8 +616,8 @@ void CanvasItem::drags(const Point &d, const QPointF &, const QPointF &p, Qt::Ke
     QPointF t = p;
     if (!isFree && d.part == 0) {
         const auto g = targets({d.id});
-        const auto a = geometry::snap({t.x()}, g.x, g.grid, within), b = geometry::snap({t.y()}, g.y, g.grid, within);
-        t += QPointF(a.shift, b.shift); snapX = a.line; snapY = b.line;
+        const auto a = Snapping::hold({t.x()}, g.x, g.grid, within), b = Snapping::hold({t.y()}, g.y, g.grid, within);
+        t += QPointF(a.shift, b.shift); snapX = a.lines; snapY = b.lines;
     }
     const QPointF u = inOutline(*x, t);
     auto &q = pts[d.index];
@@ -588,7 +632,7 @@ void CanvasItem::drags(const Point &d, const QPointF &, const QPointF &p, Qt::Ke
 void CanvasItem::up(const QPointF &v, Qt::KeyboardModifiers)
 {
     const Drag was = std::exchange(drag, Drag());
-    marquee.reset(); snapX.reset(); snapY.reset(); readout.clear();
+    marquee.reset(); snapX.clear(); snapY.clear(); readout.clear();
     if (!e) return;
     if (const auto *d = std::get_if<Press>(&was)) { if (!d->only.isEmpty()) e->select({d->only}); }
     else if (std::holds_alternative<Move>(was) || std::holds_alternative<End>(was) || std::holds_alternative<Rotate>(was)) e->commit();
@@ -622,7 +666,7 @@ void CanvasItem::up(const QPointF &v, Qt::KeyboardModifiers)
     }
     touch();
 }
-void CanvasItem::stopDragging() { drag = {}; marquee.reset(); snapX.reset(); snapY.reset(); readout.clear(); if (e) e->cancel(); touch(); }
+void CanvasItem::stopDragging() { drag = {}; marquee.reset(); snapX.clear(); snapY.clear(); readout.clear(); if (e) e->cancel(); touch(); }
 
 // MARK: Points of an outline
 void CanvasItem::finishPen(bool closed)
@@ -813,6 +857,7 @@ bool CanvasItem::press(int key, Qt::KeyboardModifiers m)
         if (!e->selectedCount()) { if (y != 0) e->step(y > 0 ? 1 : -1); return true; }
         e->applySelected(QStringLiteral("Move"), [&](ProElement &o) { auto f = o.frame(); f.x += x; f.y += y; o.setFrame(f); });
         e->commit();
+        showNudge();
         return true;
     }
     case Qt::Key_PageUp: e->step(-1); return true;

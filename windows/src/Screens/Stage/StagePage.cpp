@@ -199,12 +199,12 @@ void StagePage::putBox(const QString &f, const QVariant &v)
 // MARK: Menus
 
 /// Everything a box can show.
-QList<MenuEntry> StagePage::contentMenu(const std::optional<Content> &now, const std::function<void(const Content &)> &pick) const
+MenuRows StagePage::contentMenu(const std::optional<Content> &now, const std::function<void(const Content &)> &pick) const
 {
-    using E = MenuEntry;
+    using E = MenuRow;
     const auto &ws = *model->context->workspace();
-    QList<E> l;
-    const auto item = [&](const Content &c) { const auto t = contentTitle(c, ws); l.append(now ? E::tick(t, *now == c, [pick, c] { pick(c); }) : E::item(t, [pick, c] { pick(c); })); };
+    MenuRows l;
+    const auto item = [&](const Content &c) { const auto t = contentTitle(c, ws); l.append(now ? E::tick(t, *now == c, [pick, c] { pick(c); }) : E(t, [pick, c] { pick(c); })); };
     const auto with = [](Type t, const QUuid &id) { auto c = content(t); c.id = id; return c; };
     l.append(E::heading(QStringLiteral("Slides")));
     for (const auto t : {Type::CurrentSlideText, Type::NextSlideText, Type::CurrentSlideImage, Type::NextSlideImage, Type::CurrentNotes, Type::NextNotes}) item(content(t));
@@ -217,42 +217,42 @@ QList<MenuEntry> StagePage::contentMenu(const std::optional<Content> &now, const
     item(content(Type::CaptureStatus));
     for (const auto &s : ws.screens.items()) if (!s.isStage) item(with(Type::ScreenPreview, s.id));
     if (now && now->type == Type::Text) item(*now);
-    else l.append(E::item(QStringLiteral("Typed text"), [pick] { auto c = content(Type::Text); c.text = QStringLiteral("Text"); pick(c); }));
+    else l.append(E(QStringLiteral("Typed text"), [pick] { auto c = content(Type::Text); c.text = QStringLiteral("Text"); pick(c); }));
     return l;
 }
 void StagePage::addMenus()
 {
-    using E = MenuEntry;
+    using E = MenuRow;
     auto &m = model->menus;
     m.add(QStringLiteral("newLayout"), [this](const QString &) {
         StageLayoutSpec blank;
         blank.name = QStringLiteral("Layout");
-        QList<E> l{E::item(QStringLiteral("Empty"), [this, blank] { add(blank); }), E::heading(QStringLiteral("Start from"))};
-        for (const auto &x : StageValues::builtIn()) l.append(E::item(x.name, [this, x] { add(x); }));
+        MenuRows l{E(QStringLiteral("Empty"), [this, blank] { add(blank); }), E::heading(QStringLiteral("Start from"))};
+        for (const auto &x : StageValues::builtIn()) l.append(E(x.name, [this, x] { add(x); }));
         return l;
     });
     m.add(QStringLiteral("layout"), [this](const QString &id) {
         const QUuid u(id);
         const auto &all = model->context->workspace()->stageLayouts;
         const auto i = all.indexOf(u);
-        if (i < 0) return QList<E>();
+        if (i < 0) return MenuRows();
         const auto move = [this, u](int by) { moveItem<StageLayoutSpec>(model->context->workspace()->stageLayouts, u, by); };
-        return QList<E>{E::item(QStringLiteral("Duplicate"), [this, u] { duplicate(u); }), E::item(QStringLiteral("Move up"), [move] { move(-1); }, i > 0), E::item(QStringLiteral("Move down"), [move] { move(1); }, i + 1 < all.items().size()), E::line(),
-                        E::danger(QStringLiteral("Delete…"), [this, id, name = all.items()[i].name] { emit askDelete(id, name); })};
+        return MenuRows{E(QStringLiteral("Duplicate"), [this, u] { duplicate(u); }), E(QStringLiteral("Move up"), [move] { move(-1); }, i > 0), E(QStringLiteral("Move down"), [move] { move(1); }, i + 1 < all.items().size()), E::line(),
+                        E(QStringLiteral("Delete…"), [this, id, name = all.items()[i].name] { emit askDelete(id, name); }).asDanger()};
     });
     m.add(QStringLiteral("layoutMore"), [this](const QString &) {
         const auto l = selected();
-        if (!l) return QList<E>();
-        return QList<E>{E::item(QStringLiteral("Duplicate layout"), [this, id = l->id] { duplicate(id); }), E::line(), E::danger(QStringLiteral("Delete layout…"), [this, l] { emit askDelete(text(l->id), l->name); })};
+        if (!l) return MenuRows();
+        return MenuRows{E(QStringLiteral("Duplicate layout"), [this, id = l->id] { duplicate(id); }), E::line(), E(QStringLiteral("Delete layout…"), [this, l] { emit askDelete(text(l->id), l->name); }).asDanger()};
     });
     m.add(QStringLiteral("newBox"), [this](const QString &) { return contentMenu(std::nullopt, [this](const Content &c) { insert(c); }); });
     m.add(QStringLiteral("boxContent"), [this](const QString &) {
         const auto l = selected();
         if (l) for (const auto &b : l->boxes) if (b.id == chosenBox) return contentMenu(b.content, [this, id = b.id](const Content &c) { editBox(id, [&](Box &x) { x.content = c; }); });
-        return QList<E>();
+        return MenuRows();
     });
     m.add(QStringLiteral("boxFace"), [this](const QString &) {
-        QList<E> l;
+        MenuRows l;
         const auto now = boxMap.value(QStringLiteral("face")).toString();
         for (const auto &f : boxMap.value(QStringLiteral("faces")).toList()) { const auto x = f.toMap(); const auto name = x.value(QStringLiteral("value")).toString(); l.append(E::tick(x.value(QStringLiteral("title")).toString(), name == now, [this, name] { putBox(QStringLiteral("face"), name); })); }
         return l;

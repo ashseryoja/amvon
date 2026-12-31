@@ -56,7 +56,7 @@ public:
     Q_INVOKABLE void setMarkerName(const QString &id, const QString &name);
     void setMarkerCommand(const QUuid &id, const std::optional<Command> &c);
     Q_INVOKABLE void resetColour() { change([](MediaItem &i) { i.editSettings([](auto &s) { s.effects = {}; }); }); }
-    MenuLines presetMenu();
+    MenuRows presetMenu();
 signals:
     void itemChanged();
     void positionChanged();

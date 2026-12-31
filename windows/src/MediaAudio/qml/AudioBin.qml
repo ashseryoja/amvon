@@ -19,7 +19,7 @@ Item {
         RowLayout {
             Layout.fillWidth: true; Layout.preferredHeight: 44; Layout.leftMargin: DS.space.l; Layout.rightMargin: DS.space.m
             spacing: 2
-            TitleMenu { text: root.bin.title; font: DS.display(13); tip: "Audio playlist"; Layout.fillWidth: true; Layout.maximumWidth: Math.ceil(implicitWidth); onClicked: menu.show("trackLists", "", this) }
+            TitleMenu { text: root.bin.title; font: DS.display(13); tip: "Audio playlist"; Layout.fillWidth: true; Layout.maximumWidth: Math.ceil(implicitWidth); onClicked: menu.of("trackLists", "", this) }
             Item { Layout.fillWidth: true; Layout.minimumWidth: DS.space.m }
             IconButton { symbol: "magnifyingglass"; label: "Search tracks"; active: root.searching; onClicked: { root.searching = !root.searching; root.bin.search = ""; if (root.searching) field.forceActiveFocus() } }
             IconButton { symbol: "shuffle"; label: "Shuffle"; active: root.bin.shuffles; enabled: root.bin.hasPlaylist; onClicked: root.bin.shuffles = !root.bin.shuffles }
@@ -32,7 +32,7 @@ Item {
             bin: root.bin
             stateOf: key => root.lane.key === key ? root.lane.isPlaying ? "playing" : "paused" : ""
             queueOf: key => root.queue.indexOf(key)
-            onMenuWanted: key => menu.show("track", key)
+            onMenuWanted: key => menu.of("track", key)
         }
         Hairline {}
         ColumnLayout {
@@ -41,10 +41,10 @@ Item {
             MasterVolume {}
             RowLayout {
                 spacing: DS.space.s
-                PillChoice { id: device; Layout.fillWidth: true; Layout.maximumWidth: Math.ceil(implicitWidth); label: "Audio output"; items: Media.outputs; value: Media.settings.outputDevice; onPicked: v => Media.settings.outputDevice = v }
+                Choice { id: device; look: "small"; Layout.fillWidth: true; Layout.maximumWidth: Math.ceil(implicitWidth); label: "Audio output"; items: Media.outputs; value: Media.settings.outputDevice; onPicked: v => Media.settings.outputDevice = v }
                 Item { Layout.fillWidth: true }
                 Text { text: "Crossfade"; font: DS.caption; color: DS.ink3 }
-                SmallNumber { implicitWidth: 48; label: "Crossfade in seconds"; from: 0; to: 30; step: 0.1; decimals: 1; unit: "s"; value: Media.settings.crossfade; onChanged: v => Media.settings.crossfade = v }
+                Seconds { label: "Crossfade in seconds"; to: 30; value: Media.settings.crossfade; onChanged: v => Media.settings.crossfade = v }
             }
         }
     }

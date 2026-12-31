@@ -55,7 +55,7 @@ Item {
                         SectionLabel { text: "Options" }
                         Field {
                             visible: options.f === "pdf"; title: "Slides per page"
-                            DropMenu { text: String(root.o.perPage); tip: "Slides per page"; menu: DSMenu { Repeater { model: [1, 3, 6, 9, 12]; DSMenuItem { required property int modelData; text: String(modelData); checkable: true; checked: modelData === root.o.perPage; onTriggered: Interchange.set("export.perPage", modelData) } } } }
+                            Choice { look: "pill"; label: "Slides per page"; items: [1, 3, 6, 9, 12]; value: root.o.perPage; onPicked: v => Interchange.set("export.perPage", v) }
                         }
                         Field { visible: options.f === "png" || options.f === "pdf" && root.o.perPage === 1; title: "Width"; Segments { items: [1280, 1920, 3840].map(w => ({ value: w, title: String(w) })); value: root.o.width; onPicked: v => Interchange.set("export.width", v) } }
                         component Switch: Toggle { property string name; Layout.fillWidth: true; Layout.preferredHeight: 18; checked: root.o[name]; onToggled: Interchange.set("export." + name, checked) }
@@ -77,7 +77,7 @@ Item {
         id: songs
         ColumnLayout {
             spacing: 0
-            TextBox { Layout.fillWidth: true; Layout.margins: DS.space.m; text: root.exports.search; placeholderText: "Search"; Accessible.name: placeholderText; onTextEdited: root.exports.search = text }
+            SearchBox { Layout.fillWidth: true; Layout.margins: DS.space.m; text: root.exports.search; onTextEdited: root.exports.search = text }
             EmptyState { visible: root.exports.songs.count === 0; Layout.fillWidth: true; Layout.fillHeight: true; symbol: "books.vertical"; title: root.exports.empty ? "No presentations yet" : "Nothing found"; hint: root.exports.empty ? "Import or create one first." : "Try another word." }
             ListView {
                 id: list

@@ -26,7 +26,7 @@ Item {
             visible: Tools.macroCount > 0 && (filter.visible || search.visible)
             Layout.leftMargin: DS.space.m; Layout.rightMargin: DS.space.m; spacing: DS.space.s
             CollectionFilter { id: filter; visible: names.length > 1; Layout.fillWidth: true; Layout.preferredWidth: 1; names: Tools.macroCollections; value: Tools.macroCollection; onPicked: v => Tools.macroCollection = v }
-            TextBox { id: search; visible: Tools.macroCount > 12; Layout.fillWidth: true; Layout.preferredWidth: 1; symbol: "magnifyingglass"; placeholderText: "Filter"; onTextEdited: Tools.macroSearch = text; onVisibleChanged: if (!visible) { text = ""; Tools.macroSearch = "" } }
+            SearchBox { capsule: true; id: search; visible: Tools.macroCount > 12; Layout.fillWidth: true; Layout.preferredWidth: 1; placeholderText: "Filter"; onTextEdited: Tools.macroSearch = text; onVisibleChanged: if (!visible) { text = ""; Tools.macroSearch = "" } }
         }
         Loader { Layout.fillWidth: true; Layout.fillHeight: true; Layout.leftMargin: Tools.macrosAsList ? DS.space.s : DS.space.m; active: Tools.macroCount > 0; visible: active; sourceComponent: Tools.macrosAsList ? rows : tiles }
     }
@@ -45,7 +45,7 @@ Item {
         onClicked: Tools.runMacro(key)
         Tip { text: "Run " + button.name; key: button.shortcut; shown: button.hovered && !button.down }
         TapHandler { acceptedButtons: Qt.RightButton; onTapped: { menu.key = button.key; menu.popup() } }
-        Reorder { id: order; kind: "macro"; key: button.key; upright: button.upright; onDropped: k => Tools.move("macros", k, button.key) }
+        Reorder { id: order; kind: "macro"; key: button.key; upright: button.upright; rows: Tools.macros; onDropped: (k, before) => Tools.move("macros", k, before) }
     }
     Component {
         id: tiles

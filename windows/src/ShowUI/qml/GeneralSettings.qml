@@ -8,7 +8,7 @@ ColumnLayout {
     spacing: DS.space.m
     SectionLabel { text: "Presentations" }
     Field { title: "Size of new slides"; SizePicker { size: Show.slideSize; onChanged: s => Show.slideSize = s } }
-    Field { title: "Transition between slides"; DropMenu { text: Show.transition; menu: "transition" } }
+    Field { title: "Transition between slides"; ShowChoice { label: "Transition between slides"; text: Show.transition; name: "transition" } }
     SectionLabel { text: "Showing"; Layout.topMargin: DS.space.l }
     Field { title: "A slide goes on air with"; Segments { items: [{ value: true, title: "One click" }, { value: false, title: "Double-click" }]; value: Show.clickShows; onPicked: v => Show.clickShows = v } }
     Toggle { Layout.fillWidth: true; text: "After the last slide, go on with the playlist"; checked: Show.continuesPlaylist; onToggled: Show.continuesPlaylist = checked }

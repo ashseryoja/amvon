@@ -52,18 +52,6 @@ QRectF rescale(const QRectF &f, const QRectF &a, const QRectF &b)
     const double kx = b.width() / qMax(a.width(), 0.001), ky = b.height() / qMax(a.height(), 0.001);
     return {b.x() + (f.x() - a.x()) * kx, b.y() + (f.y() - a.y()) * ky, qMax(1.0, f.width() * kx), qMax(1.0, f.height() * ky)};
 }
-Snap snap(const QList<double> &edges, const QList<double> &targets, const std::optional<double> &grid, double d)
-{
-    double best = std::numeric_limits<double>::infinity();
-    std::optional<double> line;
-    for (const double e : edges) for (const double t : targets) if (std::abs(t - e) <= d && std::abs(t - e) < std::abs(best)) { best = t - e; line = t; }
-    if (line) return {best, line};
-    if (grid && *grid > 0 && !edges.isEmpty()) {
-        const double e = edges.first(), t = rounded(e / *grid) * *grid;
-        if (std::abs(t - e) <= qMax(d, *grid / 2)) return {t - e, std::nullopt};
-    }
-    return {};
-}
 static QList<QPointF> thin(const QList<QPointF> &p, double tolerance)
 {
     if (p.size() < 3) return p;

@@ -73,7 +73,7 @@ private:
     void insert(const StageLayoutSpec::Content &c);
     void editLayout(const std::function<void(StageLayoutSpec &)> &change);
     void editBox(const QUuid &id, const std::function<void(StageLayoutSpec::Box &)> &change);
-    QList<MenuEntry> contentMenu(const std::optional<StageLayoutSpec::Content> &now, const std::function<void(const StageLayoutSpec::Content &)> &pick) const;
+    MenuRows contentMenu(const std::optional<StageLayoutSpec::Content> &now, const std::function<void(const StageLayoutSpec::Content &)> &pick) const;
     ScreensModel *model;
     Rows layoutRows, boxRows, screenRows;
     QVariantMap layoutMap, boxMap;

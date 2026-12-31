@@ -18,6 +18,7 @@ void Rows::set(const QList<Row> &rows)
         if (list[i].value != rows[i].value) { list[i].value = rows[i].value; emit dataChanged(index(i), index(i), {Qt::UserRole}); }
     }
     if (list.size() != before) emit countChanged();
+    emit valuesChanged();
 }
 
 } // namespace amvon::setup

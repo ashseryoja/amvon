@@ -12,31 +12,31 @@ Columns {
     readonly property bool isSignal: t.kind === "ndi"
     readonly property bool isDisplay: t.kind === "display"
     first: [
-        Field { title: "Output"; Choice { implicitWidth: 230; label: "Output"; name: "output"; current: root.t.title || "" } },
+        Field { title: "Output"; SetupChoice { implicitWidth: 230; label: "Output"; name: "output"; text: root.t.title || "" } },
         Field { visible: root.isSignal; title: "Name"; NameBox { implicitWidth: 230; label: "Signal name"; name: root.t.signalName || ""; onRenamed: n => root.page.put("signalName", n) } },
-        Field { visible: root.isSignal; title: "Format"; Choice { implicitWidth: 230; label: "Format"; name: "format"; current: root.t.isOwnFormat ? "Own size" : root.t.format || "" } },
+        Field { visible: root.isSignal; title: "Format"; SetupChoice { implicitWidth: 230; label: "Format"; name: "format"; text: root.t.isOwnFormat ? "Own size" : root.t.format || "" } },
         Field {
             visible: !root.isSignal || !!root.t.isOwnFormat; title: "Size"
-            Num { implicitWidth: 62; label: "Width"; from: 16; to: 8192; value: root.t.width || 0; onChanged: v => root.page.put("width", v) }
+            NumberBox { implicitWidth: 62; label: "Width"; from: 16; to: 8192; value: root.t.width || 0; onChanged: v => root.page.put("width", v) }
             Times {}
-            Num { implicitWidth: 62; label: "Height"; from: 16; to: 8192; value: root.t.height || 0; onChanged: v => root.page.put("height", v) }
+            NumberBox { implicitWidth: 62; label: "Height"; from: 16; to: 8192; value: root.t.height || 0; onChanged: v => root.page.put("height", v) }
             IconMenu { symbol: "chevron.down"; label: "Common sizes"; name: "size" }
         },
-        Field { visible: root.isSignal && !!root.t.isOwnFormat; title: "Frame rate"; Choice { implicitWidth: 110; label: "Frames per second"; name: "rate"; current: root.t.rate || "" } },
+        Field { visible: root.isSignal && !!root.t.isOwnFormat; title: "Frame rate"; SetupChoice { implicitWidth: 110; label: "Frames per second"; name: "rate"; text: root.t.rate || "" } },
         Field {
             title: "Delay"
-            Num { implicitWidth: 48; label: "Delay in frames"; from: 0; to: 60; value: root.t.delay || 0; onChanged: v => root.page.put("delay", v) }
+            NumberBox { implicitWidth: 48; label: "Delay in frames"; from: 0; to: 60; value: root.t.delay || 0; onChanged: v => root.page.put("delay", v) }
             Text { text: "frames"; font: DS.body; color: DS.ink3 }
         }
     ]
     second: [
-        Field { visible: root.isDisplay; title: "Fills"; Choice { implicitWidth: 150; label: "Part of the display"; name: "part"; current: root.t.part || "" } },
+        Field { visible: root.isDisplay; title: "Fills"; SetupChoice { implicitWidth: 150; label: "Part of the display"; name: "part"; text: root.t.part || "" } },
         Text { visible: root.isDisplay && !!root.t.isOwnPart; Layout.fillWidth: true; text: "Left, top, width, height, %"; font: DS.body; color: DS.ink2; elide: Text.ElideRight },
         RowLayout {
             visible: root.isDisplay && !!root.t.isOwnPart; Layout.fillWidth: false; Layout.alignment: Qt.AlignRight; spacing: DS.space.s
             Repeater {
                 model: [["Left", "partLeft", 0], ["Top", "partTop", 0], ["Width", "partWidth", 2], ["Height", "partHeight", 2]]
-                Num { required property var modelData; implicitWidth: 54; label: modelData[0]; from: modelData[2]; to: 100; decimals: 1; value: root.t[modelData[1]] || 0; onChanged: v => root.page.put(modelData[1], v) }
+                NumberBox { required property var modelData; implicitWidth: 54; label: modelData[0]; from: modelData[2]; to: 100; decimals: 1; value: root.t[modelData[1]] || 0; onChanged: v => root.page.put(modelData[1], v) }
             }
         },
         GridLayout {

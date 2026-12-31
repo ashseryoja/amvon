@@ -182,7 +182,7 @@ private slots:
         QCOMPARE(d.r.ws.looks.items().size(), 2);
         QVERIFY(d.click("Make live"));
         QCOMPARE(d.r.place.live.look(), d.r.ws.looks.items()[1].id);
-        QVERIFY(d.click("Mask on " + d.r.screen(0).name + ": None")); d.fade(); // no masks yet: the menu says None and leads to them
+        QVERIFY(d.click("Mask on " + d.r.screen(0).name)); d.fade(); // no masks yet: the menu says None and leads to them
         d.key(Qt::Key_Escape); d.fade();
         QCOMPARE(d.warnings, QStringList());
     }
@@ -271,7 +271,7 @@ private slots:
         const auto fonts = setup::StagePage::families();
         if (fonts.size() < 5) QSKIP("hardly any fonts here");
         const QString want = fonts[fonts.size() / 2];
-        QVERIFY(d.click("Font: " + d.r.model.stage()->box()["family"].toString())); d.fade();
+        QVERIFY(d.click("Font")); d.fade();
         d.type(want);
         d.key(Qt::Key_Return, {}, "\r"); d.fade();
         QVERIFY(d.r.model.stage()->box()["family"].toString().startsWith(want.left(3)));

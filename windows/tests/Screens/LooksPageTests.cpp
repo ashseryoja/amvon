@@ -109,10 +109,10 @@ private slots:
         p->toggle(id, "slide"); r.settle();
         QVERIFY(r.context.look().screen(r.place.screen()).layers.contains(OutputLayer::Slide));
         p->rename("Quiet");
-        p->setSeconds(2.5);
+        p->setTransition({{"kind", int(Transition::Kind::Zoom)}, {"duration", 2.5}});
         p->makeLive(); r.settle();
         QCOMPARE(r.context.look().name, "Quiet");
-        QCOMPARE(r.context.look().transition.duration, 2.5);
+        QCOMPARE(r.context.look().transition, (Transition{Transition::Kind::Zoom, 2.5}));
         QVERIFY(!r.context.look().screen(r.place.screen()).layers.contains(OutputLayer::Slide));
         QCOMPARE(column(p->presets(), "live"), QStringList({"false", "true"}));
     }
@@ -132,8 +132,8 @@ private slots:
         p->readThemes();
         QVERIFY(r.pick("lookTheme", "Evening/Two languages", text(id)) || r.pick("lookTheme", "Evening", text(id)));
         QCOMPARE(r.shownOn(id).theme, ref);
-        QVERIFY(r.pick("lookTransition", "Cut")); r.settle();
-        QVERIFY(p->look()["isCut"].toBool());
+        p->setTransition({{"kind", int(Transition::Kind::Cut)}}); r.settle();
+        QCOMPARE(p->look()["transition"].toMap()["kind"].toInt(), int(Transition::Kind::Cut));
         QVERIFY(r.pick("lookMask", "None", text(id)));
         QVERIFY(!r.shownOn(id).mask);
     }

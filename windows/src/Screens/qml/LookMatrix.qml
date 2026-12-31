@@ -74,7 +74,7 @@ Flickable {
                                 anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter }
                                 sourceComponent: line.modelData.menu ? menu : dot
                             }
-                            Component { id: menu; Choice { label: (line.modelData.name === "Mask" ? "Mask" : "Text style") + " on " + cell.row.name; name: line.modelData.menu; argument: cell.row.id; current: cell.row[line.modelData.field] } }
+                            Component { id: menu; SetupChoice { label: (line.modelData.name === "Mask" ? "Mask" : "Text style") + " on " + cell.row.name; name: line.modelData.menu; argument: cell.row.id; text: cell.row[line.modelData.field] } }
                             Component {
                                 id: dot
                                 AbstractButton {

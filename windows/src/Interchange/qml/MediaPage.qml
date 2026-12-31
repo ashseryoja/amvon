@@ -63,20 +63,10 @@ Item {
                         Text { id: title; Layout.fillWidth: true; text: row.name; font: DS.body; color: row.inkColor; elide: Text.ElideMiddle; HoverHandler { id: overName } Tip { text: row.path; shown: overName.hovered } }
                         Text { Layout.fillWidth: true; text: row.use; font: DS.small; color: DS.ink3; elide: Text.ElideRight; HoverHandler { id: overUse } Tip { text: row.uses; shown: overUse.hovered } }
                     }
-                    DropMenu {
-                        text: row.label; symbol: row.chosen ? "link" : ""; tip: row.chosen || "Choose what to link"
-                        menu: DSMenu {
-                            id: found
-                            Instantiator {
-                                model: row.matches
-                                delegate: DSMenuItem { required property var modelData; text: modelData.title; checkable: true; checked: modelData.path === row.chosen; onTriggered: root.media.choose(row.key, modelData.path) }
-                                onObjectAdded: (i, o) => found.insertItem(i, o)
-                                onObjectRemoved: (i, o) => found.removeItem(o)
-                            }
-                            DSMenuSeparator { visible: row.matches.length > 0; height: visible ? implicitHeight : 0 }
-                            DSMenuItem { text: "Choose file…"; onTriggered: root.media.pick(row.key) }
-                            DSMenuItem { visible: row.chosen !== ""; height: visible ? implicitHeight : 0; text: "Leave as it is"; onTriggered: root.media.choose(row.key, "") }
-                        }
+                    MenuButton {
+                        look: "pill"; label: row.chosen || "Choose what to link"; symbol: row.chosen ? "link" : ""; text: row.label
+                        entries: () => row.matches.map(m => ({ id: m.path, title: m.title, checked: m.path === row.chosen })).concat(row.matches.length ? [{ line: true }] : [], [{ id: "?", title: "Choose file…" }], row.chosen ? [{ id: "", title: "Leave as it is" }] : [])
+                        onChosen: id => { if (id === "?") root.media.pick(row.key); else root.media.choose(row.key, id) }
                     }
                 }
             }

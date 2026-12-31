@@ -13,7 +13,7 @@ Item {
         visible: count > 0
         model: Show.library.found
         onOpened: row => Show.library.clickFound(row)
-        onMenuWanted: row => menu.show("hit", row)
+        onMenuWanted: row => menu.of("hit", row)
         Accessible.name: "Search results"
         header: Item { width: 100; height: 28; Text { x: DS.space.m; anchors.verticalCenter: parent.verticalCenter; text: list.count + " found"; font: DS.caption; color: DS.ink3 } }
         delegate: SideRowItem {
@@ -27,7 +27,7 @@ Item {
             selected: open
             Accessible.name: [name, symbol, detail].filter(s => s).join(", ")
             onClicked: Show.library.clickFound(index)
-            onMenuWanted: menu.show("hit", index)
+            onMenuWanted: menu.of("hit", index)
             onDragged: from => Show.library.dragFound(index, from)
             Column {
                 anchors.verticalCenter: parent.verticalCenter; width: parent.width; spacing: 2

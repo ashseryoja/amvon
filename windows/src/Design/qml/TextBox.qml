@@ -7,6 +7,7 @@ TextField {
     id: root
     property string symbol
     property bool isWrong: false
+    property real radius: DS.radius.s
     implicitHeight: DS.height.control
     implicitWidth: 160
     leftPadding: symbol ? 30 : DS.space.m; rightPadding: DS.space.m; topPadding: 0; bottomPadding: 0
@@ -17,8 +18,8 @@ TextField {
     selectionColor: "#ffffff"; selectedTextColor: "#000000"
     selectByMouse: true
     background: Rectangle {
-        radius: DS.radius.s; color: DS.well; border.color: root.isWrong ? DS.bad : root.activeFocus ? DS.line3 : DS.line
-        Symbol { visible: root.symbol !== ""; x: 9; anchors.verticalCenter: parent.verticalCenter; name: root.symbol; size: 14; color: DS.ink3 }
+        radius: root.radius; color: DS.well; border.color: root.isWrong ? DS.bad : root.activeFocus ? DS.line3 : DS.line
+        Symbol { visible: root.symbol !== ""; x: 9; anchors.verticalCenter: parent.verticalCenter; name: root.symbol; size: root.implicitHeight < DS.height.control ? 12 : 14; color: DS.ink3 }
     }
     ContextMenu.menu: TextMenu { field: root }
 }

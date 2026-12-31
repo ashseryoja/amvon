@@ -15,7 +15,7 @@ ScrollColumn {
         spacing: DS.space.m
         RowLayout {
             spacing: DS.space.m
-            TextBox { Layout.fillWidth: true; placeholderText: "Name"; Accessible.name: "Name"; text: edited.name; onTextEdited: edited.name = text }
+            NameBox { Layout.fillWidth: true; name: edited.name; onRenamed: n => edited.name = n }
             DSButton { text: "Run"; symbol: "play.fill"; kind: "outline"; enabled: edited.steps.count > 0; onClicked: Tools.runMacro(edited.macro) }
         }
         Field { title: "Collection"; CollectionChoice { Layout.preferredWidth: 200; collection: edited.collection; known: Tools.macroCollections; questions: root.questions; onTaken: c => edited.collection = c } }
@@ -100,7 +100,7 @@ ScrollColumn {
                         }
                         Warning { visible: line.problem !== ""; Layout.leftMargin: 52; text: "This step will be skipped: " + line.problem }
                     }
-                    Reorder { id: order; kind: "step"; key: line.key; onDropped: k => edited.move(k, line.key) }
+                    Reorder { id: order; kind: "step"; key: line.key; rows: edited.steps; onDropped: (k, before) => edited.move(k, before) }
                 }
             }
         }

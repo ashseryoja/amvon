@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import Amvon.Core
 import Amvon.Design
 import Amvon.LiveTools
+import Amvon.Render
 
 RowLayout {
     id: root
@@ -44,18 +45,18 @@ RowLayout {
     ScrollColumn {
         Layout.preferredWidth: 272; Layout.fillHeight: true
         spacing: DS.space.m; inset: DS.space.l
-        Select {
-            visible: edited.objects.length > 0; Layout.fillWidth: true; Accessible.description: "What to change"
+        Choice {
+            visible: edited.objects.length > 0; Layout.fillWidth: true; label: "What to change"
             items: [{ value: "", title: "Whole prop" }].concat(edited.objects); value: edited.selected; onPicked: v => edited.selected = v
         }
         Loader { Layout.fillWidth: true; visible: active; active: edited.index >= 0; sourceComponent: ElementFields { edit: edited; questions: root.questions } }
         ColumnLayout {
             visible: edited.index < 0; spacing: DS.space.m
             SectionLabel { text: "Prop" }
-            TextBox { Layout.fillWidth: true; placeholderText: "Name"; Accessible.name: "Name"; text: edited.name; onTextEdited: edited.name = text }
+            NameBox { Layout.fillWidth: true; name: edited.name; onRenamed: n => edited.name = n }
             CollectionChoice { Layout.fillWidth: true; collection: edited.collection; known: Tools.propCollections; questions: root.questions; onTaken: c => edited.collection = c }
             SectionLabel { text: "Transition"; Layout.topMargin: DS.space.m }
-            TransitionFields { value: edited.transition; onTaken: v => edited.transition = v }
+            TransitionFields { Layout.fillWidth: true; value: edited.transition; onTaken: v => edited.transition = v }
             OptionalLength { title: "Hide by itself"; value: edited.hidesAfter; onTaken: v => edited.hidesAfter = v }
         }
     }

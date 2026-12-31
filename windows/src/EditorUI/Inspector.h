@@ -23,7 +23,7 @@ public:
     /// Moves a build before another one; an empty `before` puts it at the end.
     Q_INVOKABLE void moveStep(const QString &id, const QString &before);
     Q_INVOKABLE void selectStep(int row);
-    /// Lists that are looked up when their menu opens, for CommandMenu.qml: "shapes", "linkSources", "timers", "objects", "bin", "conditions".
+    /// Lists that are looked up when their menu opens, for ListMenu.qml: "shapes", "linkSources", "timers", "objects", "bin", "conditions".
     Q_INVOKABLE QVariantList menu(const QString &name) const;
     Q_INVOKABLE void align(const QString &side);
     Q_INVOKABLE void distribute(bool horizontally) { if (e) { e->distribute(horizontally); e->commit(); } }
@@ -63,8 +63,6 @@ struct ShapeChoice { ProShape shape; QString title, symbol; };
 const QList<ShapeChoice> &readyShapes();
 QString shapeTitle(const ProShape &s);
 
-/// "Through black", as the editor calls it.
-QString transitionName(Transition::Kind k);
 
 /// Builds of one slide, in the order they run.
 namespace builds {

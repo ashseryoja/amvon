@@ -39,8 +39,8 @@ ColumnLayout {
             Keys.onUpPressed: root.step(-1)
             Keys.onDownPressed: root.step(1)
             Keys.onDeletePressed: Setup.screens.askDelete(row.id, row.name)
-            Keys.onMenuPressed: menu.here(row.id)
-            TapHandler { acceptedButtons: Qt.RightButton; onTapped: menu.here(line.row.id) }
+            Keys.onMenuPressed: menu.at(row.id)
+            TapHandler { acceptedButtons: Qt.RightButton; onTapped: menu.at(line.row.id) }
             ColumnLayout {
                 Layout.fillWidth: true; spacing: 1
                 Text { Layout.fillWidth: true; text: line.row.name; font: DS.body; color: line.inkColor; elide: Text.ElideRight }
@@ -53,5 +53,5 @@ ColumnLayout {
         }
     }
     Text { visible: rows.count === 0; Layout.leftMargin: DS.space.m; Layout.preferredHeight: DS.height.row; verticalAlignment: Text.AlignVCenter; text: root.isStage ? "Helps the people on stage" : "Shows slides and media"; font: DS.small; color: DS.ink3 }
-    ChoiceMenu { id: menu; name: "screen" }
+    SetupMenu { id: menu; name: "screen" }
 }

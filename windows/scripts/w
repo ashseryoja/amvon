@@ -3,6 +3,7 @@
 #   scripts/w build                     everything, in .build/all (only the coordinating session)
 #   AMVON_ONLY=ShowUI scripts/w build   the app with one module, in .build/ShowUI
 #   AMVON_ONLY=ShowUI scripts/w test [TestClass [testName]]     AMVON_BUILT=1: what is built already, without building again
+#   scripts/w lint                      unknown types, doubled ids and names in all pages, in a few seconds; after a build
 #   AMVON_ONLY=ShowUI scripts/w snap <workspace folder> <picture.png> [--mode show --open Song …]
 #   AMVON_RELEASE=1 …                   an optimised build beside it, for measuring
 # It is the user's own Mac, and it has crashed under too much work before: at most two builds run at once, those of the Mac version counted, with low priority, and only while there is memory; others wait.
@@ -64,5 +65,8 @@ case $1 in
     exit $r ;;
   snap) shift; ws=$1; png=$2; shift 2
     AMVON_SILENT=1 AMVON_WORKSPACE=$ws perl -e 'alarm shift; exec @ARGV' 60 $out/Amvon "$@" --snapshot $png </dev/null 2>&1 | grep -v "^$" | head -40; [ -f $png ] && echo $png ;;
-  *) sed -n '2,9p' $0 ;;
+  lint) # Only what is surely wrong: the checker does not know the types of our C++ values.
+    pages=($root/src/*/qml/*.qml); pages=(${${pages#$root/src/}/\/qml\//\/}); $qt/bin/qmllint -I $out/qml -I $qt/qml $out/qml/Amvon/$^pages 2>&1 | grep -E "^(Error|Warning)" | grep -E "^Error|was not found|already exists in base" | grep -vE "RowList|amvon::|as singleton in qmldir" | sed "s|$out/qml/Amvon/||" | sort -u | tee $out/lint.log
+    [ ! -s $out/lint.log ] ;;
+  *) sed -n '2,10p' $0 ;;
 esac

@@ -1,4 +1,5 @@
 #include "BibleLook.h"
+#include "Render/Fields.h"
 #include "BibleModel.h"
 #include "Render/Fontbook.h"
 #include <cmath>
@@ -97,24 +98,11 @@ void BibleLook::set(const QString &name, const QVariant &value)
 }
 void BibleLook::setFit(const QVariantMap &c)
 {
-    auto limit = [&](const QString &k) { const QVariant v = c.value(k); return v.isNull() || !v.canConvert<double>() ? std::optional<double>() : std::optional(v.toDouble()); };
     edit(Part(part_), [&](ProElement &e) {
-        TextFit::edit(e, [&](TextFit &f) {
-            if (c.contains(u"fills"_s)) f.fills = c.value(u"fills"_s).toBool();
-            if (c.contains(u"size"_s)) { f.size = c.value(u"size"_s).toDouble(); f.isEven = true; f.fills = false; }
-            if (c.contains(u"smallest"_s)) f.setSmallest(limit(u"smallest"_s));
-            if (c.contains(u"largest"_s)) f.setLargest(limit(u"largest"_s));
-        });
+        TextFit::edit(e, [&](TextFit &f) { textfit::take(f, c); });
     });
 }
-void BibleLook::drag(int p, const QVariantMap &from, qreal dx, qreal dy, bool resizes)
-{
-    const QSizeF full = canvas();
-    const double x = from.value(u"x"_s).toDouble(), y = from.value(u"y"_s).toDouble(), w = from.value(u"width"_s).toDouble(), h = from.value(u"height"_s).toDouble();
-    auto snap = [](double v, double length, double all) { for (const double k : {0.0, (all - length) / 2, all - length}) if (std::abs(k - v) < all * 0.01) return k; return v; };
-    const ProRect f = resizes ? ProRect{x, y, std::round(qMax(20.0, w + dx)), std::round(qMax(20.0, h + dy))} : ProRect{std::round(snap(x + dx, w, full.width())), std::round(snap(y + dy, h, full.height())), w, h};
-    edit(Part(p), [&](ProElement &e) { e.setFrame(f); });
-}
+void BibleLook::place(int p, const QRectF &f) { edit(Part(p), [&](ProElement &e) { e.setFrame({f.x(), f.y(), f.width(), f.height()}); }); }
 void BibleLook::arrange(int place)
 {
     if (!slide_) return;
@@ -154,7 +142,7 @@ QVariantList BibleLook::boxes() const
     for (const auto p : {Part::Verse, Part::Reference})
         if (const auto e = element(p); e && (p == Part::Verse || hasReference())) {
             const auto f = e->frame();
-            l.append(QVariantMap{{u"part"_s, int(p)}, {u"title"_s, p == Part::Verse ? u"Verse"_s : u"Reference"_s}, {u"x"_s, f.x}, {u"y"_s, f.y}, {u"width"_s, f.width}, {u"height"_s, f.height}, {u"rotation"_s, e->rotation()}});
+            l.append(QVariantMap{{u"id"_s, int(p)}, {u"name"_s, p == Part::Verse ? u"Verse"_s : u"Reference"_s}, {u"x"_s, f.x}, {u"y"_s, f.y}, {u"width"_s, f.width}, {u"height"_s, f.height}, {u"rotation"_s, e->rotation()}});
         }
     return l;
 }
@@ -163,12 +151,9 @@ QVariantMap BibleLook::fit() const
 {
     const auto e = element(Part(part_));
     if (!e) return {};
-    const TextFit f(*e);
-    double shown_ = 0;
-    bool fits = true;
-    if (const auto &s = shown()) for (const auto &w : s->slide.elements()) if (isTextBox(w) && (w.name() == theming::reference) == (part_ == 1)) { shown_ = TextFit::shown(w); fits = !TextLayout::overflows(w); break; }
-    auto limit = [](const std::optional<double> &v) { return v ? QVariant(*v) : QVariant::fromValue(nullptr); };
-    return {{u"fills"_s, f.fills}, {u"size"_s, f.size}, {u"smallest"_s, limit(f.smallest)}, {u"largest"_s, limit(f.largest)}, {u"isEven"_s, f.isEven}, {u"shown"_s, shown_}, {u"fits"_s, fits}};
+    auto m = textfit::map(TextFit(*e));
+    if (const auto &s = shown()) for (const auto &w : s->slide.elements()) if (isTextBox(w) && (w.name() == theming::reference) == (part_ == 1)) { m.insert(u"shown"_s, TextFit::shown(w)); m.insert(u"fits"_s, !TextLayout::overflows(w)); break; }
+    return m;
 }
 
 // MARK: Fonts
@@ -177,7 +162,7 @@ void BibleLook::sortFonts()
     QString letters;
     if (bible->first() && !bible->first()->bible.books.isEmpty()) for (const QChar c : bible->first()->bible.books.first().name) if (c.isLetter()) letters += c;
     work::run(this, {}, [letters] {
-        std::pair<QStringList, QStringList> out;
+        QStringList out;
         for (const auto &f : fontbook::families()) {
             bool fits = false;
             if (!letters.isEmpty()) {
@@ -185,10 +170,10 @@ void BibleLook::sortFonts()
                 const auto raw = faces.isEmpty() ? QRawFont() : fontbook::raw(faces.first().name);
                 fits = raw.isValid() && std::all_of(letters.begin(), letters.end(), [&](QChar c) { return raw.supportsCharacter(c); });
             }
-            (fits ? out.first : out.second).append(f);
+            if (fits) out.append(f);
         }
         return out;
-    }, [this](const std::pair<QStringList, QStringList> &l) { if (l.first == fitting && l.second == others) return; fitting = l.first; others = l.second; emit fontsChanged(); });
+    }, [this](const QStringList &l) { if (l == fitting) return; fitting = l; emit fontsChanged(); });
 }
 
 } // namespace amvon

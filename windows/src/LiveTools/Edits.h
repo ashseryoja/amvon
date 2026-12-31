@@ -109,7 +109,7 @@ class SlideEdit : public QObject {
     Q_PROPERTY(QSizeF canvas READ canvas NOTIFY changed)
     Q_PROPERTY(double proportion READ proportion NOTIFY changed)
     Q_PROPERTY(bool isLive READ isLive NOTIFY changed)
-    /// Back to front: [{value, title, x, y, width, height, rotation}]
+    /// Back to front: [{id, name, x, y, width, height, rotation}] for `BoxCanvas`, with {value, title} for the list of them.
     Q_PROPERTY(QVariantList objects READ objects NOTIFY changed)
     /// The identifier of the chosen object, or nothing.
     Q_PROPERTY(QString selected READ selected WRITE select NOTIFY changed)
@@ -167,7 +167,7 @@ public:
     Q_INVOKABLE bool isAt(int x, int y) const;
     Q_INVOKABLE static QString placeTitle(int x, int y) { return propArt::title(propArt::Spot{x, y}); }
     /// From the canvas.
-    Q_INVOKABLE void moveObject(const QString &object, double x, double y, double width, double height);
+    Q_INVOKABLE void moveObject(const QString &object, const QRectF &frame);
     Q_INVOKABLE void addText();
     Q_INVOKABLE void addShape(int shape);
     Q_INVOKABLE void addPicture(const QUrl &file);

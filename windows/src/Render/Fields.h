@@ -18,35 +18,40 @@ QVariantMap map(const ProElement &e);
 void take(TextFit &f, const QVariantMap &change);
 }
 
-/// The boxes of a slide for `BoxCanvas.qml`.
-class SlideBoxes : public QObject {
+/// What `TransitionFields.qml` shows and gives back: {kind, duration}.
+namespace transitions {
+QVariantMap map(const Transition &t);
+/// What is missing stays as in `now`. The length is held within what a transition may take.
+Transition read(const QVariantMap &m, Transition now = {});
+}
+
+/// In QML: `Transitions.kinds`, the ways something changes into the next, for a `Choice`.
+class Transitions : public QObject {
     Q_OBJECT
     QML_ELEMENT
-    Q_PROPERTY(QVariant slide READ slide WRITE setSlide NOTIFY changed)
-    /// [{id, name, x, y, width, height, rotation}], back to front, in points of the slide.
-    Q_PROPERTY(QVariantList boxes READ boxes NOTIFY changed)
-    Q_PROPERTY(int count READ count NOTIFY countChanged)
-    Q_PROPERTY(QSizeF size READ size NOTIFY changed)
+    QML_SINGLETON
+    Q_PROPERTY(QVariantList kinds READ kinds CONSTANT)
+    /// How long a transition may take, in seconds.
+    Q_PROPERTY(double shortest MEMBER shortest CONSTANT)
+    Q_PROPERTY(double longest MEMBER longest CONSTANT)
 public:
     using QObject::QObject;
-    QVariant slide() const { return QVariant::fromValue(current); }
-    void setSlide(const QVariant &v);
-    const QVariantList &boxes() const { return list; }
-    int count() const { return int(list.size()); }
-    QSizeF size() const { return current.raw.isEmpty() ? QSizeF(1920, 1080) : current.size().size(); }
-    /// The slide after a drag of one of its boxes that began at `from` and went `by`.
-    Q_INVOKABLE QVariant dragged(const QString &id, const QRectF &from, const QPointF &by, bool resizes) const;
-    /// The same for the arrow keys, without the pull.
-    Q_INVOKABLE QVariant moved(const QString &id, const QPointF &by) const;
-    /// Where a drag leaves an element, in whole points of the slide. Edges and the centre of the screen pull a little.
-    static QRectF dragged(const QRectF &f, const QPointF &by, bool resizes, const QSizeF &slide);
-signals:
-    void changed();
-    void countChanged();
-private:
-    QVariant with(const QString &id, const QRectF &f) const;
-    ProSlide current;
-    QVariantList list;
+    static QVariantList kinds();
+    Q_INVOKABLE static QString title(int kind) { return amvon::title(Transition::Kind(kind)); }
+    static constexpr double least = 0.1, most = 60;
+    double shortest = least, longest = most;
+};
+/// In QML: `FontList.find(words, fitting)`, for `FontField.qml`.
+class FontList : public QObject {
+    Q_OBJECT
+    QML_ELEMENT
+    QML_SINGLETON
+public:
+    using QObject::QObject;
+    static QStringList recent();
+    Q_INVOKABLE static void remember(const QString &family);
+    /// [{title, font, section}]: those chosen lately, then those that `fit` the letters of a text, then all others; only those with the words when something is looked for.
+    Q_INVOKABLE static QVariantList find(const QString &words, const QStringList &fitting = {});
 };
 
 /// Size on the screen and what happens at the end, for `MediaChoiceMenu.qml` and for menus made elsewhere.

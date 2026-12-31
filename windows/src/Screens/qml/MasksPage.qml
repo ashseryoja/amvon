@@ -3,6 +3,7 @@ import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import Amvon.Core
 import Amvon.Design
+import Amvon.Render
 import Amvon.Screens
 
 /// Masks cover parts of a screen. A mask is a slide drawn over everything, usually black shapes.
@@ -43,9 +44,9 @@ RowLayout {
             Layout.fillWidth: true; Layout.fillHeight: true
             canvas: Qt.size(root.mask.width || 1920, root.mask.height || 1080)
             below: Text { Layout.fillWidth: true; text: root.mask.isEmpty ? "Add a cover or an opening." : "The stripes stand for the picture. Black is hidden from the audience."; font: DS.small; color: DS.ink3; wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight }
-            Boxes {
+            BoxCanvas {
                 anchors.fill: parent
-                label: "Parts of the mask"; model: root.page.boxes; canvas: Qt.size(root.mask.width || 1920, root.mask.height || 1080); selected: root.part.id || ""
+                label: "Parts of the mask"; boxes: root.page.boxes.values; removable: true; canvas: Qt.size(root.mask.width || 1920, root.mask.height || 1080); selected: root.part.id || ""
                 onPicked: id => root.page.choosePart(id)
                 onMoved: (id, f) => root.page.movePart(id, f)
                 onRemoved: id => root.page.removePart(id)
@@ -80,7 +81,7 @@ RowLayout {
             Advice { visible: !!root.part.isMissing; text: "The file is missing" }
             Field { title: "Opacity"; SlimSlider { label: "Opacity"; value: root.part.opacity === undefined ? 1 : root.part.opacity; onMoved: root.page.put("opacity", value) } }
             Field { visible: root.part.kind !== "Opening"; title: "Soft edge"; SlimSlider { label: "Soft edge"; value: root.part.softEdge || 0; onMoved: root.page.put("softEdge", value) } }
-            Field { title: "Turn"; Num { implicitWidth: 56; label: "Degrees"; from: -360; to: 360; value: root.part.turn || 0; onChanged: v => root.page.put("turn", v) } }
+            Field { title: "Turn"; NumberBox { implicitWidth: 56; label: "Degrees"; from: -360; to: 360; value: root.part.turn || 0; onChanged: v => root.page.put("turn", v) } }
             SectionLabel { Layout.topMargin: DS.space.m; text: "Place" }
             PlaceFields { frame: root.part; onPut: (f, v) => root.page.put(f, v) }
             DSButton { kind: "outline"; text: "Cover the whole screen"; onClicked: root.page.coverAll() }

@@ -20,6 +20,8 @@ QtObject {
     readonly property color line: white(0.08)
     readonly property color line2: white(0.16)
     readonly property color line3: white(0.40)
+    /// Alignment lines over a slide. The one colour beside white: white is lost among words, outlines and light pictures.
+    readonly property color guide: Qt.rgba(0.32, 0.72, 1, 1)
     // Ink is white at different strengths: main, text, secondary, hint. Hierarchy comes from strength, not from bold.
     readonly property color ink: "#ffffff"
     readonly property color ink2: white(0.80)
@@ -48,6 +50,10 @@ QtObject {
     readonly property font strong: text(13, Font.Medium)
     readonly property font small: text(12)
     readonly property font caption: text(11)
+    /// The same with figures of one width, for values that are typed or change.
+    function figures(size) { return Qt.font({ family: Fonts.text, pixelSize: size, features: { "tnum": 1 } }) }
+    readonly property font bodyFigures: figures(13)
+    readonly property font smallFigures: figures(12)
     readonly property font mono: Qt.font({ family: Fonts.mono, pixelSize: 12 })
     /// Clock faces and counters: digits keep their width.
     function digits(size) { return Qt.font({ family: Fonts.text, pixelSize: size, weight: Font.Light, features: { "tnum": 1 } }) }

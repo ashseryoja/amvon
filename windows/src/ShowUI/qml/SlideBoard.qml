@@ -84,7 +84,7 @@ FocusScope {
         if (isList) { const w = Math.min(pictureHeight * 16 / 9, pictureHeight * shape); return mapToItem(null, margin + lead + (pictureHeight * 16 / 9 - w) / 2, y + (cellHeight - w / shape) / 2, w, w / shape) }
         return mapToItem(null, margin + (row % columns) * (cell + gap), y, cell, cell / shape)
     }
-    function openMenu(row) { menu.show(row < 0 ? "board" : "slide", row < 0 ? null : Show.idAt(row)) }
+    function openMenu(row) { menu.of(row < 0 ? "board" : "slide", row < 0 ? null : Show.idAt(row)) }
     function explain(item, words) { if (words) { tip.parent = item; tip.text = words; tip.shown = true } else if (tip.parent === item) tip.shown = false }
 
     onWidthChanged: measure()

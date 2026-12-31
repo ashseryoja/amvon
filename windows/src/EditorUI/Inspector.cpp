@@ -1,4 +1,5 @@
 #include "Inspector.h"
+#include "Render/Fields.h"
 #include "LetterRows.h"
 #include "Themes.h"
 #include <QFileInfo>
@@ -408,19 +409,7 @@ void Inspector::addText()
 }
 
 // MARK: Slide
-QString transitionName(Transition::Kind k)
-{
-    static const char *const names[]{"Cut", "Dissolve", "Through black", "Push left", "Push right", "Push up", "Push down", "Zoom", "Wipe"};
-    return s(names[int(k)]);
-}
-static QVariantMap toMap(const Transition &t, bool isInherited) { return {{s("kind"), int(t.kind)}, {s("duration"), t.duration}, {s("title"), transitionName(t.kind)}, {s("inherited"), isInherited}}; }
-static Transition transitionOf(const Transition &was, const QVariantMap &m)
-{
-    Transition t = was;
-    if (m.contains(s("kind"))) { t.kind = Transition::Kind(m.value(s("kind")).toInt()); t.duration = t.kind == Transition::Kind::Cut ? 0 : was.duration > 0 ? was.duration : 0.5; }
-    if (m.contains(s("duration"))) t.duration = m.value(s("duration")).toDouble();
-    return t;
-}
+static QVariantMap toMap(const Transition &t, bool isInherited) { auto m = transitions::map(t); m.insert(s("inherited"), isInherited); return m; }
 struct SlideSize { ProSize size; const char *title; };
 static const QList<SlideSize> &sizes()
 {
@@ -448,14 +437,14 @@ void Inspector::addSlide()
         auto *d = document();
         if (!d) return;
         const auto m = v.toMap();
-        const auto t = m.contains(s("inherit")) ? std::nullopt : std::optional(transitionOf(transition(slide()).value_or(transition(d->content()).value_or(cut)), m));
+        const auto t = m.contains(s("inherit")) ? std::nullopt : std::optional(transitions::read(m, transition(slide()).value_or(transition(d->content()).value_or(cut))));
         e->apply(s("Slide transition"), [&](ProSlide &x) { setTransition(x, t); });
     });
     put("defaultTransition", [document, cut]() -> QVariant { const auto *d = document(); if (!d) return {}; const auto own = transition(d->content()); return toMap(own.value_or(cut), !own); }, [this, document, cut](const QVariant &v) {
         auto *d = document();
         if (!d) return;
         const auto m = v.toMap();
-        const auto t = m.contains(s("inherit")) ? std::nullopt : std::optional(transitionOf(transition(d->content()).value_or(cut), m));
+        const auto t = m.contains(s("inherit")) ? std::nullopt : std::optional(transitions::read(m, transition(d->content()).value_or(cut)));
         e->flush();
         d->edit(s("Presentation transition"), [&](ProPresentation &p) { setTransition(p, t); });
     });
@@ -547,7 +536,7 @@ void Inspector::addBuilds()
         const auto first = [this, isIn]() -> std::optional<ProBuild> { if (e) for (const auto &x : e->selected()) if (const auto b = isIn ? buildIn(x) : buildOut(x)) return b; return std::nullopt; };
         const auto change = [this, isIn, name](const std::function<void(ProBuild &)> &f) { if (e) e->applySelected(name, [&](E &x) { if (auto b = isIn ? buildIn(x) : buildOut(x)) { f(*b); if (isIn) setBuildIn(x, b); else setBuildOut(x, b); } }, true); };
         put(key, [first] { return first().has_value(); }, [this, isIn](const QVariant &v) { if (e) { builds::set(e, isIn, v.toBool()); e->commit(); } });
-        put(key + s("Transition"), [first]() -> QVariant { const auto b = first(); return b ? QVariant(toMap(b->transition, false)) : QVariant(); }, [first, change](const QVariant &v) { const auto b = first(); if (!b) return; const auto t = transitionOf(b->transition, v.toMap()); change([t](ProBuild &x) { x.transition = t; }); });
+        put(key + s("Transition"), [first]() -> QVariant { const auto b = first(); return b ? QVariant(toMap(b->transition, false)) : QVariant(); }, [first, change](const QVariant &v) { const auto b = first(); if (!b) return; const auto t = transitions::read(v.toMap(), b->transition); change([t](ProBuild &x) { x.transition = t; }); });
         put(key + s("Start"), [first]() -> QVariant { const auto b = first(); return b ? QVariant(int(b->start)) : QVariant(); }, [change](const QVariant &v) { change([v](ProBuild &x) { x.start = ProBuild::Start(v.toInt()); }); });
         put(key + s("Delay"), [first]() -> QVariant { const auto b = first(); return b ? QVariant(b->delay) : QVariant(); }, [change](const QVariant &v) { change([v](ProBuild &x) { x.delay = v.toDouble(); }); });
     }
@@ -569,7 +558,6 @@ QVariantList Inspector::menu(const QString &name) const
     else if (name == u"inputs") { for (const auto &p : e->context->workspace()->media.items()) for (const auto &i : p.items) if (i.kind == MediaItem::Kind::Input) out.append(item(QString::number(out.size()), i.name)); }
     else if (name == u"bin") { for (const auto &p : e->context->workspace()->media.items()) for (const auto &i : p.items) if (i.kind == MediaItem::Kind::Image || i.kind == MediaItem::Kind::Video) out.append(item(i.path, i.name)); }
     else if (name == u"sizes") { for (int i = 0; i < sizes().size(); ++i) out.append(item(QString::number(i), QStringLiteral("%1   %2 × %3").arg(s(sizes()[i].title)).arg(int(sizes()[i].size.width)).arg(int(sizes()[i].size.height)))); }
-    else if (name == u"transitions") { for (int i = 0; i <= int(Transition::Kind::Wipe); ++i) out.append(QVariantMap{{s("value"), i}, {s("title"), transitionName(Transition::Kind(i))}}); }
     else if (name == u"links") {
         const auto l = common(e->selected(), [](const E &x) { return textLink(x); });
         const auto now = l && *l ? links::kind(**l) : std::nullopt;
@@ -577,7 +565,8 @@ QVariantList Inspector::menu(const QString &name) const
         none.insert(s("checked"), l && !*l);
         out.append(none);
         for (const auto &section : links::menu()) {
-            out.append(QVariantMap{{s("line"), true}, {s("title"), section.title}});
+            out.append(QVariantMap{{s("line"), true}});
+            out.append(QVariantMap{{s("heading"), section.title}});
             for (const auto k : section.kinds) {
                 auto m = item(QString::number(int(k)), links::title(k));
                 m.insert(s("checked"), k == now);

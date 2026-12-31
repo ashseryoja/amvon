@@ -74,8 +74,12 @@ Item {
                         }
                         Reorder {
                             id: order
-                            kind: "entry"; key: entry.key; movable: !entry.heading
-                            onDropped: k => { if (Tools.section !== "timers") Tools.putInto(k, entry.collection); if (!entry.heading) Tools.move(Tools.section, k, entry.key) }
+                            kind: "entry"; key: entry.key; movable: !entry.heading; rows: entry.heading ? null : Tools.entries
+                            // Dropped on a heading it only joins the collection.
+                            onDropped: (k, before) => {
+                                if (Tools.section !== "timers") Tools.putInto(k, entry.collection)
+                                if (!entry.heading) Tools.move(Tools.section, k, Tools.entries.value(before, "kind") === "header" ? "" : before)
+                            }
                         }
                     }
                     footer: Item { width: list.width; height: 24; Reorder { kind: "entry"; movable: false; onDropped: k => Tools.move(Tools.section, k, "") } }
@@ -119,7 +123,7 @@ Item {
         id: collections
         property string name
         property bool up
-        DSMenuItem { text: "Rename…"; symbol: "pencil"; onTriggered: { const old = collections.name; asking.name("Rename collection", "Rename", old, n => Tools.renameCollection(old, n)) } }
+        DSMenuItem { text: "Rename…"; symbol: "pencil"; onTriggered: { const old = collections.name; asking.name("Rename collection", old, "Rename", n => Tools.renameCollection(old, n)) } }
         DSMenuItem { text: "Move up"; symbol: "arrow.up"; enabled: collections.up; onTriggered: Tools.raiseCollection(collections.name) }
     }
     Questions { id: asking }

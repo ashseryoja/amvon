@@ -51,10 +51,10 @@ ColumnLayout {
                     opacity: line.isOn ? 1 : 0.6
                     spacing: DS.space.m
                     Toggle { id: use; checked: line.isOn; Accessible.name: "Use this line"; onToggled: page.set(line.key, "isOn", checked); Tip { text: "Use this line"; shown: use.hovered } }
-                    Choice { label: "Message"; items: [{ value: "note", title: "Note" }, { value: "control", title: "Control" }, { value: "program", title: "Program" }]; value: line.kind; onPicked: v => page.set(line.key, "kind", v) }
-                    Stepper { label: "Number"; value: line.number; offset: line.kind === "program" ? 1 : 0; onPicked: v => page.set(line.key, "number", v) }
+                    Choice { look: "pill"; label: "Message"; items: [{ value: "note", title: "Note" }, { value: "control", title: "Control" }, { value: "program", title: "Program" }]; value: line.kind; onPicked: v => page.set(line.key, "kind", v) }
+                    NumberBox { small: true; label: "Number"; from: (line.kind === "program" ? 1 : 0); to: 127 + (line.kind === "program" ? 1 : 0); value: line.number + (line.kind === "program" ? 1 : 0); onChanged: v => page.set(line.key, "number", v - (line.kind === "program" ? 1 : 0)) }
                     Text { visible: line.kind === "note"; text: line.note; font: DS.small; color: DS.ink3 }
-                    Choice { label: "Channel"; items: [{ value: 0, title: "Any channel" }].concat(Array.from({ length: 16 }, (_, i) => ({ value: i + 1, title: "Channel " + (i + 1) }))); value: line.channel; onPicked: v => page.set(line.key, "channel", v) }
+                    Choice { look: "pill"; label: "Channel"; items: [{ value: 0, title: "Any channel" }].concat(Array.from({ length: 16 }, (_, i) => ({ value: i + 1, title: "Channel " + (i + 1) }))); value: line.channel; onPicked: v => page.set(line.key, "channel", v) }
                     Item { Layout.fillWidth: true }
                     DSButton { text: page.learning === line.key ? "Press a key…" : "Learn"; kind: "outline"; enabled: page.isOn; tip: "Take the next key or button from the device. A pedal or fader acts once when it passes the middle."; onClicked: page.learn(line.key) }
                     IconButton { symbol: "trash"; label: "Delete this line"; onClicked: page.remove(line.key) }

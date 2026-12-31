@@ -17,7 +17,7 @@ Item {
         RowLayout {
             spacing: DS.space.m
             Text { Layout.fillWidth: true; text: Show.arrangement; font: DS.title; color: DS.ink; elide: Text.ElideRight }
-            MenuButton { visible: Show.isArranged; symbol: "ellipsis"; label: "Arrangement actions"; menu: "arrangementActions" }
+            ShowChoice { look: "icon"; visible: Show.isArranged; symbol: "ellipsis"; label: "Arrangement actions"; name: "arrangementActions" }
             DSButton { text: "New"; kind: "outline"; onClicked: Show.askForArrangement() }
             IconButton { symbol: "xmark"; label: "Close arrangement editor"; onClicked: Show.showsArrangements = false }
         }
@@ -67,7 +67,7 @@ Item {
                         }
                         onReleased: { const from = root.dragging, to = root.target; root.dragging = -1; root.target = -1; if (from >= 0 && to >= 0 && to !== from && to !== from + 1) Show.moveChip(from, to) }
                         onCanceled: { root.dragging = -1; root.target = -1 }
-                        onClicked: m => { if (m.button === Qt.RightButton) menu.show("chip", chip.index) }
+                        onClicked: m => { if (m.button === Qt.RightButton) menu.of("chip", chip.index) }
                     }
                     AbstractButton {
                         anchors.right: parent.right; width: 28; height: 28; focusPolicy: Qt.TabFocus

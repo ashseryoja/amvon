@@ -1,10 +1,7 @@
-import Amvon.Design
-
 /// The face within the family: Regular, Bold, Condensed…
-Choice {
-    label: "Style"
-    key: "face"
+SheetChoice {
     readonly property var faces: sheet.now.faces || []
-    options: faces.map(f => [f.value, f.title])
+    label: "Style"; key: "face"
+    items: faces
     enabled: faces.length > 0 && sheet.now.fontMissing !== true
 }

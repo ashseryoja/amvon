@@ -20,6 +20,7 @@ class FieldPage : public QObject {
     Q_PROPERTY(QString box MEMBER box NOTIFY changed)
     Q_PROPERTY(QVariantMap fit READ fit NOTIFY changed)
     Q_PROPERTY(QVariant media MEMBER media NOTIFY changed)
+    Q_PROPERTY(QVariantList boxes READ boxes NOTIFY changed)
 public:
     QVariant slide, media;
     QString box;
@@ -30,6 +31,18 @@ public:
     QVariantMap fit() const { auto m = textfit::map(text); m[QStringLiteral("shown")] = shown; m[QStringLiteral("fits")] = fits; return m; }
     Q_INVOKABLE void take(const QVariantMap &c) { textfit::take(text, c); emit changed(); }
     Q_INVOKABLE void choose(const QString &c) { choices.append(c); }
+    QVariantList boxes() const
+    {
+        QVariantList l;
+        if (slide.isValid()) for (const auto &e : slide.value<ProSlide>().elements()) { const auto f = e.frame(); l.append(QVariantMap{{"id", e.id()}, {"name", e.name()}, {"x", f.x}, {"y", f.y}, {"width", f.width}, {"height", f.height}, {"rotation", e.rotation()}}); }
+        return l;
+    }
+    Q_INVOKABLE void move(const QString &id, const QRectF &f)
+    {
+        auto s = slide.value<ProSlide>(); auto l = s.elements();
+        for (auto &e : l) if (e.id() == id) e.setFrame({f.x(), f.y(), f.width(), f.height()});
+        s.setElements(l); slide = QVariant::fromValue(s); emit changed();
+    }
     ProRect frame(int i) const { return slide.value<ProSlide>().elements()[i].frame(); }
 signals:
     void changed();
@@ -115,10 +128,11 @@ private slots:
         const auto s = size->mapToScene({0, size->height() / 2});
         drag(s + QPointF(6, 0), s + QPointF(size->width() / 2, 0));
         QVERIFY2(std::abs(page.text.size - 155) < 6, qPrintable(QString::number(page.text.size)));
-        QTest::mouseClick(w, Qt::LeftButton, {}, QPoint(225, 74));
+        QTest::mouseClick(w, Qt::LeftButton, {}, QPoint(190, 74));
         for (const char c : QByteArray("72")) QTest::keyClick(w, c);
         QTest::keyClick(w, Qt::Key_Return);
         QCOMPARE(page.text.size, 72);
+        QTest::mouseClick(w, Qt::LeftButton, {}, QPoint(190, 74));
         QTest::keyClick(w, Qt::Key_Up);
         QTest::keyClick(w, Qt::Key_Down, Qt::ShiftModifier);
         QCOMPARE(page.text.size, 63);
@@ -143,21 +157,13 @@ private slots:
         page.fits = false; emit page.changed();
         look("fit tight");
     }
-    void boxesMoveAndPull()
-    {
-        const QSizeF s(1920, 1080);
-        QCOMPARE(SlideBoxes::dragged({100, 100, 400, 200}, {-90, -93}, false, s), QRectF(0, 0, 400, 200));
-        QCOMPARE(SlideBoxes::dragged({100, 100, 400, 200}, {655, 345}, false, s), QRectF(760, 440, 400, 200));
-        QCOMPARE(SlideBoxes::dragged({100, 100, 400, 200}, {100.4, 50.6}, false, s), QRectF(200, 151, 400, 200));
-        QCOMPARE(SlideBoxes::dragged({100, 100, 400, 200}, {-900, 10.2}, true, s), QRectF(100, 100, 20, 210));
-    }
     void boxesAreDragged()
     {
         auto turned = colorBox({1200, 600, 400, 200}, blue, QStringLiteral("Turned"));
         turned.setRotation(30);
         page.slide = QVariant::fromValue(makeSlide({textBox(QStringLiteral("Main"), words(QStringLiteral("Morning light")), {200, 100, 960, 400}), turned}, ProColor(0.1, 0.12, 0.2)));
         page.box.clear();
-        auto *root = load("Item { width: 520; height: 300; BoxCanvas { x: 20; y: 15; width: 480; slide: page.slide; selected: page.box; onPicked: id => page.box = id; onEdited: s => page.slide = s } }", {520, 300});
+        auto *root = load("Item { width: 520; height: 300; BoxCanvas { x: 20; y: 15; width: 480; canvas: Qt.size(1920, 1080); boxes: page.boxes; selected: page.box; onPicked: id => page.box = id; onMoved: (id, f) => page.move(id, f); SlideThumbnail { anchors.fill: parent; slide: page.slide } } }", {520, 300});
         if (!root) QSKIP("No graphics device");
         QCOMPARE(root->childItems().first()->height(), 270);
         const auto all = page.slide.value<ProSlide>().elements();

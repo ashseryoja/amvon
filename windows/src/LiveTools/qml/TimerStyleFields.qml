@@ -12,7 +12,7 @@ ColumnLayout {
     property bool isNarrow: false
     Layout.fillWidth: true
     spacing: DS.space.m
-    Field { title: "Format"; Select { Layout.preferredWidth: root.isNarrow ? 216 : 260; Accessible.description: "Format"; items: root.edit.formats; value: root.edit.format; onPicked: v => root.edit.format = v } }
+    Field { title: "Format"; Choice { Layout.preferredWidth: root.isNarrow ? 216 : 260; label: "Format"; items: root.edit.formats; value: root.edit.format; onPicked: v => root.edit.format = v } }
     Repeater {
         model: root.hasEnd ? root.edit.warnings.length : 0
         Field {
@@ -20,7 +20,7 @@ ColumnLayout {
             required property int index
             readonly property var warning: root.edit.warnings[index] || { seconds: 0, color: "#ffffff" }
             title: index === 0 ? "Colour at" : "Then at"
-            LengthField { label: "Time left"; value: line.warning.seconds; onTaken: v => root.edit.setWarningTime(line.index, v) }
+            LengthBox { label: "Time left"; value: line.warning.seconds; onTaken: v => root.edit.setWarningTime(line.index, v) }
             ColorWell { label: "Colour"; color: line.warning.color; onPicked: c => root.edit.setWarningColor(line.index, c) }
             IconButton { symbol: "minus"; label: "Remove this colour change"; onClicked: root.edit.removeWarning(line.index) }
         }

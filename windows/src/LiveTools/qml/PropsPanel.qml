@@ -63,7 +63,7 @@ Item {
                     background: Rectangle { radius: DS.radius.m; color: button.hovered ? DS.hover : "transparent"; border.color: DS.line3; border.width: button.visualFocus ? 2 : 0 }
                     Tip { text: (tile.live ? "Hide " : "Show ") + tile.name; shown: button.hovered && !button.down }
                     TapHandler { acceptedButtons: Qt.RightButton; onTapped: { menu.key = tile.key; menu.popup() } }
-                    Reorder { id: order; kind: "prop"; upright: true; key: tile.key; onDropped: k => Tools.move("props", k, tile.key) }
+                    Reorder { id: order; kind: "prop"; upright: true; key: tile.key; rows: Tools.props; onDropped: (k, before) => Tools.move("props", k, before) }
                 }
             }
             footer: Item { width: grid.width; height: 24; Reorder { kind: "prop"; movable: false; onDropped: k => Tools.move("props", k, "") } }

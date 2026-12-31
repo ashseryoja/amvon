@@ -29,10 +29,7 @@ ColumnLayout {
     Toggle { visible: root.own; Layout.fillWidth: true; Layout.minimumHeight: DS.height.control; text: "Reference"; checked: Bible.look.hasReference; onToggled: Bible.look.hasReference = checked }
     Field {
         visible: !root.own; title: "Reference"
-        DropMenu {
-            text: root.references[root.o.reference] || ""; tip: "Reference"
-            menu: DSMenu { Repeater { model: Object.keys(root.references); DSMenuItem { required property string modelData; text: root.references[modelData]; checkable: true; checked: root.o.reference === modelData; onTriggered: Bible.setOption("reference", modelData) } } }
-        }
+        Choice { look: "pill"; label: "Reference"; items: Object.keys(root.references).map(k => [k, root.references[k]]); value: root.o.reference; onPicked: v => Bible.setOption("reference", v) }
     }
     Switch { visible: root.o.reference !== "none"; text: "Name of the translation"; name: "addsTranslation" }
     Field { visible: root.two; title: "Two texts"; Segments { items: [{ value: false, title: "One above other" }, { value: true, title: "Side by side" }]; value: root.o.sideBySide; onPicked: v => Bible.setOption("sideBySide", v) } }

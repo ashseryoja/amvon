@@ -70,7 +70,5 @@ struct StyleTarget {
     std::function<void(const std::function<void(TextFit &)> &change)> fit;
 };
 /// Fonts chosen lately, the last one first.
-QStringList recentFonts();
-void rememberFont(const QString &family);
 
 } // namespace amvon::editor

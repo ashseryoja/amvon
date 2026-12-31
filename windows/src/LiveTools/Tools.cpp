@@ -437,15 +437,6 @@ QStringList LiveTools::symbols()
     }();
     return all;
 }
-QVariantList LiveTools::transitions()
-{
-    QVariantList r;
-    using K = Transition::Kind;
-    for (const auto k : {K::Cut, K::Dissolve, K::FadeThroughBlack, K::SlideLeft, K::SlideRight, K::SlideUp, K::SlideDown, K::Zoom, K::Wipe}) r.append(QVariantMap{{"value", int(k)}, {"title", title(k)}});
-    return r;
-}
-QVariantMap LiveTools::map(const Transition &t) { return {{"kind", int(t.kind)}, {"duration", t.duration}}; }
-Transition LiveTools::transition(const QVariantMap &m) { return {Transition::Kind(qBound(0, m.value("kind").toInt(), int(Transition::Kind::Wipe))), qBound(0.0, m.value("duration").toDouble(), 10.0)}; }
 QString LiveTools::shortcutUser(const QVariant &shortcut, const QString &macro) const { const auto m = shortcut.toMap(); return ShortcutCenter::owner(*this, KeyShortcut(m.value("keyCode", -1).toInt(), m.value("modifiers").toUInt()), macro); }
 
 // MARK: Shortcuts

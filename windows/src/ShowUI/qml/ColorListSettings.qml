@@ -29,7 +29,7 @@ ColumnLayout {
                 width: parent.width; spacing: DS.space.m
                 ColorWell { color: row.color; withOpacity: false; label: "Colour of " + row.name; onPicked: c => list.setColor(row.index, c) }
                 TextBox { Layout.fillWidth: true; Accessible.name: "Name"; placeholderText: "Name"; text: row.name; onEditingFinished: if (text !== row.name) list.setName(row.index, text) }
-                Item { visible: root.hasKeys; implicitWidth: 84; implicitHeight: DS.height.control; Choice { items: root.letters; value: row.letter; onPicked: v => list.setKey(row.index, v) } }
+                Item { visible: root.hasKeys; implicitWidth: 84; implicitHeight: DS.height.control; Choice { look: "pill"; items: root.letters; value: row.letter; onPicked: v => list.setKey(row.index, v) } }
                 Item { visible: root.hasKeys; implicitWidth: 16; implicitHeight: 16; Symbol { visible: row.clash; anchors.centerIn: parent; name: "exclamationmark.triangle"; size: 15; color: DS.warn; HoverHandler { id: over } Tip { text: "Another group uses this key too"; shown: over.hovered } } }
                 RowLayout {
                     spacing: 2

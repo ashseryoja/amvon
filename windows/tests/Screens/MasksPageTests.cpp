@@ -59,7 +59,7 @@ private slots:
         p->addEmpty();
         const auto covers = r.model.menus.entries("newPart", {});
         QCOMPARE(covers.size(), 12); // two headings with four shapes, a line and a picture
-        covers[1].action();
+        covers[1].run();
         QCOMPARE(p->part()["kind"].toString(), "Cover");
         p->put("softEdge", 0.2);
         p->put("opacity", 0.5);
@@ -72,7 +72,7 @@ private slots:
         QVERIFY(near(e.opacity(), 0.5, 1e-6) && near(e.rotation(), 30, 1e-6) && near(feather(e).radius, 0.2, 1e-6));
         p->put("softEdge", 0);
         QVERIFY(!feather(maskart::slide(r.ws.masks.items()[0]).elements()[0]).isEnabled);
-        covers[6].action();
+        covers[6].run();
         QCOMPARE(p->part()["kind"].toString(), "Opening");
         QCOMPARE(column(p->parts(), "name").size(), 2);
         QVERIFY(p->part()["isLast"].toBool());

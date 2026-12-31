@@ -1,4 +1,5 @@
 #pragma once
+#include "Render/Fields.h"
 #include "Commands.h"
 #include "Core/RowList.h"
 #include "Engine.h"
@@ -126,9 +127,6 @@ public:
     Q_INVOKABLE static QVariant parseLength(const QString &s) { const auto v = lengths::parse(s); return v ? QVariant(*v) : QVariant(); }
     Q_INVOKABLE static QString timeText(double s) { return timeOfDay::text(s); }
     Q_INVOKABLE static QVariant parseTime(const QString &s) { const auto v = timeOfDay::parse(s); return v ? QVariant(*v) : QVariant(); }
-    Q_INVOKABLE static QVariantList transitions();
-    static QVariantMap map(const Transition &t);
-    static Transition transition(const QVariantMap &m);
     Q_INVOKABLE QString shortcutUser(const QVariant &shortcut, const QString &macro) const;
 
     const ProSlide &slideOf(const PropSpec &p) const;
@@ -165,8 +163,8 @@ public:
     void setTimerSeconds(double v) { settings->edit([v](auto &c) { c.defaults.timerSeconds = v; }); }
     bool timerOverrun() const { return settings->config().defaults.timerOverrun; }
     void setTimerOverrun(bool v) { settings->edit([v](auto &c) { c.defaults.timerOverrun = v; }); }
-    QVariantMap propTransition() const { return map(settings->config().defaults.propTransition); }
-    void setPropTransition(const QVariantMap &m) { settings->edit([&m](auto &c) { c.defaults.propTransition = transition(m); }); }
+    QVariantMap propTransition() const { return transitions::map(settings->config().defaults.propTransition); }
+    void setPropTransition(const QVariantMap &m) { settings->edit([&m](auto &c) { c.defaults.propTransition = transitions::read(m); }); }
     /// 0: they stay.
     double propAutoClear() const { return settings->config().defaults.propAutoClear.value_or(0); }
     void setPropAutoClear(double v) { settings->edit([v](auto &c) { c.defaults.propAutoClear = v > 0 ? std::optional(v) : std::nullopt; }); }

@@ -18,7 +18,7 @@ ColumnLayout {
     spacing: DS.space.m
     RowLayout {
         spacing: DS.space.s
-        Choice { Layout.preferredWidth: 10; label: "Gradient type"; value: root.gradient.kind; options: [[0, "Linear"], [1, "Radial"], [2, "Angular"]]; onPicked: v => root.change({ kind: v }) }
+        SheetChoice { Layout.preferredWidth: 10; label: "Gradient type"; value: root.gradient.kind; items: [[0, "Linear"], [1, "Radial"], [2, "Angular"]]; onPicked: v => root.change({ kind: v }) }
         NumberField { Layout.preferredWidth: 10; visible: root.gradient.kind !== 1; caption: "Angle"; value: root.gradient.angle; unit: "°"; from: 0; to: 360; decimals: 0; onChanged: v => root.change({ angle: v }) }
     }
     Item {
@@ -53,7 +53,7 @@ ColumnLayout {
     RowLayout {
         visible: root.one !== undefined
         spacing: DS.space.s
-        ColorDot { label: "Colour of this stop"; color: root.one ? root.one.color : undefined; onPicked: c => root.change({ stop: root.at, color: c }) }
+        SheetColor { label: "Colour of this stop"; color: root.one ? root.one.color : undefined; onPicked: c => root.change({ stop: root.at, color: c }) }
         NumberField { caption: "At"; label: "Position"; value: root.one ? root.one.position * 100 : undefined; unit: "%"; from: 0; to: 100; decimals: 0; onChanged: v => root.change({ stop: root.at, position: v / 100 }) }
         IconButton { symbol: "arrow.left.arrow.right"; label: "Reverse colours"; onClicked: root.change({ reverse: true }) }
         IconButton { symbol: "minus"; label: "Remove this colour"; enabled: root.stops.length > 2; onClicked: { root.change({ stop: root.at, remove: true }); root.picked = 0 } }

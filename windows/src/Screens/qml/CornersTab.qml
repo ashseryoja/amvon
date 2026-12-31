@@ -32,9 +32,9 @@ ColumnLayout {
                 RowLayout {
                     spacing: DS.space.s
                     Text { text: "X"; font: DS.body; color: DS.ink3 }
-                    Num { implicitWidth: 64; label: corner.modelData[1] + ", across"; from: 0; to: root.t.mostAcross || 0; value: corner.value.across; onChanged: v => root.page.put("across" + corner.number, v) }
+                    NumberBox { implicitWidth: 64; label: corner.modelData[1] + ", across"; from: 0; to: root.t.mostAcross || 0; value: corner.value.across; onChanged: v => root.page.put("across" + corner.number, v) }
                     Text { Layout.leftMargin: DS.space.s; text: "Y"; font: DS.body; color: DS.ink3 }
-                    Num { implicitWidth: 64; label: corner.modelData[1] + ", down"; from: 0; to: root.t.mostDown || 0; value: corner.value.down; onChanged: v => root.page.put("down" + corner.number, v) }
+                    NumberBox { implicitWidth: 64; label: corner.modelData[1] + ", down"; from: 0; to: root.t.mostDown || 0; value: corner.value.down; onChanged: v => root.page.put("down" + corner.number, v) }
                 }
             }
         }

@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import Amvon.Design
 import Amvon.LiveTools
+import Amvon.Render
 
 /// How timers look on the screen: a picture of it, and everything that can be changed. A timer on the screen follows at once.
 ColumnLayout {
@@ -37,6 +38,6 @@ ColumnLayout {
             Toggle { Accessible.name: "Cover the slides"; checked: look.covers; onToggled: look.covers = checked }
         }
         SectionLabel { text: "Appears with" }
-        TransitionFields { value: look.transition; onTaken: v => look.transition = v }
+        TransitionFields { Layout.fillWidth: true; value: look.transition; onTaken: v => look.transition = v }
     }
 }

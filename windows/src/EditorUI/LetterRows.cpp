@@ -20,7 +20,7 @@ void addLetterRows(const std::function<void(const QString &, std::function<QVari
     const auto style = [t](const char *name, bool paragraphs, auto f) { return [=](const QVariant &v) { t.style(QLatin1String(name), [=](TextStyle &x) { f(x, v); }, paragraphs); }; };
 
     // Font
-    add(s("family"), [=] { return shown(shared([](const TextStyle &x) { return letters::family(x); })); }, [t](const QVariant &v) { const auto f = v.toString(); if (f.isEmpty()) return; rememberFont(f); t.style(QStringLiteral("Font"), [f](TextStyle &x) { letters::setFamily(x, f); }, false); });
+    add(s("family"), [=] { return shown(shared([](const TextStyle &x) { return letters::family(x); })); }, [t](const QVariant &v) { const auto f = v.toString(); if (f.isEmpty()) return; t.style(QStringLiteral("Font"), [f](TextStyle &x) { letters::setFamily(x, f); }, false); });
     add(s("fontMissing"), [=] { const auto l = t.styles(); return std::any_of(l.begin(), l.end(), [](const TextStyle &x) { return !fontbook::isInstalled(x.character.font); }); }, {});
     add(s("faces"), [=]() -> QVariant {
         QVariantList out;

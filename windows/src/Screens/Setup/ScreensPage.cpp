@@ -267,49 +267,49 @@ void ScreensPage::solve(const QString &action)
 
 void ScreensPage::addMenus()
 {
-    using E = MenuEntry;
+    using E = MenuRow;
     auto &m = model->menus;
     static const QList<ProSize> sizes{{1280, 720}, {1920, 1080}, {3840, 2160}};
     // Everything a new screen can be shown on.
     m.add(QStringLiteral("newScreen"), [this](const QString &which) {
         const bool stage = which == u"stage";
         const auto add = [this, stage](const Destination &d, const Arrangement &a = {}, std::optional<ProSize> size = {}) { chosenOutput = 0; model->addScreen(stage, d, a, size); };
-        QList<E> l, formats, windows, places;
+        MenuRows l, formats, windows, places;
         if (!model->outputs->displays().isEmpty()) l.append(E::heading(QStringLiteral("Displays")));
-        for (const auto &d : model->outputs->displays()) l.append(E::item(QStringLiteral("%1, %2").arg(d.name, d.summary()), [=] { add(Destination::to(d)); }));
-        for (const auto &f : SignalFormat::all()) formats.append(E::item(f.title, [=, this] { add(Destination::ndi(f, model->freeSignalName())); }));
+        for (const auto &d : model->outputs->displays()) l.append(E(QStringLiteral("%1, %2").arg(d.name, d.summary()), [=] { add(Destination::to(d)); }));
+        for (const auto &f : SignalFormat::all()) formats.append(E(f.title, [=, this] { add(Destination::ndi(f, model->freeSignalName())); }));
         formats.append(E::line());
-        formats.append(E::item(QStringLiteral("Own size…"), [=, this] { add(Destination::ndi(SignalFormat::usual(), model->freeSignalName())); model->wantsOwnFormat = model->screen; refresh(); }));
+        formats.append(E(QStringLiteral("Own size…"), [=, this] { add(Destination::ndi(SignalFormat::usual(), model->freeSignalName())); model->wantsOwnFormat = model->screen; refresh(); }));
         for (const auto &s : sizes) {
-            windows.append(E::item(text(s), [=] { add(Destination::window(), {}, s); }));
-            places.append(E::item(text(s), [=] { add(Destination::nowhere(), {}, s); }));
+            windows.append(E(text(s), [=] { add(Destination::window(), {}, s); }));
+            places.append(E(text(s), [=] { add(Destination::nowhere(), {}, s); }));
         }
         l += {E::heading(QStringLiteral("Network")), E::menu(QStringLiteral("NDI signal"), formats), E::heading(QStringLiteral("On this computer")), E::menu(QStringLiteral("Window"), windows), E::menu(QStringLiteral("Placeholder"), places),
-              E::heading(QStringLiteral("Several outputs")), E::item(QStringLiteral("Mirrored"), [=] { add(Destination::nowhere(), {Arrangement::Type::Mirror, 1, 1, 0}); }),
-              E::item(QStringLiteral("Grid"), [=] { add(Destination::nowhere(), {Arrangement::Type::Grid, 1, 2, 0}); }), E::item(QStringLiteral("Edge blend"), [=] { add(Destination::nowhere(), {Arrangement::Type::EdgeBlend, 1, 1, 0.15}); })};
+              E::heading(QStringLiteral("Several outputs")), E(QStringLiteral("Mirrored"), [=] { add(Destination::nowhere(), {Arrangement::Type::Mirror, 1, 1, 0}); }),
+              E(QStringLiteral("Grid"), [=] { add(Destination::nowhere(), {Arrangement::Type::Grid, 1, 2, 0}); }), E(QStringLiteral("Edge blend"), [=] { add(Destination::nowhere(), {Arrangement::Type::EdgeBlend, 1, 1, 0.15}); })};
         return l;
     });
     m.add(QStringLiteral("screen"), [this](const QString &id) {
         const auto *s = model->context->workspace()->screens.find(QUuid(id));
-        if (!s) return QList<E>();
+        if (!s) return MenuRows();
         const auto &rows = (s->isStage ? stageRows : audienceRows).rows();
         const QString name = s->name;
-        return QList<E>{E::item(QStringLiteral("Move up"), [=, this] { move(id, -1); }, !rows.isEmpty() && rows.first().key != text(s->id)), E::item(QStringLiteral("Move down"), [=, this] { move(id, 1); }, !rows.isEmpty() && rows.last().key != text(s->id)),
-                        E::item(QStringLiteral("Duplicate"), [=, this] { duplicate(id); }), E::line(), E::danger(QStringLiteral("Delete…"), [=, this] { emit askDelete(id, name); })};
+        return MenuRows{E(QStringLiteral("Move up"), [=, this] { move(id, -1); }, !rows.isEmpty() && rows.first().key != text(s->id)), E(QStringLiteral("Move down"), [=, this] { move(id, 1); }, !rows.isEmpty() && rows.last().key != text(s->id)),
+                        E(QStringLiteral("Duplicate"), [=, this] { duplicate(id); }), E::line(), E(QStringLiteral("Delete…"), [=, this] { emit askDelete(id, name); }).asDanger()};
     });
     m.add(QStringLiteral("arrangement"), [this](const QString &) {
-        QList<E> l;
+        MenuRows l;
         const auto s = selected();
         for (const auto &[t, n] : arrangements) l.append(E::tick(QLatin1String(n.second), s && s->arrangement.type == t, [this, t = t] { arrange(t); }));
         return l;
     });
     m.add(QStringLiteral("output"), [this](const QString &) {
         const auto s = selected();
-        if (!s) return QList<E>();
+        if (!s) return MenuRows();
         const auto t = s->outputs.value(output());
         const auto displays = model->outputs->displays();
         const auto here = displayOf(t, displays);
-        QList<E> l, formats;
+        MenuRows l, formats;
         if (!displays.isEmpty()) l.append(E::heading(QStringLiteral("Displays")));
         int n = 0;
         for (const auto &d : displays) l.append(E::tick(QStringLiteral("%1. %2, %3").arg(++n).arg(d.name, d.summary()), here && here->id == d.id, [=, this] { sendTo(Destination::to(d)); }));
@@ -322,17 +322,17 @@ void ScreensPage::addMenus()
     });
     m.add(QStringLiteral("format"), [this](const QString &) {
         const auto s = selected();
-        if (!s) return QList<E>();
+        if (!s) return MenuRows();
         const auto t = s->outputs.value(output());
         const bool own = isOwnFormat(*s, t);
         const auto now = SignalFormat::of(outputSize(*s), t.ndi.value_or(NDISignal()));
-        QList<E> l;
+        MenuRows l;
         for (const auto &f : SignalFormat::all()) l.append(E::tick(f.title, !own && now == f, [=, this] { model->wantsOwnFormat.reset(); sendTo(Destination::ndi(f, signalName(t))); refresh(); }));
-        return l + QList<E>{E::line(), E::tick(QStringLiteral("Own size"), own, [this, id = s->id] { model->wantsOwnFormat = id; refresh(); })};
+        return l + MenuRows{E::line(), E::tick(QStringLiteral("Own size"), own, [this, id = s->id] { model->wantsOwnFormat = id; refresh(); })};
     });
     m.add(QStringLiteral("rate"), [this](const QString &) {
         const auto s = selected();
-        QList<E> l;
+        MenuRows l;
         const auto n = s ? s->outputs.value(output()).ndi.value_or(NDISignal()) : NDISignal();
         for (const auto &r : SignalFormat::rates()) l.append(E::tick(QLatin1String(r.title), n.rateN == r.n && n.rateD == r.d, [this, r] { editTarget([&](OutputTarget &t) { auto x = t.ndi.value_or(NDISignal()); x.rateN = r.n; x.rateD = r.d; t.ndi = x; }); }));
         return l;
@@ -341,36 +341,36 @@ void ScreensPage::addMenus()
         const auto s = selected();
         const auto one = s ? outputSize(*s) : ProSize();
         const auto choice = [&](const QString &t, const ProSize &z) { return E::tick(t, one == z, [this, z] { editScreen([&](ScreenSpec &x) { fill(x, z); }); }); };
-        QList<E> l;
+        MenuRows l;
         for (const auto &d : model->outputs->displays()) l.append(choice(QStringLiteral("%1, %2").arg(d.name, text(d.size())), d.size()));
         if (!l.isEmpty()) l.append(E::line());
-        return l + QList<E>{choice(QStringLiteral("Full HD, 1920 × 1080"), {1920, 1080}), choice(QStringLiteral("4K, 3840 × 2160"), {3840, 2160}), choice(QStringLiteral("HD, 1280 × 720"), {1280, 720}), choice(QStringLiteral("1920 × 1200"), {1920, 1200}),
+        return l + MenuRows{choice(QStringLiteral("Full HD, 1920 × 1080"), {1920, 1080}), choice(QStringLiteral("4K, 3840 × 2160"), {3840, 2160}), choice(QStringLiteral("HD, 1280 × 720"), {1280, 720}), choice(QStringLiteral("1920 × 1200"), {1920, 1200}),
                             choice(QStringLiteral("4:3, 1024 × 768"), {1024, 768}), choice(QStringLiteral("Upright, 1080 × 1920"), {1080, 1920}), choice(QStringLiteral("Square, 1080 × 1080"), {1080, 1080})};
     });
     m.add(QStringLiteral("part"), [this](const QString &) {
         const auto s = selected();
-        if (!s) return QList<E>();
+        if (!s) return MenuRows();
         const auto now = model->wantsOwnPart == s->id ? DisplayPart::Own : partOf(s->outputs.value(output()).frame).part;
-        QList<E> l;
+        MenuRows l;
         for (const auto p : {DisplayPart::Full, DisplayPart::Halves, DisplayPart::Quarters, DisplayPart::Thirds, DisplayPart::Own})
             l.append(E::tick(title(p), p == now, [this, p, id = s->id] { if (p == DisplayPart::Own) model->wantsOwnPart = id; else { model->wantsOwnPart.reset(); place(cell(p, 0)); } refresh(); }));
         return l;
     });
     m.add(QStringLiteral("pattern"), [this](const QString &) {
         const auto s = selected();
-        if (!s) return QList<E>();
+        if (!s) return MenuRows();
         const auto id = s->id;
         const auto now = model->outputs->pattern(id);
-        QList<E> l{E::tick(QStringLiteral("Off"), !now, [this, id] { model->outputs->setPattern(std::nullopt, id); }), E::line()};
+        MenuRows l{E::tick(QStringLiteral("Off"), !now, [this, id] { model->outputs->setPattern(std::nullopt, id); }), E::line()};
         for (const auto p : allPatterns) l.append(E::tick(title(p), now == p, [this, id, p] { model->outputs->setPattern(p, id); }));
         return l;
     });
     m.add(QStringLiteral("stageLayout"), [this](const QString &) {
         const auto s = selected();
-        if (!s) return QList<E>();
+        if (!s) return MenuRows();
         const auto *ws = model->context->workspace();
         const auto now = StageValues::layout(s->id, *ws).id;
-        QList<E> l;
+        MenuRows l;
         for (const auto &x : ws->stageLayouts.items()) l.append(E::tick(x.name, x.id == now, [this, id = x.id] { editScreen([&](ScreenSpec &e) { e.stageLayout = id; }); }));
         return l;
     });

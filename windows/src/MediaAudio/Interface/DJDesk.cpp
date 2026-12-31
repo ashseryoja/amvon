@@ -135,34 +135,34 @@ void DJDesk::importQLab(const QString &path)
     });
 }
 
-MenuLines DJDesk::menu(const QString &name, const QUuid &id)
+MenuRows DJDesk::menu(const QString &name, const QUuid &id)
 {
     auto *lib = &engine->library;
-    if (name == u"djAdd") return {MenuLine(QStringLiteral("New playlist…"), [this] { emit newPlaylist(); }), MenuLine(QStringLiteral("Import from QLab…"), [this] { pickQLab(); })};
+    if (name == u"djAdd") return {MenuRow(QStringLiteral("New playlist…"), [this] { emit newPlaylist(); }), MenuRow(QStringLiteral("Import from QLab…"), [this] { pickQLab(); })};
     if (name == u"djPad") {
         const bool on = engine->dj.current() == id;
-        return {MenuLine(on ? QStringLiteral("Play another track") : QStringLiteral("Play"), [this, id] { engine->context->commands()->run(Command::playlist(id, Command::PlaylistCommand::Play)); }).with(QStringLiteral("play")),
-            MenuLine(QStringLiteral("Open"), [this, id] { showPlaylist(id); }), MenuLine(QStringLiteral("Rules…"), [this, id] { showPlaylist(id); setShowsRules(true); }).with(QStringLiteral("slider.horizontal.3")),
-            MenuLine::line(), MenuLine(QStringLiteral("Delete"), [this, id] { remove(id); }).asDanger().with(QStringLiteral("trash"))};
+        return {MenuRow(on ? QStringLiteral("Play another track") : QStringLiteral("Play"), [this, id] { engine->context->commands()->run(Command::playlist(id, Command::PlaylistCommand::Play)); }).with(QStringLiteral("play")),
+            MenuRow(QStringLiteral("Open"), [this, id] { showPlaylist(id); }), MenuRow(QStringLiteral("Rules…"), [this, id] { showPlaylist(id); setShowsRules(true); }).with(QStringLiteral("slider.horizontal.3")),
+            MenuRow::line(), MenuRow(QStringLiteral("Delete"), [this, id] { remove(id); }).asDanger().with(QStringLiteral("trash"))};
     }
     if (name == u"djTracks") {
-        MenuLines from;
-        for (const auto &p : lib->playlists(true)) if (!p.items.isEmpty()) from << MenuLine(QStringLiteral("%1 (%2)").arg(p.name).arg(p.items.size()), [this, items = p.items] { auto l = items; for (auto &i : l) i.id = QUuid::createUuid(); change([&](MediaPlaylist &x) { x.items += l; }); });
-        MenuLines l{MenuLine(QStringLiteral("Add files…"), [this] { bin.addFiles(); })};
-        if (!from.isEmpty()) l << MenuLine::menu(QStringLiteral("Copy from Audio"), from);
+        MenuRows from;
+        for (const auto &p : lib->playlists(true)) if (!p.items.isEmpty()) from << MenuRow(QStringLiteral("%1 (%2)").arg(p.name).arg(p.items.size()), [this, items = p.items] { auto l = items; for (auto &i : l) i.id = QUuid::createUuid(); change([&](MediaPlaylist &x) { x.items += l; }); });
+        MenuRows l{MenuRow(QStringLiteral("Add files…"), [this] { bin.addFiles(); })};
+        if (!from.isEmpty()) l << MenuRow::menu(QStringLiteral("Copy from Audio"), from);
         return l;
     }
     if (name == u"djTrack") {
         const auto *i = lib->item(id);
         if (!i) return {};
         const auto ids = bin.targets(id);
-        MenuLines l{MenuLine(QStringLiteral("Play"), [this, id] { engine->dj.start(shown, id); }).with(QStringLiteral("play")), MenuLine(QStringLiteral("Edit…"), [this, id] { engine->inspect(id); }).with(QStringLiteral("slider.horizontal.3")), MenuLine::line(),
-            MenuLine(engine->catalog.isMissing(*i) ? QStringLiteral("Locate file…") : QStringLiteral("Replace file…"), [this, id] { engine->locate(id); })};
-        if (const auto path = engine->catalog.path(*i)) l << MenuLine(revealTitle(), [p = *path] { desktop::reveal({p}); }).with(QStringLiteral("folder"));
-        MenuLines to;
-        for (const auto &p : lib->djPlaylists()) if (p.id != shown) to << MenuLine(p.name, [lib, ids, t = p.id] { lib->move(ids, t); });
-        if (!to.isEmpty()) l << MenuLine::menu(QStringLiteral("Move to"), to);
-        return l << MenuLine::line() << MenuLine(QStringLiteral("Remove from playlist"), [this, ids] { bin.remove(ids); }).asDanger().with(QStringLiteral("trash"));
+        MenuRows l{MenuRow(QStringLiteral("Play"), [this, id] { engine->dj.start(shown, id); }).with(QStringLiteral("play")), MenuRow(QStringLiteral("Edit…"), [this, id] { engine->inspect(id); }).with(QStringLiteral("slider.horizontal.3")), MenuRow::line(),
+            MenuRow(engine->catalog.isMissing(*i) ? QStringLiteral("Locate file…") : QStringLiteral("Replace file…"), [this, id] { engine->locate(id); })};
+        if (const auto path = engine->catalog.path(*i)) l << MenuRow(revealTitle(), [p = *path] { desktop::reveal({p}); }).with(QStringLiteral("folder"));
+        MenuRows to;
+        for (const auto &p : lib->djPlaylists()) if (p.id != shown) to << MenuRow(p.name, [lib, ids, t = p.id] { lib->move(ids, t); });
+        if (!to.isEmpty()) l << MenuRow::menu(QStringLiteral("Move to"), to);
+        return l << MenuRow::line() << MenuRow(QStringLiteral("Remove from playlist"), [this, ids] { bin.remove(ids); }).asDanger().with(QStringLiteral("trash"));
     }
     return {};
 }

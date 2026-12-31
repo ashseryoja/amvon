@@ -20,7 +20,7 @@ ColumnLayout {
         Layout.fillWidth: true; Layout.preferredHeight: 44; Layout.leftMargin: DS.space.l; Layout.rightMargin: DS.space.m
         spacing: DS.space.s
         MasterVolume {}
-        IconButton { id: start; visible: Media.hasPlaylists; size: 28; symbol: "music.note.list"; label: "Start a playlist"; onClicked: menu.show("start", "", start) }
+        IconButton { id: start; visible: Media.hasPlaylists; size: 28; symbol: "music.note.list"; label: "Start a playlist"; onClicked: menu.of("start", "", start) }
     }
     MediaMenu { id: menu }
 }

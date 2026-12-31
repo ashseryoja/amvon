@@ -22,7 +22,7 @@ class LooksPage : public QObject {
     Q_PROPERTY(QString checksTitle READ checksTitle NOTIFY checked)
     /// The one on air: {name, edited, onAir}
     Q_PROPERTY(QVariantMap live READ live NOTIFY changed)
-    /// The chosen one: {id, name, isLive, edited, canUndo, canDelete, transition, transitionTitle, seconds}
+    /// The chosen one: {id, name, isLive, edited, canUndo, canDelete, transition: {kind, duration}}
     Q_PROPERTY(QVariantMap look READ look NOTIFY changed)
     /// For the pictures of the screens; nothing while the page is on the Look on air.
     Q_PROPERTY(QVariant shown READ shown NOTIFY changed)
@@ -49,7 +49,7 @@ public:
     Q_INVOKABLE void undo();
     /// Shows a layer on a screen or hides it. `layer`: a role of `columns`.
     Q_INVOKABLE void toggle(const QString &screen, const QString &layer);
-    Q_INVOKABLE void setSeconds(double seconds);
+    Q_INVOKABLE void setTransition(const QVariantMap &transition);
     /// Themes are read again whenever the page appears or a menu of them opens.
     Q_INVOKABLE void readThemes();
     // Advice

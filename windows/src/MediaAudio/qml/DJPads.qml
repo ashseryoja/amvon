@@ -17,7 +17,7 @@ ColumnLayout {
         IconButton { id: next; visible: root.hasLists; enabled: Media.audio.isShown; symbol: "forward.end"; label: "Next track"; onClicked: root.dj.perform("next"); Connections { target: root.dj; function onChanged() { next.key = root.dj.keyOf("next") } } Component.onCompleted: key = root.dj.keyOf("next") }
         IconButton { id: stop; visible: root.hasLists; enabled: Media.audio.isShown; symbol: "stop"; label: "Fade out"; onClicked: root.dj.perform("stop"); Connections { target: root.dj; function onChanged() { stop.key = root.dj.keyOf("stop") } } Component.onCompleted: key = root.dj.keyOf("stop") }
         IconButton { id: keys; visible: root.hasLists; symbol: "keyboard"; label: "All shortcuts"; onClicked: shortcuts.open(); DJShortcuts { id: shortcuts; anchor: keys } }
-        IconButton { id: plus; symbol: "plus"; label: "Add a playlist"; onClicked: menu.show("djAdd", "", plus); NewDJPlaylist { id: adding; anchor: plus } }
+        IconButton { id: plus; symbol: "plus"; label: "Add a playlist"; onClicked: menu.of("djAdd", "", plus); NewDJPlaylist { id: adding; anchor: plus } }
     }
     EmptyState {
         visible: !root.hasLists
@@ -46,10 +46,10 @@ ColumnLayout {
             if (e.key === Qt.Key_Down || e.key === Qt.Key_Up) { currentIndex = Math.max(0, Math.min(count - 1, currentIndex + (e.key === Qt.Key_Down ? 1 : -1))); positionViewAtIndex(currentIndex, ListView.Contain) }
             else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) root.dj.press(id)
             else if (e.key === Qt.Key_Right) root.dj.show(id)
-            else if (e.key === Qt.Key_Menu || (e.key === Qt.Key_F10 && e.modifiers & Qt.ShiftModifier)) menu.show("djPad", id)
+            else if (e.key === Qt.Key_Menu || (e.key === Qt.Key_F10 && e.modifiers & Qt.ShiftModifier)) menu.of("djPad", id)
             else return
             e.accepted = true
         }
-        delegate: DJPad { width: view.width - 2 * DS.space.m; isCurrent: view.activeFocus && view.currentIndex === index; onMenuWanted: menu.show("djPad", key) }
+        delegate: DJPad { width: view.width - 2 * DS.space.m; isCurrent: view.activeFocus && view.currentIndex === index; onMenuWanted: menu.of("djPad", key) }
     }
 }

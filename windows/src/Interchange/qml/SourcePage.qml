@@ -23,19 +23,10 @@ Item {
             DefaultKey { enabled: go.enabled; onActivated: root.source.start() }
             PanelHeader {
                 title: "From ProPresenter"
-                DropMenu {
-                    text: root.source.name; symbol: "folder"; tip: "Workspace of ProPresenter"
-                    menu: DSMenu {
-                        id: places
-                        Instantiator {
-                            model: root.source.sources
-                            delegate: DSMenuItem { required property var modelData; text: modelData.name; checkable: true; checked: modelData.name === root.source.name; onTriggered: root.source.use(modelData.root) }
-                            onObjectAdded: (i, o) => places.insertItem(i, o)
-                            onObjectRemoved: (i, o) => places.removeItem(o)
-                        }
-                        DSMenuSeparator {}
-                        DSMenuItem { text: "Choose folder…"; onTriggered: root.source.choose() }
-                    }
+                MenuButton {
+                    look: "pill"; label: "Workspace of ProPresenter"; symbol: "folder"; text: root.source.name
+                    entries: () => root.source.sources.map((s, i) => ({ id: i, title: s.name, checked: s.name === root.source.name })).concat([{ line: true }, { id: -1, title: "Choose folder…" }])
+                    onChosen: n => { if (n < 0) root.source.choose(); else root.source.use(root.source.sources[n].root) }
                 }
             }
             ScrollColumn {

@@ -155,6 +155,7 @@ QColor SlideSurface::color(const char *name) const
     if (design) if (const auto v = design->property(name); v.isValid()) return v.value<QColor>();
     // Tests have no design around them.
     static const QHash<QByteArray, float> strengths{{"ink", 1.f}, {"ink2", .8f}, {"ink3", .58f}, {"ink4", .34f}, {"line", .08f}, {"line2", .16f}, {"line3", .4f}, {"raised", .07f}, {"hover", .06f}, {"warn", .9f}};
+    if (qstrcmp(name, "guide") == 0) return QColor::fromRgbF(0.32f, 0.72f, 1);
     if (const auto s = strengths.constFind(name); s != strengths.constEnd()) return QColor::fromRgbF(1, 1, 1, *s);
     return Qt::black;
 }

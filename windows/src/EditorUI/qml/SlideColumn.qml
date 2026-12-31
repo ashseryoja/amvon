@@ -81,13 +81,13 @@ Item {
         l.push({ line: true }, { id: "delete", title: "Delete slide", danger: true, enabled: list.count > 1 })
         menu.show(l)
     }
-    CommandMenu {
+    ListMenu {
         id: menu
         onChosen: id => {
             const t = root.target
             if (id === "add") slides.add(t); else if (id === "copyOf") slides.add(t, true); else if (id === "copy") slides.copy(t); else if (id === "paste") slides.paste(t)
-            else if (id === "up") slides.move(t, -1); else if (id === "down") slides.move(t, 1); else if (id === "delete") slides.remove(t); else if (id === "rename") naming.ask(root.targetName)
+            else if (id === "up") slides.move(t, -1); else if (id === "down") slides.move(t, 1); else if (id === "delete") slides.remove(t); else if (id === "rename") naming.ask("Slide name", root.targetName, "Rename", n => slides.rename(t, n))
         }
     }
-    NameDialog { id: naming; heading: "Slide name"; button: "Rename"; onNamed: n => slides.rename(root.target, n) }
+    NameAsk { id: naming; allowsEmpty: true }
 }

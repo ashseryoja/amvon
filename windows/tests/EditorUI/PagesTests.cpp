@@ -1,7 +1,7 @@
 #include "Page.h"
 #include "EditorUI/Inspector.h"
-#include "EditorUI/Pickers.h"
 #include "EditorUI/Themes.h"
+#include "Render/Fields.h"
 #include <QImage>
 #include <QSettings>
 

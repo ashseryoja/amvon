@@ -18,7 +18,7 @@ Item {
         anchors { fill: parent; leftMargin: DS.space.m; rightMargin: DS.space.m }
         spacing: 2
         IconButton { symbol: "textformat"; label: "Add text"; onClicked: tools.addText() }
-        IconButton { id: shapes; symbol: "square.on.circle"; label: "Add a shape"; onClicked: shapeMenu.show(tools.shapes(), shapes); CommandMenu { id: shapeMenu; onChosen: id => tools.addShape(id) } }
+        IconButton { id: shapes; symbol: "square.on.circle"; label: "Add a shape"; onClicked: shapeMenu.show(tools.shapes(), shapes); ListMenu { id: shapeMenu; onChosen: id => tools.addShape(id) } }
         IconButton { symbol: "point.topleft.down.to.point.bottomright.curvepath"; label: "Draw with points"; active: root.tool === "pen"; onClicked: root.use("pen") }
         IconButton { symbol: "scribble"; label: "Draw freehand"; active: root.tool === "freehand"; onClicked: root.use("freehand") }
         IconButton { symbol: "photo.badge.plus"; label: "Add image or video"; onClicked: App.choose({ title: "Add image or video", kinds: ["image", "video"], many: true }, urls => tools.addFiles(urls)) }
@@ -34,7 +34,7 @@ Item {
             contentItem: Text { id: percent; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; text: Math.round((root.editor ? root.editor.zoom : 1) * 100) + " %"; font: DS.small; color: zoom.hovered ? DS.ink : DS.ink2 }
             background: Rectangle { radius: DS.radius.s; color: "transparent"; border.color: DS.line3; border.width: zoom.visualFocus ? 1 : 0 }
             Tip { text: "Zoom"; shown: zoom.hovered && !zoomMenu.visible }
-            CommandMenu { id: zoomMenu; onChosen: id => root.editor.requestZoom(Number(id)) }
+            ListMenu { id: zoomMenu; onChosen: id => root.editor.requestZoom(Number(id)) }
         }
         IconButton { id: grid; symbol: "grid"; label: "Grid, guides and rulers"; active: options.visible; onClicked: options.open(); Popover { id: options; contentItem: CanvasSettings { tools: tools } } }
     }

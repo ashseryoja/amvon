@@ -1,36 +1,12 @@
 #pragma once
+#include "Core/Menu.h"
 #include "ClearList.h"
 #include "ShowModel.h"
 #include "LibraryModel.h"
 
 namespace amvon {
 
-/// A menu as a tree of plain values. `MenuTree.qml` draws it; the row that is chosen comes back by its number.
-struct MenuRow {
-    enum Kind { Command, Line, Head };
-    Kind kind = Command;
-    QString title, symbol;
-    QColor dot = Qt::transparent;
-    std::function<void()> run;
-    bool enabled = true, danger = false, checkable = false, checked = false;
-    QList<MenuRow> items;
-
-    MenuRow() = default;
-    MenuRow(const QString &t, std::function<void()> f) : title(t), run(std::move(f)) {}
-    static MenuRow line() { MenuRow r; r.kind = Line; return r; }
-    static MenuRow head(const QString &t) { MenuRow r; r.kind = Head; r.title = t; return r; }
-    static MenuRow menu(const QString &t, const QList<MenuRow> &l, const QString &symbol = {}) { MenuRow r; r.title = t; r.items = l; r.symbol = symbol; r.enabled = !l.isEmpty(); return r; }
-    /// Words that explain why there is nothing to choose.
-    static MenuRow note(const QString &t) { MenuRow r; r.title = t; r.enabled = false; return r; }
-    MenuRow with(const QString &s) const { auto r = *this; r.symbol = s; return r; }
-    MenuRow with(const QColor &c) const { auto r = *this; r.dot = c; return r; }
-    MenuRow on(bool v) const { auto r = *this; r.checkable = true; r.checked = v; return r; }
-    MenuRow when(bool v) const { auto r = *this; r.enabled = v; return r; }
-    MenuRow asDanger() const { auto r = *this; r.danger = true; return r; }
-};
-using MenuRows = QList<MenuRow>;
-
-/// All menus of this module. In QML: `Menus.open(menu, "slide", key)`.
+/// All menus of this module. In QML: `MenuTree { id: menu }`, `menu.show("slide", key)`.
 class Menus : public QObject {
     Q_OBJECT
     QML_NAMED_ELEMENT(Menus)
@@ -58,10 +34,9 @@ public:
     MenuRows layer(const QStringList &paths);
     MenuRows addToPlaylist(const QUuid &list, const QUuid &before);
 private:
-    QVariantList publish(const MenuRows &l);
     ShowModel *show;
     LibraryModel *lib;
-    QList<std::function<void()>> actions;
+    OpenMenu open;
 };
 
 } // namespace amvon

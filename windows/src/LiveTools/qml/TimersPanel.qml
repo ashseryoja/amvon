@@ -38,7 +38,7 @@ Item {
                 opacity: order.dragging ? 0.5 : 1
                 onEdited: button => changing.start(button, key)
                 onMenuAsked: menu.show(card)
-                Reorder { id: order; kind: "timer"; key: card.key; onDropped: k => Tools.move("timers", k, card.key) }
+                Reorder { id: order; kind: "timer"; key: card.key; rows: Tools.timers; onDropped: (k, before) => Tools.move("timers", k, before) }
             }
             footer: Item { width: list.width; height: 24; Reorder { kind: "timer"; movable: false; onDropped: k => Tools.move("timers", k, "") } }
         }

@@ -29,15 +29,15 @@ ScrollColumn {
         spacing: DS.space.l
         Text { text: "Volume"; font: DS.body; color: DS.ink2 }
         SlimSlider { id: volume; Layout.fillWidth: true; label: "Volume of the playlist"; resetValue: 1; onMoved: root.r.volume = value; Binding on value { value: root.r.volume; when: !volume.pressed } }
-        SmallNumber { label: "Volume of the playlist in percent"; from: 0; to: 100; unit: "%"; value: root.r.volume * 100; onChanged: v => root.r.volume = v / 100 }
+        NumberBox { small: true; label: "Volume of the playlist in percent"; from: 0; to: 100; unit: "%"; value: root.r.volume * 100; onChanged: v => root.r.volume = v / 100 }
     }
     Field {
         title: root.runsOn ? "Fade in and out" : root.comesBack ? "Crossfade there and back" : "Fade of the music before"
-        Seconds { label: root.comesBack ? "The music before fades out when a track starts, and comes back while the track fades away" : "Fade in seconds"; from: 0; to: 30; value: root.r.fade; onChanged: v => root.r.fade = v }
+        Seconds { label: root.comesBack ? "The music before fades out when a track starts, and comes back while the track fades away" : "Fade in seconds"; to: 30; value: root.r.fade; onChanged: v => root.r.fade = v }
     }
-    Field { visible: root.runsOn; title: "Crossfade between tracks"; Seconds { label: "Crossfade in seconds"; from: 0; to: 30; value: root.r.crossfade; onChanged: v => root.r.crossfade = v } }
+    Field { visible: root.runsOn; title: "Crossfade between tracks"; Seconds { label: "Crossfade in seconds"; to: 30; value: root.r.crossfade; onChanged: v => root.r.crossfade = v } }
     SectionLabel { text: "Shortcut"; Layout.topMargin: DS.space.m }
     Field { title: "Key"; ShortcutBox { value: root.r.shortcut; user: s => root.dj.user(s, root.dj.open); onRecorded: s => root.r.shortcut = s } }
-    Field { title: "Pressed again"; PillChoice { label: "Pressed again"; items: [{ value: "end", title: root.comesBack ? "Music before" : "Fade out" }, { value: "another", title: "Another track" }]; value: root.r.again; onPicked: v => root.r.again = v } }
+    Field { title: "Pressed again"; Choice { look: "pill"; label: "Pressed again"; items: [{ value: "end", title: root.comesBack ? "Music before" : "Fade out" }, { value: "another", title: "Another track" }]; value: root.r.again; onPicked: v => root.r.again = v } }
     DSButton { Layout.topMargin: DS.space.l; Layout.leftMargin: -14; text: "Delete playlist"; kind: "danger"; onClicked: root.dj.removeOpen() }
 }

@@ -60,14 +60,14 @@ Item {
                 Scrubber { Layout.fillWidth: true; implicitHeight: 26; label: "Preview position"; position: root.now.position; length: root.now.length; from: root.f.inPoint; to: root.f.outPoint; markers: marks.times; names: marks.names; onSeek: t => root.now.seek(t) }
                 RowLayout {
                     spacing: DS.space.s
-                    TimeField { label: "Start"; value: root.f.inPoint; onChanged: v => root.f.inPoint = v }
+                    TimeBox { label: "Start"; value: root.f.inPoint; onTaken: v => root.f.inPoint = v }
                     IconButton { symbol: "arrow.right.to.line.compact"; label: "Start here"; onClicked: root.now.startHere() }
                     Item { Layout.fillWidth: true }
                     IconButton { visible: root.now.kind === "video"; size: 34; symbol: root.now.isPlaying ? "pause.fill" : "play.fill"; label: root.now.isPlaying ? "Pause the preview" : "Play the preview without sound"; onClicked: root.now.toggle() }
                     Text { Layout.preferredWidth: 60; horizontalAlignment: Text.AlignHCenter; text: Media.exact(root.now.position); font: Qt.font({ family: DS.small.family, pixelSize: DS.small.pixelSize, features: { "tnum": 1 } }); color: DS.ink3 }
                     Item { Layout.fillWidth: true }
                     IconButton { symbol: "arrow.left.to.line.compact"; label: "End here"; onClicked: root.now.endHere() }
-                    TimeField { label: "End"; value: root.f.outPoint; onChanged: v => root.f.outPoint = v }
+                    TimeBox { label: "End"; value: root.f.outPoint; onTaken: v => root.f.outPoint = v }
                 }
             }
             Hairline { visible: root.plays && !root.now.isMissing }
@@ -100,9 +100,9 @@ Item {
                         required property bool hasCommand
                         width: marks.width; height: DS.height.control
                         spacing: DS.space.s
-                        TimeField { label: "Marker time"; value: mark.time; onChanged: v => root.now.setMarkerTime(mark.key, v) }
+                        TimeBox { label: "Marker time"; value: mark.time; onTaken: v => root.now.setMarkerTime(mark.key, v) }
                         TextBox { id: words; Layout.fillWidth: true; Layout.minimumWidth: 80; placeholderText: "Name"; Accessible.name: "Marker name"; onEditingFinished: if (text !== mark.name) root.now.setMarkerName(mark.key, text); Binding { target: words; property: "text"; value: mark.name; when: !words.activeFocus; restoreMode: Binding.RestoreNone } }
-                        MenuPill { text: mark.command; label: "Command"; quiet: !mark.hasCommand; Layout.maximumWidth: 170; onClicked: menu.show("command", mark.key, this) }
+                        MenuButton { look: "small"; text: mark.command; label: "Command"; Layout.maximumWidth: 170; onOpening: menu.of("command", mark.key, this) }
                         IconButton { symbol: "trash"; label: "Delete marker"; size: 28; onClicked: root.now.removeMarker(mark.key) }
                     }
                 }
@@ -115,7 +115,7 @@ Item {
             spacing: DS.space.s
             // Picture
             SectionLabel { visible: !root.isSound; text: "Picture" }
-            Field { visible: !root.isSound; title: "Scaling"; PillChoice { label: "Scaling"; items: Media.scalings; value: root.f.scaling; onPicked: v => root.f.scaling = v } }
+            Field { visible: !root.isSound; title: "Scaling"; Choice { look: "pill"; label: "Scaling"; items: Media.scalings; value: root.f.scaling; onPicked: v => root.f.scaling = v } }
             Field {
                 visible: !root.isSound; title: "Flip"
                 IconButton { symbol: "arrow.left.and.right.righttriangle.left.righttriangle.right"; label: "Flip left and right"; active: root.f.flipsAcross; onClicked: root.f.flipsAcross = !root.f.flipsAcross }
@@ -124,17 +124,17 @@ Item {
             Field { visible: !root.isSound && !root.isInput; title: "Shown"; Segments { items: [{ value: false, title: "Behind words" }, { value: true, title: "Instead of words" }]; value: root.f.isForeground; onPicked: v => root.f.isForeground = v } }
             // Playback
             SectionLabel { visible: !root.isInput; text: "Playback"; Layout.topMargin: root.isSound ? 0 : DS.space.xl }
-            Field { visible: !root.isInput; title: "At the end"; PillChoice { label: "At the end"; items: root.isStill ? [{ value: root.f.playback === "stop" ? "stop" : "loop", title: "Stay" }, Media.modes.find(m => m.value === "next")] : Media.modes; value: root.f.playback; onPicked: v => root.f.playback = v } }
+            Field { visible: !root.isInput; title: "At the end"; Choice { look: "pill"; label: "At the end"; items: root.isStill ? [{ value: root.f.playback === "stop" ? "stop" : "loop", title: "Stay" }, Media.modes.find(m => m.value === "next")] : Media.modes; value: root.f.playback; onPicked: v => root.f.playback = v } }
             Field { visible: root.isStill && root.f.playback === "next"; title: "Seconds on screen"; Seconds { label: "Seconds on screen"; from: 0.5; to: 86400; value: root.f.stillDuration; onChanged: v => root.f.stillDuration = v } }
             ValueSlider { visible: root.plays && root.f.playback === "loop"; title: "Blend the loop"; to: 5; unit: "s"; decimals: 1; value: root.f.softLoop; onChanged: v => root.f.softLoop = v }
-            Field { visible: root.plays && root.f.playback === "loop"; title: "Times"; PillChoice { label: "Times"; items: [{ value: 0, title: "Until cleared" }].concat([2, 3, 4, 5, 10].map(n => ({ value: n, title: n + " times" }))); value: root.f.loopCount; onPicked: v => root.f.loopCount = v } }
+            Field { visible: root.plays && root.f.playback === "loop"; title: "Times"; Choice { look: "pill"; label: "Times"; items: [{ value: 0, title: "Until cleared" }].concat([2, 3, 4, 5, 10].map(n => ({ value: n, title: n + " times" }))); value: root.f.loopCount; onPicked: v => root.f.loopCount = v } }
             Toggle { visible: root.now.kind === "video" && (root.f.playback !== "loop" || root.f.loopCount > 0); Layout.fillWidth: true; text: "Clear the screen at the end"; checked: root.f.clearsAtEnd; onToggled: root.f.clearsAtEnd = checked; Tip { text: "The picture or video that was on before comes back"; shown: parent.hovered } }
             ValueSlider { visible: root.plays; title: "Volume"; neutral: 1; unit: "%"; factor: 100; value: root.f.volume; onChanged: v => root.f.volume = v }
             FadeField { visible: !root.isInput; title: "Fade in"; own: root.f.hasFadeIn; value: root.f.fadeIn; onOwned: v => root.f.hasFadeIn = v; onChanged: v => root.f.fadeIn = v }
             FadeField { visible: !root.isInput; title: "Fade out"; own: root.f.hasFadeOut; value: root.f.fadeOut; onOwned: v => root.f.hasFadeOut = v; onChanged: v => root.f.fadeOut = v }
             // Sound of an input
             SectionLabel { visible: root.isInput; text: "Sound"; Layout.topMargin: DS.space.xl }
-            Field { visible: root.isInput; title: "Audio input"; PillChoice { label: "Audio input"; items: root.now.microphones; value: root.f.audioDevice; onPicked: v => root.f.audioDevice = v } }
+            Field { visible: root.isInput; title: "Audio input"; Choice { look: "pill"; label: "Audio input"; items: root.now.microphones; value: root.f.audioDevice; onPicked: v => root.f.audioDevice = v } }
             ValueSlider { visible: root.isInput && root.f.audioDevice !== ""; title: "Volume"; neutral: 1; unit: "%"; factor: 100; value: root.f.volume; onChanged: v => root.f.volume = v }
             // Colour
             RowLayout {
@@ -142,7 +142,7 @@ Item {
                 Layout.fillWidth: true; Layout.topMargin: DS.space.xl
                 spacing: DS.space.s
                 SectionLabel { text: "Colour"; Layout.fillWidth: true }
-                MenuPill { text: root.now.preset; label: "Colour presets"; onClicked: menu.show("presets", "", this) }
+                MenuButton { look: "small"; text: root.now.preset; label: "Colour presets"; onOpening: menu.of("presets", "", this) }
                 IconButton { symbol: "arrow.counterclockwise"; label: "Reset colour"; size: 28; enabled: !root.now.isPlain; onClicked: root.now.resetColour() }
             }
             Effect { visible: !root.isSound; title: "Brightness"; name: "brightness"; from: -1 }
@@ -168,7 +168,7 @@ Item {
         property real value
         signal owned(bool on)
         signal changed(real value)
-        PillChoice { label: fade.title; items: [{ value: false, title: "General" }, { value: true, title: "Own" }]; value: fade.own; onPicked: v => fade.owned(v) }
-        Seconds { visible: fade.own; implicitWidth: 48; label: fade.title; from: 0; to: 30; value: fade.value; onChanged: v => fade.changed(v) }
+        Choice { look: "pill"; label: fade.title; items: [{ value: false, title: "General" }, { value: true, title: "Own" }]; value: fade.own; onPicked: v => fade.owned(v) }
+        Seconds { visible: fade.own; label: fade.title; to: 30; value: fade.value; onChanged: v => fade.changed(v) }
     }
 }

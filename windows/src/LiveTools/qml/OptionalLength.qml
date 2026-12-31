@@ -14,5 +14,5 @@ RowLayout {
     Layout.minimumHeight: DS.height.control
     spacing: DS.space.m
     Toggle { Layout.fillWidth: true; text: root.title; checked: root.value > 0; onToggled: root.taken(checked ? root.suggested : 0) }
-    LengthField { visible: root.value > 0; label: root.title + " after"; value: root.value; atOnce: root.atOnce; onTaken: v => root.taken(Math.max(1, v)) }
+    LengthBox { visible: root.value > 0; label: root.title + " after"; value: root.value; atOnce: root.atOnce; onTaken: v => root.taken(Math.max(1, v)) }
 }

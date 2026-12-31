@@ -32,7 +32,7 @@ DSButton {
             anchor: root; padding: DS.space.l
             contentItem: ColumnLayout {
                 spacing: DS.space.m
-                TextBox { id: field; Layout.fillWidth: true; symbol: "magnifyingglass"; placeholderText: "Search by name"; onAccepted: if (cells.count === 1) { root.picked(cells.model[0]); pop.close() } }
+                SearchBox { id: field; Layout.fillWidth: true; placeholderText: "Search by name"; onAccepted: if (cells.count === 1) { root.picked(cells.model[0]); pop.close() } }
                 GridView {
                     id: cells
                     readonly property string words: field.text.trim().toLowerCase()

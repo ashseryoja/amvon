@@ -69,7 +69,7 @@ Item {
                 IconButton { symbol: "plus"; label: "Add event"; key: Fonts.main + "N"; onClicked: root.add() }
                 IconButton { symbol: "trash"; label: "Delete"; enabled: page.selected !== ""; onClicked: page.remove(page.selected) }
                 Item { Layout.fillWidth: true }
-                Choice { label: "What to do with events missed while this computer slept or Amvon was closed"; items: page.limits; value: page.limit; shown: words || "Run up to " + Math.round(page.limit / 60) + " minutes late"; onPicked: v => page.limit = v; readonly property string words: { for (const i of page.limits) if (i.value === page.limit) return i.title; return "" } }
+                Choice { look: "pill"; label: "What to do with events missed while this computer slept or Amvon was closed"; items: page.limits; value: page.limit; text: shown || "Run up to " + Math.round(page.limit / 60) + " minutes late"; onPicked: v => page.limit = v }
             }
         }
         Hairline { vertical: true; Layout.fillHeight: true }

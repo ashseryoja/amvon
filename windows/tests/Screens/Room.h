@@ -40,15 +40,15 @@ struct Room {
         const auto way = title.split(u'/');
         for (qsizetype i = 0; i < way.size(); ++i) {
             const auto e = std::find_if(l.begin(), l.end(), [&](const auto &x) { return x.title == way[i]; });
-            if (e == l.end() || !e->isEnabled) return false;
-            if (i + 1 == way.size()) { if (e->action) e->action(); return true; }
+            if (e == l.end() || !e->enabled) return false;
+            if (i + 1 == way.size()) { if (e->run) e->run(); return true; }
             const auto below = e->items;
             l = below;
         }
         return false;
     }
-    QStringList titles(const QString &menu, const QString &argument = {}) const { QStringList l; for (const auto &e : model.menus.entries(menu, argument)) if (e.kind == setup::MenuEntry::Kind::Item) l.append(e.title); return l; }
-    QString ticked(const QString &menu, const QString &argument = {}) const { for (const auto &e : model.menus.entries(menu, argument)) if (e.isOn == true) return e.title; return {}; }
+    QStringList titles(const QString &menu, const QString &argument = {}) const { QStringList l; for (const auto &e : model.menus.entries(menu, argument)) if (e.kind == MenuRow::Command) l.append(e.title); return l; }
+    QString ticked(const QString &menu, const QString &argument = {}) const { for (const auto &e : model.menus.entries(menu, argument)) if (e.checkable && e.checked) return e.title; return {}; }
 };
 /// A column of a list: all names, all details.
 inline QStringList column(const setup::Rows *r, const char *role) { QStringList l; for (int i = 0; i < r->count(); ++i) l.append(r->at(i).value(QLatin1String(role)).toString()); return l; }

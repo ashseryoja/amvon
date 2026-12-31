@@ -12,7 +12,7 @@ RowLayout {
     property bool isCustom: false
     readonly property bool own: isCustom || !usual.some(u => u.value === now)
     spacing: DS.space.s
-    Choice { items: root.usual.concat([{ value: "", title: "Custom" }]); value: root.own ? "" : root.now; onPicked: v => { root.isCustom = v === ""; if (v) { const p = v.split("x"); root.changed(Qt.size(Number(p[0]), Number(p[1]))) } } }
+    Choice { look: "pill"; items: root.usual.concat([{ value: "", title: "Custom" }]); value: root.own ? "" : root.now; onPicked: v => { root.isCustom = v === ""; if (v) { const p = v.split("x"); root.changed(Qt.size(Number(p[0]), Number(p[1]))) } } }
     NumberBox { visible: root.own; Accessible.name: "Width"; value: root.size.width; from: 16; to: 16384; onChanged: v => root.changed(Qt.size(v, root.size.height)) }
     Text { visible: root.own; text: "×"; font: DS.body; color: DS.ink3 }
     NumberBox { visible: root.own; Accessible.name: "Height"; value: root.size.height; from: 16; to: 16384; onChanged: v => root.changed(Qt.size(root.size.width, v)) }

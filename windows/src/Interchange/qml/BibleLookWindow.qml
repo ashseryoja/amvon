@@ -74,7 +74,7 @@ Modal {
                 ColumnLayout {
                     visible: side.styled
                     Layout.fillWidth: true; spacing: DS.space.m
-                    FontPick { Layout.fillWidth: true; family: root.s.family || ""; fitting: root.look.fittingFonts; others: root.look.otherFonts; onPicked: f => root.look.set("family", f) }
+                    FontField { Layout.fillWidth: true; family: root.s.family || ""; fitting: root.look.fittingFonts; onPicked: f => root.look.set("family", f) }
                     RowLayout {
                         Layout.fillWidth: true; spacing: DS.space.s
                         Segments { iconsOnly: true; items: [{ value: 0, title: "Left", symbol: "text.alignleft" }, { value: 1, title: "Centre", symbol: "text.aligncenter" }, { value: 2, title: "Right", symbol: "text.alignright" }]; value: root.s.alignment; onPicked: v => root.look.set("alignment", v) }
@@ -84,13 +84,13 @@ Modal {
                         ColorWell { label: "Text colour"; color: root.s.color || "#ffffff"; onPicked: c => root.look.set("color", c) }
                     }
                     SectionLabel { text: "Size"; Layout.topMargin: DS.space.s }
-                    LookSize { fit: root.look.fit; onTaken: c => root.look.setFit(c) }
+                    TextFitFields { Layout.fillWidth: true; fit: root.look.fit; onTaken: c => root.look.setFit(c) }
                     Text { visible: side.isVerse && (root.look.fit.fills !== true || typeof root.look.fit.smallest === "number"); Layout.fillWidth: true; text: "A verse that does not fit goes on the next slide."; font: DS.small; color: DS.ink3; wrapMode: Text.Wrap }
                     SectionLabel { text: "Style"; Layout.topMargin: DS.space.s }
                     Field {
                         visible: side.isVerse; title: "Line height"
                         SlimSlider { Layout.preferredWidth: 96; label: "Line height"; from: 0.6; to: 2; value: Math.min(2, Math.max(0.6, root.s.lines || 1)); onMoved: root.look.set("lines", Math.round(value * 20) / 20) }
-                        NumberBox { implicitWidth: 52; horizontalAlignment: Text.AlignRight; Accessible.name: "Line height"; from: 0.2; to: 5; step: 0.05; decimals: 2; value: root.s.lines || 1; onChanged: v => root.look.set("lines", v) }
+                        NumberBox { implicitWidth: 56; label: "Line height"; from: 0.2; to: 5; step: 0.05; decimals: 2; value: root.s.lines || 1; onChanged: v => root.look.set("lines", v) }
                     }
                     Switch { text: "Capitals"; checked: root.s.capitals === true; onToggled: root.look.set("capitals", checked) }
                     Switch { text: "Shadow"; checked: root.s.shadow === true; onToggled: root.look.set("shadow", checked) }
@@ -110,7 +110,7 @@ Modal {
                             property string label
                             Layout.fillWidth: true; Layout.preferredWidth: 1; spacing: 2
                             Text { text: one.caption; font: DS.caption; color: DS.ink3; Accessible.ignored: true }
-                            NumberBox { Layout.fillWidth: true; implicitWidth: 40; horizontalAlignment: Text.AlignRight; Accessible.name: one.label; from: -20000; to: 20000; value: root.s[one.name] || 0; onChanged: v => root.look.set(one.name, v); Tip { text: one.label; shown: parent.hovered && !parent.activeFocus } }
+                            NumberBox { Layout.fillWidth: true; implicitWidth: 40; label: one.label; from: -20000; to: 20000; value: root.s[one.name] || 0; onChanged: v => root.look.set(one.name, v); }
                         }
                         Side { caption: "X"; name: "x"; label: "Left" }
                         Side { caption: "Y"; name: "y"; label: "Top" }
@@ -119,10 +119,7 @@ Modal {
                     }
                     Field {
                         title: "Both boxes"
-                        DropMenu {
-                            text: "Move to"; tip: "Moves the verse and the reference"
-                            menu: DSMenu { DSMenuItem { text: "Whole screen"; onTriggered: root.look.arrange(0) } DSMenuItem { text: "Upper part"; onTriggered: root.look.arrange(1) } DSMenuItem { text: "Lower part"; onTriggered: root.look.arrange(2) } }
-                        }
+                        MenuButton { look: "pill"; label: "Moves the verse and the reference"; text: "Move to"; entries: () => ["Whole screen", "Upper part", "Lower part"].map((t, i) => ({ id: i, title: t })); onChosen: i => root.look.arrange(i) }
                     }
                 }
             }

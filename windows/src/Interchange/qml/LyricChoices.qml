@@ -16,10 +16,11 @@ ColumnLayout {
     Switch { text: "Two languages"; name: "twoLanguages" }
     Field {
         visible: root.o.twoLanguages; title: "Divide"
-        DropMenu {
+        Choice {
             readonly property var now: Pages.pairings.find(p => p.id === root.o.pairing) || Pages.pairings[0]
-            text: now.title; tip: now.help
-            menu: DSMenu { Repeater { model: Pages.pairings.filter(p => root.twoTexts || p.id !== "separate"); DSMenuItem { required property var modelData; text: modelData.title; checkable: true; checked: modelData.id === root.o.pairing; onTriggered: Interchange.set("lyrics.pairing", modelData.id) } } }
+            look: "pill"; label: "Divide"; tip: now.help
+            items: Pages.pairings.filter(p => root.twoTexts || p.id !== "separate").map(p => ({ value: p.id, title: p.title })); value: now.id
+            onPicked: v => Interchange.set("lyrics.pairing", v)
         }
     }
     Field {

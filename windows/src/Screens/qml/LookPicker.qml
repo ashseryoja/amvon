@@ -12,8 +12,8 @@ AbstractButton {
     focusPolicy: Qt.TabFocus
     Accessible.role: Accessible.ButtonMenu
     Accessible.name: "Look: " + (live.name || "")
-    onClicked: menu.show(root)
-    Keys.onDownPressed: menu.show(root)
+    onClicked: menu.at("", root)
+    Keys.onDownPressed: menu.at("", root)
     contentItem: Item {
         Row {
             id: row
@@ -25,5 +25,5 @@ AbstractButton {
     }
     background: Rectangle { radius: height / 2; color: root.down ? DS.pressed : root.hovered ? DS.hover : "transparent"; border.color: root.visualFocus || menu.visible ? DS.line3 : DS.line2 }
     Tip { text: root.live.edited ? "Look, with changes that are not saved" : "Look"; shown: root.hovered && !menu.visible }
-    ChoiceMenu { id: menu; name: "looks" }
+    SetupMenu { id: menu; name: "looks" }
 }

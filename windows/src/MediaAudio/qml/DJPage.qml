@@ -17,7 +17,7 @@ ColumnLayout {
         TitleMenu { text: root.dj.openName; font: DS.display(13); tip: "Rename"; symbolless: true; Layout.fillWidth: true; Layout.maximumWidth: Math.ceil(implicitWidth); onClicked: names.ask("Playlist name", root.dj.openName, "Save", n => root.dj.rename(n)) }
         Item { Layout.fillWidth: true; Layout.minimumWidth: DS.space.m }
         IconButton { symbol: "slider.horizontal.3"; label: "Rules for the whole playlist"; active: root.dj.showsRules; onClicked: root.dj.showsRules = !root.dj.showsRules }
-        IconButton { id: plus; symbol: "plus"; label: "Add tracks"; onClicked: { if (Media.rows("djTracks").length > 1) menu.show("djTracks", "", plus); else root.dj.tracks.addFiles() } }
+        IconButton { id: plus; symbol: "plus"; label: "Add tracks"; onClicked: { if (Media.rows("djTracks").length > 1) menu.of("djTracks", "", plus); else root.dj.tracks.addFiles() } }
     }
     Loader { Layout.fillWidth: true; Layout.fillHeight: true; sourceComponent: root.dj.showsRules ? rules : tracks }
     Component {
@@ -27,7 +27,7 @@ ColumnLayout {
             readonly property string waiting: root.dj.waiting
             bin: root.dj.tracks
             stateOf: key => lane.key === key ? lane.isPlaying ? "playing" : "paused" : waiting === key ? "paused" : ""
-            onMenuWanted: key => menu.show("djTrack", key)
+            onMenuWanted: key => menu.of("djTrack", key)
         }
     }
     Component { id: rules; DJRulesForm {} }

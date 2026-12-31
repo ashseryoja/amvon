@@ -225,7 +225,7 @@ private slots:
         e.addShape(1);
         QCOMPARE(e.objects().size(), 2);
         QCOMPARE(e.facts().value("kind").toString(), QStringLiteral("shape"));
-        e.moveObject(e.selected(), 10, 20, 300, 200);
+        e.moveObject(e.selected(), QRectF(10, 20, 300, 200));
         e.set(QStringLiteral("fillColor"), QColor(Qt::red));
         e.set(QStringLiteral("opacity"), 0.5);
         const auto shape = [&] { return ProSlide::parse(b.ws().props.find(id)->slide)->elements(); };

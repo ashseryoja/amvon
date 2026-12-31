@@ -17,7 +17,7 @@ class WindowTests : public QObject {
         Page p;
         QQuickItem *slides;
         QRectF room{150, 48, 900, 660};
-        explicit Stage(int n = 3) : d(n), module(makeEditorUI()), p(QStringLiteral("CommandMenu"), {}, {1200, 800})
+        explicit Stage(int n = 3) : d(n), module(makeEditorUI()), p(QStringLiteral("../Design/ListMenu"), {}, {1200, 800})
         {
             d.context.setProperty("engine", QVariant::fromValue<QObject *>(&p.engine));
             d.context.ui()->setMode(QStringLiteral("show"));
@@ -294,6 +294,7 @@ private slots:
         QVERIFY(p.click("Shape")); p.settle();
         QVERIFY(p.write("Width", "700"));
         QCOMPARE(saved->elements()[0].frame().width, 700.0);
+        p.settle(); // the canvas takes the keys back
         p.key(Qt::Key_Z, Qt::ControlModifier);
         QCOMPARE(saved->elements()[0].frame().width, 1600.0);
         QCOMPARE(p.find("Width")->property("text").toString(), QString("1600"));

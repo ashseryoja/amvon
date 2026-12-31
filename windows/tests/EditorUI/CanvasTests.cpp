@@ -31,6 +31,33 @@ private slots:
         pull(c, {960, 300}, {950, 300});
         QCOMPARE(d.slide().elements()[0].frame().x + 150, 950);
     }
+    void linesShowWhatItIsInLineWith()
+    {
+        Desk d;
+        auto *e = d.editor(); auto *c = d.canvas(e);
+        only(d, e, solidShape({100, 100, 300, 200}));
+        const auto blue = [&](double x, double y) { // a place of the slide
+            const auto i = c->snapshot(1);
+            const QPoint v = c->toView({x, y}).toPoint();
+            for (int dx = -1; dx <= 1; ++dx) for (int dy = -1; dy <= 1; ++dy) if (i.rect().contains(v + QPoint(dx, dy))) { const QColor q = i.pixelColor(v + QPoint(dx, dy)); if (q.blueF() > 0.9 && q.redF() < 0.5) return true; }
+            return false;
+        };
+        const auto at = [&](double x, double y) { return c->toView({x, y}); };
+        c->down(at(250, 200));
+        QVERIFY(!blue(960, 20));
+        c->moved(at(600, 200));
+        QVERIFY(!blue(960, 21)); // the middle is only hinted at
+        c->moved(at(957, 200));
+        QVERIFY(blue(960, 20) && blue(960, 1000));
+        QVERIFY(!blue(300, 540));
+        c->moved(at(957, 538));
+        QVERIFY(blue(960, 20) && blue(300, 540));
+        c->up(at(957, 538));
+        QVERIFY(!blue(960, 20) && !blue(300, 540));
+        // A step with the arrows shows them for a moment too.
+        c->press(Qt::Key_Left); QVERIFY(!blue(960, 20) && blue(300, 540));
+        c->press(Qt::Key_Right); QVERIFY(blue(960, 20));
+    }
     void resizesWithTheOppositeCornerFixed()
     {
         Desk d;

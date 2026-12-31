@@ -90,21 +90,12 @@ ColumnLayout {
     /// A size that may be left open. Taken over on Enter or when the field is left; ↑ and ↓ change it by one, with Shift by ten.
     component Limit: NumberBox {
         id: field
-        property string caption
-        property string label
         property var limit: null
         property bool isOptional: true
-        readonly property bool clears: isOptional && limit !== null
         signal taken(var v)
         Layout.fillWidth: true; Layout.preferredWidth: 1; implicitWidth: 40
         from: 1; to: 2000; decimals: 1; optional: isOptional
         value: limit === null ? NaN : limit
         onChanged: v => field.taken(isNaN(v) ? null : v)
-        placeholderText: isOptional ? "No limit" : "–"
-        horizontalAlignment: TextInput.AlignRight
-        leftPadding: words.implicitWidth + 2 * DS.space.m - 2; rightPadding: clears ? 28 : DS.space.m
-        Accessible.name: label
-        Text { id: words; x: DS.space.m; anchors.verticalCenter: parent.verticalCenter; text: field.caption; font: DS.small; color: DS.ink3 }
-        IconButton { visible: field.clears; anchors { right: parent.right; rightMargin: 3; verticalCenter: parent.verticalCenter } symbol: "xmark.circle.fill"; label: "No limit"; tint: DS.ink3; size: 22; focusPolicy: Qt.NoFocus; onClicked: field.taken(null) }
     }
 }

@@ -37,7 +37,6 @@ class MediaDesk : public QObject {
     Q_PROPERTY(QVariantList screens READ screens NOTIFY screensChanged)
     Q_PROPERTY(QVariantList scalings READ scalings CONSTANT)
     Q_PROPERTY(QVariantList modes READ modes CONSTANT)
-    Q_PROPERTY(QVariantList transitions READ transitions CONSTANT)
     /// Forms of the recorded picture, [{value, title}]: only what this computer can write.
     Q_PROPERTY(QVariantList codecs READ codecs NOTIFY codecsChanged)
     /// The recorded form that was chosen on a Mac and is not there on this computer, or nothing.
@@ -72,7 +71,6 @@ public:
     QVariantList screens() const;
     static QVariantList scalings();
     static QVariantList modes();
-    static QVariantList transitions();
     static QString reveal() { return revealTitle(); }
     QVariantList codecs() const;
     QString codecNote() const;
@@ -105,13 +103,13 @@ public:
     /// The chosen row. When it needs an answer first, that is returned: {title, detail, action, value, wantsName, id}.
     Q_INVOKABLE QVariantMap run(int id);
     Q_INVOKABLE void answer(int id, const QString &name = {});
-    MenuLines build(const QString &name, const QString &what = {});
-    MenuLines itemMenu(Bin &b, const QUuid &id);
-    MenuLines placeMenu(Bin &b, const QUuid &id);
-    MenuLines placesMenu(Bin &b);
-    static MenuLine newPlace(Bin &b);
+    MenuRows build(const QString &name, const QString &what = {});
+    MenuRows itemMenu(Bin &b, const QUuid &id);
+    MenuRows placeMenu(Bin &b, const QUuid &id);
+    MenuRows placesMenu(Bin &b);
+    static MenuRow newPlace(Bin &b);
     /// Every playlist with music: those of the DJ panel do what their button there does.
-    MenuLines startMenu() const;
+    MenuRows startMenu() const;
 
     /// The letter of a shortcut with Ctrl that is pressed in a list, whatever keyboard is active: "A", "C", "V". Empty for anything else.
     Q_INVOKABLE static QString letter(int key, int modifiers, int scan);
@@ -132,13 +130,12 @@ signals:
     void found(const QString &id);
 private:
     static OutputLayer at(const QString &layer) { return json::named<OutputLayer>(layer).value_or(OutputLayer::Media); }
-    QVariantList publish(const MenuLines &l);
     void fields();
     double recordRate() const;
     LiveMap settings;
     /// Not asked yet.
     std::optional<bool> hevc;
-    QList<MenuLine> offered;
+    OpenMenu offered;
 };
 
 } // namespace amvon::mediaui

@@ -69,8 +69,9 @@ private slots:
         Desk d; d.open("MidiSettings", {640, 700}); QVERIFY(d.says(QStringLiteral("Nothing is mapped yet")));
         const auto &maps = d.model->settings().midi.mappings;
         QVERIFY(d.click(QStringLiteral("Add a line"))); QCOMPARE(maps.size(), 1); QCOMPARE(maps[0].number, 60);
-        QVERIFY(d.click(QStringLiteral("Raise number"))); QCOMPARE(maps[0].number, 61); QVERIFY(d.click(QStringLiteral("Number"))); d.key(Qt::Key_A, Qt::ControlModifier); d.type(QStringLiteral("200")); d.key(Qt::Key_Return); QCOMPARE(maps[0].number, 61);
-        d.key(Qt::Key_A, Qt::ControlModifier); d.type(QStringLiteral("40")); d.key(Qt::Key_Return); QCOMPARE(maps[0].number, 40); d.key(Qt::Key_Up); QCOMPARE(maps[0].number, 41);
+        QVERIFY(d.click(QStringLiteral("Number"))); d.key(Qt::Key_Up); QCOMPARE(maps[0].number, 61); d.key(Qt::Key_A, Qt::ControlModifier); d.type(QStringLiteral("200")); d.key(Qt::Key_Return); QCOMPARE(maps[0].number, 127); // as far as it goes
+        QVERIFY(d.click(QStringLiteral("Number")));
+        d.key(Qt::Key_A, Qt::ControlModifier); d.type(QStringLiteral("40")); d.key(Qt::Key_Return); QCOMPARE(maps[0].number, 40); QVERIFY(d.click(QStringLiteral("Number"))); d.key(Qt::Key_Up); QCOMPARE(maps[0].number, 41);
         QVERIFY(d.click(QStringLiteral("Message"))); d.fade(); QVERIFY(d.click(QStringLiteral("Program"))); d.fade(); QCOMPARE(maps[0].kind, MidiMessage::Kind::Program); QVERIFY(d.says(QStringLiteral("42"))); // programs are counted from 1
         QVERIFY(d.click(QStringLiteral("Channel"))); d.fade(); QVERIFY(d.click(QStringLiteral("Channel 2"))); d.fade(); QCOMPARE(maps[0].channel, std::optional(2));
         // The list of actions, without a mouse: type, arrows, Return.

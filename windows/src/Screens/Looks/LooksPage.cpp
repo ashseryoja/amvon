@@ -1,4 +1,5 @@
 #include "LooksPage.h"
+#include "Render/Fields.h"
 #include "Render/SlideRenderer.h"
 #include "Screens/Setup/ScreensModel.h"
 #include <QGuiApplication>
@@ -11,7 +12,6 @@
 namespace amvon::setup {
 
 static const std::pair<const char *, OutputLayer> layerNames[] = {{"timers", OutputLayer::Timers}, {"props", OutputLayer::Props}, {"announcements", OutputLayer::Announcements}, {"slide", OutputLayer::Slide}, {"media", OutputLayer::Media}, {"videoInput", OutputLayer::VideoInput}};
-static constexpr Transition::Kind transitionKinds[] = {Transition::Kind::Cut, Transition::Kind::Dissolve, Transition::Kind::FadeThroughBlack, Transition::Kind::SlideLeft, Transition::Kind::SlideRight, Transition::Kind::SlideUp, Transition::Kind::SlideDown, Transition::Kind::Zoom, Transition::Kind::Wipe};
 
 LooksPage::LooksPage(ScreensModel *m) : model(m)
 {
@@ -54,7 +54,7 @@ void LooksPage::refresh()
     columnRows.set(columns);
     liveMap = {{"name", now.name}, {"edited", edited}, {"onAir", model->context->live()->audienceEnabled()}};
     lookMap = {{"id", text(l.id)}, {"name", l.name}, {"isLive", onAir}, {"edited", onAir && edited}, {"canUndo", onAir && edited && looks->preset().has_value()}, {"canDelete", looks->presets().size() > 1},
-               {"isCut", l.transition.kind == Transition::Kind::Cut}, {"transitionTitle", title(l.transition.kind)}, {"seconds", l.transition.duration}};
+               {"transition", transitions::map(l.transition)}};
     picture = onAir ? QVariant() : QVariant::fromValue(l);
     emit changed();
     checkSoon(0);
@@ -77,7 +77,7 @@ void LooksPage::toggle(const QString &screen, const QString &layer)
     for (const auto &[name, l] : layerNames)
         if (layer == QLatin1String(name)) editScreen(screen, [l = l](LookSpec::Screen &x) { if (x.layers.contains(l)) x.layers.remove(l); else x.layers.insert(l); });
 }
-void LooksPage::setSeconds(double s) { const double v = std::round(qBound(0.0, s, 10.0) * 10) / 10; edit([&](LookSpec &l) { l.transition.duration = v; }); }
+void LooksPage::setTransition(const QVariantMap &m) { edit([&](LookSpec &l) { l.transition = transitions::read(m, l.transition); }); }
 
 // MARK: Themes
 
@@ -191,58 +191,52 @@ void LooksPage::shrink(const QString &screen)
 
 void LooksPage::addMenus()
 {
-    using E = MenuEntry;
+    using E = MenuRow;
     auto &m = model->menus;
     auto *looks = model->lookController;
     m.add(QStringLiteral("look"), [this, looks](const QString &id) {
         const QUuid look(id);
         const auto &l = looks->presets();
         const auto i = model->context->workspace()->looks.indexOf(look);
-        if (i < 0) return QList<E>();
-        return QList<E>{E::item(QStringLiteral("Make live"), [looks, look] { looks->use(look); }), E::item(QStringLiteral("Duplicate"), [this, looks, look] { if (const auto n = looks->duplicate(look)) choose(text(*n)); }),
-                        E::item(QStringLiteral("Move up"), [looks, look] { looks->move(look, -1); }, i > 0), E::item(QStringLiteral("Move down"), [looks, look] { looks->move(look, 1); }, i + 1 < l.size()), E::line(),
-                        E::danger(QStringLiteral("Delete…"), [this, id, name = l[i].name] { emit askDelete(id, name); }, l.size() > 1)};
+        if (i < 0) return MenuRows();
+        return MenuRows{E(QStringLiteral("Make live"), [looks, look] { looks->use(look); }), E(QStringLiteral("Duplicate"), [this, looks, look] { if (const auto n = looks->duplicate(look)) choose(text(*n)); }),
+                        E(QStringLiteral("Move up"), [looks, look] { looks->move(look, -1); }, i > 0), E(QStringLiteral("Move down"), [looks, look] { looks->move(look, 1); }, i + 1 < l.size()), E::line(),
+                        E(QStringLiteral("Delete…"), [this, id, name = l[i].name] { emit askDelete(id, name); }, l.size() > 1).asDanger()};
     });
     m.add(QStringLiteral("lookMore"), [this, looks](const QString &) {
-        if (isLive()) return QList<E>{E::item(QStringLiteral("Save as a new Look…"), [this, looks] { emit askName(looks->current().name + QStringLiteral(" 2")); })};
+        if (isLive()) return MenuRows{E(QStringLiteral("Save as a new Look…"), [this, looks] { emit askName(looks->current().name + QStringLiteral(" 2")); })};
         const auto l = chosen();
-        return QList<E>{E::item(QStringLiteral("Duplicate"), [this, looks, id = l.id] { if (const auto n = looks->duplicate(id)) choose(text(*n)); }), E::line(),
-                        E::danger(QStringLiteral("Delete…"), [this, l] { emit askDelete(text(l.id), l.name); }, looks->presets().size() > 1)};
-    });
-    m.add(QStringLiteral("lookTransition"), [this](const QString &) {
-        QList<E> l;
-        const auto now = chosen().transition.kind;
-        for (const auto k : transitionKinds) l.append(E::tick(title(k), k == now, [this, k] { edit([k](LookSpec &x) { x.transition.kind = k; }); }));
-        return l;
+        return MenuRows{E(QStringLiteral("Duplicate"), [this, looks, id = l.id] { if (const auto n = looks->duplicate(id)) choose(text(*n)); }), E::line(),
+                        E(QStringLiteral("Delete…"), [this, l] { emit askDelete(text(l.id), l.name); }, looks->presets().size() > 1).asDanger()};
     });
     m.add(QStringLiteral("lookMask"), [this](const QString &screen) {
         const auto now = chosen().screen(QUuid(screen)).mask;
         const auto put = [this, screen](std::optional<QUuid> id) { editScreen(screen, [id](LookSpec::Screen &x) { x.mask = id; }); };
-        QList<E> l{E::tick(QStringLiteral("None"), !now, [put] { put(std::nullopt); }), E::line()};
+        MenuRows l{E::tick(QStringLiteral("None"), !now, [put] { put(std::nullopt); }), E::line()};
         for (const auto &x : model->context->workspace()->masks.items()) l.append(E::tick(x.name, now == x.id, [put, id = x.id] { put(id); }));
         if (!model->context->workspace()->masks.items().isEmpty()) l.append(E::line());
-        return l + QList<E>{E::item(QStringLiteral("Edit masks…"), [this, now] { if (now) model->mask = *now; model->setSection(QStringLiteral("masks")); })};
+        return l + MenuRows{E(QStringLiteral("Edit masks…"), [this, now] { if (now) model->mask = *now; model->setSection(QStringLiteral("masks")); })};
     });
     m.add(QStringLiteral("lookTheme"), [this](const QString &screen) {
         readThemes();
         const auto now = chosen().screen(QUuid(screen)).theme;
         const auto put = [this, screen](std::optional<ThemeReference> t) { editScreen(screen, [t](LookSpec::Screen &x) { x.theme = t; }); };
-        QList<E> l{E::tick(QStringLiteral("As in the song"), !now, [put] { put(std::nullopt); }), E::line()};
+        MenuRows l{E::tick(QStringLiteral("As in the song"), !now, [put] { put(std::nullopt); }), E::line()};
         for (const auto &t : std::as_const(themes)) {
-            QList<E> slides;
+            MenuRows slides;
             for (const auto &[id, name] : t.slides) slides.append(E::tick(name, now && now->theme == t.name && sameID(now->slideID, id), [put, r = ThemeReference{t.name, id}] { put(r); }));
             l.append(E::menu(t.name, slides));
         }
-        if (themes.isEmpty()) l.append(E::item(QStringLiteral("No themes yet. Make one in the theme editor."), {}, false));
+        if (themes.isEmpty()) l.append(E(QStringLiteral("No themes yet. Make one in the theme editor."), {}, false));
         return l;
     });
     // The Look on air, one click away in the bar.
     m.add(QStringLiteral("looks"), [this, looks](const QString &) {
-        QList<E> l;
+        MenuRows l;
         const auto now = looks->current();
         for (const auto &x : looks->presets()) l.append(E::tick(x.name, x.id == now.id, [looks, id = x.id] { looks->use(id); }));
-        if (looks->isEdited()) l += {E::line(), E::item(QStringLiteral("Save changes to “%1”").arg(now.name), [looks] { looks->saveLive(); }), E::item(QStringLiteral("Undo changes"), [looks] { looks->revert(); })};
-        return l + QList<E>{E::line(), E::item(QStringLiteral("Edit Looks…"), [this] { model->open(QStringLiteral("looks")); })};
+        if (looks->isEdited()) l += {E::line(), E(QStringLiteral("Save changes to “%1”").arg(now.name), [looks] { looks->saveLive(); }), E(QStringLiteral("Undo changes"), [looks] { looks->revert(); })};
+        return l + MenuRows{E::line(), E(QStringLiteral("Edit Looks…"), [this] { model->open(QStringLiteral("looks")); })};
     });
 }
 

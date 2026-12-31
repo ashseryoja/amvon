@@ -17,12 +17,10 @@ ColumnLayout {
         Toggle { Layout.fillWidth: true; Layout.preferredHeight: 18; text: "Include pictures, videos and sounds"; checked: root.o.backupIncludesMedia; onToggled: Interchange.set("backupIncludesMedia", checked) }
         Field {
             title: "Folder"
-            DropMenu {
-                text: Pages.folderTitle(root.o.backupFolder || ""); symbol: "folder"; tip: "Folder for backups"
-                menu: DSMenu {
-                    DSMenuItem { text: "Inside the workspace"; checkable: true; checked: !root.o.backupFolder; onTriggered: Interchange.set("backupFolder", null) }
-                    DSMenuItem { text: "Choose folder…"; onTriggered: Pages.chooseBackupFolder() }
-                }
+            MenuButton {
+                look: "pill"; label: "Folder for backups"; symbol: "folder"; text: Pages.folderTitle(root.o.backupFolder || "")
+                entries: () => [{ id: 0, title: "Inside the workspace", checked: !root.o.backupFolder }, { id: 1, title: "Choose folder…" }]
+                onChosen: n => { if (n === 0) Interchange.set("backupFolder", null); else Pages.chooseBackupFolder() }
             }
         }
         Text { Layout.fillWidth: true; text: "A backup is made only when something changed, and never while the audience output is on."; font: DS.small; color: DS.ink3; wrapMode: Text.Wrap }

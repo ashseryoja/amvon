@@ -26,7 +26,7 @@ const EditorCommand *find(const QString &title);
 /// False when it is not a command or cannot run now.
 bool run(const QString &title, SlideEditor *e);
 bool run(const KeyShortcut &key, SlideEditor *e);
-/// [{title, key, enabled, checked, line, items}] for CommandMenu.qml. `under`: the objects under the pointer, front first.
+/// [{title, key, enabled, checked, line, items}] for ListMenu.qml. `under`: the objects under the pointer, front first.
 QVariantList contextMenu(const SlideEditor *e, const QList<ProElement> &under);
 QVariantMap entry(const EditorCommand &c, const SlideEditor *e);
 /// Carries out what was chosen in a context menu, by its `id`.

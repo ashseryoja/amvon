@@ -72,18 +72,4 @@ void change(ProGradient &g, const QVariantMap &m)
     if (has("remove") && g.stops.size() > 2) g.stops.removeAt(i);
 }
 
-QStringList recentFonts()
-{
-    const auto all = fontbook::families();
-    auto l = QSettings().value(QStringLiteral("editor/recentFonts")).toStringList();
-    l.removeIf([&](const QString &f) { return !all.contains(f); });
-    return l;
-}
-void rememberFont(const QString &family)
-{
-    auto l = recentFonts();
-    l.removeAll(family); l.prepend(family);
-    QSettings().setValue(QStringLiteral("editor/recentFonts"), l.mid(0, 5));
-}
-
 } // namespace amvon::editor

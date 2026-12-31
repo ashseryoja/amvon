@@ -26,11 +26,11 @@ QString title(Transition::Kind k)
     switch (k) {
     case K::Cut: return QStringLiteral("Cut");
     case K::Dissolve: return QStringLiteral("Dissolve");
-    case K::FadeThroughBlack: return QStringLiteral("Fade through black");
-    case K::SlideLeft: return QStringLiteral("Slide left");
-    case K::SlideRight: return QStringLiteral("Slide right");
-    case K::SlideUp: return QStringLiteral("Slide up");
-    case K::SlideDown: return QStringLiteral("Slide down");
+    case K::FadeThroughBlack: return QStringLiteral("Through black");
+    case K::SlideLeft: return QStringLiteral("Push left");
+    case K::SlideRight: return QStringLiteral("Push right");
+    case K::SlideUp: return QStringLiteral("Push up");
+    case K::SlideDown: return QStringLiteral("Push down");
     case K::Zoom: return QStringLiteral("Zoom");
     case K::Wipe: return QStringLiteral("Wipe");
     }

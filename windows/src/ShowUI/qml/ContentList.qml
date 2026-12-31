@@ -17,7 +17,7 @@ Item {
             visible: root.isPlaylist || root.isLibrary
             Layout.fillWidth: true; Layout.topMargin: DS.space.xs; implicitHeight: 28
             Text { anchors { left: parent.left; leftMargin: DS.space.l; right: parent.right; rightMargin: 40; verticalCenter: parent.verticalCenter } text: Show.library.heading; font: DS.caption; color: DS.ink3; elide: Text.ElideMiddle; Accessible.role: Accessible.Heading }
-            MenuButton { visible: root.isPlaylist; anchors { right: parent.right; rightMargin: DS.space.s; verticalCenter: parent.verticalCenter } size: 28; symbol: "plus"; label: "Add to playlist"; menu: "addToPlaylist" }
+            ShowChoice { look: "icon"; visible: root.isPlaylist; anchors { right: parent.right; rightMargin: DS.space.s; verticalCenter: parent.verticalCenter } size: 28; symbol: "plus"; label: "Add to playlist"; name: "addToPlaylist" }
             IconButton { visible: root.isLibrary; anchors { right: parent.right; rightMargin: DS.space.s; verticalCenter: parent.verticalCenter } size: 28; symbol: "plus"; label: "New presentation"; onClicked: Show.library.newPresentation() }
         }
         Item {
@@ -27,7 +27,7 @@ Item {
                 anchors.fill: parent
                 model: Show.library.rows
                 onOpened: row => Show.library.clickRow(row, 0)
-                onMenuWanted: row => menu.show("row", row)
+                onMenuWanted: row => menu.of("row", row)
                 Accessible.name: Show.library.name
                 delegate: SideRowItem {
                     id: row
@@ -48,7 +48,7 @@ Item {
                     selected: picked || open
                     Accessible.name: name + (missing ? ", missing" : live ? ", on air" : announced ? ", on air as an announcement" : "")
                     onClicked: modifiers => Show.library.clickRow(index, modifiers)
-                    onMenuWanted: menu.show("row", index)
+                    onMenuWanted: menu.of("row", index)
                     onDragged: from => Show.library.dragRow(index, from)
                     Rectangle { visible: row.isHeader; anchors.verticalCenter: parent.verticalCenter; width: 3; height: 14; radius: 1.5; color: row.color }
                     Symbol { visible: root.isPlaylist && !row.isHeader; anchors.verticalCenter: parent.verticalCenter; name: row.isHeader ? "" : row.symbol; size: 16; color: row.missing ? DS.warn : DS.ink3 }

@@ -42,11 +42,11 @@ Item {
                     Text { Layout.fillWidth: true; text: row.modelData; font: DS.body; color: row.inkColor; elide: Text.ElideMiddle }
                     TapHandler { parent: row; acceptedButtons: Qt.RightButton; onTapped: { menu.theme = row.modelData; menu.show([{ id: "rename", title: "Rename…" }, { id: "copy", title: "Duplicate" }, { id: "reveal", title: "Show in File Explorer" }, { line: true }, { id: "delete", title: "Delete…", danger: true }]) } }
                 }
-                CommandMenu {
+                ListMenu {
                     id: menu
                     property string theme
                     onChosen: id => {
-                        if (id === "rename") naming.ask(theme); else if (id === "copy") desk.duplicate(theme); else if (id === "reveal") desk.reveal(theme)
+                        if (id === "rename") { const n = theme; naming.ask("Rename theme", n, "Rename", t => desk.rename(n, t)) } else if (id === "copy") desk.duplicate(theme); else if (id === "reveal") desk.reveal(theme)
                         else { const n = theme; ask.ask("Delete “" + n + "”?", desk.warning(n), "Move to Recycle Bin", () => desk.remove(n)) }
                     }
                 }
@@ -62,11 +62,11 @@ Item {
             extra: DSButton {
                 id: use
                 kind: "outline"; text: "Apply"; symbol: "chevron.down"; LayoutMirroring.enabled: true; LayoutMirroring.childrenInherit: true; tip: "Put this look on the open presentation"; Accessible.name: "Apply this look"
-                onClicked: apply.show(desk.presentation ? [{ line: true, title: desk.presentation }, { id: "chosen", title: desk.chosen === 1 ? "To the chosen slide" : "To " + desk.chosen + " chosen slides", enabled: desk.chosen > 0 }, { id: "all", title: "To the whole presentation" }] : [{ id: "", title: "Open a presentation in Show first", enabled: false }], use)
-                CommandMenu { id: apply; onChosen: id => desk.apply(id === "chosen") }
+                onClicked: apply.show(desk.presentation ? [{ heading: desk.presentation }, { id: "chosen", title: desk.chosen === 1 ? "To the chosen slide" : "To " + desk.chosen + " chosen slides", enabled: desk.chosen > 0 }, { id: "all", title: "To the whole presentation" }] : [{ id: "", title: "Open a presentation in Show first", enabled: false }], use)
+                ListMenu { id: apply; onChosen: id => desk.apply(id === "chosen") }
             }
         }
     }
-    NameDialog { id: naming; heading: "Rename theme"; onNamed: n => desk.rename(menu.theme, n) }
+    NameAsk { id: naming }
     Ask { id: ask }
 }

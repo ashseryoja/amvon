@@ -3,6 +3,7 @@ import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import Amvon.Design
 import Amvon.LiveTools
+import Amvon.Render
 
 /// Everything about one object of a prop or of the timer look.
 ColumnLayout {
@@ -20,29 +21,10 @@ ColumnLayout {
     SectionLabel { text: root.isDigits ? "Digits" : o.kind === "text" ? "Text" : o.kind === "picture" ? "Picture" : "Shape" }
     ColumnLayout {
         visible: root.hasText; Layout.fillWidth: true; spacing: DS.space.m
-        Select { visible: !root.isDigits; Layout.fillWidth: true; Accessible.description: "Shows"; items: root.edit.sources; value: root.o.source; placeholder: "Other live text"; onPicked: v => root.set("source", v) }
-        ScrollView {
-            visible: !root.isDigits && root.o.source === "typed"; Layout.fillWidth: true
-            implicitHeight: Math.min(100, Math.max(48, words.implicitHeight))
-            TextArea {
-                id: words
-                font: DS.body; color: DS.ink; wrapMode: TextEdit.Wrap; selectByMouse: true; selectionColor: DS.ink; selectedTextColor: DS.bg
-                leftPadding: DS.space.m; rightPadding: DS.space.m; topPadding: DS.space.m; bottomPadding: DS.space.m
-                Accessible.name: "Text"
-                placeholderText: "Text"; placeholderTextColor: DS.ink4
-                background: Rectangle { radius: DS.radius.s; color: DS.well; border.color: words.activeFocus ? DS.line3 : DS.line }
-                Binding { target: words; property: "text"; value: root.o.text || ""; when: !words.activeFocus; restoreMode: Binding.RestoreNone }
-                onTextChanged: if (activeFocus && text !== root.o.text) root.set("text", text)
-                Keys.onTabPressed: nextItemInFocusChain().forceActiveFocus(Qt.TabFocusReason)
-                ContextMenu.menu: TextMenu { field: words }
-            }
-        }
-        PickList {
-            Layout.fillWidth: true; label: "Font"; shown: root.o.font || ""; value: root.o.font; prompt: "Find a font"
-            find: words => { const w = words.trim().toLowerCase(); return root.edit.fonts.filter(f => f.toLowerCase().includes(w)).map(f => ({ value: f, title: f })) }
-            onPicked: v => root.set("font", v)
-        }
-        SizeFields { fit: root.o.fit || { fills: false, size: 80, smallest: null, largest: null, isEven: true }; shown: root.o.shown || 0; fits: root.o.fitsBox !== false; onTaken: c => root.edit.setFit(c) }
+        Choice { visible: !root.isDigits; Layout.fillWidth: true; label: "Shows"; items: root.edit.sources; value: root.o.source; placeholder: "Other live text"; onPicked: v => root.set("source", v) }
+        WordsBox { visible: !root.isDigits && root.o.source === "typed"; Layout.fillWidth: true; label: "Text"; words: root.o.text || ""; onTyped: t => root.set("text", t) }
+        FontField { Layout.fillWidth: true; family: root.o.font || ""; onPicked: f => root.set("font", f) }
+        TextFitFields { Layout.fillWidth: true; fit: root.o.fit; onTaken: c => root.edit.setFit(c) }
         RowLayout {
             spacing: DS.space.s
             Segments { iconsOnly: true; items: [{ value: 0, title: "Left", symbol: "text.alignleft" }, { value: 1, title: "Centre", symbol: "text.aligncenter" }, { value: 2, title: "Right", symbol: "text.alignright" }]; value: root.o.alignment; onPicked: v => root.set("alignment", v) }
@@ -71,7 +53,7 @@ ColumnLayout {
     }
     Field {
         visible: root.o.kind === "shape"; title: "Outline"
-        NumberBox { visible: root.o.outline === true; implicitWidth: 52; Accessible.name: "Outline width"; from: 0; to: 200; decimals: 1; value: root.o.outlineWidth || 0; onChanged: v => root.set("outlineWidth", v) }
+        NumberBox { visible: root.o.outline === true; implicitWidth: 56; label: "Outline width"; from: 0; to: 200; decimals: 1; value: root.o.outlineWidth || 0; onChanged: v => root.set("outlineWidth", v) }
         ColorWell { visible: root.o.outline === true; label: "Outline colour"; color: root.o.outlineColor || "#ffffff"; onPicked: c => root.set("outlineColor", c) }
         Toggle { Accessible.name: "Outline"; checked: root.o.outline === true; onToggled: root.set("outline", checked) }
     }
@@ -102,10 +84,10 @@ ColumnLayout {
             Layout.fillWidth: true; columns: 4; columnSpacing: DS.space.xs; rowSpacing: DS.space.s
             component Side: Text { font: DS.caption; color: DS.ink3; Layout.preferredWidth: 12 }
             component Number: NumberBox { Layout.fillWidth: true; implicitWidth: 44; from: -20000; to: 20000 }
-            Side { text: "X" } Number { Accessible.name: "Left"; value: root.o.x || 0; onChanged: v => root.set("x", v) }
-            Side { text: "Y" } Number { Accessible.name: "Top"; value: root.o.y || 0; onChanged: v => root.set("y", v) }
-            Side { text: "W" } Number { Accessible.name: "Width"; from: 1; value: root.o.width || 0; onChanged: v => root.set("width", v) }
-            Side { text: "H" } Number { Accessible.name: "Height"; from: 1; value: root.o.height || 0; onChanged: v => root.set("height", v) }
+            Side { text: "X" } Number { label: "Left"; value: root.o.x || 0; onChanged: v => root.set("x", v) }
+            Side { text: "Y" } Number { label: "Top"; value: root.o.y || 0; onChanged: v => root.set("y", v) }
+            Side { text: "W" } Number { label: "Width"; from: 1; value: root.o.width || 0; onChanged: v => root.set("width", v) }
+            Side { text: "H" } Number { label: "Height"; from: 1; value: root.o.height || 0; onChanged: v => root.set("height", v) }
         }
     }
     Field { title: "Opacity"; SlimSlider { implicitWidth: 130; label: "Opacity"; value: root.o.opacity === undefined ? 1 : root.o.opacity; onMoved: root.set("opacity", value) } }

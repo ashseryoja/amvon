@@ -12,7 +12,7 @@ ColumnLayout {
     Block {
         title: "Web remote"
         Toggle { Layout.fillWidth: true; text: "Control the show from a browser"; checked: page.isOn; onToggled: page.isOn = checked }
-        Field { title: "Listen on"; Choice { label: "Listen on"; items: page.places; value: page.place; onPicked: v => page.place = v } }
+        Field { title: "Listen on"; Choice { look: "pill"; label: "Listen on"; items: page.places; value: page.place; onPicked: v => page.place = v } }
         Field { title: "Port"; PortField { port: page.port; onPicked: p => page.port = p } }
         StateLine { words: page.state }
         WallNote { words: page.wall; onHelpWanted: a => page.helpWithFirewall(a) }

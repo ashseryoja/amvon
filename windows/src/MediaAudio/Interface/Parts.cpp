@@ -39,31 +39,31 @@ QStringList foldersOf(const QList<MediaPlaylist> &l)
     std::sort(r.begin(), r.end(), [&](const auto &a, const auto &b) { return c.compare(a, b) < 0; });
     return r;
 }
-MenuLines mediaChoices(const MediaItem &m, bool inList, const std::function<void(const std::function<void(MediaItem &)> &)> &change)
+MenuRows mediaChoices(const MediaItem &m, bool inList, const std::function<void(const std::function<void(MediaItem &)> &)> &change)
 {
-    MenuLines l;
+    MenuRows l;
     if (m.kind != MediaItem::Kind::Audio) {
-        l << MenuLine::head(QStringLiteral("Size on screen"));
-        for (const auto x : {MediaScaling::Fill, MediaScaling::Fit, MediaScaling::Stretch, MediaScaling::FitWithBlur}) l << MenuLine(amvon::title(x), [change, x] { change([x](MediaItem &i) { i.scaling = x; }); }).on(m.scaling == x);
+        l << MenuRow::heading(QStringLiteral("Size on screen"));
+        for (const auto x : {MediaScaling::Fill, MediaScaling::Fit, MediaScaling::Stretch, MediaScaling::FitWithBlur}) l << MenuRow(amvon::title(x), [change, x] { change([x](MediaItem &i) { i.scaling = x; }); }).on(m.scaling == x);
     }
     const auto ends = mediaEndChoices(m.kind, inList);
     if (ends.isEmpty()) return l;
-    l << MenuLine::head(m.kind == MediaItem::Kind::Image ? QStringLiteral("Time on screen") : QStringLiteral("Playback"));
+    l << MenuRow::heading(m.kind == MediaItem::Kind::Image ? QStringLiteral("Time on screen") : QStringLiteral("Playback"));
     const auto times = m.kind != MediaItem::Kind::Image && m.playback == PlaybackMode::Loop ? m.settings().loopCount : std::nullopt;
-    for (const auto e : ends) l << MenuLine(amvon::title(e, m), [change, e, inList] { change([e, inList](MediaItem &i) { if (mediaEndChoices(i.kind, inList).contains(e)) apply(e, i); }); }).on(!times && mediaEnd(m) == e);
-    if (times) l << MenuLine(QStringLiteral("Loop %1 times").arg(*times), [] {}).on(true);
+    for (const auto e : ends) l << MenuRow(amvon::title(e, m), [change, e, inList] { change([e, inList](MediaItem &i) { if (mediaEndChoices(i.kind, inList).contains(e)) apply(e, i); }); }).on(!times && mediaEnd(m) == e);
+    if (times) l << MenuRow(QStringLiteral("Loop %1 times").arg(*times), [] {}).on(true);
     return l;
 }
-MenuLines commandChoices(AppContext *c, const std::function<void(const std::optional<Command> &)> &choose)
+MenuRows commandChoices(AppContext *c, const std::function<void(const std::optional<Command> &)> &choose)
 {
     auto *w = c->workspace();
-    const auto one = [&](const QString &t, const Command &x) { return MenuLine(t, [choose, x] { choose(x); }); };
-    MenuLines l{MenuLine(QStringLiteral("Do nothing"), [choose] { choose(std::nullopt); }), MenuLine::line(), one(QStringLiteral("Next slide"), Command::nextSlide()), one(QStringLiteral("Previous slide"), Command::previousSlide())};
-    MenuLines clear{one(QStringLiteral("Everything"), Command::clearAll())};
+    const auto one = [&](const QString &t, const Command &x) { return MenuRow(t, [choose, x] { choose(x); }); };
+    MenuRows l{MenuRow(QStringLiteral("Do nothing"), [choose] { choose(std::nullopt); }), MenuRow::line(), one(QStringLiteral("Next slide"), Command::nextSlide()), one(QStringLiteral("Previous slide"), Command::previousSlide())};
+    MenuRows clear{one(QStringLiteral("Everything"), Command::clearAll())};
     for (const auto &[layer, n] : json::Names<OutputLayer>::list()) if (layer != OutputLayer::Mask) clear << one(layerTitle(layer), Command::clear(layer));
-    l << MenuLine::menu(QStringLiteral("Clear"), clear);
-    const auto add = [&](const QString &t, const MenuLines &all) { if (!all.isEmpty()) l << MenuLine::menu(t, all); };
-    MenuLines macros, looks, showTimer, hideTimer, start, stop, showProp, hideProp, play;
+    l << MenuRow::menu(QStringLiteral("Clear"), clear);
+    const auto add = [&](const QString &t, const MenuRows &all) { if (!all.isEmpty()) l << MenuRow::menu(t, all); };
+    MenuRows macros, looks, showTimer, hideTimer, start, stop, showProp, hideProp, play;
     for (const auto &x : w->macros.items()) macros << one(x.name, Command::macro(x.id, x.name));
     for (const auto &x : w->looks.items()) looks << one(x.name, Command::look(x.id));
     for (const auto &x : w->timers.items()) {
@@ -80,7 +80,7 @@ MenuLines commandChoices(AppContext *c, const std::function<void(const std::opti
     add(QStringLiteral("Macro"), macros); add(QStringLiteral("Look"), looks);
     add(QStringLiteral("Show timer"), showTimer); add(QStringLiteral("Hide timer"), hideTimer); add(QStringLiteral("Start timer"), start); add(QStringLiteral("Stop timer"), stop);
     add(QStringLiteral("Show prop"), showProp); add(QStringLiteral("Hide prop"), hideProp); add(QStringLiteral("Play"), play);
-    return l << MenuLine::line() << one(QStringLiteral("Start recording"), Command::record(true)) << one(QStringLiteral("Stop recording"), Command::record(false));
+    return l << MenuRow::line() << one(QStringLiteral("Start recording"), Command::record(true)) << one(QStringLiteral("Stop recording"), Command::record(false));
 }
 QString title(AppContext *c, const Command *x)
 {

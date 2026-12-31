@@ -142,24 +142,24 @@ void Inspector::setMarkerTime(const QString &id, double t) { if (std::isfinite(t
 void Inspector::setMarkerName(const QString &id, const QString &n) { changeMarkers([x = QUuid(id), n](auto &l) { for (auto &m : l) if (m.id == x) m.name = n; }); }
 void Inspector::setMarkerCommand(const QUuid &id, const std::optional<Command> &c) { changeMarkers([&](auto &l) { for (auto &m : l) if (m.id == id) m.command = c ? Boxed<Command>(*c) : Boxed<Command>(); }); }
 
-MenuLines Inspector::presetMenu()
+MenuRows Inspector::presetMenu()
 {
     if (!now) return {};
-    const auto use = [this](const EffectPreset &p) { return MenuLine(p.name, [this, e = p.effects] { change([&](MediaItem &i) { i.editSettings([&](auto &o) { o.effects = e; }); }); }).on(now->settings().effects == p.effects); };
-    MenuLines l;
+    const auto use = [this](const EffectPreset &p) { return MenuRow(p.name, [this, e = p.effects] { change([&](MediaItem &i) { i.editSettings([&](auto &o) { o.effects = e; }); }); }).on(now->settings().effects == p.effects); };
+    MenuRows l;
     const auto own = engine->settings.presets();
     for (const auto &p : EffectPreset::builtIn()) l << use(p);
-    if (!own.isEmpty()) l << MenuLine::line();
+    if (!own.isEmpty()) l << MenuRow::line();
     for (const auto &p : own) l << use(p);
-    l << MenuLine::line() << MenuLine::name(QStringLiteral("Save as preset…"), QStringLiteral("Preset name"), {}, [this, e = now->settings().effects](const QString &n) {
+    l << MenuRow::line() << MenuRow::name(QStringLiteral("Save as preset…"), QStringLiteral("Preset name"), {}, [this, e = now->settings().effects](const QString &n) {
         auto all = engine->settings.presets();
         all.removeIf([&](const auto &p) { return p.name == n; });
         EffectPreset p; p.name = n; p.effects = e;
         engine->settings.setPresets(all + QList{p});
     }).when(!isPlain());
-    MenuLines gone;
-    for (const auto &p : own) { auto q = MenuLine::question(p.name, QStringLiteral("Delete the preset “%1”?").arg(p.name), {}, QStringLiteral("Delete preset"), [this, id = p.id] { auto all = engine->settings.presets(); all.removeIf([&](const auto &x) { return x.id == id; }); engine->settings.setPresets(all); }); q.danger = false; gone << q; }
-    if (!own.isEmpty()) l << MenuLine::menu(QStringLiteral("Delete preset"), gone);
+    MenuRows gone;
+    for (const auto &p : own) { auto q = MenuRow::question(p.name, QStringLiteral("Delete the preset “%1”?").arg(p.name), {}, QStringLiteral("Delete preset"), [this, id = p.id] { auto all = engine->settings.presets(); all.removeIf([&](const auto &x) { return x.id == id; }); engine->settings.setPresets(all); }); q.danger = false; gone << q; }
+    if (!own.isEmpty()) l << MenuRow::menu(QStringLiteral("Delete preset"), gone);
     return l;
 }
 

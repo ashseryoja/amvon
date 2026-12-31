@@ -30,9 +30,9 @@ ColumnLayout {
         RowLayout {
             spacing: 2
             NumberField { Layout.rightMargin: DS.space.xs; sheet: root.sheet; key: "angle"; caption: "Angle"; unit: "°"; from: -360; to: 360 }
-            Flip { sheet: root.sheet; key: "mirrorX"; symbol: "arrow.left.and.right.righttriangle.left.righttriangle.right"; label: "Mirror left to right" }
-            Flip { sheet: root.sheet; key: "mirrorY"; symbol: "arrow.up.and.down.righttriangle.up.righttriangle.down"; label: "Mirror top to bottom" }
-            Flip { sheet: root.sheet; key: "keeps"; symbol: "aspectratio"; label: "Keep proportions" }
+            Flip { sheet: root.sheet; what: "mirrorX"; symbol: "arrow.left.and.right.righttriangle.left.righttriangle.right"; label: "Mirror left to right" }
+            Flip { sheet: root.sheet; what: "mirrorY"; symbol: "arrow.up.and.down.righttriangle.up.righttriangle.down"; label: "Mirror top to bottom" }
+            Flip { sheet: root.sheet; what: "keeps"; symbol: "aspectratio"; label: "Keep proportions" }
             IconButton { symbol: "arrow.up.left.and.arrow.down.right"; label: "Fill slide"; onClicked: root.sheet.fillSlide() }
         }
         Field {
@@ -80,10 +80,10 @@ ColumnLayout {
         title: "Outline"; sheet: root.sheet; key: "outlineOn"
         RowLayout {
             spacing: DS.space.s
-            ColorDot { label: "Outline colour"; sheet: root.sheet; key: "outlineColor" }
+            SheetColor { label: "Outline colour"; sheet: root.sheet; key: "outlineColor" }
             NumberField { sheet: root.sheet; key: "outlineWidth"; caption: "Width"; from: 0; to: 500 }
         }
-        Choice { label: "Outline style"; sheet: root.sheet; key: "outlineStyle"; options: [[0, "Solid"], [1, "Dots"], [2, "Short dashes"], [3, "Long dashes"]] }
+        SheetChoice { label: "Outline style"; sheet: root.sheet; key: "outlineStyle"; items: [[0, "Solid"], [1, "Dots"], [2, "Short dashes"], [3, "Long dashes"]] }
     }
     SwitchGroup { title: "Shadow"; sheet: root.sheet; key: "shadowOn"; ShadowEditor { sheet: root.sheet; key: "shadow" } }
     Hairline {}
@@ -93,7 +93,7 @@ ColumnLayout {
             title: "Shape"; summary: root.now.shapeTitle || "Several"
             ColumnLayout {
                 spacing: DS.space.m
-                MenuField { label: "Shape"; text: root.now.shapeTitle || "Several shapes"; items: () => root.sheet.menu("shapes"); onChosen: id => root.sheet.set("shape", id) }
+                MenuButton { Layout.fillWidth: true; implicitWidth: 72; label: "Shape"; text: root.now.shapeTitle || "Several shapes"; entries: () => root.sheet.menu("shapes"); onChosen: id => root.sheet.set("shape", id) }
                 Field { visible: root.kind === 11; title: "Corners"; SlimSlider { label: "Corner radius"; implicitWidth: 150; value: root.now.corners || 0; onMoved: root.sheet.set("corners", value) } }
                 NumberField { visible: root.kind === 7; sheet: root.sheet; key: "sides"; caption: "Sides"; from: 3; to: 24; decimals: 0 }
                 RowLayout {
@@ -119,7 +119,7 @@ ColumnLayout {
             title: "Soft edge"; summary: root.now.softSummary || ""
             SwitchGroup {
                 title: "Blur the edge"; sheet: root.sheet; key: "softOn"
-                Choice { label: "Where"; sheet: root.sheet; key: "softStyle"; options: [[0, "Inside the edge"], [1, "Across the edge"], [2, "Outside the edge"]] }
+                SheetChoice { label: "Where"; sheet: root.sheet; key: "softStyle"; items: [[0, "Inside the edge"], [1, "Across the edge"], [2, "Outside the edge"]] }
                 Field { title: "Strength"; SlimSlider { label: "Strength"; implicitWidth: 150; value: root.now.softness || 0; onMoved: root.sheet.set("softness", value) } }
             }
         }

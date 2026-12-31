@@ -15,10 +15,9 @@ Popover {
     function take(i) { if (i < 0 || i >= hits.length) return; const p = hits[i].path; close(); owner.open(p) }
     contentItem: ColumnLayout {
         spacing: 0
-        TextBox {
+        SearchBox {
             id: field
             Layout.fillWidth: true; Layout.margins: DS.space.m
-            placeholderText: "Search"; Accessible.name: "Search"
             onTextEdited: { root.hits = root.owner.presentations(text); view.currentIndex = root.hits.length ? 0 : -1 }
             onAccepted: root.take(Math.max(0, view.currentIndex))
             Keys.onDownPressed: view.incrementCurrentIndex()

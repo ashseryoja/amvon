@@ -1,7 +1,7 @@
 #pragma once
 #include "Render/SlideRenderer.h"
 
-// Boxes, handles, snapping and outlines of the canvas. The same as Sources/EditorUI/Geometry.swift.
+// Boxes, handles and outlines of the canvas. The same as Sources/EditorUI/Geometry.swift.
 
 namespace amvon::editor {
 
@@ -24,10 +24,6 @@ QRectF resize(const QRectF &f, double rotation, const Handle &h, const QPointF &
 /// Places `f` in the new group box the way it stood in the old one.
 QRectF rescale(const QRectF &f, const QRectF &from, const QRectF &to);
 
-struct Targets { QList<double> x, y; std::optional<double> grid; };
-struct Snap { double shift = 0; std::optional<double> line; };
-/// Shift that puts one of `edges` on the nearest target, and that target.
-Snap snap(const QList<double> &edges, const QList<double> &targets, const std::optional<double> &grid, double within);
 /// Fewer points for a hand-drawn line, then a smooth curve through them.
 QList<ProPathPoint> smooth(const QList<QPointF> &raw, double tolerance, bool closed);
 }

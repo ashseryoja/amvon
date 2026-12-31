@@ -1,4 +1,5 @@
 #pragma once
+#include "Core/Menu.h"
 #include "Core/SlideActions.h"
 #include "MediaAudio/Engine/MediaEngine.h"
 #include "Core/Desktop.h"
@@ -30,34 +31,6 @@ private:
     QHash<QString, One> fields;
 };
 
-/// A row of a menu as plain values. `MediaMenu.qml` draws the tree; the row that is chosen comes back by its number.
-struct MenuLine {
-    enum Kind { Command, Line, Head };
-    /// Something that is asked before it is done: a question to agree to, or a name to type.
-    struct Asks { QString title, detail, action, value; bool wantsName = false; std::function<void(const QString &)> then; };
-    Kind kind = Command;
-    QString title, symbol;
-    std::function<void()> run;
-    std::optional<Asks> asks;
-    bool enabled = true, danger = false, checkable = false, checked = false;
-    QList<MenuLine> items;
-
-    MenuLine() = default;
-    MenuLine(const QString &t, std::function<void()> f) : title(t), run(std::move(f)) {}
-    static MenuLine line() { MenuLine r; r.kind = Line; return r; }
-    static MenuLine head(const QString &t) { MenuLine r; r.kind = Head; r.title = t; return r; }
-    static MenuLine menu(const QString &t, const QList<MenuLine> &l) { MenuLine r; r.title = t; r.items = l; r.enabled = !l.isEmpty(); return r; }
-    /// Words that explain why there is nothing to choose.
-    static MenuLine note(const QString &t) { MenuLine r; r.title = t; r.enabled = false; return r; }
-    static MenuLine question(const QString &t, const QString &q, const QString &detail, const QString &action, std::function<void()> then) { MenuLine r; r.title = t; r.danger = true; r.asks = Asks{q, detail, action, {}, false, [then](const QString &) { then(); }}; return r; }
-    static MenuLine name(const QString &t, const QString &q, const QString &value, std::function<void(const QString &)> then, const QString &action = QStringLiteral("Save")) { MenuLine r; r.title = t; r.asks = Asks{q, {}, action, value, true, std::move(then)}; return r; }
-    MenuLine with(const QString &s) const { auto r = *this; r.symbol = s; return r; }
-    MenuLine on(bool v) const { auto r = *this; r.checkable = true; r.checked = v; return r; }
-    MenuLine when(bool v) const { auto r = *this; r.enabled = v; return r; }
-    MenuLine asDanger() const { auto r = *this; r.danger = true; return r; }
-};
-using MenuLines = QList<MenuLine>;
-
 // MARK: Words and signs
 QString title(PlaybackMode m);
 QString symbol(PlaybackMode m);
@@ -75,9 +48,9 @@ inline QString revealTitle() { return desktop::revealTitle(); }
 /// Folders of these playlists, in the order people expect.
 QStringList foldersOf(const QList<MediaPlaylist> &l);
 /// The size on the screen and what happens at the end, lying open in a menu: they are what is changed most, often a moment before the media is needed.
-MenuLines mediaChoices(const MediaItem &m, bool inList, const std::function<void(const std::function<void(MediaItem &)> &)> &change);
+MenuRows mediaChoices(const MediaItem &m, bool inList, const std::function<void(const std::function<void(MediaItem &)> &)> &change);
 /// The commands that make sense at a moment in a file, and how a chosen one is called.
-MenuLines commandChoices(AppContext *c, const std::function<void(const std::optional<Command> &)> &choose);
+MenuRows commandChoices(AppContext *c, const std::function<void(const std::optional<Command> &)> &choose);
 QString title(AppContext *c, const Command *command);
 
 /// [{value, title}] for a `Select` or `Segments`.

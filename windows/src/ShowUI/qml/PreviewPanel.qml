@@ -39,7 +39,7 @@ Item {
         RowLayout {
             visible: root.hasScreen
             spacing: DS.space.m
-            DropMenu { visible: Show.screens.length > 1; symbol: "display"; text: root.screen.name || ""; tip: "Screen"; menu: "screens" }
+            ShowChoice { visible: Show.screens.length > 1; symbol: "display"; text: root.screen.name || ""; label: "Screen"; name: "screens" }
             Text { visible: Show.screens.length === 1; text: root.screen.name || ""; font: DS.small; color: DS.ink3; elide: Text.ElideRight; Layout.fillWidth: true }
             Item { Layout.fillWidth: true }
             Rectangle { width: 7; height: 7; radius: 3.5; color: App.live.audienceEnabled ? DS.live : DS.ink4 }

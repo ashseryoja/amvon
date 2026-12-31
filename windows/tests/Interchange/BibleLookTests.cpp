@@ -109,9 +109,8 @@ private slots:
         Desk d(gardenText(), false); auto &l = *d.b.look; l.use(true);
         for (int p = 0; p < 3; ++p) { l.arrange(p); const auto v = l.element(Part::Verse)->frame(), r = l.element(Part::Reference)->frame(); QVERIFY(v.y + v.height <= r.y && r.y + r.height <= 1080 && v.x == r.x); }
         QVERIFY(l.element(Part::Verse)->frame().y > 540);
-        // On the canvas: whole points, and the middle of the picture pulls.
-        const auto v = l.element(Part::Verse)->frame(); const QVariantMap from{{u"x"_s, v.x}, {u"y"_s, v.y}, {u"width"_s, v.width}, {u"height"_s, v.height}};
-        l.drag(0, from, 200.4, -100.3, false); const auto to = l.element(Part::Verse)->frame(); QCOMPARE(to.x, std::round(to.x)); QCOMPARE(to.width, v.width); QVERIFY(to.x > v.x + 150 && to.y < v.y - 60);
+        // From the canvas.
+        l.place(0, {200, 100, 900, 400}); QCOMPARE(l.element(Part::Verse)->frame(), ProRect(200, 100, 900, 400)); QCOMPARE(l.property("boxes").toList()[0].toMap()[u"x"_s].toDouble(), 200);
     }
     /// Letters that must not get smaller: the verse goes on to the next slide, and no word is lost.
     void whatDoesNotFitGoesOn()

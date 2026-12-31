@@ -13,26 +13,13 @@ Menus::Menus(ShowModel *m, QObject *parent) : QObject(parent), show(m), lib(m->l
 Menus::~Menus() { if (theMenus == this) theMenus = nullptr; }
 Menus *Menus::create(QQmlEngine *, QJSEngine *) { if (theMenus) QQmlEngine::setObjectOwnership(theMenus, QQmlEngine::CppOwnership); return theMenus; }
 
-QVariantList Menus::publish(const MenuRows &l)
-{
-    QVariantList r;
-    for (const auto &m : l) {
-        if (m.kind == MenuRow::Line) { if (!r.isEmpty()) r.append(QVariantMap{{QStringLiteral("kind"), QStringLiteral("line")}}); continue; }
-        if (m.kind == MenuRow::Head) { r.append(QVariantMap{{QStringLiteral("kind"), QStringLiteral("head")}, {QStringLiteral("title"), m.title}}); continue; }
-        QVariantMap v{{QStringLiteral("kind"), m.items.isEmpty() ? QStringLiteral("item") : QStringLiteral("menu")}, {QStringLiteral("title"), m.title}, {QStringLiteral("symbol"), m.symbol}, {QStringLiteral("dot"), m.dot}, {QStringLiteral("enabled"), m.enabled}, {QStringLiteral("danger"), m.danger},
-                      {QStringLiteral("checkable"), m.checkable}, {QStringLiteral("checked"), m.checked}, {QStringLiteral("id"), -1}};
-        if (!m.items.isEmpty()) v.insert(QStringLiteral("items"), publish(m.items));
-        else if (m.run) { v.insert(QStringLiteral("id"), int(actions.size())); actions.append(m.run); }
-        r.append(v);
-    }
-    return r;
-}
-QVariantList Menus::rows(const QString &name, const QVariant &what) { actions.clear(); return publish(build(name, what)); }
+QVariantList Menus::rows(const QString &name, const QVariant &what) { return open.open(build(name, what)); }
 void Menus::run(int id)
 {
-    if (id < 0 || id >= actions.size()) return;
+    const auto *r = open.row(id);
+    if (!r || !r->run) return;
     // The menu closes first and gives the keyboard back. A dialog opened from inside it would lose that again.
-    QMetaObject::invokeMethod(this, [f = actions[id]] { f(); }, Qt::QueuedConnection);
+    QMetaObject::invokeMethod(this, [f = r->run] { f(); }, Qt::QueuedConnection);
 }
 
 MenuRows Menus::build(const QString &name, const QVariant &what)
@@ -136,13 +123,13 @@ MenuRows Menus::media(const MediaItem &m, bool inList, const std::function<void(
 {
     MenuRows l;
     if (m.kind != MediaItem::Kind::Audio) {
-        l.append(MenuRow::head(QStringLiteral("Size on screen")));
+        l.append(MenuRow::heading(QStringLiteral("Size on screen")));
         for (const auto x : {MediaScaling::Fill, MediaScaling::Fit, MediaScaling::Stretch, MediaScaling::FitWithBlur}) l.append(MenuRow(title(x), [change, x] { change([x](MediaItem &i) { i.scaling = x; }); }).on(m.scaling == x));
     }
     const auto ends = mediaEndChoices(m.kind, inList);
     if (ends.isEmpty()) return l;
     const auto times = m.kind != MediaItem::Kind::Image && m.playback == PlaybackMode::Loop ? m.settings().loopCount : std::nullopt;
-    l.append(MenuRow::head(m.kind == MediaItem::Kind::Image ? QStringLiteral("Time on screen") : QStringLiteral("Playback")));
+    l.append(MenuRow::heading(m.kind == MediaItem::Kind::Image ? QStringLiteral("Time on screen") : QStringLiteral("Playback")));
     for (const auto e : ends) l.append(MenuRow(title(e, m), [change, e, inList] { change([e, inList](MediaItem &i) { if (mediaEndChoices(i.kind, inList).contains(e)) apply(e, i); }); }).on(!times && mediaEnd(m) == e));
     if (times) l.append(MenuRow(QStringLiteral("Loop %1 times").arg(*times), nullptr).on(true));
     return l;
@@ -202,8 +189,8 @@ MenuRows Menus::slide(const QString &id)
         MenuRow::line()};
 
     MenuRows group;
-    if (many) group << MenuRow::head(QStringLiteral("These %1 slides").arg(ids.size())) << groupChoice([s, ids](const NamedColor &c) { s->assign(ids, c); });
-    else group << MenuRow::head(s->isArranged() ? QStringLiteral("From this slide to the end of its group") : QStringLiteral("This slide and all after it")) << groupChoice([s, id](const NamedColor &c) { s->assignFrom(id, c); })
+    if (many) group << MenuRow::heading(QStringLiteral("These %1 slides").arg(ids.size())) << groupChoice([s, ids](const NamedColor &c) { s->assign(ids, c); });
+    else group << MenuRow::heading(s->isArranged() ? QStringLiteral("From this slide to the end of its group") : QStringLiteral("This slide and all after it")) << groupChoice([s, id](const NamedColor &c) { s->assignFrom(id, c); })
                << MenuRow::menu(QStringLiteral("Only this slide"), groupChoice([s, ids](const NamedColor &c) { s->assign(ids, c); }));
     group << MenuRow::line() << groupMenu(e.group);
     l.append(MenuRow::menu(QStringLiteral("Group"), group));
@@ -240,7 +227,7 @@ MenuRows Menus::slide(const QString &id)
 MenuRows Menus::layer(const QStringList &paths)
 {
     const bool some = std::any_of(paths.begin(), paths.end(), [&](const QString &p) { return lib->isAnnouncement(p); }), all = !paths.isEmpty() && std::all_of(paths.begin(), paths.end(), [&](const QString &p) { return lib->isAnnouncement(p); });
-    return {MenuRow::head(QStringLiteral("Show on layer")), MenuRow(QStringLiteral("Main slides"), [this, paths] { lib->setAnnouncement(false, paths); }).on(!some).with(QStringLiteral("rectangle.on.rectangle")),
+    return {MenuRow::heading(QStringLiteral("Show on layer")), MenuRow(QStringLiteral("Main slides"), [this, paths] { lib->setAnnouncement(false, paths); }).on(!some).with(QStringLiteral("rectangle.on.rectangle")),
             MenuRow(QStringLiteral("Announcements"), [this, paths] { lib->setAnnouncement(true, paths); }).on(all).with(QStringLiteral("megaphone"))};
 }
 MenuRows Menus::addToPlaylist(const QUuid &list, const QUuid &before)

@@ -12,7 +12,7 @@ ColumnLayout {
     spacing: DS.space.s
     RowLayout {
         spacing: DS.space.s
-        ColorDot { label: "Shadow colour"; alpha: false; color: root.shadow.color; onPicked: c => root.change({ color: c }) }
+        SheetColor { label: "Shadow colour"; withOpacity: false; color: root.shadow.color; onPicked: c => root.change({ color: c }) }
         NumberField { caption: "Opacity"; value: root.shadow.opacity * 100; unit: "%"; from: 0; to: 100; decimals: 0; onChanged: v => root.change({ opacity: v / 100 }) }
     }
     RowLayout {

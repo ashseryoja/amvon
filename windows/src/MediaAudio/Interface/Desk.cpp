@@ -1,4 +1,5 @@
 #include "Desk.h"
+#include "Render/Fields.h"
 #include <QDir>
 #include <QKeyEvent>
 #include <QLocale>
@@ -43,8 +44,7 @@ void MediaDesk::fields()
     settings.put(QStringLiteral("outputDevice"), [box] { return box->outputDevice().value_or(QString()); }, [box](const QVariant &v) { const QString id = v.toString(); box->setOutputDevice(id.isEmpty() ? std::nullopt : std::optional(id)); });
     settings.put(QStringLiteral("copiesMedia"), [w] { return w->copiesMedia(); }, [w](const QVariant &v) { w->setCopiesMedia(v.toBool()); });
     // How one picture or video gives way to the next. It belongs to the output, not to this module.
-    put<Transition::Kind>(settings, QStringLiteral("transitionKind"), [live] { return live->mediaTransition().kind; }, [live](Transition::Kind k) { auto t = live->mediaTransition(); t.kind = k; live->setMediaTransition(t); });
-    settings.put(QStringLiteral("transitionLength"), [live] { return live->mediaTransition().duration; }, [live](const QVariant &v) { auto t = live->mediaTransition(); t.duration = std::clamp(v.toDouble(), 0.0, 30.0); live->setMediaTransition(t); });
+    settings.put(QStringLiteral("transition"), [live] { return transitions::map(live->mediaTransition()); }, [live](const QVariant &v) { live->setMediaTransition(transitions::read(v.toMap(), live->mediaTransition())); });
 
     const auto rec = [box](auto f) { box->edit([&](MediaSettings &s) { f(s.recording); }); };
     settings.put(QStringLiteral("recordScreen"), [box, w] { const auto &s = box->value().recording.screen; return s && w->screens.find(*s) ? text(*s) : QString(); }, [rec](const QVariant &v) { const QUuid id(v.toString()); rec([&](auto &r) { r.screen = id.isNull() ? std::nullopt : std::optional(id); }); });
@@ -129,7 +129,6 @@ QVariantMap MediaDesk::recordSpace() const
 }
 QVariantList MediaDesk::scalings() { return choices<MediaScaling>([](MediaScaling s) { return amvon::title(s); }); }
 QVariantList MediaDesk::modes() { return choices<PlaybackMode>([](PlaybackMode m) { return mediaui::title(m); }); }
-QVariantList MediaDesk::transitions() { return choices<Transition::Kind>([](Transition::Kind k) { return amvon::title(k); }); }
 
 QString MediaDesk::letter(int key, int modifiers, int scan)
 {
@@ -139,35 +138,25 @@ QString MediaDesk::letter(int key, int modifiers, int scan)
 
 // MARK: Menus
 
-QVariantList MediaDesk::publish(const MenuLines &l)
-{
-    QVariantList r;
-    for (const auto &m : l) {
-        const int id = int(offered.size());
-        offered.append(m);
-        offered.last().items.clear();
-        r.append(QVariantMap{{QStringLiteral("kind"), m.kind == MenuLine::Line ? QStringLiteral("line") : m.kind == MenuLine::Head ? QStringLiteral("head") : m.items.isEmpty() ? QStringLiteral("item") : QStringLiteral("menu")}, {QStringLiteral("title"), m.title}, {QStringLiteral("symbol"), m.symbol},
-            {QStringLiteral("enabled"), m.enabled}, {QStringLiteral("danger"), m.danger}, {QStringLiteral("checkable"), m.checkable}, {QStringLiteral("checked"), m.checked}, {QStringLiteral("id"), id}, {QStringLiteral("items"), publish(m.items)}});
-    }
-    return r;
-}
-QVariantList MediaDesk::rows(const QString &name, const QString &what) { offered.clear(); return publish(build(name, what)); }
+QVariantList MediaDesk::rows(const QString &name, const QString &what) { return offered.open(build(name, what)); }
 QVariantMap MediaDesk::run(int id)
 {
-    if (id < 0 || id >= offered.size()) return {};
-    const auto m = offered[id];
+    const auto *row = offered.row(id);
+    if (!row) return {};
+    const auto m = *row;
     if (m.asks) return {{QStringLiteral("title"), m.asks->title}, {QStringLiteral("detail"), m.asks->detail}, {QStringLiteral("action"), m.asks->action}, {QStringLiteral("value"), m.asks->value}, {QStringLiteral("wantsName"), m.asks->wantsName}, {QStringLiteral("id"), id}};
     if (m.run) m.run();
     return {};
 }
 void MediaDesk::answer(int id, const QString &name)
 {
-    if (id < 0 || id >= offered.size() || !offered[id].asks) return;
-    const auto a = *offered[id].asks;
+    const auto *row = offered.row(id);
+    if (!row || !row->asks) return;
+    const auto a = *row->asks;
     if (a.wantsName && name.trimmed().isEmpty()) return;
     a.then(name.trimmed());
 }
-MenuLines MediaDesk::build(const QString &name, const QString &what)
+MenuRows MediaDesk::build(const QString &name, const QString &what)
 {
     const QUuid id(what);
     if (name == u"place") return placeMenu(engine->library.playlist(id) && engine->library.playlist(id)->isAudio ? tracks : bin, id);
@@ -179,11 +168,11 @@ MenuLines MediaDesk::build(const QString &name, const QString &what)
     if (name == u"inputs") {
         QSet<QString> known;
         for (const auto &i : engine->library.inputs()) known.insert(i.path);
-        MenuLines l;
+        MenuRows l;
         const auto cameras = engine->devices.video();
-        for (const auto &d : cameras) if (!known.contains(d.id)) l << MenuLine(d.name, [this, d] { engine->library.addInput(d.name, d.id); });
-        if (l.isEmpty()) l << MenuLine::note(cameras.isEmpty() ? QStringLiteral("No cameras found") : QStringLiteral("All cameras are in the list"));
-        if (!known.contains(InputSession::patternID)) l << MenuLine::line() << MenuLine(QStringLiteral("Test pattern"), [this] { engine->library.addInput(QStringLiteral("Test pattern"), InputSession::patternID); });
+        for (const auto &d : cameras) if (!known.contains(d.id)) l << MenuRow(d.name, [this, d] { engine->library.addInput(d.name, d.id); });
+        if (l.isEmpty()) l << MenuRow::note(cameras.isEmpty() ? QStringLiteral("No cameras found") : QStringLiteral("All cameras are in the list"));
+        if (!known.contains(InputSession::patternID)) l << MenuRow::line() << MenuRow(QStringLiteral("Test pattern"), [this] { engine->library.addInput(QStringLiteral("Test pattern"), InputSession::patternID); });
         return l;
     }
     if (name.startsWith(QStringLiteral("dj"))) return dj.menu(name, id);
@@ -192,50 +181,50 @@ MenuLines MediaDesk::build(const QString &name, const QString &what)
     if (name == u"command") return commandChoices(engine->context, [this, id](const std::optional<Command> &c) { inspector.setMarkerCommand(id, c); });
     return {};
 }
-MenuLines MediaDesk::startMenu() const
+MenuRows MediaDesk::startMenu() const
 {
-    MenuLines l;
+    MenuRows l;
     for (const auto &p : engine->library.djPlaylists())
-        l << MenuLine(p.name, [this, id = p.id] { engine->context->commands()->run(Command::playlist(id, Command::PlaylistCommand::Press)); }).on(engine->dj.current() == p.id);
-    MenuLines rest;
+        l << MenuRow(p.name, [this, id = p.id] { engine->context->commands()->run(Command::playlist(id, Command::PlaylistCommand::Press)); }).on(engine->dj.current() == p.id);
+    MenuRows rest;
     for (const auto &p : engine->library.playlists(true)) if (!p.items.isEmpty())
-        rest << MenuLine(p.name, [this, id = p.id] { if (const auto *from = engine->library.playlist(id)) if (const auto track = engine->library.pick(*from, {}, {}, true)) engine->play(*track); });
-    if (!l.isEmpty() && !rest.isEmpty()) l << MenuLine::line();
+        rest << MenuRow(p.name, [this, id = p.id] { if (const auto *from = engine->library.playlist(id)) if (const auto track = engine->library.pick(*from, {}, {}, true)) engine->play(*track); });
+    if (!l.isEmpty() && !rest.isEmpty()) l << MenuRow::line();
     return l << rest;
 }
-MenuLines MediaDesk::placeMenu(Bin &b, const QUuid &id)
+MenuRows MediaDesk::placeMenu(Bin &b, const QUuid &id)
 {
     const auto *p = engine->library.playlist(id);
     if (!p || id == MediaPlaylist::inputsID()) return {};
     auto *lib = &engine->library;
-    MenuLines folders{MenuLine(QStringLiteral("None"), [lib, id] { lib->changePlaylist(id, [](auto &x) { x.folder.reset(); }); }).on(!p->folder)};
+    MenuRows folders{MenuRow(QStringLiteral("None"), [lib, id] { lib->changePlaylist(id, [](auto &x) { x.folder.reset(); }); }).on(!p->folder)};
     const auto used = foldersOf(b.lists());
-    for (const auto &f : used) folders << MenuLine(f, [lib, id, f] { lib->changePlaylist(id, [&](auto &x) { x.folder = f; }); }).on(p->folder == f);
-    folders << MenuLine::line() << MenuLine::name(QStringLiteral("New folder…"), QStringLiteral("Folder name"), [&] { QString n = QStringLiteral("Folder"); for (int i = 2; used.contains(n); ++i) n = QStringLiteral("Folder %1").arg(i); return n; }(), [lib, id](const QString &n) { lib->changePlaylist(id, [&](auto &x) { x.folder = n; }); });
-    MenuLines l;
-    l << MenuLine::name(QStringLiteral("Rename…"), QStringLiteral("Playlist name"), p->name, [lib, id](const QString &n) { lib->changePlaylist(id, [&](auto &x) { x.name = n; }); }).with(QStringLiteral("pencil"))
-      << MenuLine::menu(QStringLiteral("Folder"), folders).with(QStringLiteral("folder"));
-    if (b.kind == Bin::Kind::Media) l << MenuLine(QStringLiteral("Repeat from the start"), [lib, id, on = p->repeats != true] { lib->changePlaylist(id, [on](auto &x) { x.repeats = on ? std::optional(true) : std::nullopt; }); }).on(p->repeats == true);
-    return l << MenuLine::line() << MenuLine::question(QStringLiteral("Delete…"), QStringLiteral("Delete the playlist “%1”?").arg(p->name), QStringLiteral("The files stay on disk."), QStringLiteral("Delete playlist"), [lib, id] { lib->removePlaylist(id); }).with(QStringLiteral("trash"));
+    for (const auto &f : used) folders << MenuRow(f, [lib, id, f] { lib->changePlaylist(id, [&](auto &x) { x.folder = f; }); }).on(p->folder == f);
+    folders << MenuRow::line() << MenuRow::name(QStringLiteral("New folder…"), QStringLiteral("Folder name"), [&] { QString n = QStringLiteral("Folder"); for (int i = 2; used.contains(n); ++i) n = QStringLiteral("Folder %1").arg(i); return n; }(), [lib, id](const QString &n) { lib->changePlaylist(id, [&](auto &x) { x.folder = n; }); });
+    MenuRows l;
+    l << MenuRow::name(QStringLiteral("Rename…"), QStringLiteral("Playlist name"), p->name, [lib, id](const QString &n) { lib->changePlaylist(id, [&](auto &x) { x.name = n; }); }).with(QStringLiteral("pencil"))
+      << MenuRow::menu(QStringLiteral("Folder"), folders).with(QStringLiteral("folder"));
+    if (b.kind == Bin::Kind::Media) l << MenuRow(QStringLiteral("Repeat from the start"), [lib, id, on = p->repeats != true] { lib->changePlaylist(id, [on](auto &x) { x.repeats = on ? std::optional(true) : std::nullopt; }); }).on(p->repeats == true);
+    return l << MenuRow::line() << MenuRow::question(QStringLiteral("Delete…"), QStringLiteral("Delete the playlist “%1”?").arg(p->name), QStringLiteral("The files stay on disk."), QStringLiteral("Delete playlist"), [lib, id] { lib->removePlaylist(id); }).with(QStringLiteral("trash"));
 }
-MenuLine MediaDesk::newPlace(Bin &b) { return MenuLine::name(QStringLiteral("New playlist…"), QStringLiteral("Playlist name"), QStringLiteral("Playlist"), [&b](const QString &n) { b.addPlaylist(n); }, QStringLiteral("Add")).with(QStringLiteral("plus")); }
+MenuRow MediaDesk::newPlace(Bin &b) { return MenuRow::name(QStringLiteral("New playlist…"), QStringLiteral("Playlist name"), QStringLiteral("Playlist"), [&b](const QString &n) { b.addPlaylist(n); }, QStringLiteral("Add")).with(QStringLiteral("plus")); }
 /// The playlists to choose from, for where there is no column with them.
-MenuLines MediaDesk::placesMenu(Bin &b)
+MenuRows MediaDesk::placesMenu(Bin &b)
 {
-    MenuLines l;
+    MenuRows l;
     const auto all = b.lists();
     const auto now = b.currentID();
-    const auto place = [&](const QUuid &id, const QString &t) { return MenuLine(t, [&b, id] { b.choose(id); }).on(b.showsInputs() ? id == MediaPlaylist::inputsID() : id == now); };
-    if (b.kind == Bin::Kind::Media) l << place({}, QStringLiteral("All media")) << place(MediaPlaylist::inputsID(), QStringLiteral("Video inputs")) << MenuLine::line();
+    const auto place = [&](const QUuid &id, const QString &t) { return MenuRow(t, [&b, id] { b.choose(id); }).on(b.showsInputs() ? id == MediaPlaylist::inputsID() : id == now); };
+    if (b.kind == Bin::Kind::Media) l << place({}, QStringLiteral("All media")) << place(MediaPlaylist::inputsID(), QStringLiteral("Video inputs")) << MenuRow::line();
     for (const auto &p : all) if (!p.folder) l << place(p.id, p.name);
-    for (const auto &f : foldersOf(all)) { MenuLines in; for (const auto &p : all) if (p.folder == f) in << place(p.id, p.name); l << MenuLine::menu(f, in).with(QStringLiteral("folder")); }
-    if (!l.isEmpty() && l.last().kind != MenuLine::Line) l << MenuLine::line();
+    for (const auto &f : foldersOf(all)) { MenuRows in; for (const auto &p : all) if (p.folder == f) in << place(p.id, p.name); l << MenuRow::menu(f, in).with(QStringLiteral("folder")); }
+    if (!l.isEmpty() && l.last().kind != MenuRow::Line) l << MenuRow::line();
     l << newPlace(b);
     // The rest is in the menu of the row where the column is there.
-    if (const auto *p = b.current()) for (const auto &x : placeMenu(b, p->id)) if (x.kind != MenuLine::Line) l << x;
+    if (const auto *p = b.current()) for (const auto &x : placeMenu(b, p->id)) if (x.kind != MenuRow::Line) l << x;
     return l;
 }
-MenuLines MediaDesk::itemMenu(Bin &b, const QUuid &id)
+MenuRows MediaDesk::itemMenu(Bin &b, const QUuid &id)
 {
     const auto *p = engine->library.item(id);
     if (!p) return {};
@@ -243,20 +232,20 @@ MenuLines MediaDesk::itemMenu(Bin &b, const QUuid &id)
     const auto ids = b.targets(id);
     const bool sound = i.kind == MediaItem::Kind::Audio, isInput = i.kind == MediaItem::Kind::Input;
     auto *lib = &engine->library;
-    MenuLines l{MenuLine(QStringLiteral("Play"), [this, i] { engine->play(i); }).with(QStringLiteral("play"))};
-    if (sound) l << MenuLine(QStringLiteral("Play after this track"), [this, id] { engine->playAfter(id); });
-    else if (!isInput) for (const bool front : {false, true}) l << MenuLine(front ? QStringLiteral("Play instead of the words") : QStringLiteral("Play behind the words"), [this, i, front] { auto x = i; x.isForeground = front; engine->play(x); });
-    l << MenuLine(QStringLiteral("Edit…"), [this, id] { engine->inspect(id); }).with(QStringLiteral("slider.horizontal.3")) << MenuLine::line();
+    MenuRows l{MenuRow(QStringLiteral("Play"), [this, i] { engine->play(i); }).with(QStringLiteral("play"))};
+    if (sound) l << MenuRow(QStringLiteral("Play after this track"), [this, id] { engine->playAfter(id); });
+    else if (!isInput) for (const bool front : {false, true}) l << MenuRow(front ? QStringLiteral("Play instead of the words") : QStringLiteral("Play behind the words"), [this, i, front] { auto x = i; x.isForeground = front; engine->play(x); });
+    l << MenuRow(QStringLiteral("Edit…"), [this, id] { engine->inspect(id); }).with(QStringLiteral("slider.horizontal.3")) << MenuRow::line();
     l += mediaChoices(i, true, [lib, ids](const std::function<void(MediaItem &)> &f) { lib->change(ids, f); });
     if (!isInput) {
-        l << MenuLine::line();
-        if (!sound) l << MenuLine(QStringLiteral("Foreground"), [lib, ids, on = !i.isForeground] { lib->change(ids, [on](MediaItem &x) { x.isForeground = on; }); }).on(i.isForeground) << MenuLine::line();
-        l << MenuLine(engine->catalog.isMissing(i) ? QStringLiteral("Locate file…") : QStringLiteral("Replace file…"), [this, id] { engine->locate(id); });
-        if (const auto path = engine->catalog.path(i)) l << MenuLine(mediaui::revealTitle(), [path = *path] { desktop::reveal({path}); }).with(QStringLiteral("folder"));
-        l << MenuLine(QStringLiteral("Duplicate"), [lib, ids] { lib->duplicate(ids); }).with(QStringLiteral("plus.square.on.square"));
-        if (const auto all = b.lists(); all.size() > 1) { MenuLines to; for (const auto &x : all) to << MenuLine(x.name, [lib, ids, t = x.id] { lib->move(ids, t); }); l << MenuLine::menu(QStringLiteral("Move to"), to); }
+        l << MenuRow::line();
+        if (!sound) l << MenuRow(QStringLiteral("Foreground"), [lib, ids, on = !i.isForeground] { lib->change(ids, [on](MediaItem &x) { x.isForeground = on; }); }).on(i.isForeground) << MenuRow::line();
+        l << MenuRow(engine->catalog.isMissing(i) ? QStringLiteral("Locate file…") : QStringLiteral("Replace file…"), [this, id] { engine->locate(id); });
+        if (const auto path = engine->catalog.path(i)) l << MenuRow(mediaui::revealTitle(), [path = *path] { desktop::reveal({path}); }).with(QStringLiteral("folder"));
+        l << MenuRow(QStringLiteral("Duplicate"), [lib, ids] { lib->duplicate(ids); }).with(QStringLiteral("plus.square.on.square"));
+        if (const auto all = b.lists(); all.size() > 1) { MenuRows to; for (const auto &x : all) to << MenuRow(x.name, [lib, ids, t = x.id] { lib->move(ids, t); }); l << MenuRow::menu(QStringLiteral("Move to"), to); }
     }
-    return l << MenuLine::line() << MenuLine(QStringLiteral("Remove from bin"), [&b, ids] { b.remove(ids); }).asDanger().with(QStringLiteral("trash"));
+    return l << MenuRow::line() << MenuRow(QStringLiteral("Remove from bin"), [&b, ids] { b.remove(ids); }).asDanger().with(QStringLiteral("trash"));
 }
 
 } // namespace amvon::mediaui

@@ -72,7 +72,7 @@ signals:
     void editorChanged();
     void designChanged();
     void typed();
-    /// Right click: `items` for CommandMenu.qml, empty while typing, when the menu of text fields opens.
+    /// Right click: `items` for ListMenu.qml, empty while typing, when the menu of text fields opens.
     void menuWanted(const QPointF &at, const QVariantList &items);
 protected:
     /// Everything over the slide.

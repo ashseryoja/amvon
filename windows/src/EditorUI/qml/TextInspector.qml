@@ -16,15 +16,15 @@ ColumnLayout {
             IconButton { symbol: "paintbrush"; label: "Copy style"; key: Fonts.main + "Shift+C"; size: 28; enabled: root.now.count === 1; onClicked: root.sheet.copyStyle() },
             IconButton { symbol: "paintbrush.fill"; label: "Paste style"; key: Fonts.main + "Shift+V"; size: 28; enabled: root.now.canPasteStyle === true; onClicked: root.sheet.pasteStyle() }
         ]
-        FontPicker { sheet: root.sheet }
+        SheetFont { sheet: root.sheet }
         Text { visible: root.now.fontMissing === true; Layout.fillWidth: true; text: "Not installed here. The name stays in the file."; font: DS.caption; color: DS.warn; wrapMode: Text.Wrap }
         FaceChoice { sheet: root.sheet }
         RowLayout {
             spacing: 2
-            Flip { sheet: root.sheet; key: "bold"; symbol: "bold"; label: "Bold" }
-            Flip { sheet: root.sheet; key: "italic"; symbol: "italic"; label: "Italic" }
-            Flip { sheet: root.sheet; key: "underline"; symbol: "underline"; label: "Underline" }
-            Flip { sheet: root.sheet; key: "strike"; symbol: "strikethrough"; label: "Strikethrough" }
+            Flip { sheet: root.sheet; what: "bold"; symbol: "bold"; label: "Bold" }
+            Flip { sheet: root.sheet; what: "italic"; symbol: "italic"; label: "Italic" }
+            Flip { sheet: root.sheet; what: "underline"; symbol: "underline"; label: "Underline" }
+            Flip { sheet: root.sheet; what: "strike"; symbol: "strikethrough"; label: "Strikethrough" }
             Item { Layout.fillWidth: true }
             IconButton { symbol: "textformat.size.smaller"; label: "Smaller text"; onClicked: root.sheet.resizeText(1 / 1.1) }
             IconButton { symbol: "textformat.size.larger"; label: "Bigger text"; onClicked: root.sheet.resizeText(1.1) }
@@ -90,15 +90,15 @@ ColumnLayout {
                 spacing: DS.space.l
                 PropertyGroup {
                     title: "Line breaks"
-                    Choice { label: "Line breaks"; sheet: root.sheet; key: "lineBreaks"; options: [[0, "Lines as typed"], [1, "One line"], [4, "Join lines with…"], [2, "One word per line"], [3, "One letter per line"]] }
+                    SheetChoice { label: "Line breaks"; sheet: root.sheet; key: "lineBreaks"; items: [[0, "Lines as typed"], [1, "One line"], [4, "Join lines with…"], [2, "One word per line"], [3, "One letter per line"]] }
                     TypedField { visible: root.now.lineBreaks === 4; label: "Between lines"; sheet: root.sheet; key: "lineDelimiter" }
                 }
                 SwitchGroup {
                     title: "Bar behind the lines"; sheet: root.sheet; key: "barOn"
                     RowLayout {
                         spacing: DS.space.s
-                        ColorDot { label: "Bar colour"; sheet: root.sheet; key: "barColor" }
-                        Choice { label: "Bar width"; sheet: root.sheet; key: "barStyle"; options: [[1, "As wide as each line"], [2, "As wide as the longest line"], [0, "As wide as the box"]] }
+                        SheetColor { label: "Bar colour"; sheet: root.sheet; key: "barColor" }
+                        SheetChoice { label: "Bar width"; sheet: root.sheet; key: "barStyle"; items: [[1, "As wide as each line"], [2, "As wide as the longest line"], [0, "As wide as the box"]] }
                     }
                     Pairs {
                         NumberField { sheet: root.sheet; key: "barWider"; caption: "Wider"; from: -1000; to: 1000 }
@@ -111,12 +111,12 @@ ColumnLayout {
                     id: marks
                     readonly property var list: root.now.list || ({ kind: -1, before: "", after: "", start: 1 })
                     title: "List"; isOn: root.now.list !== undefined; onSwitched: on => root.sheet.set("list", on)
-                    Choice { label: "Marker"; value: marks.list.kind; options: ["Boxes", "Checks", "Circles", "Diamonds", "Dots", "Dashes", "Squares", "1  2  3", "a  b  c", "A  B  C", "i  ii  iii", "I  II  III"].map((t, i) => [i, t]); onPicked: v => root.sheet.set("list", { kind: v }) }
+                    SheetChoice { label: "Marker"; value: marks.list.kind; items: ["Boxes", "Checks", "Circles", "Diamonds", "Dots", "Dashes", "Squares", "1  2  3", "a  b  c", "A  B  C", "i  ii  iii", "I  II  III"].map((t, i) => [i, t]); onPicked: v => root.sheet.set("list", { kind: v }) }
                     RowLayout {
                         visible: marks.list.kind > 6
                         spacing: DS.space.s
-                        TypedField { Layout.preferredWidth: 10; label: "Before"; value: marks.list.before; onChanged: v => root.sheet.set("list", { before: v }) }
-                        TypedField { Layout.preferredWidth: 10; label: "After"; value: marks.list.after; onChanged: v => root.sheet.set("list", { after: v }) }
+                        TypedField { Layout.preferredWidth: 10; label: "Before"; value: marks.list.before; onTaken: v => root.sheet.set("list", { before: v }) }
+                        TypedField { Layout.preferredWidth: 10; label: "After"; value: marks.list.after; onTaken: v => root.sheet.set("list", { after: v }) }
                         NumberField { Layout.preferredWidth: 20; caption: "From"; label: "First number"; value: marks.list.start; from: 1; to: 9999; decimals: 0; onChanged: v => root.sheet.set("list", { start: v }) }
                     }
                 }
@@ -126,7 +126,7 @@ ColumnLayout {
             title: "Scrolling"; summary: root.now.scrollSummary || ""
             SwitchGroup {
                 title: "Scrolling"; sheet: root.sheet; key: "scrollOn"
-                Choice { label: "Direction"; sheet: root.sheet; key: "scrollDirection"; options: [[0, "To the left"], [1, "To the right"], [2, "Up"], [3, "Down"]] }
+                SheetChoice { label: "Direction"; sheet: root.sheet; key: "scrollDirection"; items: [[0, "To the left"], [1, "To the right"], [2, "Up"], [3, "Down"]] }
                 Field { title: "Speed"; SlimSlider { label: "Speed"; implicitWidth: 130; from: 0.05; to: 1; value: root.now.scrollRate || 0; onMoved: root.sheet.set("scrollRate", value) } }
                 Check { sheet: root.sheet; key: "scrollRepeats"; text: "Repeat" }
                 NumberField { visible: root.now.scrollRepeats === true; sheet: root.sheet; key: "scrollGap"; factor: 100; caption: "Gap between repeats"; unit: "%"; from: 0; to: 300; decimals: 0 }
