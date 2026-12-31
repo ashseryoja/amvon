@@ -16,6 +16,8 @@ namespace amvon {
 
 /// Identifiers are written in upper case without braces, as Swift does.
 inline QString text(const QUuid &id) { return id.toString(QUuid::WithoutBraces).toUpper(); }
+/// Macros and slides already have one that is a text.
+inline QString text(const QString &id) { return id; }
 
 /// A value that is allowed to contain its own type. Copies like a plain value.
 template<class T> class Boxed {
