@@ -24,9 +24,7 @@ struct NewPropMenu: View {
 @MainActor enum Pictures {
     /// Asks for a picture. The prop links to it where it is; see `Workspace.home`.
     static func choose(_ c: AppContext) -> URL? {
-        let p = NSOpenPanel(); p.allowedContentTypes = [.image]; p.message = "Choose a picture. PNG and PDF files keep their transparency."
-        guard p.runModal() == .OK, let url = p.url else { return nil }
-        return try? c.workspace.home(for: url)
+        MediaItem.choose([.image], message: "Choose a picture. PNG and PDF files keep their transparency.").first.flatMap { c.take($0) }
     }
 }
 

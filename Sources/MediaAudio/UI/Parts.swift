@@ -89,22 +89,6 @@ struct SurfaceView: NSViewRepresentable {
     private func attach(_ v: Host) { v.picture?.removeFromSuperlayer(); let l = feed.makeLayer(); l.frame = v.bounds; v.layer?.addSublayer(l); v.picture = l }
 }
 
-/// Messages for the operator, with the next step when there is one.
-struct NoticeBar: View {
-    @ObservedObject var engine: MediaEngine
-    var body: some View {
-        if let n = engine.notice {
-            HStack(alignment: .firstTextBaseline, spacing: DS.Space.m) {
-                Image(systemName: n.isError ? "exclamationmark.triangle" : "checkmark.circle").foregroundStyle(n.isError ? DS.bad : DS.good)
-                Text(n.text).font(DS.small).foregroundStyle(DS.ink2).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-                Spacer(minLength: 0)
-                if let b = n.button { Button(b) { n.action?(); engine.notice = nil }.buttonStyle(.plain).font(DS.small).foregroundStyle(DS.ink).underline() }
-                IconButton("xmark", "Dismiss", size: 28) { engine.notice = nil }
-            }.padding(.horizontal, DS.Space.l).padding(.vertical, DS.Space.m)
-        }
-    }
-}
-
 /// Asks for a name in a small popover.
 struct NamePrompt: View {
     let title: String; @State var name: String; var action = "Save"; let done: (String) -> Void

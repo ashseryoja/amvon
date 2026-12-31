@@ -69,7 +69,7 @@ extension SlideEntry { var words: String { info.slide!.elements.first.map(RichTe
         ], colors: colors)
         let picture = try gradient(ws.mediaURL.appendingPathComponent("dawn.png"))
         let c = AppContext(workspace: ws)
-        p.change([p.cues[0].id]) { $0.add(ProAction(media: MediaFiles.item(picture)!, size: ProSize(1600, 900))); $0.label = ProLabel("Quiet", color: ws.slideLabels.items[0].color) }
+        p.change([p.cues[0].id]) { $0.add(ProAction(media: MediaItem(file: picture)!, size: ProSize(1600, 900))); $0.label = ProLabel("Quiet", color: ws.slideLabels.items[0].color) }
         p.change([p.cues[2].id]) { $0.add(ProAction(.macro(id: macro.id, name: macro.name), in: c)!); $0.add(ProAction(.timer(timer.id, .start), in: c)!); $0.add(ProAction(.clear(.props), in: c)!) }
         p.change([p.cues[3].id]) { $0.advance = ProAdvance(.next, after: 8); $0.hotKey = ProKey.code("Q") }
         p.change([p.cues[5].id]) { $0.isEnabled = false }

@@ -34,7 +34,18 @@ public protocol SoundSource: AnyObject, Sendable {
     public let didShow = PassthroughSubject<(PresentationDocument, ProCue), Never>()
     /// Sent when next/previous runs past a presentation; the value is the direction. Playlists use it to continue.
     public let reachedEnd = PassthroughSubject<Int, Never>()
-    public init(workspace: Workspace) { self.workspace = workspace; documents = DocumentStore(backups: workspace.backupsURL); live.lookID = workspace.looks.items.first?.id }
+    /// Sent right before everything is saved: what is still being typed goes to its place now.
+    public let willSave = PassthroughSubject<Void, Never>()
+    /// Undo of the main window. Playlists and media take part through `undo.lists`.
+    public let undo = UndoHub()
+    public init(workspace: Workspace) {
+        self.workspace = workspace; documents = DocumentStore(backups: workspace.backupsURL); live.lookID = workspace.looks.items.first?.id
+        let notices = ui.notices
+        workspace.onTrouble = { [weak notices] text, file in notices?.post(text, button: file == nil ? nil : "Show in Finder") { if let file { NSWorkspace.shared.activateFileViewerSelecting([file]) } } }
+        documents.onFailure = { [weak self] d, why in self?.ui.notices.post("“\(d.url.deletingPathExtension().lastPathComponent)” is not saved. \(why)", button: self?.documents.current === d ? nil : "Open it") { self?.documents.current = d; self?.ui.mode = "show" } }
+    }
+    /// Writes every presentation and every list. Answers with the presentations that could not be saved.
+    @discardableResult public func saveAll() -> [PresentationDocument] { willSave.send(); defer { workspace.saveLists() }; return documents.saveAll() }
     public var look: LookSpec { live.editedLook.flatMap { $0.id == live.lookID ? $0 : nil } ?? workspace.looks.items.first { $0.id == live.lookID } ?? workspace.looks.items.first ?? LookSpec(name: "Default") }
 
     /// Finds the file behind a media reference: its stored path first, then the workspace media folder by name.
@@ -44,6 +55,13 @@ public protocol SoundSource: AnyObject, Sendable {
         let local = workspace.mediaURL.appendingPathComponent(url.lastPathComponent)
         return FileManager.default.fileExists(atPath: local.path) ? local : nil
     }
+    /// The place to link a file from that was just added; see `Workspace.home`. Says so when it cannot be used.
+    public func take(_ url: URL, passing: Bool = false) -> URL? {
+        do { return try workspace.home(for: url, passing: passing) }
+        catch { ui.notices.post("“\(url.lastPathComponent)” could not be added. \(error.localizedDescription)"); return nil }
+    }
+    /// A file that was just added, as an item to play or to put on a slide.
+    public func mediaItem(adding url: URL) -> MediaItem? { MediaItem.Kind.of(url) == nil ? nil : take(url).flatMap(MediaItem.init(file:)) }
     public func mediaItem(_ m: ProMedia) -> MediaItem? {
         guard let url = resolve(m.url) else { return nil }
         let kind: MediaItem.Kind = m.content == .audio ? .audio : m.content == .video ? .video : .image
@@ -56,7 +74,10 @@ public protocol SoundSource: AnyObject, Sendable {
     static var title: String { get }
     init()
     func activate(_ context: AppContext)
+    /// Called before the app quits, after everything was saved: ends what still runs.
+    func finish()
 }
+public extension FeatureModule { func finish() {} }
 
 /// Where modules place their interface. The app shell only lays these out.
 @MainActor public final class UIRegistry: ObservableObject {
@@ -65,6 +86,8 @@ public protocol SoundSource: AnyObject, Sendable {
     public nonisolated static let menuBarKey = "showsInMenuBar"
     public struct Entry: Identifiable { public let id: String; public let slot: Slot; public let title: String; public let symbol: String; public let order: Int; public let view: () -> AnyView }
     public struct MenuItem: Identifiable { public let id: String; public let menu: String; public let title: String; public let key: String; public let modifiers: NSEvent.ModifierFlags; public let action: () -> Void }
+    /// Messages for the operator. Watched only by the view that shows them.
+    public let notices = Notices()
     @Published public private(set) var entries: [Entry] = []
     @Published public private(set) var menuItems: [MenuItem] = []
     /// Selected main mode: "show", "edit", "bible" or "browser", which takes the place of the slides and leaves the panels around them.

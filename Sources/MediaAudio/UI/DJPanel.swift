@@ -23,8 +23,7 @@ import Render
         engine.post("Deleted “\(name)”. The files stay on disk.", error: false, button: "Undo") { store.items = before }
     }
     func pickTracks(for id: UUID) {
-        let p = NSOpenPanel(); p.allowsMultipleSelection = true; p.canChooseDirectories = true; p.allowedContentTypes = [.audio]; p.prompt = "Add"
-        if p.runModal() == .OK { engine.add(p.urls, to: id) }
+        engine.add(MediaItem.choose([.audio], many: true, folders: true), to: id)
     }
     func pickQLab() {
         let p = NSOpenPanel(); p.allowedContentTypes = ["qlab5", "qlab4"].compactMap { UTType(filenameExtension: $0) }; p.message = "Choose a QLab workspace. It is only read, and the music stays where it is."; p.prompt = "Import"
@@ -67,15 +66,10 @@ struct DJPanel: View {
     var body: some View {
         VStack(spacing: 0) {
             if let p = store.items.first(where: { $0.id == model.open && $0.dj != nil }) { DJPage(model, p) } else { DJPads(model, engine.library.djPlaylists) }
-            DJNotice(engine: engine)
             Hairline()
             MasterVolume(settings: engine.settings).padding(.horizontal, DS.Space.l).padding(.vertical, DS.Space.m)
         }.onAppear { engine.catalog.refresh(engine.library.djPlaylists.flatMap(\.items)) }
     }
-}
-private struct DJNotice: View {
-    @ObservedObject var engine: MediaEngine
-    var body: some View { if engine.notice != nil { Hairline(); NoticeBar(engine: engine) } }
 }
 
 // MARK: All playlists

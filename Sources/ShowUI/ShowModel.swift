@@ -49,7 +49,7 @@ import SwiftUI
 
     init(_ c: AppContext) {
         context = c
-        store = Store(c.workspace.root.appendingPathComponent("Settings/show.json"), defaults: [ShowOptions()])
+        store = c.workspace.list("show", defaults: [ShowOptions()])
         if store.items.isEmpty { store.items = [ShowOptions()] }
         findMedia = MediaFinder(folder: c.workspace.mediaURL)
         c.live.slideTransition = options.transition
@@ -61,7 +61,6 @@ import SwiftUI
             .debounce(for: .milliseconds(30), scheduler: RunLoop.main).sink { [weak self] in self?.refreshTheme() }.store(in: &bag)
         c.live.$scriptureLook.dropFirst().debounce(for: .milliseconds(200), scheduler: RunLoop.main).sink { [weak self] _ in self?.refreshTheme() }.store(in: &bag)
         c.workspace.groupColors.objectWillChange.receive(on: RunLoop.main).sink { [weak self] _ in self?.rebuild() }.store(in: &bag)
-        NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification).sink { [weak self] _ in self?.store.save() }.store(in: &bag)
         refreshTheme()
     }
 
@@ -407,7 +406,7 @@ import SwiftUI
         guard let start = entry(id), !items.isEmpty else { return false }
         var seen: Set<String> = []
         let cues = entries[start.position...].map(\.cueID).filter { seen.insert($0).inserted }
-        let pairs = zip(cues, items).map { ($0, ProAction(media: $1, size: MediaFiles.size($1) ?? options.slideSize)) }
+        let pairs = zip(cues, items).map { ($0, ProAction(media: $1, size: ProSize(of: URL(fileURLWithPath: $1.path), $1.kind) ?? options.slideSize)) }
         edit("Attach media") { p in for (c, a) in pairs { p.change([c]) { $0.add(a) } } }
         return true
     }

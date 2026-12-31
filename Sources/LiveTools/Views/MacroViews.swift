@@ -205,10 +205,7 @@ struct MediaChoice: View {
             ForEach(bins, id: \.0) { b in Menu(b.1) { ForEach(b.2) { m in Tick(m.name, m.path == item.path) { pick(m) } } } }
             if !bins.isEmpty { Divider() }
             Button("Choose a file…") {
-                let p = NSOpenPanel(); p.allowedContentTypes = audio ? [.audio] : [.image, .movie]
-                guard p.runModal() == .OK, let u = p.url else { return }
-                let t = UTType(filenameExtension: u.pathExtension)
-                pick(MediaItem(name: u.deletingPathExtension().lastPathComponent, path: u.path, kind: audio ? .audio : t?.conforms(to: .image) == true ? .image : .video))
+                if let u = MediaItem.choose(audio ? [.audio] : [.image, .video], prompt: "Choose").first, let m = tools.context.mediaItem(adding: u) { pick(m) }
             }
         }
     }

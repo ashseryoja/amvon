@@ -55,7 +55,7 @@ import Testing
         c.commands.register { if case .timer = $0 { ran.append($0); return true }; return false }
         let p = song("S", [("V", ["a"])]), d = try open(p, in: c); let model = ShowModel(c)
         c.live.props = [UUID()]
-        for command in [Command.clear(.props), .macro(id: macro.id, name: ""), .look(look.id), .stageLayout(screen: stage, layout: layout.id), .timer(timer.id, .start), .prop(prop.id, on: true), .media(MediaFiles.item(picture)!)] { model.add(command, [d.content.cues[0].id]) }
+        for command in [Command.clear(.props), .macro(id: macro.id, name: ""), .look(look.id), .stageLayout(screen: stage, layout: layout.id), .timer(timer.id, .start), .prop(prop.id, on: true), .media(MediaItem(file: picture)!)] { model.add(command, [d.content.cues[0].id]) }
         #expect(c.commands.show(cue: d.content.cues[0].id, in: d))
         #expect(all.contains(sign("on"))); #expect(c.live.props == [prop.id]); #expect(c.live.lookID == look.id); #expect(c.workspace.screens.items.first(where: \.isStage)?.stageLayout == layout.id); #expect(ran == [.timer(timer.id, .start)])
         #expect(c.live.media?.item.path == picture.path); #expect(c.live.slide != nil)

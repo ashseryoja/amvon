@@ -52,7 +52,6 @@ struct MediaBin: View {
             if !settings.value.hidesLists { HStack(spacing: 0) { column.frame(width: 176); Hairline(vertical: true) }.transition(.move(edge: .leading).combined(with: .opacity)) }
             VStack(spacing: 0) {
                 header
-                if engine.notice != nil { NoticeBar(engine: engine) }
                 content
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -137,8 +136,7 @@ struct MediaBin: View {
     }
     private func place(_ id: UUID?, _ title: String) -> some View { Toggle(title, isOn: Binding { model.playlist == id } set: { _ in model.playlist = id; model.selection = [] }) }
     private func pick() {
-        let p = NSOpenPanel(); p.allowsMultipleSelection = true; p.canChooseDirectories = true; p.allowedContentTypes = [.image, .movie, .video, .audio]; p.prompt = "Add"
-        if p.runModal() == .OK { engine.add(p.urls, to: current?.id) }
+        engine.add(MediaItem.choose([.image, .video, .audio], many: true, folders: true), to: current?.id)
     }
 
     // MARK: Items

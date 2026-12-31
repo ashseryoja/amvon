@@ -44,8 +44,8 @@ import ProFormat
             if m.settings.turnsOnAudience { live.audienceEnabled = true }
             if m.settings.turnsOnStage { live.stageEnabled = true }
         }
-        NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification).sink { _ in m.preferences.save(); m.outputs.closeSignals() }.store(in: &bag)
     }
+    public func finish() { model?.outputs.closeSignals() }
 }
 
 /// What the module's windows share.
@@ -71,7 +71,7 @@ import ProFormat
     }
     init(_ c: AppContext, outputs o: OutputController? = nil) {
         context = c
-        preferences = Store(c.workspace.root.appendingPathComponent("Settings/screens-preferences.json"), defaults: [ScreensPreferences()])
+        preferences = c.workspace.list("screens-preferences", defaults: [ScreensPreferences()])
         looks = LookController(c, preferences: preferences)
         outputs = o ?? OutputController(c, presenter: CommandLine.arguments.contains("--snapshot") ? NoOutput() : nil)
         // Offered once; deleting them all is respected.

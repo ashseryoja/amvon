@@ -28,7 +28,7 @@ struct BrowserView: View {
             }.frame(height: 1)
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
             if browser.air != .off { Hairline(); AirStrip(browser: browser, live: engine.context.live) }
-        }.overlay(alignment: .bottom) { NoticeBar(engine: engine).padding(.bottom, browser.air == .off ? 0 : 40) }
+        }
     }
     @ViewBuilder private var content: some View {
         if let p = browser.problem {

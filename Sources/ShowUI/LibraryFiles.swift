@@ -142,29 +142,6 @@ enum LibraryError: LocalizedError {
     }
 }
 
-/// Media files as slides and playlists take them.
-enum MediaFiles {
-    static func kind(_ url: URL) -> MediaItem.Kind? {
-        guard let t = UTType(filenameExtension: url.pathExtension) else { return nil }
-        return t.conforms(to: .image) ? .image : t.conforms(to: .audio) ? .audio : t.conforms(to: .movie) || t.conforms(to: .video) ? .video : nil
-    }
-    static func item(_ url: URL) -> MediaItem? { kind(url).map { var m = MediaItem(name: url.deletingPathExtension().lastPathComponent, path: url.path, kind: $0); if $0 == .audio { m.playback = .stop }; return m } }
-    static func size(_ m: MediaItem) -> ProSize? {
-        let url = URL(fileURLWithPath: m.path)
-        switch m.kind {
-        case .image:
-            guard let s = CGImageSourceCreateWithURL(url as CFURL, nil), let p = CGImageSourceCopyPropertiesAtIndex(s, 0, nil) as? [CFString: Any],
-                  let w = p[kCGImagePropertyPixelWidth] as? Double, let h = p[kCGImagePropertyPixelHeight] as? Double else { return nil }
-            return ProSize(w, h)
-        case .video:
-            // The size of the first frame, already turned the right way.
-            let g = AVAssetImageGenerator(asset: AVURLAsset(url: url)); g.appliesPreferredTrackTransform = true
-            return (try? g.copyCGImage(at: .zero, actualTime: nil)).map { ProSize(Double($0.width), Double($0.height)) }
-        default: return nil
-        }
-    }
-}
-
 /// Reports changes below some folders, whoever makes them.
 final class FolderWatcher {
     private var stream: FSEventStreamRef?

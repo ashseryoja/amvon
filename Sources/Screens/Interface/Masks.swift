@@ -158,9 +158,8 @@ struct MasksView: View {
     }
     private func shift(_ s: Binding<ProSlide>, _ id: String, _ d: Int) { var l = s.wrappedValue.elements; guard let i = l.firstIndex(where: { $0.id == id }), l.indices.contains(i + d) else { return }; l.swapAt(i, i + d); s.wrappedValue.elements = l }
     private func choosePicture(_ s: Binding<ProSlide>) {
-        let p = NSOpenPanel(); p.allowedContentTypes = [.image]; p.message = "Choose a picture with transparent parts, for example a PNG."
-        guard p.runModal() == .OK, let url = p.url else { return }
-        if let home = try? model.context.workspace.home(for: url), let e = MaskArt.picture(home, canvas: s.wrappedValue.size) { insert(s, e) }
+        guard let url = MediaItem.choose([.image], message: "Choose a picture with transparent parts, for example a PNG.").first, let home = model.context.take(url) else { return }
+        if let e = MaskArt.picture(home, canvas: s.wrappedValue.size) { insert(s, e) } else { model.context.ui.notices.post("“\(url.lastPathComponent)” is not a picture Amvon can show.") }
     }
 }
 /// The mask over a striped stand-in for the picture behind it.

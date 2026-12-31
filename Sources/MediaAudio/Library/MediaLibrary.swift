@@ -115,16 +115,12 @@ import Core
 
     // MARK: Import
     struct ImportResult: Equatable { var added: [UUID] = []; var skipped: [String] = []; var failed: [String] = []; var elsewhere = 0 }
-    nonisolated static func kind(of u: URL) -> MediaItem.Kind? {
-        guard let t = (try? u.resourceValues(forKeys: [.contentTypeKey]).contentType) ?? UTType(filenameExtension: u.pathExtension) else { return nil }
-        return t.conforms(to: .image) ? .image : t.conforms(to: .audio) ? .audio : t.conforms(to: .audiovisualContent) ? .video : nil
-    }
     /// Folders are opened; files that are not media are listed as skipped.
     nonisolated static func files(_ urls: [URL]) -> [URL] {
         urls.flatMap { u -> [URL] in
             guard (try? u.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])).map({ $0.isDirectory == true && $0.isPackage != true }) == true else { return [u] }
             let e = FileManager.default.enumerator(at: u, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles, .skipsPackageDescendants])
-            return (e?.compactMap { $0 as? URL } ?? []).filter { kind(of: $0) != nil }.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+            return (e?.compactMap { $0 as? URL } ?? []).filter { MediaItem.Kind.of($0) != nil }.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
         }
     }
     /// Adds files to a playlist. Sound goes to audio playlists and pictures to media playlists, wherever they were dropped.
@@ -132,7 +128,7 @@ import Core
         var r = ImportResult(), pictures: [MediaItem] = [], sounds: [MediaItem] = []
         let s = settings.value, folder = context.workspace.mediaURL, copies = context.workspace.copiesMedia
         for u in Self.files(urls) {
-            guard let kind = Self.kind(of: u) else { r.skipped.append(u.lastPathComponent); continue }
+            guard let kind = MediaItem.Kind.of(u) else { r.skipped.append(u.lastPathComponent); continue }
             do {
                 let at = copies || Workspace.isPassing(u) ? try await Task.detached(priority: .userInitiated) { try Workspace.copy(u, into: folder) }.value : u
                 var i = MediaItem(name: u.deletingPathExtension().lastPathComponent, path: at.path, kind: kind)
@@ -165,7 +161,7 @@ import Core
         var out: [String: URL] = [:]
         for i in items {
             let u = URL(fileURLWithPath: i.path)
-            if let hit = exact[u.lastPathComponent.lowercased()] ?? loose[u.deletingPathExtension().lastPathComponent.lowercased()], kind(of: hit) == i.kind { out[i.path] = hit }
+            if let hit = exact[u.lastPathComponent.lowercased()] ?? loose[u.deletingPathExtension().lastPathComponent.lowercased()], MediaItem.Kind.of(hit) == i.kind { out[i.path] = hit }
         }
         return out
     }

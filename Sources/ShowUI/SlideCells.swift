@@ -177,7 +177,7 @@ struct SlideDrop: DropDelegate {
         let m = mark(info); model.mark = nil
         if case .onto = m {
             DropTypes.load(info.itemProviders(for: DropTypes.slideTargets)) { [model, id] urls, media, commands in
-                model.attach(media + urls.compactMap(MediaFiles.item), to: id)
+                model.attach(media + urls.compactMap { model.context.mediaItem(adding: $0) }, to: id)
                 if let cue = model.entry(id)?.cueID { model.add(commands.compactMap { ProAction($0, in: model.context) }, [cue]) }
             }
             return true

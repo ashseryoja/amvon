@@ -5,12 +5,6 @@ import Core
 import Render
 import ProFormat
 
-/// A message for the operator. It never appears on an output.
-struct Notice: Identifiable, Equatable {
-    let id = UUID(); var text: String; var isError = true; var button: String?; var action: (() -> Void)?
-    static func == (a: Notice, b: Notice) -> Bool { a.id == b.id }
-}
-
 /// What the transport shows for one layer.
 /// The running time of a lane, apart from everything else: it changes ten times a second.
 @MainActor final class LaneClock: ObservableObject { @Published var position = 0.0 }
@@ -40,7 +34,6 @@ struct Notice: Identifiable, Equatable {
     let outputs = AudioDevices(), devices = CaptureDevices(), bus = AudioBus()
     /// For NDI signals that carry sound.
     private(set) lazy var liveSound = LiveSound(bus.live ?? bus)
-    @Published var notice: Notice?
     /// Tracks chosen to play right after the current one.
     @Published var upNext: [UUID] = []
     /// Item shown in the inspector.
@@ -79,7 +72,6 @@ struct Notice: Identifiable, Equatable {
         settings.$value.dropFirst().sink { [weak self] in self?.applySettings($0) }.store(in: &bag)
         outputs.$outputs.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in self?.deviceListChanged() }.store(in: &bag)
         NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification).sink { [weak self] _ in MainActor.assumeIsolated { guard let self else { return }; self.catalog.refresh(self.library.all.flatMap(\.items)) } }.store(in: &bag)
-        NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification).sink { [weak self] _ in MainActor.assumeIsolated { self?.finishBeforeQuit() } }.store(in: &bag)
         // An import adds hundreds of files at once; the count of missing ones covers them all, not only those scrolled into view.
         c.workspace.media.$items.debounce(for: .milliseconds(200), scheduler: DispatchQueue.main).sink { [weak self] l in MainActor.assumeIsolated { l.flatMap(\.items).forEach { self?.catalog.want($0) } } }.store(in: &bag)
         recorder.onError = { [weak self] in self?.post($0) }
@@ -92,11 +84,7 @@ struct Notice: Identifiable, Equatable {
         if live.videoInput != nil { inputChanged(live.videoInput) }
     }
 
-    func post(_ text: String, error: Bool = true, button: String? = nil, action: (() -> Void)? = nil) {
-        let n = Notice(text: text, isError: error, button: button, action: action)
-        notice = n
-        DispatchQueue.main.asyncAfter(deadline: .now() + (error ? 12 : 6)) { [weak self] in if self?.notice?.id == n.id { self?.notice = nil } }
-    }
+    func post(_ text: String, error: Bool = true, button: String? = nil, action: (() -> Void)? = nil) { context.ui.notices.post(text, isError: error, button: button, action: action) }
 
     // MARK: Commands
     /// Plays from the bin. Clicking what already plays starts it again.
@@ -435,9 +423,7 @@ struct Notice: Identifiable, Equatable {
     // MARK: Files
     func locate(_ id: UUID) {
         guard let i = library.item(id) else { return }
-        let p = NSOpenPanel(); p.message = "Choose the file for “\(i.name)”."; p.prompt = "Use this file"
-        p.allowedContentTypes = i.kind == .audio ? [.audio] : i.kind == .image ? [.image] : [.movie, .video]
-        if p.runModal() == .OK, let u = p.url { library.relink(id, to: u) }
+        if let u = MediaItem.choose([i.kind], prompt: "Use this file", message: "Choose the file for “\(i.name)”.").first { library.relink(id, to: u) }
     }
     func locateAll() {
         let p = NSOpenPanel(); p.canChooseDirectories = true; p.canChooseFiles = false; p.message = "Choose a folder to search for missing files. Folders inside it are searched too."; p.prompt = "Search"
@@ -445,6 +431,7 @@ struct Notice: Identifiable, Equatable {
         Task { let before = library.missing().count, n = await library.relinkMissing(in: u); post(n == before ? "All \(n) missing files were found." : "Found \(n) of \(before) missing files.", error: n == 0) }
     }
     func add(_ urls: [URL], to playlist: UUID?, before other: UUID? = nil) {
+        guard !urls.isEmpty else { return }
         Task {
             let r = await library.add(urls, to: playlist, before: other)
             var t: [String] = []
@@ -455,8 +442,7 @@ struct Notice: Identifiable, Equatable {
         }
     }
     /// Quitting must not cut a recording short.
-    private func finishBeforeQuit() {
-        settings.save()
+    func finish() {
         guard recorder.phase != .idle else { return }
         Task { await recorder.stop() }
         let limit = Date(timeIntervalSinceNow: 5)

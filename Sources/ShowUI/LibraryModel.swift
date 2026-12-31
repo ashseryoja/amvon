@@ -180,7 +180,7 @@ import SwiftUI
         }
     }
     private func play(_ item: PlaylistItem, at place: Place) {
-        guard case .media(let path) = item.content, let url = context.resolve(URL(fileURLWithPath: path)), var m = MediaFiles.item(url) else { NSSound.beep(); return }
+        guard case .media(let path) = item.content, let url = context.resolve(URL(fileURLWithPath: path)), var m = MediaItem(file: url) else { NSSound.beep(); return }
         shownPlace = place; isBetweenPresentations = true; detour = nil
         if m.kind == .audio { context.commands.run(.audio(m)); return }
         // A clip from the plan is meant to be seen, so the words leave the screen; and it plays once.
@@ -313,14 +313,15 @@ import SwiftUI
     }
 
     // MARK: Playlist entries
-    static func item(_ url: URL) -> PlaylistItem? {
+    /// What a file becomes in a playlist.
+    func entry(_ url: URL) -> PlaylistItem? {
         let name = url.deletingPathExtension().lastPathComponent
         if url.pathExtension.lowercased() == "pro" { return PlaylistItem(name: name, content: .presentation(path: url.standardizedFileURL.path, arrangement: nil)) }
-        return MediaFiles.kind(url) == nil ? nil : PlaylistItem(name: name, content: .media(path: url.path))
+        return context.mediaItem(adding: url).map { PlaylistItem(name: name, content: .media(path: $0.path)) }
     }
     /// Adds files before an entry, or at the end. A single presentation dropped on a placeholder fills it.
     @discardableResult func insert(_ urls: [URL], in list: UUID, before item: UUID? = nil, filling: Bool = false) -> Bool {
-        let new = urls.compactMap(Self.item)
+        let new = urls.compactMap(entry)
         guard !new.isEmpty else { return false }
         if filling, let id = item, let p = playlist(list), let old = p.items.first(where: { $0.id == id }), old.content == .placeholder, new.count == 1 {
             update(list) { p in if let i = p.items.firstIndex(where: { $0.id == id }) { p.items[i].content = new[0].content; p.items[i].name = new[0].name } }
@@ -342,8 +343,7 @@ import SwiftUI
         show.present(.name(NameRequest(title: "New placeholder", text: "", button: "Add", hint: "Holds a place in the plan until you drop a presentation on it.") { [weak self] in self?.insert([PlaylistItem(name: $0, content: .placeholder)], in: list, before: before) }))
     }
     func addMedia(to list: UUID) {
-        let p = NSOpenPanel(); p.allowsMultipleSelection = true; p.allowedContentTypes = [.image, .movie, .audio]; p.prompt = "Add"
-        if p.runModal() == .OK { insert(p.urls, in: list) }
+        insert(MediaItem.choose([.image, .video, .audio], many: true), in: list)
     }
     func renameItem(_ i: PlaylistItem, in list: UUID) {
         show.present(.name(NameRequest(title: "Rename entry", text: i.name, button: "Rename") { [weak self] n in self?.update(list) { p in if let k = p.items.firstIndex(where: { $0.id == i.id }) { p.items[k].name = n } } }))

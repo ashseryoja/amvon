@@ -129,7 +129,7 @@ public struct MediaSearch: Sendable {
     static func agrees(_ u: URL, _ r: MediaLink.Reference) async -> Bool {
         switch r.kind {
         case .image:
-            guard let want = r.pixels, let has = pictureSize(u) else { return false }
+            guard let want = r.pixels, let has = ProSize(of: u, .image) else { return false }
             return (abs(has.width - want.width) < 1 && abs(has.height - want.height) < 1) || (abs(has.width - want.height) < 1 && abs(has.height - want.width) < 1)
         case .video, .audio:
             let asset = AVURLAsset(url: u)
@@ -138,10 +138,5 @@ public struct MediaSearch: Sendable {
             return abs(s.width - want.width) < 1 && abs(s.height - want.height) < 1
         case .other: return false
         }
-    }
-    public static func pictureSize(_ u: URL) -> ProSize? {
-        guard let s = CGImageSourceCreateWithURL(u as CFURL, nil), let p = CGImageSourceCopyPropertiesAtIndex(s, 0, nil) as? [CFString: Any],
-              let w = p[kCGImagePropertyPixelWidth] as? Double, let h = p[kCGImagePropertyPixelHeight] as? Double, w > 0, h > 0 else { return nil }
-        return (p[kCGImagePropertyOrientation] as? Int ?? 1) >= 5 ? ProSize(h, w) : ProSize(w, h)
     }
 }

@@ -105,7 +105,6 @@ import Render
 @MainActor enum MediaPicker {
     static func choose(into e: SlideEditor) { pick(many: true) { e.insertFiles($0); e.commit() } }
     static func pick(many: Bool, _ done: @escaping ([URL]) -> Void) {
-        let p = NSOpenPanel(); p.allowedContentTypes = [.image, .movie, .audiovisualContent]; p.allowsMultipleSelection = many; p.canChooseDirectories = false; p.prompt = "Add"; p.message = "The file is copied into the media folder of this workspace."
-        p.begin { r in if r == .OK { MainActor.assumeIsolated { done(p.urls) } } }
+        let u = MediaItem.choose([.image, .video], many: many); if !u.isEmpty { done(u) }
     }
 }

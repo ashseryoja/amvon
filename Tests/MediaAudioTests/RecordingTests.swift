@@ -18,7 +18,7 @@ import Core
         #expect(await soon { b.engine.picture?.phase == .playing })
         b.context.commands.run(.record(true)); #expect(b.live.isRecording && b.engine.recorder.phase == .recording)
         await pause(2.6); #expect(b.engine.recorder.elapsed > 2 && b.engine.recorder.freeBytes != nil); let dropped = b.engine.recorder.dropped; print("dropped while recording:", dropped)
-        b.context.commands.run(.record(false)); #expect(await soon { b.engine.recorder.phase == .idle }); #expect(!b.live.isRecording && b.engine.notice?.text.contains("saved") == true)
+        b.context.commands.run(.record(false)); #expect(await soon { b.engine.recorder.phase == .idle }); #expect(!b.live.isRecording && b.context.ui.notices.current?.text.contains("saved") == true)
         let u = try #require(b.engine.recorder.file), r = try await readBack(u), seconds = try await AVURLAsset(url: u).load(.duration).seconds
         #expect(r.size == CGSize(width: 640, height: 360) && u.pathExtension == "mov")
         #expect(abs(seconds - 2.6) < 0.35, "length \(seconds)"); #expect(Double(r.frames.count + dropped) > seconds * 30 * 0.9, "\(r.frames.count) frames, \(dropped) dropped")
@@ -40,7 +40,7 @@ import Core
     }
     @Test func refusesWithoutScreenAndNamesFilesApart() async {
         let b = bench(); b.context.workspace.screens.items.removeAll { !$0.isStage }; b.context.commands.run(.record(true))
-        #expect(!b.live.isRecording && b.engine.notice?.isError == true)
+        #expect(!b.live.isRecording && b.context.ui.notices.current?.isError == true)
         let now = Date(), one = Recorder.newFile(in: b.root, "mov", now: now); FileManager.default.createFile(atPath: one.path, contents: nil); #expect(Recorder.newFile(in: b.root, "mov", now: now) != one)
     }
 }

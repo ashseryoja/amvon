@@ -2,39 +2,13 @@ import Foundation
 import Combine
 import ProFormat
 
-/// A list saved as one JSON file. Writes are atomic and debounced; an unreadable file is set aside, never overwritten.
-@MainActor public final class Store<Item: Codable & Equatable>: ObservableObject {
-    @Published public var items: [Item] { didSet { if items != oldValue { schedule() } } }
-    private let url: URL
-    private var pending: DispatchWorkItem?
-    public init(_ url: URL, defaults: [Item] = []) {
-        self.url = url
-        items = defaults
-        guard let data = try? Data(contentsOf: url) else { return }
-        do { items = try JSONDecoder().decode([Item].self, from: data) }
-        catch { try? data.write(to: url.appendingPathExtension("unreadable-\(Int(Date().timeIntervalSince1970))")) }
-    }
-    private func schedule() {
-        pending?.cancel()
-        let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.save() } }
-        pending = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
-    }
-    public func save() {
-        pending?.cancel(); pending = nil
-        let e = JSONEncoder(); e.outputFormatting = [.prettyPrinted, .sortedKeys]
-        do {
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try e.encode(items).write(to: url, options: .atomic)
-        } catch { NSLog("Amvon: could not save %@: %@", url.lastPathComponent, "\(error)") }
-    }
-}
-
 @MainActor public final class Workspace: ObservableObject {
     public let root: URL
     public let playlists: Store<Playlist>, media: Store<MediaPlaylist>, timers: Store<TimerSpec>, props: Store<PropSpec>
     public let macros: Store<MacroSpec>, clearGroups: Store<ClearGroupSpec>, screens: Store<ScreenSpec>, looks: Store<LookSpec>, masks: Store<MaskSpec>
     public let stageLayouts: Store<StageLayoutSpec>, groupColors: Store<NamedColor>, slideLabels: Store<NamedColor>, externalLibraries: Store<URL>, mediaRules: Store<MediaRules>
+    /// Every list of settings that is saved in the workspace, also those of the modules. Quitting and backups go through it.
+    public private(set) var lists: [any SavedList] = []
     @Published public private(set) var libraries: [Library] = []
     public var librariesURL: URL { root.appendingPathComponent("Libraries") }
     public var themesURL: URL { root.appendingPathComponent("Themes") }
@@ -57,10 +31,17 @@ import ProFormat
         groupColors = Store(f("groups"), defaults: Self.defaultGroups)
         slideLabels = Store(f("labels"))
         for u in [librariesURL.appendingPathComponent("Default"), themesURL, mediaURL, backupsURL] { try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true) }
+        lists = [playlists, media, timers, props, macros, clearGroups, screens, looks, masks, stageLayouts, groupColors, slideLabels, externalLibraries, mediaRules]
         // Defaults get fresh identifiers; persist them once so references stay valid.
         screens.save(); looks.save(); clearGroups.save()
         reloadLibraries()
     }
+    /// A list of a module, kept beside the others as `name`.json and saved with them.
+    public func list<T: Codable & Equatable>(_ name: String, defaults: [T] = []) -> Store<T> {
+        let s = Store<T>(root.appendingPathComponent("Settings/\(name).json"), defaults: defaults); s.onTrouble = onTrouble; lists.append(s); return s
+    }
+    public func saveLists() { lists.forEach { $0.save() } }
+    var onTrouble: ((String, URL?) -> Void)? { didSet { lists.forEach { $0.onTrouble = onTrouble } } }
     public func reloadLibraries() {
         let own = ((try? FileManager.default.contentsOfDirectory(at: librariesURL, includingPropertiesForKeys: [.isDirectoryKey], options: .skipsHiddenFiles)) ?? [])
             .filter(\.hasDirectoryPath).map { Library(name: $0.lastPathComponent, url: $0) }

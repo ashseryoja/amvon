@@ -28,15 +28,15 @@ struct AutomationSettings: Codable, Equatable {
 
     init(_ c: AppContext) {
         context = c; text = CommandText(c); api = RemoteAPI(c); timecode = TimecodeService(c.live); recorder = ActionRecorder(c); player = TimelinePlayer(c, recorder: recorder)
-        let folder = c.workspace.root.appendingPathComponent("Settings")
-        saved = Store(folder.appendingPathComponent("automation.json"))
+        saved = c.workspace.list("automation")
         let s = saved.items.first ?? AutomationSettings()
         settings = s; auth = Auth(s.access); server = NetworkServer(auth: auth)
-        scheduler = Scheduler(Store(folder.appendingPathComponent("schedule.json")), limit: s.scheduleLimit)
+        scheduler = Scheduler(c.workspace.list("schedule"), limit: s.scheduleLimit)
         interfaces = NetworkInterface.all()
         connect()
         if s.network.isOn { startServer() }
         midi.settings = s.midi; osc.apply(s.osc); timecode.settings = s.timecode; keepAwake()
+        saved.replaced.sink { [weak self] in if let s = self?.saved.items.first { self?.settings = s } }.store(in: &bag)
         scheduler.check()
     }
     private func connect() {

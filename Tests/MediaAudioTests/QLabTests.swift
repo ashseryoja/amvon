@@ -59,7 +59,7 @@ enum FakeQLab {
     }
     @Test func importAddsThem() async throws {
         let b = Bench(), u = try FakeQLab.workspace([FakeQLab.group("Back", [FakeQLab.sound("a.wav"), FakeQLab.sound("b.wav")]), FakeQLab.group("In", [FakeQLab.fade(), FakeQLab.sound("c.wav"), FakeQLab.fade()])], in: b.root), model = b.module.dj!
-        await model.importQLab(u); #expect(b.library.djPlaylists.map(\.name) == ["Back", "In"] && b.library.djPlaylists.map { $0.dj?.shortcut?.title } == ["⌃1", "⌃2"]); #expect(b.engine.notice?.isError == false)
+        await model.importQLab(u); #expect(b.library.djPlaylists.map(\.name) == ["Back", "In"] && b.library.djPlaylists.map { $0.dj?.shortcut?.title } == ["⌃1", "⌃2"]); #expect(b.context.ui.notices.current?.isError == false)
     }
     /// Two dictionaries, each the key of the other: read as empty and not round and round.
     @Test func keysThatLeadInACircle() throws {

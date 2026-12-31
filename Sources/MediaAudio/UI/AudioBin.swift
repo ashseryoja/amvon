@@ -52,8 +52,7 @@ struct AudioBin: View {
     }
     private func flip(_ k: WritableKeyPath<MediaPlaylist, Bool?>) { if let c = current { engine.library.change(playlist: c.id) { $0[keyPath: k] = $0[keyPath: k] == true ? nil : true } } }
     private func pick() {
-        let p = NSOpenPanel(); p.allowsMultipleSelection = true; p.canChooseDirectories = true; p.allowedContentTypes = [.audio]; p.prompt = "Add"
-        if p.runModal() == .OK { engine.add(p.urls, to: current?.id) }
+        engine.add(MediaItem.choose([.audio], many: true, folders: true), to: current?.id)
     }
     @ViewBuilder private var list: some View {
         let list = items

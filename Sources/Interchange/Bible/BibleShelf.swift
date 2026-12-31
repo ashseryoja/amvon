@@ -13,7 +13,7 @@ import ProFormat
     /// Puts a file into the Trash. Tests replace it, so that nothing of theirs ends up there.
     var discard: (URL) -> Void = { try? FileManager.default.trashItem(at: $0, resultingItemURL: nil) }
     public init(_ ws: Workspace) {
-        folder = ws.root.appendingPathComponent("Bibles"); list = Store(ws.root.appendingPathComponent("Settings/bibles.json"))
+        folder = ws.root.appendingPathComponent("Bibles"); list = ws.list("bibles")
         watch = list.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
     }
     private func file(_ id: UUID) -> URL { folder.appendingPathComponent("\(id.uuidString).json") }

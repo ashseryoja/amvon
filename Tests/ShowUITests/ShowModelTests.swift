@@ -118,7 +118,7 @@ import Testing
     }
     @Test func sizeAndEndOfMediaOnSlides() async throws {
         let url = try Sample.gradient(c.workspace.root.appendingPathComponent("p.png")), a = d.content.id("a"), b = d.content.id("b")
-        func item(_ n: String) -> MediaItem { MediaFiles.item(url)! }
+        func item(_ n: String) -> MediaItem { MediaItem(file: url)! }
         model.attach([item("p"), item("p")], to: entry("a").id); model.attach([MediaItem(name: "v", path: "/nowhere/v.mov", kind: .video)], to: entry("c").id); model.rebuild()
         #expect(model.media(on: [a, d.content.id("c")]).map(\.kind) == [.image, .video]); #expect(model.media(on: [d.content.id("d")]).isEmpty)
         model.show(entry("a")); #expect(c.live.media?.item.scaling == .fill); let stamp = c.live.media?.stamp
@@ -198,8 +198,8 @@ import Testing
         model.assign(from: entry("d").id, to: NamedColor("Tag", .white)); #expect(d.content.outline == "Verse:a,b Chorus:c Tag:d Verse:e"); #expect(model.entries.map(\.words) == words)
     }
     @Test func mediaGoesToFollowingSlidesAndReplacesTheOldBackground() throws {
-        let urls = try (1...3).map { try Sample.gradient(c.workspace.mediaURL.appendingPathComponent("\($0).png")) }, items = urls.compactMap(MediaFiles.item)
-        #expect(MediaFiles.size(items[0]) == ProSize(1600, 900)); #expect(MediaFiles.item(URL(fileURLWithPath: "/a/b.txt")) == nil)
+        let urls = try (1...3).map { try Sample.gradient(c.workspace.mediaURL.appendingPathComponent("\($0).png")) }, items = urls.compactMap(MediaItem.init(file:))
+        #expect(ProSize(of: urls[0], .image) == ProSize(1600, 900)); #expect(MediaItem(file: URL(fileURLWithPath: "/a/b.txt")) == nil)
         #expect(model.attach(Array(items[0...1]), to: entry("b").id)); model.rebuild()
         #expect(entry("b").words == "b"); #expect(d.content.cues[1].actions.count == 2); #expect(d.content.cues[2].actions.count == 2); #expect(d.content.cues[0].actions.count == 1)
         model.attach([items[2]], to: entry("b").id); #expect(d.content.cues[1].actions.count == 2)

@@ -41,7 +41,7 @@ struct Shell: View {
                     }.frame(width: tools)
                 }
             }.padding([.horizontal, .bottom], 8)
-        }.background(Ground()).ignoresSafeArea().tint(.white).foregroundStyle(DS.ink).font(DS.body).preferredColorScheme(.dark)
+        }.overlay { NoticeView(ui.notices) }.background(Ground()).ignoresSafeArea().tint(.white).foregroundStyle(DS.ink).font(DS.body).preferredColorScheme(.dark)
             .animation(still ? nil : DS.Motion.base, value: ui.mode)
             .background(SmallestSize(width: show ? sidebar + tools + 452 : 960, height: max(560, bottom + 300)))
     }
@@ -139,16 +139,16 @@ struct SettingsRoot: View {
                 if let current { ScrollView { VStack(alignment: .leading, spacing: DS.Space.xl) { Text(current.title).font(DS.display(17)); current.view() }.padding(DS.Space.xxl).frame(maxWidth: 680, alignment: .leading).frame(maxWidth: .infinity) }.id(current.id) }
                 else { EmptyState("gearshape", "No settings", hint: "Modules add their pages here.") }
             }.frame(maxWidth: .infinity, maxHeight: .infinity).dsPanel()
-        }.padding(8).padding(.top, 28).background(Ground()).ignoresSafeArea().tint(.white).foregroundStyle(DS.ink).font(DS.body).toggleStyle(.ds).preferredColorScheme(.dark)
+        }.padding(8).padding(.top, 28).overlay { NoticeView(context.ui.notices) }.background(Ground()).ignoresSafeArea().tint(.white).foregroundStyle(DS.ink).font(DS.body).toggleStyle(.ds).preferredColorScheme(.dark)
     }
 }
 /// Frame for windows opened by modules: black ground, title, content in one panel.
 struct WindowRoot: View {
-    let title: String, content: AnyView
+    let title: String, notices: Notices, content: AnyView
     var body: some View {
         VStack(spacing: 0) {
             Text(title).font(DS.display(13)).frame(maxWidth: .infinity).frame(height: 40)
             content.frame(maxWidth: .infinity, maxHeight: .infinity).dsPanel().padding([.horizontal, .bottom], 8)
-        }.background(Ground()).ignoresSafeArea().tint(.white).foregroundStyle(DS.ink).font(DS.body).preferredColorScheme(.dark)
+        }.overlay { NoticeView(notices) }.background(Ground()).ignoresSafeArea().tint(.white).foregroundStyle(DS.ink).font(DS.body).preferredColorScheme(.dark)
     }
 }

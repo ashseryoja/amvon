@@ -2,6 +2,7 @@ import AppKit
 import AVFoundation
 import CryptoKit
 import Core
+import ProFormat
 import Render
 
 enum StillImages { static func load(_ u: URL) -> CGImage? { ImageCache.shared.image(u) } }
@@ -38,11 +39,7 @@ enum StillImages { static func load(_ u: URL) -> CGImage? { ImageCache.shared.im
         switch i.kind {
         case .input: return Info()
         case .image:
-            return await Task.detached { () -> Info in
-                guard let s = CGImageSourceCreateWithURL(u as CFURL, nil), let p = CGImageSourceCopyPropertiesAtIndex(s, 0, nil) as? [CFString: Any], let w = p[kCGImagePropertyPixelWidth] as? Double, let h = p[kCGImagePropertyPixelHeight] as? Double else { return Info(problem: .damaged) }
-                let turned = (p[kCGImagePropertyOrientation] as? Int ?? 1) > 4
-                return Info(size: turned ? CGSize(width: h, height: w) : CGSize(width: w, height: h))
-            }.value
+            return await Task.detached { ProSize(of: u, .image).map { Info(size: CGSize(width: $0.width, height: $0.height)) } ?? Info(problem: .damaged) }.value
         case .video, .audio:
             guard let f = try? await MediaFile.open(u, wantsVideo: i.kind == .video) else { return Info(problem: .damaged) }
             let s = f.video.map { [.left, .right].contains($0.orientation) ? CGSize(width: $0.size.height, height: $0.size.width) : $0.size }

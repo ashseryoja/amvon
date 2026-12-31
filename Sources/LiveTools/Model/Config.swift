@@ -75,9 +75,8 @@ struct LiveToolsConfig: Codable, Equatable {
     private let store: Store<LiveToolsConfig>
     private var bag: Set<AnyCancellable> = []
     init(_ workspace: Workspace) {
-        store = Store(workspace.root.appendingPathComponent("Settings/live-tools.json"), defaults: [LiveToolsConfig()])
+        store = workspace.list("live-tools", defaults: [LiveToolsConfig()])
         store.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &bag)
-        NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification).sink { [store] _ in MainActor.assumeIsolated { store.save() } }.store(in: &bag)
     }
     var config: LiveToolsConfig {
         get { store.items.first ?? LiveToolsConfig() }

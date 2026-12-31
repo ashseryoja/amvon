@@ -113,7 +113,7 @@ enum Deck {
         let s = try Scratch(), p = try PictureImport.pdf(pdf(s, "Pages.pdf", pages: 2), builder: DeckBuilder(), mediaFolder: s("Media"))
         #expect(p.name == "Pages"); #expect(p.cues.count == 2)
         let e = try #require(p.cues[0].slide?.elements.first), u = try #require(e.fillMedia?.url)
-        #expect(e.frame == ProRect(0, 60, 1920, 960)); #expect(MediaSearch.pictureSize(u) == ProSize(3200, 1600))
+        #expect(e.frame == ProRect(0, 60, 1920, 960)); #expect(ProSize(of: u, .image) == ProSize(3200, 1600))
         let c = try #require(NSBitmapImageRep(data: Data(contentsOf: u))?.colorAt(x: 100, y: 800)?.usingColorSpace(.sRGB))
         #expect(c.redComponent > 0.9 && c.blueComponent < 0.3)
         #expect(throws: ImportError.locked("Locked.pdf")) { try PictureImport.pdf(pdf(s, "Locked.pdf", pages: 1, password: "x"), builder: DeckBuilder(), mediaFolder: s("Media")) }

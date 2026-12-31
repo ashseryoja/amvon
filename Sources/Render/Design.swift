@@ -6,7 +6,7 @@ import CoreText
 
 public enum DS {
     // Ground and surfaces
-    public static let bg = Color.black, panel = Color(white: 0.045), raised = Color.white.opacity(0.07), card = Color.white.opacity(0.035), well = Color.white.opacity(0.03)
+    public static let bg = Color.black, panel = Color(white: 0.045), popup = Color(white: 0.09), raised = Color.white.opacity(0.07), card = Color.white.opacity(0.035), well = Color.white.opacity(0.03)
     public static let hover = Color.white.opacity(0.06), pressed = Color.white.opacity(0.10), selected = Color.white.opacity(0.10)
     // Hairlines
     public static let line = Color.white.opacity(0.08), line2 = Color.white.opacity(0.16), line3 = Color.white.opacity(0.40)
@@ -72,6 +72,10 @@ public extension View {
     func dsPanel(radius: Double = DS.Radius.l) -> some View {
         background { ZStack { DS.panel; DS.sheen } }.clipShape(.rect(cornerRadius: radius, style: .continuous))
             .overlay { RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(DS.edge).allowsHitTesting(false) }
+    }
+    /// Something small that floats over the rest, such as a message.
+    func dsFloat(radius: Double = DS.Radius.l) -> some View {
+        background(DS.popup, in: .rect(cornerRadius: radius, style: .continuous)).overlay { RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(DS.line2).allowsHitTesting(false) }.shadow(color: .black.opacity(0.5), radius: 16, y: 6)
     }
     /// A card inside a panel, for example a slide or a timer.
     func dsCard(selected: Bool = false, live: Bool = false, radius: Double = DS.Radius.m) -> some View {

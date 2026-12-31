@@ -53,9 +53,9 @@ struct ThemeInfo: Identifiable, Sendable { var name: String, slides: [(id: Strin
 
     init(_ c: AppContext) {
         context = c
-        settings = Store(c.workspace.root.appendingPathComponent("Settings/interchange.json"), defaults: [InterchangeSettings()])
+        settings = c.workspace.list("interchange", defaults: [InterchangeSettings()])
         if settings.items.isEmpty { settings.items = [InterchangeSettings()] }
-        shelf = BibleShelf(c.workspace); backups = BackupKeeper(c, settings: settings, shelf: shelf)
+        shelf = BibleShelf(c.workspace); backups = BackupKeeper(c, settings: settings)
         settings.objectWillChange.merge(with: shelf.objectWillChange, c.workspace.objectWillChange).receive(on: RunLoop.main).sink { [weak self] in self?.objectWillChange.send() }.store(in: &bag)
     }
     func job(_ p: Page) -> Job { jobs[p]! }

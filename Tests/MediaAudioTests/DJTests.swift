@@ -144,7 +144,7 @@ import Core
         #expect(await soon { d.dj.current == d.background })
         try FileManager.default.removeItem(atPath: items[2].path); d.b.library.change(playlist: d.entrance) { $0.items = [items[1]] }
         d.dj.start(d.entrance); #expect(await soon { d.dj.current == d.background }); #expect(await d.runs("back 1"), "with nothing good, the music before goes on")
-        d.b.library.change(playlist: d.entrance) { $0.items = [] }; d.b.engine.notice = nil; d.dj.press(d.entrance); #expect(d.playing == "back 1" && d.b.engine.notice != nil, "an empty playlist only says so")
+        d.b.library.change(playlist: d.entrance) { $0.items = [] }; d.b.context.ui.notices.current = nil; d.dj.press(d.entrance); #expect(d.playing == "back 1" && d.b.context.ui.notices.current != nil, "an empty playlist only says so")
     }
     @Test func musicThatEndsWhileItFadesGoesOnWithTheNext() async throws {
         let d = try await Desk { b, e in e.fade = 0.8; b.crossfade = 0 }

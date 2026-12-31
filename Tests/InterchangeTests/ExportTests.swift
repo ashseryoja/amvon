@@ -36,7 +36,7 @@ func sample(_ name: String = "Sample", media: URL? = nil, macro: String? = nil) 
         let f = try await Exporter.pictures(Exporter.slides(sample(media: u), theme: nil), name: "Sample", to: s.url, options: o, mediaFolder: s("Media"))
         let files = try FileManager.default.contentsOfDirectory(atPath: f.path).sorted()
         #expect(files == ["001 Verse 1.png", "002 Verse 1.png", "003 Chorus.png"]); #expect(f.lastPathComponent == "Sample")
-        #expect(MediaSearch.pictureSize(f.appendingPathComponent(files[0])) == ProSize(480, 270))
+        #expect(ProSize(of: f.appendingPathComponent(files[0]), .image) == ProSize(480, 270))
         func corner(_ u: URL) throws -> NSColor { try #require(NSBitmapImageRep(data: Data(contentsOf: u))?.colorAt(x: 3, y: 3)?.usingColorSpace(.sRGB)) }
         #expect(try corner(f.appendingPathComponent(files[0])).redComponent > 0.8)
         o.transparent = true

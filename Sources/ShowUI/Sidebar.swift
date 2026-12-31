@@ -280,7 +280,7 @@ private struct PlaylistRow: View {
         if isMissing { return "questionmark.folder" }
         switch item.content {
         case .header, .placeholder: return "circle.dashed"; case .presentation: return "rectangle.on.rectangle"
-        case .media(let p): return switch MediaFiles.kind(URL(fileURLWithPath: p)) { case .audio: "speaker.wave.2"; case .video: "film"; default: "photo" }
+        case .media(let p): return switch MediaItem.Kind.of(URL(fileURLWithPath: p)) { case .audio: "speaker.wave.2"; case .video: "film"; default: "photo" }
         }
     }
 }

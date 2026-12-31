@@ -149,11 +149,11 @@ public enum Backups {
     @Published public private(set) var files: [BackupFile] = []
     @Published public private(set) var isWorking = false
     @Published public private(set) var lastError: String?
-    private let context: AppContext, settings: Store<InterchangeSettings>, shelf: BibleShelf
-    private var timer: Timer?, later: [URL: Data] = [:], observer: NSObjectProtocol?
+    private let context: AppContext, settings: Store<InterchangeSettings>
+    private var timer: Timer?
     private var ws: Workspace { context.workspace }
     private var root: URL { ws.root }
-    init(_ c: AppContext, settings: Store<InterchangeSettings>, shelf: BibleShelf) { context = c; self.settings = settings; self.shelf = shelf }
+    init(_ c: AppContext, settings: Store<InterchangeSettings>) { context = c; self.settings = settings }
     private var options: InterchangeSettings { settings.items.first ?? InterchangeSettings() }
     public var folder: URL { options.backupFolder.map { URL(fileURLWithPath: $0) } ?? Backups.folder(root) }
 
@@ -175,19 +175,15 @@ public enum Backups {
         await refresh()
         let last = files.first { $0.manifest.kind != .beforeRestore && $0.manifest.root == root.standardizedFileURL.path }
         if let last, now.timeIntervalSince(last.created) < every { return nil }
-        saveEverything()
+        context.saveAll()
         let r = root, media = options.backupIncludesMedia
         if let last, last.manifest.hasMedia == media, await Task.detached(priority: .utility, operation: { Backups.fingerprint(Backups.sources(r, media: media)) }).value == last.manifest.fingerprint { return nil }
         return try? await make(.automatic)
     }
-    private func saveEverything() {
-        context.documents.saveAll()
-        ws.playlists.save(); ws.media.save(); ws.timers.save(); ws.props.save(); ws.macros.save(); ws.clearGroups.save(); ws.screens.save(); ws.looks.save(); ws.masks.save(); ws.stageLayouts.save(); ws.slideLabels.save(); shelf.list.save(); settings.save()
-    }
     @discardableResult func make(_ kind: BackupManifest.Kind, progress: @escaping @Sendable (Progress) -> Void = { _ in }) async throws -> BackupFile {
         guard !isWorking else { throw CancellationError() }
         isWorking = true; defer { isWorking = false }
-        saveEverything()
+        context.saveAll()
         let r = root, f = folder, media = kind != .beforeRestore && options.backupIncludesMedia, keep = options.backupLimit
         let work = Task.detached(priority: kind == .automatic ? .background : .userInitiated) { () throws -> BackupFile in
             let b = try Backups.make(r, to: f, kind: kind, media: media, progress: progress)
@@ -210,7 +206,7 @@ public enum Backups {
         let zip: ZipReader
         do { zip = try ZipReader(url: b.url); try zip.checkPaths() } catch { report.add(.failed, b.url.lastPathComponent, error.localizedDescription); return report }
         let here = Dictionary(uniqueKeysWithValues: Backups.sources(root, media: b.manifest.hasMedia).map { ($0.path.precomposedStringWithCanonicalMapping, $0) }), new = root.standardizedFileURL.path
-        var back: [String: Int] = [:], restart: [String] = []
+        var back: [String: Int] = [:]
         let entries = zip.entries.filter { !$0.isDirectory && parts.contains($0.name.hasPrefix("Settings/") ? $0.name : $0.name.components(separatedBy: "/")[0]) }
         for (i, e) in entries.enumerated() {
             if Task.isCancelled { report.cancelled = true; break }
@@ -220,7 +216,7 @@ public enum Backups {
                 if e.name.hasPrefix("Settings/") {
                     let d = Backups.localised(try zip.data(e), from: b.manifest.root, to: new), id = (target.lastPathComponent as NSString).deletingPathExtension
                     guard (try? JSONSerialization.jsonObject(with: d, options: .fragmentsAllowed)) != nil else { throw ArchiveError.damaged(target.lastPathComponent) }
-                    if try adopt(id, d) { back["list", default: 0] += 1 } else { try d.write(to: target, options: .atomic); later[target] = d; restart.append(Backups.settings[id]?.0 ?? id.replacingOccurrences(of: "-", with: " ").capitalized) }
+                    try adopt(id, d, target); back["list", default: 0] += 1
                     continue
                 }
                 if let now, now.bytes == e.size, await Task.detached(operation: { Backups.crc(now.url) }).value == e.crc { continue }
@@ -232,28 +228,14 @@ public enum Backups {
         }
         ws.reloadLibraries()
         for (k, word) in [("Libraries", "presentation"), ("Themes", "theme file"), ("Bibles", "Bible"), ("Media", "media file"), ("list", "list")] { if let n = back[k] { report.add(.done, "\(plural(n, word)) put back") } }
-        if !restart.isEmpty { writeAtQuit(); report.add(.note, "Quit and open Amvon again to use the restored settings", restart.sorted().joined(separator: ", ")) }
-        if back.isEmpty, restart.isEmpty, report.count(.failed) == 0 { report.add(.done, "Everything chosen was already the same") }
+        if back.isEmpty, report.count(.failed) == 0 { report.add(.done, "Everything chosen was already the same") }
         return report
     }
-    /// Lists held in memory are replaced there too. False means another part of the app owns the file and reads it at the next start.
-    private func adopt(_ id: String, _ d: Data) throws -> Bool {
-        func put<T: Codable & Equatable>(_ s: Store<T>) throws -> Bool { s.items = try JSONDecoder().decode([T].self, from: d); s.save(); return true }
-        switch id {
-        case "playlists": return try put(ws.playlists); case "media": return try put(ws.media); case "timers": return try put(ws.timers); case "props": return try put(ws.props); case "macros": return try put(ws.macros)
-        case "masks": return try put(ws.masks); case "external-libraries": return try put(ws.externalLibraries); case "clear-groups": return try put(ws.clearGroups); case "screens": return try put(ws.screens); case "stage-layouts": return try put(ws.stageLayouts)
-        case "looks":
-            let ok = try put(ws.looks)
-            if !ws.looks.items.contains(where: { $0.id == context.live.lookID }) { context.live.lookID = ws.looks.items.first?.id }
-            return ok
-        case "groups": return try put(ws.groupColors); case "labels": return try put(ws.slideLabels); case "bibles": return try put(shelf.list); case "interchange": return try put(settings); case "media-rules": return try put(ws.mediaRules)
-        default: return false
-        }
-    }
-    /// Other parts of the app may save their old settings once more before quitting.
-    private func writeAtQuit() {
-        guard observer == nil else { return }
-        observer = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: nil) { [weak self] _ in MainActor.assumeIsolated { for (u, d) in self?.later ?? [:] { try? d.write(to: u, options: .atomic) } } }
+    /// Lists held in memory are replaced there; the rest are only files.
+    private func adopt(_ id: String, _ d: Data, _ file: URL) throws {
+        guard let list = ws.lists.first(where: { $0.name == id }) else { return try d.write(to: file, options: .atomic) }
+        try list.replace(with: d)
+        if id == "looks", !ws.looks.items.contains(where: { $0.id == context.live.lookID }) { context.live.lookID = ws.looks.items.first?.id }
     }
 }
 

@@ -45,7 +45,7 @@ import Testing
             try ws.add(p, to: "Songs")
         }
         var p = Playlist(name: "Sunday, 10:00"); p.items = ws.presentations(in: ws.libraries.first { $0.name == "Songs" }!).map { PlaylistItem(name: $0.deletingPathExtension().lastPathComponent, content: .presentation(path: $0.path, arrangement: nil)) }; ws.playlists.items = [p]; ws.playlists.save()
-        let st = Store<InterchangeSettings>(ws.root.appendingPathComponent("Settings/interchange.json"), defaults: [InterchangeSettings()]), shelf = BibleShelf(ws), keeper = BackupKeeper(c, settings: st, shelf: shelf)
+        let st = ws.list("interchange", defaults: [InterchangeSettings()]), shelf = BibleShelf(ws), keeper = BackupKeeper(c, settings: st)
         let hy = Bible(name: "Այգու գիրք", abbreviation: "ԱԳ", language: "hy", books: [.init(code: "JHN", name: "Հովհաննես", chapters: [[], [], (1...20).map { .init($0, "Գետի մասին տող \($0)։ Ջուրը հոսում է լուռ, և այգին ծաղկում է։") }])])
         var one = FakeBible.john; one.books[1].chapters[2] = (1...20).map { .init($0, "Line \($0) speaks of the river: it runs beside the road, and trees grow on both sides of the water.") }
         for (n, b) in [("garden", one), ("aygi", hy)] {

@@ -1,5 +1,6 @@
-import Foundation
+import Combine
 import Core
+import Foundation
 
 struct EffectPreset: Codable, Identifiable, Hashable {
     var id = UUID(); var name: String; var effects: MediaEffects
@@ -43,9 +44,11 @@ struct MediaSettings: Codable, Equatable {
     @Published var value: MediaSettings { didSet { store.items = [value] } }
     @Published var presets: [EffectPreset] { didSet { presetStore.items = presets } }
     private let store: Store<MediaSettings>, presetStore: Store<EffectPreset>
+    private var bag: Set<AnyCancellable> = []
     init(_ w: Workspace) {
-        store = Store(w.root.appendingPathComponent("Settings/media-settings.json")); presetStore = Store(w.root.appendingPathComponent("Settings/effect-presets.json"))
+        store = w.list("media-settings"); presetStore = w.list("effect-presets")
         value = store.items.first ?? MediaSettings(); presets = presetStore.items
+        store.replaced.sink { [weak self] in if let v = self?.store.items.first { self?.value = v } }.store(in: &bag)
+        presetStore.replaced.sink { [weak self] in if let self { self.presets = self.presetStore.items } }.store(in: &bag)
     }
-    func save() { if store.items.first != nil { store.save() }; if !presetStore.items.isEmpty { presetStore.save() } }
 }

@@ -106,15 +106,30 @@ func option(_ n: String) -> String? { arguments.firstIndex(of: n).flatMap { argu
     private func open(files: [URL]) {
         for u in files where u.pathExtension.lowercased() == "pro" {
             do { context.documents.current = try context.documents.document(u); context.ui.mode = "show"; open("main") }
-            catch { let a = NSAlert(); a.messageText = "“\(u.lastPathComponent)” could not be opened"; a.informativeText = error.localizedDescription; a.runModal() }
+            catch { open("main"); context.ui.notices.post("“\(u.lastPathComponent)” could not be opened. \(error.localizedDescription)") }
         }
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ s: NSApplication) -> Bool { false }
     func applicationShouldHandleReopen(_ s: NSApplication, hasVisibleWindows: Bool) -> Bool { windows["main"]?.makeKeyAndOrderFront(nil); return true }
     func applicationWillTerminate(_ n: Notification) {
-        context.documents.saveAll()
-        let ws = context.workspace
-        ws.playlists.save(); ws.media.save(); ws.timers.save(); ws.props.save(); ws.macros.save(); ws.clearGroups.save(); ws.screens.save(); ws.looks.save(); ws.masks.save(); ws.stageLayouts.save(); ws.groupColors.save(); ws.slideLabels.save(); ws.externalLibraries.save()
+        context.saveAll(); modules.forEach { $0.finish() }
+    }
+    /// Quitting asks only when something would be lost or people would notice.
+    func applicationShouldTerminate(_ s: NSApplication) -> NSApplication.TerminateReply {
+        guard option("--snapshot") == nil, !arguments.contains("--bench") else { return .terminateNow }
+        func ask(_ title: String, _ text: String, _ quit: String) -> Bool {
+            let a = NSAlert(); a.messageText = title; a.informativeText = text
+            a.addButton(withTitle: "Cancel"); a.addButton(withTitle: quit).hasDestructiveAction = true
+            return a.runModal() == .alertSecondButtonReturn
+        }
+        let lost = context.saveAll()
+        if let d = lost.first {
+            let name = d.url.deletingPathExtension().lastPathComponent
+            guard ask(lost.count == 1 ? "“\(name)” is not saved" : "\(lost.count) presentations are not saved", d.lastError?.localizedDescription ?? "", "Quit without saving") else { context.documents.current = d; context.ui.mode = "show"; open("main"); return .terminateCancel }
+        }
+        let live = context.live, isSeen = live.audienceEnabled && OutputLayer.allCases.contains { $0 != .audio && live.isActive($0) }, isHeard = [.audio, .media].contains { context.playback?.playback($0)?.isPlaying == true }
+        let reasons = [live.isRecording ? "The recording ends." : nil, isSeen ? "The screens go dark." : nil, isHeard ? "What plays now stops." : nil].compactMap { $0 }
+        return reasons.isEmpty || ask("Quit Amvon now?", reasons.joined(separator: " "), "Quit") ? .terminateNow : .terminateCancel
     }
     func make<V: View>(_ id: String, _ title: String, _ size: CGSize, _ view: V) -> NSWindow {
         let w = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
@@ -129,7 +144,7 @@ func option(_ n: String) -> String? { arguments.firstIndex(of: n).flatMap { argu
         if let w = windows[id] { w.makeKeyAndOrderFront(nil); return }
         if id == "settings" { make(id, "Settings", CGSize(width: 860, height: 600), SettingsRoot(context: context)).makeKeyAndOrderFront(nil); return }
         guard let e = context.ui.entries(.window).first(where: { $0.id == id }) else { return }
-        make(id, e.title, CGSize(width: 1000, height: 680), WindowRoot(title: e.title, content: e.view())).makeKeyAndOrderFront(nil)
+        make(id, e.title, CGSize(width: 1000, height: 680), WindowRoot(title: e.title, notices: context.ui.notices, content: e.view())).makeKeyAndOrderFront(nil)
     }
     private var edited: NSWindow?, bench: Bench?
     func snapshot(_ path: String) {
@@ -196,14 +211,17 @@ func option(_ n: String) -> String? { arguments.firstIndex(of: n).flatMap { argu
         win.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m"); win.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"); fill(win); NSApp.windowsMenu = win
         NSApp.mainMenu = bar
     }
-    /// Text being typed undoes itself; otherwise the open presentation does.
+    /// Text being typed undoes itself, and a window with changes of its own those. In the main window it is whatever was changed last there.
     func undo(_ s: Selector) {
         let typing = (NSApp.keyWindow?.firstResponder as? NSTextView)?.undoManager
         let redo = s == #selector(UndoManager.redo)
         if let t = typing, redo ? t.canRedo : t.canUndo { redo ? t.redo() : t.undo(); return }
-        // A window that edits something else, such as a theme, supplies its own undo through its delegate.
-        guard let u = NSApp.keyWindow.flatMap({ w in w.delegate?.windowWillReturnUndoManager?(w) }) ?? context.documents.current?.undo else { return }
-        if redo { if u.canRedo { u.redo() } } else if u.canUndo { u.undo() }
+        guard let w = NSApp.keyWindow else { return }
+        if let u = w.delegate?.windowWillReturnUndoManager?(w) { if redo { if u.canRedo { u.redo() } } else if u.canUndo { u.undo() }; return }
+        // A window without an undo must not change the presentation behind it, and neither must a page that does not show it.
+        guard w === windows["main"], context.ui.mode == "show" || context.ui.mode == "edit" else { return NSSound.beep() }
+        let open = context.documents.current?.undo
+        if !(redo ? context.undo.redo(with: open) : context.undo.undo(with: open)) { NSSound.beep() }
     }
 }
 

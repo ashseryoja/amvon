@@ -9,6 +9,7 @@ import ProFormat
     private let media = BinModel(), audio = BinModel()
     private(set) var dj: DJModel?
     public init() {}
+    public func finish() { engine?.finish() }
 
     public func activate(_ context: AppContext) {
         let env = ProcessInfo.processInfo

@@ -84,6 +84,9 @@ public enum DocumentError: LocalizedError {
 @MainActor public final class DocumentStore: ObservableObject {
     private var open: [URL: PresentationDocument] = [:]
     private let backups: URL
+    private var failures: [URL: AnyCancellable] = [:]
+    /// Told once when the changes of a presentation cannot be saved, whichever part of the app made them.
+    public var onFailure: ((PresentationDocument, String) -> Void)?
     @Published public var current: PresentationDocument?
     /// Identifiers of the slides (cues) selected in show mode. The quick style popover works on these, or on the whole presentation when empty.
     @Published public var selectedCues: Set<String> = []
@@ -93,6 +96,7 @@ public enum DocumentError: LocalizedError {
         if let d = open[key] { return d }
         let d = try PresentationDocument(url: key, backups: backups)
         open[key] = d
+        failures[key] = d.$lastError.removeDuplicates { ($0 == nil) == ($1 == nil) }.sink { [weak self, weak d] e in if let e, let d { self?.onFailure?(d, e.localizedDescription) } }
         return d
     }
     public func create(named name: String, in library: Library) throws -> PresentationDocument {
@@ -105,10 +109,12 @@ public enum DocumentError: LocalizedError {
     /// Forgets a presentation whose file was moved or deleted. Unsaved edits are dropped, so save first if they matter.
     public func close(_ url: URL) {
         guard let d = open.removeValue(forKey: url.standardizedFileURL) else { return }
+        failures[d.url] = nil
         d.discard()
         if current === d { current = nil }
     }
     /// The presentation if it is open already, without opening it.
     public func opened(_ url: URL) -> PresentationDocument? { open[url.standardizedFileURL] }
-    public func saveAll() { open.values.forEach { $0.saveNow() } }
+    /// Answers with the presentations that could not be saved.
+    @discardableResult public func saveAll() -> [PresentationDocument] { open.values.filter { $0.saveNow(); return $0.lastError != nil } }
 }

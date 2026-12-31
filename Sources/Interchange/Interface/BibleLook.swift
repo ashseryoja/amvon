@@ -1,3 +1,4 @@
+import Combine
 import AppKit
 import SwiftUI
 import Core
@@ -16,14 +17,14 @@ import Render
         var title: String { switch self { case .chosen: "Chosen verse"; case .shortest: "Shortest"; case .longest: "Longest" } } }
     @Published var trial = Trial.chosen
     private unowned let bible: BibleModel // both live as long as the app
-    private var saving: Task<Void, Never>?, watch: Any?
+    private var saving: Task<Void, Never>?, watch: AnyCancellable?
 
     init(_ b: BibleModel) {
         bible = b
         let o = b.model.options.scripture, s = o.look.flatMap { try? WireMessage(data: $0) }.map(ProSlide.init(raw:))
         slide = s; isOwn = o.usesLook == true && s != nil
         publish()
-        watch = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: nil) { [weak self] _ in MainActor.assumeIsolated { if self?.saving != nil { self?.store(); self?.bible.model.settings.save() } } }
+        watch = b.model.context.willSave.sink { [weak self] in if self?.saving != nil { self?.store() } }
     }
     /// What verses wear now. Nil: the style of the screen.
     var used: ProSlide? { isOwn ? slide : nil }

@@ -21,7 +21,7 @@ import Testing
     }
     @Test func renamedFilesAreFollowedEverywhere() async throws {
         let d = try open(song("Old", [("V", ["a", "b"])]), in: c); var list = Playlist(name: "P")
-        list.items = [LibraryModel.item(d.url)!, PlaylistItem(name: "My title", content: .presentation(path: d.url.path, arrangement: "X"))]; c.workspace.playlists.items = [list]
+        list.items = [lib.entry(d.url)!, PlaylistItem(name: "My title", content: .presentation(path: d.url.path, arrangement: "X"))]; c.workspace.playlists.items = [list]
         c.commands.show(cue: d.content.cues[0].id, in: d); d.edit("Unsaved") { $0.cues[1].isEnabled = false }
         let to = try files.rename(d.url, to: "New"); await settle()
         #expect(!FileManager.default.fileExists(atPath: d.url.path)); #expect(c.documents.current?.url.lastPathComponent == "New.pro"); #expect(c.documents.current?.content.name == "New"); #expect(c.documents.current?.content.cues[1].isEnabled == false)
@@ -96,7 +96,7 @@ import Testing
         one = try open(song("One", [("V", ["a", "b"])]), in: c)
         var p = song("Two", [("V", ["c"]), ("C", ["d"])]); p.addArrangement("Back", groupIDs: [p.groups[1].id, p.groups[0].id]); two = try open(p, in: c)
         list = l.addPlaylist("Plan").id
-        l.insert([PlaylistItem(name: "Start", content: .header(.white)), LibraryModel.item(one.url)!, PlaylistItem(name: "Later", content: .placeholder),
+        l.insert([PlaylistItem(name: "Start", content: .header(.white)), l.entry(one.url)!, PlaylistItem(name: "Later", content: .placeholder),
                   PlaylistItem(name: "Two", content: .presentation(path: two.url.path, arrangement: p.arrangements[0].id)), PlaylistItem(name: "Two", content: .presentation(path: two.url.path, arrangement: nil))], in: list)
     }
     @Test func goesOnToTheNextEntryAndBack() {

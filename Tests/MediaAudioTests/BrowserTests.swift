@@ -89,7 +89,7 @@ import Render
         browser.show(); #expect(await soon { browser.air == .on }); c.show(cue: d.content.cues[0].id, in: d); #expect(b.live.videoInput == nil && b.live.slide != nil, "a slide"); #expect(await soon { browser.air == .off })
         c.run(.videoInput(Browser.id)); #expect(await soon { browser.air == .on }, "by command"); let i = b.file("a.png"); Make.picture(i, .green); b.engine.play(b.item(i, .image)); #expect(b.live.videoInput == nil && b.live.media != nil, "media"); #expect(await soon { browser.air == .off })
         browser.open(URL(string: "http://localhost:59999/")!); #expect(await soon { browser.problem != nil }, "nobody answers there"); browser.show(); #expect(browser.air == .off); browser.open(try await page("again.html")); #expect(await soon { browser.problem == nil && browser.hasVideo })
-        browser.close(); #expect(!browser.isOpen && browser.next == .page); browser.show(); #expect(browser.air == .off && b.engine.notice != nil)
+        browser.close(); #expect(!browser.isOpen && browser.next == .page); browser.show(); #expect(browser.air == .off && b.context.ui.notices.current != nil)
     }
 }
 private extension PageView { func evaluate(_ s: String) async -> Any? { try? await evaluateJavaScript(s) } }

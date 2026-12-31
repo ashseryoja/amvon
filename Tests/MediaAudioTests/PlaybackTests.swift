@@ -141,7 +141,7 @@ import ProFormat
         let b = Bench(), u = try await b.clip(seconds: 2), i = b.item(u), gone = b.item(b.file("gone.mov")); b.bin([i, gone]); b.engine.play(i)
         #expect(await soon { b.engine.picture?.phase == .playing })
         b.engine.play(gone)
-        #expect(b.live.media?.item.id == i.id && b.engine.notice?.text.contains("gone") == true && b.engine.notice?.button != nil)
+        #expect(b.live.media?.item.id == i.id && b.context.ui.notices.current?.text.contains("gone") == true && b.context.ui.notices.current?.button != nil)
         b.live.media = LiveMedia(gone) // set directly, past the checks
         #expect(await soon { if case .failed = b.engine.video.phase { return true }; return false }); #expect(b.context.playback?.playback(.media) == nil && !b.context.playback!.perform(.play, on: .media))
     }
@@ -149,7 +149,7 @@ import ProFormat
         let b = Bench(), bad = b.file("bad.mov"), half = b.file("half.mov"), notes = b.file("notes.mp3"); try Data((0..<9000).map { UInt8(truncatingIfNeeded: $0 &* 31) }).write(to: bad); try Data("text".utf8).write(to: notes)
         let good = try await b.clip("whole.mov", seconds: 2); let d = try Data(contentsOf: good); try d.prefix(d.count / 2).write(to: half)
         for (u, k) in [(bad, MediaItem.Kind.video), (half, .video), (bad, .image)] {
-            b.engine.notice = nil; b.engine.play(b.item(u, k)); #expect(await soon { if case .failed = b.engine.video.phase { return true }; return false }, "\(u.lastPathComponent)"); #expect(b.engine.notice?.isError == true)
+            b.context.ui.notices.current = nil; b.engine.play(b.item(u, k)); #expect(await soon { if case .failed = b.engine.video.phase { return true }; return false }, "\(u.lastPathComponent)"); #expect(b.context.ui.notices.current?.isError == true)
         }
         b.engine.play(b.item(notes, .audio)); #expect(await soon { if case .failed = b.engine.audio.phase { return true }; return false })
         b.engine.play(b.item(good)); #expect(await soon { b.engine.picture?.phase == .playing }, "the next good file plays")
@@ -199,7 +199,7 @@ import ProFormat
         #expect((colour(b.engine.session(id)?.feed.shown, x: 0.02, y: 0.3)?.r ?? 0) > 0.6)
         weak let s = b.engine.session(id); b.context.commands.run(.clear(.videoInput)); #expect(await soon(3) { s == nil && b.engine.session(id) == nil }, "the device is switched off after the transition")
         let lost = b.library.addInput("Old camera", device: "no-such-device"); b.context.commands.run(.videoInput(lost))
-        #expect(await soon { b.engine.notice?.text.contains("not connected") == true && b.live.videoInput == nil })
+        #expect(await soon { b.context.ui.notices.current?.text.contains("not connected") == true && b.live.videoInput == nil })
         b.context.commands.run(.videoInput(UUID())); #expect(b.live.videoInput == nil)
     }
 }

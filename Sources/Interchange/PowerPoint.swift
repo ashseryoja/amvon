@@ -220,7 +220,7 @@ public struct PowerPoint {
         guard PictureImport.extensions.contains((file as NSString).pathExtension.lowercased()) else { unsupported["picture in the format \((file as NSString).pathExtension.uppercased())", default: 0] += 1; return nil }
         let local = folder.appendingPathComponent(file)
         if written[target] == nil { try zip.extract(entry, to: local); written[target] = final.appendingPathComponent(file) }
-        guard let size = MediaSearch.pictureSize(local) else { unsupported["damaged picture", default: 0] += 1; return nil }
+        guard let size = ProSize(of: local, .image) else { unsupported["damaged picture", default: 0] += 1; return nil }
         var e = b.picture(written[target]!, pixels: size, name: name, fills: fills, in: area)
         if !fills { e.frame = area }
         return e

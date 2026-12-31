@@ -26,7 +26,7 @@ struct Timeline: Codable, Equatable, Identifiable, Sendable {
     private let root: String
     private var bag: Set<AnyCancellable> = []
     init(_ ws: Workspace) {
-        store = Store(ws.root.appendingPathComponent("Settings/timelines.json")); root = ws.root.standardizedFileURL.path + "/"
+        store = ws.list("timelines"); root = ws.root.standardizedFileURL.path + "/"
         store.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &bag)
     }
     func key(_ url: URL) -> String { let p = url.standardizedFileURL.path; return p.hasPrefix(root) ? String(p.dropFirst(root.count)) : p }

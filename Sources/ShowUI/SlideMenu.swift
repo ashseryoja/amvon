@@ -121,9 +121,8 @@ struct ActionChoice: View {
         Menu { if items.isEmpty { Text("None yet") }; ForEach(items.indices, id: \.self) { i in command(items[i].1, items[i].0) } } label: { Label(title, systemImage: symbol) }
     }
     private func chooseMedia() {
-        let p = NSOpenPanel(); p.allowedContentTypes = [.image, .movie, .audio]; p.prompt = "Add"
-        guard p.runModal() == .OK, let u = p.url, let m = MediaFiles.item(u) else { return }
-        model.add([ProAction(media: m, size: MediaFiles.size(m) ?? model.options.slideSize)], ids)
+        guard let u = MediaItem.choose([.image, .video, .audio]).first, let m = model.context.mediaItem(adding: u) else { return }
+        model.add([ProAction(media: m, size: ProSize(of: URL(fileURLWithPath: m.path), m.kind) ?? model.options.slideSize)], ids)
     }
 }
 

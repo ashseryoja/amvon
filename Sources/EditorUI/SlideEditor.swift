@@ -36,7 +36,7 @@ enum CanvasTool: Equatable { case select, pen, freehand, points(String) }
         slides = h.slides
         show(id.flatMap { id in slides.contains { $0.id == id } ? id : nil } ?? slides.first?.id)
         h.changes.receive(on: DispatchQueue.main).sink { [weak self] in self?.reload() }.store(in: &bag)
-        NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification).sink { [weak self] _ in MainActor.assumeIsolated { guard let self else { return }; self.endTyping(); self.flush(); self.host.saveNow() } }.store(in: &bag)
+        c.willSave.sink { [weak self] in self?.endTyping(); self?.flush(); self?.host.saveNow() }.store(in: &bag)
     }
 
     // MARK: Slides
@@ -196,13 +196,14 @@ enum CanvasTool: Equatable { case select, pen, freehand, points(String) }
         if !list.isEmpty { insert(list, list.count == 1 ? "Add media" : "Add \(list.count) media") }
     }
     static func object(for url: URL, in context: AppContext, slide: ProSlide, name: String, at point: CGPoint?, passing: Bool = false) -> ProElement? {
-        guard let kind = UTType(filenameExtension: url.pathExtension), kind.conforms(to: .image) || kind.conforms(to: .audiovisualContent) else { return nil }
-        guard let home = try? context.workspace.home(for: url, passing: passing), let img = ImageCache.shared.image(home) else { return nil }
-        let size = kind.conforms(to: .image) ? MediaKeeper.pixels(home) ?? ProSize(Double(img.width), Double(img.height)) : ProSize(Double(img.width), Double(img.height))
+        guard let kind = MediaItem.Kind.of(url), kind == .image || kind == .video else { return nil }
+        guard let home = context.take(url, passing: passing) else { return nil }
+        guard let img = ImageCache.shared.image(home) else { context.ui.notices.post("“\(url.lastPathComponent)” is not a picture or video Amvon can show."); return nil }
+        let size = (kind == .image ? ProSize(of: home, .image) : nil) ?? ProSize(Double(img.width), Double(img.height))
         let k = min(1, slide.size.width * 0.8 / size.width, slide.size.height * 0.8 / size.height), w = (size.width * k).rounded(), h = (size.height * k).rounded()
         let c = point ?? CGPoint(x: slide.size.width / 2, y: slide.size.height / 2)
         var e = ProElement.shape(name, frame: ProRect((c.x - w / 2).rounded(), (c.y - h / 2).rounded(), w, h))
-        e.fill(with: ProMedia(url: home, content: kind.conforms(to: .image) ? .image : .video, size: size)); e.isAspectLocked = true
+        e.fill(with: ProMedia(url: home, content: kind == .image ? .image : .video, size: size)); e.isAspectLocked = true
         return e
     }
     func freeName(_ base: String) -> String {
@@ -358,12 +359,4 @@ extension ProElement {
 extension ProPathPoint {
     init(_ x: Double, _ y: Double) { self.init(x: x, y: y, inX: x, inY: y, outX: x, outY: y) }
     func map(_ f: (Double, Double) -> (Double, Double)) -> ProPathPoint { let a = f(x, y), b = f(inX, inY), c = f(outX, outY); return ProPathPoint(x: a.0, y: a.1, inX: b.0, inY: b.1, outX: c.0, outY: c.1) }
-}
-
-enum MediaKeeper {
-    static func pixels(_ url: URL) -> ProSize? {
-        guard let s = CGImageSourceCreateWithURL(url as CFURL, nil), let p = CGImageSourceCopyPropertiesAtIndex(s, 0, nil) as? [CFString: Any], let w = p[kCGImagePropertyPixelWidth] as? Double, let h = p[kCGImagePropertyPixelHeight] as? Double else { return nil }
-        let turned = (p[kCGImagePropertyOrientation] as? Int ?? 1) > 4
-        return turned ? ProSize(h, w) : ProSize(w, h)
-    }
 }

@@ -6,8 +6,8 @@ import Testing
 
 @Suite @MainActor struct BackupTests {
     private func setUp(_ s: Scratch, _ name: String = "Workspace") throws -> (AppContext, BackupKeeper, Store<InterchangeSettings>, BibleShelf) {
-        let c = s.context(name), st = Store<InterchangeSettings>(c.workspace.root.appendingPathComponent("Settings/interchange.json"), defaults: [InterchangeSettings()]), b = BibleShelf(c.workspace)
-        return (c, BackupKeeper(c, settings: st, shelf: b), st, b)
+        let c = s.context(name), st = c.workspace.list("interchange", defaults: [InterchangeSettings()]), b = BibleShelf(c.workspace)
+        return (c, BackupKeeper(c, settings: st), st, b)
     }
     @Test func aBackupHoldsTheWorkspace() async throws {
         let s = try Scratch(), (c, k, _, _) = try setUp(s), u = try c.workspace.add(sample("One"), to: "Songs"); try s.picture("Workspace/Media/big.png")
@@ -40,7 +40,7 @@ import Testing
 
         let r = await k.restore(b, parts: ["Libraries", "Settings/timers.json", "Settings/other-module.json"])
         #expect(r.count(.failed) == 0, "\(r.text)"); #expect(try Data(contentsOf: one) == first); #expect(FileManager.default.fileExists(atPath: two.path)); #expect(FileManager.default.fileExists(atPath: three.path)) // newer things stay
-        #expect(d.content.name == "One"); #expect(ws.timers.items.map(\.name) == ["Break"]); #expect(try String(contentsOf: s("Workspace/Settings/other-module.json"), encoding: .utf8) == "[1]"); #expect(r.text.contains("Quit and open Amvon again"))
+        #expect(d.content.name == "One"); #expect(ws.timers.items.map(\.name) == ["Break"]); #expect(try String(contentsOf: s("Workspace/Settings/other-module.json"), encoding: .utf8) == "[1]")
         // The state before the restore can be brought back as well.
         let safety = try #require(k.files.first { $0.manifest.kind == .beforeRestore }); #expect(try ZipReader(url: safety.url).data("Libraries/Songs/One.pro") == changed)
         #expect(await k.restore(b, parts: ["Libraries"]).text.contains("already the same"))

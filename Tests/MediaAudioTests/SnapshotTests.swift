@@ -39,7 +39,7 @@ import Render
         b.engine.play(v[2]); b.engine.play(a[0]); b.engine.upNext = [a[2].id]; #expect(await soon { b.engine.picture?.phase == .playing && b.engine.sound?.phase == .playing }); await pause(1.2)
         m.selection = [v[1].id]
         await shoot("bin", 1000, 216, wait: 1.2, MediaBin(b.engine, m)); await shoot("audio", 328, 420, AudioBin(b.engine, s)); await shoot("transport", 328, 250, TransportPanel(b.engine)); await shoot("transport-narrow", 280, 250, TransportPanel(b.engine)); await shoot("audio-narrow", 280, 360, AudioBin(b.engine, s))
-        b.engine.settings.value.showsList = true; b.engine.play(v[5]); await shoot("bin-list", 1000, 320, MediaBin(b.engine, m)); b.engine.settings.value.showsList = false; b.engine.notice = nil
+        b.engine.settings.value.showsList = true; b.engine.play(v[5]); await shoot("bin-list", 1000, 320, MediaBin(b.engine, m)); b.engine.settings.value.showsList = false; b.context.ui.notices.current = nil
         b.engine.settings.value.recording.folder = b.file("out").path; b.context.commands.run(.record(true)); await pause(2.2); print("dropped before the snapshot:", b.engine.recorder.dropped); await shoot("transport-recording", 328, 250, TransportPanel(b.engine)); b.context.commands.run(.record(false)); _ = await soon { b.engine.recorder.phase == .idle }
         await shoot("bin-notice", 1000, 260, MediaBin(b.engine, m))
         m.playlist = MediaPlaylist.inputsID; let id = b.library.addInput("Test pattern", device: InputSession.patternID); b.library.addInput("Balcony camera", device: "gone"); b.context.commands.run(.videoInput(id)); await shoot("inputs", 1000, 216, wait: 1, MediaBin(b.engine, m))

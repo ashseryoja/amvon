@@ -117,7 +117,7 @@ public enum PictureImport {
             var cues: [ProCue] = []
             for (i, u) in urls.enumerated() {
                 progress(Progress(copies ? "Copying pictures" : "Reading pictures", i, urls.count))
-                guard let size = MediaSearch.pictureSize(u) else { skipped.append(u.lastPathComponent); continue }
+                guard let size = ProSize(of: u, .image) else { skipped.append(u.lastPathComponent); continue }
                 cues.append(builder.cue(elements: [builder.picture(try home(u), pixels: size, fills: fills)], background: .black, name: u.deletingPathExtension().lastPathComponent, themed: false))
             }
             guard !cues.isEmpty else { throw ImportError.unreadable(urls.first?.lastPathComponent ?? title) }
