@@ -8,7 +8,7 @@ public struct NameField: View {
         self.label = label; self.name = name; self.prompt = prompt; self.allowsEmpty = allowsEmpty; self.width = width; self.rename = rename
     }
     public var body: some View {
-        ValueField(label, Binding(get: { name }, set: rename), prompt: prompt, width: width, alignment: .left, text: { $0 }, parse: { s in
+        ValueField(label, Binding(get: { name }, set: rename), prompt: prompt, width: width, alignment: .left, letters: .words, text: { $0 }, parse: { s in
             let n = s.trimmingCharacters(in: .whitespacesAndNewlines); return n.isEmpty && !allowsEmpty ? nil : n
         })
     }

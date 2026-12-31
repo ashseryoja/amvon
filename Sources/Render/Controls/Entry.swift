@@ -6,7 +6,7 @@ import SwiftUI
 struct Entry: NSViewRepresentable {
     /// What stands there while nobody is typing.
     let shown: String
-    var prompt = "", label = "", alignment = NSTextAlignment.right, fontSize = 13.0
+    var prompt = "", label = "", alignment = NSTextAlignment.right, fontSize = 13.0, letters = FieldFont.digits
     @Binding var isTyping: Bool
     /// Called with every letter. False: this cannot be read.
     var typed: (String) -> Void = { _ in }
@@ -27,7 +27,7 @@ final class EntryField: NSTextField, NSTextFieldDelegate {
     var owner: Entry? { didSet { dress() } }
     /// The text typing began with, for Escape.
     private var before: String?
-    private var fontSize = 0.0
+    private var worn: NSFont?
     private var outside: Any?
 
     init() {
@@ -38,9 +38,9 @@ final class EntryField: NSTextField, NSTextFieldDelegate {
     required init?(coder: NSCoder) { fatalError("not used") }
     private func dress() {
         guard let o = owner else { return }
-        if fontSize != o.fontSize { fontSize = o.fontSize; font = DSFonts.digits(o.fontSize) } // a new field already has a font of this size, but not ours
+        let f = o.letters.of(o.fontSize); if worn != f { worn = f; font = f } // a new field already has a font of this size, but not ours
         textColor = NSColor(DS.ink); alignment = o.alignment
-        if placeholderAttributedString?.string != o.prompt { let p = NSMutableParagraphStyle(); p.alignment = o.alignment; placeholderAttributedString = NSAttributedString(string: o.prompt, attributes: [.font: DSFonts.digits(o.fontSize), .foregroundColor: NSColor(DS.ink4), .paragraphStyle: p]) }
+        if placeholderAttributedString?.string != o.prompt { let p = NSMutableParagraphStyle(); p.alignment = o.alignment; placeholderAttributedString = NSAttributedString(string: o.prompt, attributes: [.font: f, .foregroundColor: NSColor(DS.ink4), .paragraphStyle: p]) }
         setAccessibilityLabel(o.label)
     }
     var isEditing: Bool { currentEditor() != nil }

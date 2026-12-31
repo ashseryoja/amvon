@@ -22,6 +22,12 @@ public enum FieldSize: Sendable {
     var inset: Double { self == .regular ? DS.Space.m : 7 }
 }
 
+/// How a field writes: numbers and times with digits of one width, so that nothing moves while they change; names like all other words.
+public enum FieldFont: Sendable {
+    case digits, words
+    func of(_ size: Double) -> NSFont { self == .digits ? DSFonts.digits(size) : DSFonts.words(size) }
+}
+
 /// A number: type it, step it with ↑ and ↓ (⇧ for ten) or the small arrows, or drag its caption. Shows a dash when objects differ.
 public struct NumberField: View {
     let label: String, caption: String, unit: String, value: Double?, range: ClosedRange<Double>, step: Double, digits: Int, width: CGFloat?, size: FieldSize, isOptional: Bool, set: (Double?) -> Void
@@ -122,16 +128,16 @@ private struct PointerCursor: ViewModifier {
 
 /// Any other value that is typed: a time, a port, a list of bytes. What cannot be read gets a red edge and goes back to what it was.
 public struct ValueField<Value: Equatable>: View {
-    let label: String, help: String, prompt: String, width: CGFloat?, size: FieldSize, alignment: NSTextAlignment, text: (Value) -> String, parse: (String) -> Value?, step: ((Value, Double) -> Value)?
+    let label: String, help: String, prompt: String, width: CGFloat?, size: FieldSize, alignment: NSTextAlignment, letters: FieldFont, text: (Value) -> String, parse: (String) -> Value?, step: ((Value, Double) -> Value)?
     @Binding var value: Value
     @State private var isTyping = false
     @State private var isWrong = false
     @Environment(\.takesTypingAtOnce) private var atOnce
-    public init(_ label: String, _ value: Binding<Value>, prompt: String = "", help: String? = nil, width: CGFloat? = nil, size: FieldSize = .regular, alignment: NSTextAlignment = .right, step: ((Value, Double) -> Value)? = nil, text: @escaping (Value) -> String, parse: @escaping (String) -> Value?) {
-        self.label = label; _value = value; self.prompt = prompt; self.help = help ?? label; self.width = width; self.size = size; self.alignment = alignment; self.step = step; self.text = text; self.parse = parse
+    public init(_ label: String, _ value: Binding<Value>, prompt: String = "", help: String? = nil, width: CGFloat? = nil, size: FieldSize = .regular, alignment: NSTextAlignment = .right, letters: FieldFont = .digits, step: ((Value, Double) -> Value)? = nil, text: @escaping (Value) -> String, parse: @escaping (String) -> Value?) {
+        self.label = label; _value = value; self.prompt = prompt; self.help = help ?? label; self.width = width; self.size = size; self.alignment = alignment; self.letters = letters; self.step = step; self.text = text; self.parse = parse
     }
     public var body: some View {
-        Entry(shown: text(value), prompt: prompt, label: label, alignment: alignment, fontSize: size.fontSize, isTyping: $isTyping,
+        Entry(shown: text(value), prompt: prompt, label: label, alignment: alignment, fontSize: size.fontSize, letters: letters, isTyping: $isTyping,
               typed: { s in let v = parse(s); isWrong = v == nil && !s.isEmpty; if atOnce, let v, v != value { value = v } },
               finish: { s in isWrong = false; guard let v = parse(s) else { return text(value) }; if v != value { value = v }; return text(v) },
               step: step.map { f in { s, by in let n = f(parse(s) ?? value, by); if n != value { value = n }; return text(n) } })
