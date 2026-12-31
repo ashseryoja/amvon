@@ -7,9 +7,8 @@ import UniformTypeIdentifiers
 /// Where something dragged would land: in the gap before or after a row or slide, or on it.
 enum DropMark: Equatable {
     case before(String), after(String), onto(String)
+    init(_ place: DropPlace, _ row: String) { self = switch place { case .before: .before(row); case .after: .after(row); case .inside: .onto(row) } }
     var row: String { switch self { case .before(let r), .after(let r), .onto(let r): r } }
-    /// Before the middle of a row or after it.
-    static func gap(_ row: String, at place: Double, of length: Double) -> DropMark { place < length / 2 ? .before(row) : .after(row) }
 }
 
 /// What is dragged within the sidebar. Files travel as files; rows are only known to this window.
@@ -23,30 +22,14 @@ enum DraggedRow: Equatable {
     }
 }
 
-/// Takes drops on a row of a list. `aim` tells where a drop at this height would go, or nil when nothing there is meant.
-struct RowDrop: DropDelegate {
-    let row: String, height: Double, types: [UTType]
-    @Binding var mark: DropMark?
-    let aim: (DropInfo, DropMark) -> DropMark?
-    let drop: (DropInfo, DropMark) -> Bool
-    private func place(_ i: DropInfo) -> DropMark? { aim(i, .gap(row, at: i.location.y, of: height)) }
-    func validateDrop(info: DropInfo) -> Bool { info.hasItemsConforming(to: types) && place(info) != nil }
-    func dropEntered(info: DropInfo) { mark = place(info) }
-    func dropUpdated(info: DropInfo) -> DropProposal? {
-        let m = place(info); if mark != m { mark = m }
-        return DropProposal(operation: m == nil ? .forbidden : info.hasItemsConforming(to: [DropTypes.row]) && !NSEvent.modifierFlags.contains(.option) ? .move : .copy)
-    }
-    func dropExited(info: DropInfo) { let mark = $mark, row = row; DispatchQueue.main.async { if mark.wrappedValue?.row == row { mark.wrappedValue = nil } } }
-    func performDrop(info: DropInfo) -> Bool { let m = place(info); mark = nil; return m.map { drop(info, $0) } ?? false }
+extension LibraryModel {
+    /// The row of the sidebar that hangs on the pointer. What comes from other lists of the window is none of it.
+    func dragged(_ info: DropInfo) -> DraggedRow? { info.hasItemsConforming(to: [DropTypes.row]) ? dragged : nil }
 }
 extension View {
-    /// Makes a row of a list take drops and show where they go. The area reaches over the gaps to its neighbours, so that no height between two rows is lost.
-    func rowDrop(_ row: String, of types: [UTType], mark: Binding<DropMark?>, gap: Double = 2, aim: @escaping (DropInfo, DropMark) -> DropMark?, drop: @escaping (DropInfo, DropMark) -> Bool) -> some View {
-        background { GeometryReader { g in Color.clear.contentShape(.rect).onDrop(of: types, delegate: RowDrop(row: row, height: g.size.height, types: types, mark: mark, aim: aim, drop: drop)) }.padding(.vertical, -gap / 2) }
-            .overlay(alignment: mark.wrappedValue == .after(row) ? .bottom : .top) {
-                if mark.wrappedValue == .before(row) || mark.wrappedValue == .after(row) { DropLine(vertical: false).offset(y: mark.wrappedValue == .after(row) ? 2 : -2).allowsHitTesting(false) }
-            }
-            .overlay { if mark.wrappedValue == .onto(row) { RoundedRectangle(cornerRadius: DS.Radius.s, style: .continuous).strokeBorder(DS.line3).allowsHitTesting(false) } }
+    /// Makes a row of the sidebar take drops: files are copied into it, rows move unless ⌥ is held.
+    func rowDrop(_ types: [UTType], place: @escaping (DropInfo, DropPlace) -> DropPlace?, drop: @escaping (DropInfo, DropPlace) -> Bool) -> some View {
+        dropPlace(types, gap: 2, copies: { !$0.hasItemsConforming(to: [DropTypes.row]) || NSEvent.modifierFlags.contains(.option) }, place: place, drop: drop)
     }
 }
 /// The line in the gap where a drop goes.

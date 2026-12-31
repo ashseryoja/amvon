@@ -37,7 +37,6 @@ struct Sidebar: View {
 private struct SourceList: View {
     @ObservedObject var library: LibraryModel
     @State private var target: String?
-    @State private var mark: DropMark?
     var body: some View {
         LazyVStack(alignment: .leading, spacing: 2) {
             head("Libraries") { Button("New library…") { library.newLibrary() }; Button("Add folder…") { library.addFolder() } }
@@ -60,9 +59,9 @@ private struct SourceList: View {
                 Button { if closed { library.closedFolders.remove(f) } else { library.closedFolders.insert(f) } } label: {
                     HStack(spacing: DS.Space.s) { Image(systemName: closed ? "chevron.right" : "chevron.down").font(DS.text(9, .medium)).frame(width: 14); Text(f).lineLimit(1) }.dsRow()
                 }.buttonStyle(.plain).help(f)
-                    .rowDrop("folder " + f, of: [DropTypes.row], mark: $mark) { _, _ in if case .playlist? = library.dragged { .onto("folder " + f) } else { nil } } drop: { _, m in
-                        guard case .playlist(let id)? = library.dragged else { return false }
-                        library.movePlaylist(id, to: m, folder: f); return true
+                    .rowDrop([DropTypes.row]) { i, _ in if case .playlist? = library.dragged(i) { .inside } else { nil } } drop: { i, _ in
+                        guard case .playlist(let id)? = library.dragged(i) else { return false }
+                        library.movePlaylist(id, to: .onto("folder " + f), folder: f); return true
                     }
                     .contextMenu { Button("New playlist here…") { library.newPlaylist(in: f) }; Button("Rename folder…") { library.renameFolder(f) }; Button("Remove folder, keep playlists") { library.renameFolder(f, to: nil) } }
                 if !closed { ForEach(library.playlists.filter { $0.folder == f }) { playlist($0).padding(.leading, DS.Space.l) } }
@@ -76,13 +75,13 @@ private struct SourceList: View {
         row(p.name, "list.bullet.rectangle", .playlist(p.id), count: p.items.count)
             .onDrag { library.dragged = .playlist(p.id); return DraggedRow.playlist(p.id).provider }
             // Another playlist goes beside this one; songs, media and entries of other playlists go into it.
-            .rowDrop(p.id.uuidString, of: DropTypes.files + [DropTypes.row], mark: $mark) { i, gap in
-                if i.hasItemsConforming(to: DropTypes.files) { return .onto(gap.row) }
-                switch library.dragged { case .playlist(let id)?: return id == p.id ? nil : gap; case .entries(_, let from)?: return from == p.id ? nil : .onto(gap.row); case nil: return nil }
-            } drop: { i, m in
+            .rowDrop(DropTypes.files + [DropTypes.row]) { i, gap in
+                if i.hasItemsConforming(to: DropTypes.files) { return .inside }
+                switch library.dragged(i) { case .playlist(let id)?: return id == p.id ? nil : gap; case .entries(_, let from)?: return from == p.id ? nil : .inside; case nil: return nil }
+            } drop: { i, at in
                 if i.hasItemsConforming(to: DropTypes.files) { return take(i.itemProviders(for: DropTypes.files)) { library.insert($0, in: p.id) } }
-                switch library.dragged {
-                case .playlist(let id)?: library.movePlaylist(id, to: m, folder: p.folder)
+                switch library.dragged(i) {
+                case .playlist(let id)?: library.movePlaylist(id, to: DropMark(at, p.id.uuidString), folder: p.folder)
                 case .entries(let ids, let from)?: library.moveItems(ids, from: from, to: p.id, copying: NSEvent.modifierFlags.contains(.option))
                 case nil: return false
                 }
@@ -224,7 +223,8 @@ private struct PlaylistRows: View {
     @ObservedObject var runner: PlaylistRunner
     @ObservedObject var show: ShowModel
     let list: Playlist
-    @State private var mark: DropMark?
+    /// Something hangs over the empty place under the entries.
+    @State private var atEnd = false
     init(library: LibraryModel, show: ShowModel, list: Playlist) { self.library = library; runner = library.runner; self.show = show; self.list = list }
     var body: some View {
         ScrollViewReader { proxy in
@@ -233,7 +233,7 @@ private struct PlaylistRows: View {
                 .onAppear { if library.picked.count == 1, let id = library.picked.first { proxy.scrollTo(id, anchor: .center) } }
         }
         // Everything beside the rows means the end of the plan.
-        .contentShape(.rect).onDrop(of: types, isTargeted: Binding { false } set: { on in if let last = list.items.last?.id.uuidString { if on { mark = .after(last) } else if mark == .after(last) { mark = nil } } }) { take($0, at: nil) }
+        .contentShape(.rect).onDrop(of: types, isTargeted: $atEnd) { take($0, at: nil) }
     }
     private func row(_ i: PlaylistItem) -> some View {
         let id = i.id.uuidString, place = PlaylistRunner.Place(playlist: list.id, item: i.id), file = library.context.locate(i)
@@ -243,10 +243,11 @@ private struct PlaylistRows: View {
                         announced: runner.announced?.item == i.id && show.announcedURL != nil, isAnnouncement: file.map(library.isAnnouncement) ?? false, isMissing: isFile && file == nil)
         }.buttonStyle(.plain).help(i.name)
             .onDrag { let d = DraggedRow.entries(library.picked.contains(id) ? Set(library.picked.compactMap(UUID.init)) : [i.id], playlist: list.id); library.dragged = d; return d.provider }
-            .rowDrop(id, of: types, mark: $mark) { d, gap in
-                if d.hasItemsConforming(to: DropTypes.files) { return i.content == .placeholder ? .onto(id) : gap }
-                if case .entries? = library.dragged { return gap } else { return nil }
-            } drop: { take($0.itemProviders(for: types), at: $1) }
+            .rowDrop(types) { d, gap in
+                if d.hasItemsConforming(to: DropTypes.files) { return i.content == .placeholder ? .inside : gap }
+                if case .entries? = library.dragged(d) { return gap } else { return nil }
+            } drop: { take($0.itemProviders(for: types), at: DropMark($1, id)) }
+            .overlay(alignment: .bottom) { if atEnd, i.id == list.items.last?.id { DropLine(vertical: false).offset(y: 2).allowsHitTesting(false) } }
             .contextMenu { menu(i) }
     }
     private let types = DropTypes.files + [DropTypes.row]

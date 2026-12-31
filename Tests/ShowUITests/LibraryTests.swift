@@ -162,7 +162,7 @@ import Testing
     @Test func dropsGoIntoTheGapUnderThePointer() async {
         let ids = items.map(\.id), other = lib.addPlaylist("Other").id, third = lib.addPlaylist("Third").id
         func names() -> [String] { lib.playlists.map(\.name) }
-        #expect(DropMark.gap("x", at: 3, of: 28) == .before("x")); #expect(DropMark.gap("x", at: 20, of: 28) == .after("x"))
+        #expect(DropMark(.before, "x") == .before("x")); #expect(DropMark(.after, "x") == .after("x")); #expect(DropMark(.inside, "x") == .onto("x"))
         lib.movePlaylist(list, to: .after(third.uuidString), folder: nil); #expect(names() == ["Other", "Third", "Plan"]); lib.movePlaylist(third, to: .before(other.uuidString), folder: "June"); #expect(names() == ["Third", "Other", "Plan"]); #expect(lib.folders == ["June"])
         lib.movePlaylist(list, to: .onto("folder June"), folder: "June"); #expect(lib.playlist(list)?.folder == "June")
         #expect(lib.entry(after: ids[4], in: list) == nil); #expect(lib.entry(after: ids[0], in: list) == ids[1])

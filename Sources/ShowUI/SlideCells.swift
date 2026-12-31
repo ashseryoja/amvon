@@ -167,7 +167,7 @@ struct SlideDrop: DropDelegate {
     let model: ShowModel, id: String, length: Double, vertical: Bool
     private func mark(_ i: DropInfo) -> DropMark {
         guard i.hasItemsConforming(to: [DropTypes.slides]) else { return .onto(id) }
-        return .gap(id, at: vertical ? i.location.y : i.location.x, of: length)
+        return DropMark(DropPlace(at: i.location, in: CGSize(width: length, height: length), sideways: !vertical), id)
     }
     func validateDrop(info: DropInfo) -> Bool { info.hasItemsConforming(to: DropTypes.slideTargets) }
     func dropEntered(info: DropInfo) { model.mark = mark(info) }
