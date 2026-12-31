@@ -4,7 +4,7 @@ using namespace Qt::StringLiterals;
 
 namespace amvon {
 
-void VerseList::show(const VerseSpot &c, const Bible::Chapter &v, const State &s)
+void VerseList::show(const BiblePlace &c, const Bible::Chapter &v, const State &s)
 {
     if (!c.isSameChapter(chapter) || v != verses) {
         const auto before = verses.size();
@@ -33,7 +33,7 @@ QVariant VerseList::value(const Bible::Verse &v, int role, const State &s) const
     case Chosen: return s.chosen && s.chosen->holds(v.number);
     case Live: return live;
     case Part: return live ? s.part : QString();
-    case Picked: return s.picked && spots::has({chapter.book, chapter.chapter, v.number, v.number}, *s.picked);
+    case Picked: return s.picked && places::has({chapter.book, chapter.chapter, v.number, v.number}, *s.picked);
     default: return {};
     }
 }
@@ -75,36 +75,11 @@ QVariant HitList::value(int row, int role, const State &s) const
     }
     case Chosen: return row == s.chosen;
     case Live: return s.live && s.live->book == h.book && s.live->chapter == h.address.chapter && s.live->holds(h.address.verse);
-    case Picked: return s.picked && spots::has({h.book, h.address.chapter, h.address.verse, h.address.verse}, *s.picked);
+    case Picked: return s.picked && places::has({h.book, h.address.chapter, h.address.verse, h.address.verse}, *s.picked);
     default: return {};
     }
 }
 QVariant HitList::data(const QModelIndex &i, int role) const { return i.row() >= 0 && i.row() < count() ? value(i.row(), role, state) : QVariant(); }
 QHash<int, QByteArray> HitList::roleNames() const { return {{Title, "title"}, {Words, "words"}, {Chosen, "chosen"}, {Live, "live"}, {Picked, "picked"}}; }
-
-bool spots::has(const VerseSpot &s, const QList<VerseSpot> &list)
-{
-    for (const auto &x : list) if (x.isSameChapter(s) && x.holds(s.from) && x.holds(s.to)) return true;
-    return false;
-}
-QList<VerseSpot> spots::toggled(const VerseSpot &s, const QList<VerseSpot> &list)
-{
-    QList<VerseSpot> out;
-    if (has(s, list)) {
-        for (const auto &r : list) {
-            if (!r.isSameChapter(s) || r.to < s.from || r.from > s.to) { out.append(r); continue; }
-            if (r.from < s.from) out.append({r.book, r.chapter, r.from, s.from - 1});
-            if (r.to > s.to) out.append({r.book, r.chapter, s.to + 1, r.to});
-        }
-        return out;
-    }
-    VerseSpot sum = s;
-    qsizetype at = -1;
-    for (const auto &r : list) {
-        if (r.isSameChapter(s) && r.from <= s.to + 1 && r.to >= s.from - 1) { sum.from = qMin(sum.from, r.from); sum.to = qMax(sum.to, r.to); if (at < 0) at = out.size(); } else out.append(r);
-    }
-    out.insert(at < 0 ? out.size() : at, sum);
-    return out;
-}
 
 } // namespace amvon

@@ -1,6 +1,7 @@
 #pragma once
 #include <QObject>
 #include <functional>
+#include <memory>
 
 namespace amvon {
 
@@ -28,10 +29,11 @@ public:
     template<class T> void change(const QString &name, const QString &key, const T from, const T to, std::function<void(const T &)> put)
     {
         if (from == to) return;
-        if (!key.isEmpty() && goesOn(key)) { put(to); return; }
+        if (!key.isEmpty() && goesOn(key)) { if (reached) *std::static_pointer_cast<T>(reached) = to; put(to); return; }
         put(to);
-        add(back(name, from, to, put));
-        if (!key.isEmpty()) began(key);
+        const auto end = std::make_shared<T>(to);
+        add(back<T>(name, std::make_shared<T>(from), end, put));
+        if (!key.isEmpty()) { began(key); reached = end; }
     }
 
     /// `open`: the presentation in front. False when there is nothing to take back.
@@ -50,7 +52,7 @@ signals:
     /// The lists were changed, or something of them was taken back or made again.
     void changed();
 private:
-    template<class T> static Step back(const QString &name, const T &from, const T &to, const std::function<void(const T &)> &put) { return {name, [=] { put(from); return back(name, to, from, put); }}; }
+    template<class T> static Step back(const QString &name, const std::shared_ptr<T> &from, const std::shared_ptr<T> &to, const std::function<void(const T &)> &put) { return {name, [=] { put(*from); return back<T>(name, to, from, put); }}; }
     void begin();
     void end();
     /// Several steps as one; taken back from the last to the first.
@@ -60,6 +62,8 @@ private:
     QList<Step> done, undone, group;
     int depth = 0;
     QString running;
+    /// How far the change that still goes on went: what is dragged on moves the end of its step, and redo goes there.
+    std::shared_ptr<void> reached;
     qint64 since = 0;
 };
 

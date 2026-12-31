@@ -41,7 +41,7 @@ bool UndoHub::goesOn(const QString &key)
     since = now;
     return true;
 }
-void UndoHub::began(const QString &key) { if (depth > 0) return; running = key; since = QDateTime::currentMSecsSinceEpoch(); }
+void UndoHub::began(const QString &key) { reached.reset(); if (depth > 0) return; running = key; since = QDateTime::currentMSecsSinceEpoch(); }
 bool UndoHub::move(QList<Step> &from, QList<Step> &to)
 {
     if (from.isEmpty()) return false;

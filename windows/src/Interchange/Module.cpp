@@ -1,6 +1,7 @@
 #include "Module.h"
 #include "Interface/BibleLook.h"
 #include "Interface/BibleModel.h"
+#include "Interchange/Interface/BibleFields.h"
 #include "Interface/Pages.h"
 #include "Shell.h"
 #include "Core/Documents.h"
@@ -45,7 +46,7 @@ public:
         ui->add("window", PagesModel::window, QStringLiteral("Import and export"), QStringLiteral("arrow.left.arrow.right"), page("InterchangeWindow"), 90);
         ui->add("settings", QStringLiteral("interchange"), QStringLiteral("Import and backups"), QStringLiteral("arrow.left.arrow.right"), page("InterchangeSettings"), 80);
         if (auto *engine = qobject_cast<QQmlEngine *>(context->property("engine").value<QObject *>())) engine->addImageProvider(QStringLiteral("interchange-file"), new FilePictures);
-        ui->finders[BibleModel::mode] = [m] { m->bible->focus(BibleModel::Entry::Words); };
+        ui->finders[BibleModel::mode] = [m] { m->bible->fields->focus(BibleFields::Entry::Words); };
         ui->addMenu(QStringLiteral("Edit"), QStringLiteral("Select Bible verses"), "Ctrl+Shift+A", [ui, m] {
             const bool here = ui->mode() == BibleModel::mode;
             ui->setMode(BibleModel::mode);

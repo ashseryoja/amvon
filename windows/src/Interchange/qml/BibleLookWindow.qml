@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
+import Amvon.Core
 import Amvon.Design
 import Amvon.Render
 import Amvon.Interchange
@@ -10,7 +11,7 @@ Modal {
     id: root
     property size room
     readonly property var look: Bible.look
-    onClosed: { Bible.editsLook = false; look.trial = 0; if (Bible.entry >= 0) Bible.focusField(Bible.entry) }
+    onClosed: { Bible.editsLook = false; look.trial = 0; Bible.fields.resume() }
     onOpened: look.sortFonts()
     width: Math.min(1480, Math.max(880, room.width - 48)); height: Math.min(940, Math.max(560, room.height - 24))
     margins: 12
@@ -21,6 +22,7 @@ Modal {
     id: all
     ColumnLayout {
         anchors.fill: parent; spacing: 0
+        WindowUndo { undo: root.look.undo; Layout.preferredHeight: 0 }
         RowLayout {
             Layout.fillWidth: true; Layout.preferredHeight: 60; Layout.leftMargin: DS.space.xl; Layout.rightMargin: DS.space.xl
             spacing: DS.space.l

@@ -10,7 +10,7 @@ ColumnLayout {
     RowLayout {
         Layout.fillWidth: true; Layout.preferredHeight: 44; Layout.leftMargin: DS.space.l; Layout.rightMargin: DS.space.l
         spacing: DS.space.m
-        Text { Layout.fillWidth: true; text: Bible.total === 0 ? "Nothing found" : Bible.total > list.count ? "First " + list.count + " of " + Interchange.counted(Bible.total) + " verses" : Interchange.counted(Bible.total) + (Bible.total === 1 ? " verse" : " verses"); font: DS.small; color: DS.ink3; elide: Text.ElideRight }
+        Text { Layout.fillWidth: true; text: Bible.total === 0 ? (Bible.looking ? "" : "Nothing found") : Bible.total > list.count ? "First " + list.count + " of " + Interchange.counted(Bible.total) + " verses" : Interchange.counted(Bible.total) + (Bible.total === 1 ? " verse" : " verses"); font: DS.small; color: DS.ink3; elide: Text.ElideRight }
         Segments { items: [{ value: false, title: "Whole Bible" }, { value: true, title: Bible.bookName || "This book" }]; value: Bible.searchesBook; onPicked: v => Bible.searchesBook = v }
     }
     Hairline {}

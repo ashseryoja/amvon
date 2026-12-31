@@ -26,7 +26,7 @@ ColumnLayout {
     Switch { text: "Verse numbers"; name: "numbers" }
     Switch { text: "Each verse on a new line"; name: "newLines" }
     Hairline { Layout.topMargin: DS.space.xs; Layout.bottomMargin: DS.space.xs }
-    Toggle { visible: root.own; Layout.fillWidth: true; Layout.minimumHeight: DS.height.control; text: "Reference"; checked: Bible.look.hasReference; onToggled: Bible.look.hasReference = checked }
+    Toggle { visible: root.own; Layout.fillWidth: true; Layout.minimumHeight: DS.height.control; text: "Reference"; checked: root.o.reference !== "none"; onToggled: Bible.setOption("reference", checked ? "box" : "none") }
     Field {
         visible: !root.own; title: "Reference"
         Choice { look: "pill"; label: "Reference"; items: Object.keys(root.references).map(k => [k, root.references[k]]); value: root.o.reference; onPicked: v => Bible.setOption("reference", v) }

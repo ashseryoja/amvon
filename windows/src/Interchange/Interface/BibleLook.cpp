@@ -27,35 +27,34 @@ void BibleLook::store()
     pause.stop();
     bible->model->change([this](InterchangeSettings &s) { if (slide_) s.scripture.look = slide_->raw.encoded(); else s.scripture.look.reset(); s.scripture.usesLook = own; });
 }
-void BibleLook::use(bool on)
+void BibleLook::change(const State &to, const QString &name, const QString &key) { hub.change<State>(name, key, {slide_, own}, to, [this](const State &s) { put(s); }); }
+void BibleLook::put(const State &s)
 {
-    if (on == own) return;
-    if (on && !slide_) slide_ = standard();
-    own = on; kept.reset();
-    publish(); store(); bible->renew();
+    const bool switched = own != s.own;
+    slide_ = s.slide; own = s.own; kept.reset();
+    publish();
+    if (switched) { store(); bible->renew(); } else pause.start();
     emit changed();
 }
+template<class T> void BibleLook::option(const QString &name, T ScriptureOptions::*k, const T &v)
+{
+    hub.change<T>(name, {}, bible->options().*k, v, [this, k](const T &x) { bible->changeOptions([&](ScriptureOptions &o) { o.*k = x; }); });
+}
+void BibleLook::use(bool on) { change(State{on && !slide_ ? std::optional(standard()) : slide_, on}, u"Look"_s, {}); }
 void BibleLook::setPart(int p) { if (p == part_) return; part_ = p; emit changed(); }
 void BibleLook::setTrial(int t) { if (t == trial_) return; trial_ = t; kept.reset(); emit changed(); }
 bool BibleLook::hasReference() const { return bible->options().reference != ScriptureOptions::Reference::None; }
-void BibleLook::setHasReference(bool v) { bible->changeOptions([v](auto &o) { o.reference = v ? ScriptureOptions::Reference::Box : ScriptureOptions::Reference::None; }); bible->renew(); }
+void BibleLook::setHasReference(bool v) { option(u"Reference"_s, &ScriptureOptions::reference, v ? ScriptureOptions::Reference::Box : ScriptureOptions::Reference::None); }
 bool BibleLook::addsTranslation() const { return bible->options().addsTranslation; }
-void BibleLook::setAddsTranslation(bool v) { bible->changeOptions([v](auto &o) { o.addsTranslation = v; }); bible->renew(); }
-void BibleLook::change(const ProSlide &s)
-{
-    if (slide_ && s == *slide_) return;
-    slide_ = s; kept.reset();
-    publish(); pause.start();
-    emit changed();
-}
-void BibleLook::edit(Part p, const std::function<void(ProElement &)> &f)
+void BibleLook::setAddsTranslation(bool v) { option(u"Name of the translation"_s, &ScriptureOptions::addsTranslation, v); }
+void BibleLook::edit(Part p, const std::function<void(ProElement &)> &f, const QString &name, const QString &key)
 {
     if (!slide_) return;
     ProSlide s = *slide_;
     auto l = s.elements();
     const auto i = scripturelook::index(p, s);
     if (i < 0) return;
-    f(l[i]); s.setElements(l); change(s);
+    f(l[i]); s.setElements(l); change(s, name, key.isEmpty() ? key : key + QString::number(int(p)));
 }
 std::optional<ProElement> BibleLook::element(Part p) const { const auto i = slide_ ? scripturelook::index(p, *slide_) : -1; return i < 0 ? std::nullopt : std::optional(slide_->elements()[i]); }
 
@@ -76,6 +75,7 @@ void BibleLook::set(const QString &name, const QVariant &value)
     const double n = value.toDouble();
     const bool on = value.toBool();
     const ProColor color(value.value<QColor>());
+    static const QStringList places{u"x"_s, u"y"_s, u"width"_s, u"height"_s, u"vertical"_s}, going{u"x"_s, u"y"_s, u"width"_s, u"height"_s, u"lines"_s, u"color"_s, u"barColor"_s};
     edit(Part(part_), [&](ProElement &e) {
         auto style = [&](auto f) { scripturelook::change(e, f); };
         auto frame = e.frame();
@@ -94,34 +94,42 @@ void BibleLook::set(const QString &name, const QVariant &value)
         else if (name == u"y") { frame.y = n; e.setFrame(frame); }
         else if (name == u"width") { frame.width = qMax(20.0, n); e.setFrame(frame); }
         else if (name == u"height") { frame.height = qMax(20.0, n); e.setFrame(frame); }
-    });
+    }, places.contains(name) ? u"Place"_s : u"Style"_s, going.contains(name) ? name : QString());
 }
 void BibleLook::setFit(const QVariantMap &c)
 {
     edit(Part(part_), [&](ProElement &e) {
         TextFit::edit(e, [&](TextFit &f) { textfit::take(f, c); });
-    });
+    }, u"Size"_s, u"size"_s);
 }
-void BibleLook::place(int p, const QRectF &f) { edit(Part(p), [&](ProElement &e) { e.setFrame({f.x(), f.y(), f.width(), f.height()}); }); }
+void BibleLook::place(int p, const QRectF &f) { edit(Part(p), [&](ProElement &e) { e.setFrame({f.x(), f.y(), f.width(), f.height()}); }, u"Place"_s, u"place"_s); }
 void BibleLook::arrange(int place)
 {
     if (!slide_) return;
     const auto f = scripturelook::frames(scripturelook::Place(place), slide_->size());
     const auto old = element(Part::Reference);
-    edit(Part::Verse, [&](ProElement &e) { e.setFrame(f.verse); });
-    edit(Part::Reference, [&](ProElement &e) {
-        e.setFrame(f.reference);
-        if (old && old->frame().height > 0 && f.reference.height < RichText::baseStyle(e).character.size * 1.2) scripturelook::setSize(e, std::round(f.reference.height * 0.7));
+    hub.step([&] {
+        edit(Part::Verse, [&](ProElement &e) { e.setFrame(f.verse); }, u"Place"_s);
+        edit(Part::Reference, [&](ProElement &e) {
+            e.setFrame(f.reference);
+            if (old && old->frame().height > 0 && f.reference.height < RichText::baseStyle(e).character.size * 1.2) scripturelook::setSize(e, std::round(f.reference.height * 0.7));
+        }, u"Place"_s);
     });
 }
-void BibleLook::startOver() { change(standard()); }
+void BibleLook::startOver()
+{
+    const auto s = standard();
+    if (slide_ && s == *slide_) return;
+    hub.step([&] { change(s, u"Start over"_s); });
+    bible->model->context->postUndoable(u"The look starts over."_s, &hub);
+}
 bool BibleLook::canEdit() const { return bool(bible->model->context->editSlide); }
 void BibleLook::openEditor()
 {
     if (!slide_ || !canEdit()) return;
     bible->setEditsLook(false);
     const QPointer<BibleLook> alive(this);
-    bible->model->context->editSlide(u"Bible look"_s, *slide_, [alive](const ProSlide &s) { if (alive) alive->change(scripturelook::repaired(s)); });
+    bible->model->context->editSlide(u"Bible look"_s, *slide_, [alive](const ProSlide &s) { if (alive) alive->change(scripturelook::repaired(s), u"Edit slide"_s, u"slide"_s); });
 }
 bool BibleLook::isLive() const { const auto &s = bible->model->context->live()->slide(); return s && s->fits; }
 
@@ -129,8 +137,8 @@ bool BibleLook::isLive() const { const auto &s = bible->model->context->live()->
 const std::optional<BibleLook::Shown> &BibleLook::shown() const
 {
     if (!kept) {
-        const VerseSpot spot = trial_ == 0 ? bible->spot() : bible->extreme(trial_ == 2);
-        const auto s = bible->sample(spot);
+        const BiblePlace spot = trial_ == 0 ? bible->spot() : bible->extreme(trial_ == 2);
+        const auto s = bible->slides.sample(spot);
         kept.emplace(s ? std::optional(Shown{s->slide, bible->title(spot), s->parts}) : std::nullopt);
     }
     return *kept;

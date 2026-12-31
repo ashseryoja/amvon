@@ -2,9 +2,11 @@
 #include "Core/DayTime.h"
 #include "Core/Feature.h"
 #include "Design/Fonts.h"
+#include "Interchange/Interface/BibleFields.h"
 #include "Interchange/Interface/BibleLook.h"
 #include "Interchange/Interface/BibleModel.h"
 #include "Interchange/Interface/SiteModel.h"
+#include "Interchange/Interface/WordSearch.h"
 #include "Render/FrameRenderer.h"
 #include "Render/OutputView.h"
 #include "Support.h"
@@ -45,7 +47,7 @@ struct Desk {
     QQuickWindow w;
     QStringList warnings;
     std::unique_ptr<QObject> page;
-    using Entry = BibleModel::Entry;
+    using Entry = BibleFields::Entry;
 
     explicit Desk(const Bible &text = gardenText(), bool windowed = true)
     {
@@ -109,9 +111,9 @@ struct Desk {
     QString onScreen() const { return live.slide() && !live.slide()->slide.elements().isEmpty() ? plain::text(live.slide()->slide.elements().first()) : QString(); }
     /// What the field with the keys shows.
     QString field() const { auto *i = w.activeFocusItem(); return i ? i->property("text").toString() : QString(); }
-    QString text(Entry e) const { return b.text(e); }
+    QString text(Entry e) const { return b.fields->text(e); }
     void settle() { QTest::qWait(30); b.update(); }
-    QStringList matches() const { QStringList l; if (b.matches()) for (const auto &x : *b.matches()) l.append(x.code); return l; }
+    QStringList matches() const { QStringList l; if (b.fields->matches()) for (const auto &x : *b.fields->matches()) l.append(x.code); return l; }
     QStringList gathered() const { QStringList l; if (b.picks()) for (const auto &x : *b.picks()) l.append(b.title(x)); return l; }
 };
 

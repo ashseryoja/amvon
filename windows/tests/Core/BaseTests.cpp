@@ -94,6 +94,24 @@ private slots:
     }
 
     // MARK: Undo
+    /// A setting that is dragged: one step, back to where it began and again to where it ended.
+    void draggedValueIsOneStep()
+    {
+        UndoHub u;
+        double v = 1;
+        const auto set = [&](double to) { u.change<double>("Size", "size", v, to, [&](const double &x) { v = x; }); };
+        for (const double x : {2.0, 3.0, 4.0}) set(x);
+        QVERIFY(u.undo() && !u.canUndo());
+        QCOMPARE(v, 1.0);
+        QVERIFY(u.redo() && !u.canRedo());
+        QCOMPARE(v, 4.0);
+        // What follows is another step.
+        set(5);
+        QVERIFY(u.undo());
+        QCOMPARE(v, 4.0);
+        QVERIFY(u.undo());
+        QCOMPARE(v, 1.0);
+    }
     void undoTakesBackOnlyItsOwnChange()
     {
         QTemporaryDir dir;

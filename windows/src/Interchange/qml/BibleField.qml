@@ -19,11 +19,11 @@ ColumnLayout {
         Layout.fillWidth: true; Layout.preferredHeight: 36
         font: DS.text(root.size)
         Accessible.name: root.name
-        background: Rectangle { radius: DS.radius.s; color: DS.well; border.color: Bible.troubleEntry === root.entry ? DS.warn : Bible.entry === root.entry ? DS.line3 : DS.line }
-        Component.onCompleted: Bible.attach(field, root.entry)
-        onTextEdited: Bible.typed(text, root.entry)
-        onActiveFocusChanged: if (activeFocus) Bible.entered(root.entry)
-        Keys.onPressed: e => e.accepted = Bible.press(e.key, e.modifiers, root.entry)
+        background: Rectangle { radius: DS.radius.s; color: DS.well; border.color: Bible.fields.troubleEntry === root.entry ? DS.warn : Bible.fields.entry === root.entry ? DS.line3 : DS.line }
+        Component.onCompleted: Bible.fields.attach(field, root.entry)
+        onTextEdited: Bible.fields.typed(text, root.entry)
+        onActiveFocusChanged: if (activeFocus) Bible.fields.entered(root.entry)
+        Keys.onPressed: e => e.accepted = Bible.fields.press(e.key, e.modifiers, root.entry)
         Tip { text: root.tip; shown: field.hovered && !field.activeFocus }
     }
 }

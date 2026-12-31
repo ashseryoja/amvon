@@ -7,10 +7,10 @@ import Amvon.Interchange
 /// One line beside the fields: what is wrong, a better place, or what was just done.
 Item {
     id: root
-    readonly property string kind: Bible.trouble ? "trouble" : Bible.hint ? "hint" : Bible.problem ? "problem" : Bible.copied > 0 ? "copied" : Bible.saved ? "saved" : ""
-    readonly property string words: kind === "trouble" ? Bible.trouble : kind === "hint" ? Bible.hint : kind === "problem" ? Bible.problem : kind === "copied" ? "Copied " + Bible.copied + (Bible.copied === 1 ? " slide" : " slides") + ". Paste into a song with " + Fonts.main + "V" : kind === "saved" ? "Saved in “" + Interchange.library + "”" : ""
+    readonly property string kind: Bible.fields.trouble ? "trouble" : Bible.fields.hint ? "hint" : Bible.problem ? "problem" : Bible.copied > 0 ? "copied" : Bible.saved ? "saved" : ""
+    readonly property string words: kind === "trouble" ? Bible.fields.trouble : kind === "hint" ? Bible.fields.hint : kind === "problem" ? Bible.problem : kind === "copied" ? "Copied " + Bible.copied + (Bible.copied === 1 ? " slide" : " slides") + ". Paste into a song with " + Fonts.main + "V" : kind === "saved" ? "Saved in “" + Interchange.library + "”" : ""
     readonly property string action: kind === "hint" ? "Go there" : kind === "copied" ? "To songs" : kind === "saved" ? "Open" : ""
-    function act() { if (kind === "hint") Bible.useHint(); else if (kind === "copied") App.ui.mode = "show"; else if (kind === "saved") Bible.openSaved() }
+    function act() { if (kind === "hint") Bible.fields.useHint(); else if (kind === "copied") App.ui.mode = "show"; else if (kind === "saved") Bible.openSaved() }
     RowLayout {
         anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter }
         spacing: DS.space.s

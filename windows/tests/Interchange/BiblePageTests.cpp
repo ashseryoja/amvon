@@ -9,41 +9,41 @@ using namespace Qt::StringLiterals;
 /// The page driven by keys alone, as during a service.
 class BiblePageTests : public QObject {
     Q_OBJECT
-    using Entry = BibleModel::Entry;
+    using Entry = BibleFields::Entry;
 private slots:
     void bookChapterVerseReturn()
     {
         Desk d;
         QCOMPARE(d.warnings, QStringList());
-        QVERIFY(d.b.entry() == Entry::Book);
+        QVERIFY(d.b.fields->entry() == Entry::Book);
         // Russian names for an Armenian text, all in one breath.
         d.keys(u"ин"_s); QCOMPARE(d.text(Entry::Book), u"ин"_s); QCOMPARE(d.text(Entry::Chapter), u"1"_s); QCOMPARE(d.text(Entry::Verse), u"1"_s);
         d.keys(u" 3 16"_s); QCOMPARE(d.text(Entry::Chapter), u"3"_s); QCOMPARE(d.text(Entry::Verse), u"16"_s);
         d.keys(u"⎋ин⇥3"_s); QCOMPARE(d.text(Entry::Book), u"Հովհաննես"_s); QCOMPARE(d.text(Entry::Chapter), u"3"_s); QCOMPARE(d.text(Entry::Verse), u"1"_s);
-        d.keys(u"⇥16"_s); QVERIFY(d.b.entry() == Entry::Verse); QCOMPARE(d.chosen(), u"Հովհաննես 3:16"_s); QVERIFY(!d.live.slide());
+        d.keys(u"⇥16"_s); QVERIFY(d.b.fields->entry() == Entry::Verse); QCOMPARE(d.chosen(), u"Հովհաննես 3:16"_s); QVERIFY(!d.live.slide());
         d.keys(u"↩"_s); QCOMPARE(d.onScreen(), u"Հովհաննես line 3 16 by the river\nՀովհաննես 3:16"_s); QCOMPARE(d.onAir(), d.chosen()); QCOMPARE(d.field(), u"16"_s);
         // Another verse of the chapter is a number and Return. The next book is typed straight away.
         d.keys(u"2↩"_s); QVERIFY(d.onScreen().startsWith(u"Հովհաննես line 3 2 by"_s));
         d.keys(u"мар⇥4⇥1↩"_s); QVERIFY2(d.onScreen().startsWith(u"Մարկոս line 4 1 by"_s), qPrintable(d.onScreen())); d.settle();
-        QCOMPARE(d.text(Entry::Book), u"Մարկոս"_s); QCOMPARE(d.text(Entry::Chapter), u"4"_s); QCOMPARE(d.text(Entry::Verse), u"1"_s); QVERIFY(!d.b.matches());
+        QCOMPARE(d.text(Entry::Book), u"Մարկոս"_s); QCOMPARE(d.text(Entry::Chapter), u"4"_s); QCOMPARE(d.text(Entry::Verse), u"1"_s); QVERIFY(!d.b.fields->matches());
         QCOMPARE(d.m.options().recentPassages, QStringList({u"Մարկոս 4:1"_s, u"Հովհաննես 3:2"_s, u"Հովհաննես 3:16"_s}));
         // Tab goes round, Shift+Tab back.
-        d.keys(u"⇥"_s); QVERIFY(d.b.entry() == Entry::Book); QCOMPARE(d.field(), u"Մարկոս"_s); d.keys(u"⇤"_s); QVERIFY(d.b.entry() == Entry::Verse); d.keys(u"⇤"_s); QVERIFY(d.b.entry() == Entry::Chapter); QCOMPARE(d.field(), u"4"_s);
+        d.keys(u"⇥"_s); QVERIFY(d.b.fields->entry() == Entry::Book); QCOMPARE(d.field(), u"Մարկոս"_s); d.keys(u"⇤"_s); QVERIFY(d.b.fields->entry() == Entry::Verse); d.keys(u"⇤"_s); QVERIFY(d.b.fields->entry() == Entry::Chapter); QCOMPARE(d.field(), u"4"_s);
         // Return leads on as well as Tab does, and only a verse goes to the screen.
-        d.keys(u"⎋john↩5↩"_s); QVERIFY(d.b.entry() == Entry::Verse); QVERIFY(d.onScreen().startsWith(u"Մարկոս line 4 1 by"_s)); d.keys(u"7↩"_s); QVERIFY(d.onScreen().startsWith(u"Հովհաննես line 5 7 by"_s));
+        d.keys(u"⎋john↩5↩"_s); QVERIFY(d.b.fields->entry() == Entry::Verse); QVERIFY(d.onScreen().startsWith(u"Մարկոս line 4 1 by"_s)); d.keys(u"7↩"_s); QVERIFY(d.onScreen().startsWith(u"Հովհաննես line 5 7 by"_s));
     }
     void inOneLine()
     {
         Desk d;
         for (const auto &[t, want] : QList<std::pair<QString, QString>>{{u"ин 3 16↩"_s, u"Հովհաննես 3:16"_s}, {u"1 кор 13:4-7↩"_s, u"1 Կորնթացիներին 13:4–7"_s}, {u"1кор 2 9↩"_s, u"1 Կորնթացիներին 2:9"_s}, {u"Հուդա 5↩"_s, u"Հուդա 1:5"_s}, {u"isa 53 5↩"_s, u"Եսայի 53:5"_s}}) { d.keys(u"⎋"_s + t); QCOMPARE(d.onAir(), want); }
-        d.keys(u"⎋ин 4↩"_s); QVERIFY(d.b.entry() == Entry::Verse); QCOMPARE(d.chosen(), u"Հովհաննես 4:1"_s); QCOMPARE(d.onAir(), u"Եսայի 53:5"_s);
+        d.keys(u"⎋ин 4↩"_s); QVERIFY(d.b.fields->entry() == Entry::Verse); QCOMPARE(d.chosen(), u"Հովհաննես 4:1"_s); QCOMPARE(d.onAir(), u"Եսայի 53:5"_s);
         // “3:16” typed into the chapter.
         d.keys(u"⎋ин⇥3:16↩"_s); QCOMPARE(d.onAir(), u"Հովհաննես 3:16"_s);
     }
     void booksWhileTyping()
     {
         Desk d;
-        d.keys(u"и"_s); QCOMPARE(d.matches(), QStringList({u"JOB"_s, u"ISA"_s, u"JOL"_s, u"JHN"_s, u"1JN"_s, u"JUD"_s})); QCOMPARE(d.b.spot().book, u"JOB"_s); QCOMPARE(d.b.matches()->first().said, u"Иов"_s);
+        d.keys(u"и"_s); QCOMPARE(d.matches(), QStringList({u"JOB"_s, u"ISA"_s, u"JOL"_s, u"JHN"_s, u"1JN"_s, u"JUD"_s})); QCOMPARE(d.b.spot().book, u"JOB"_s); QCOMPARE(d.b.fields->matches()->first().said, u"Иов"_s);
         d.keys(u"↓↓"_s); QCOMPARE(d.b.spot().book, u"JOL"_s); QCOMPARE(d.matches().size(), 6); QCOMPARE(d.field(), u"и"_s); d.keys(u"⇥2⇥3↩"_s); QVERIFY(d.onScreen().startsWith(u"Հովել line 2 3 by"_s));
         const auto &f = d.b.first()->finder;
         for (const auto &[t, c] : QList<std::pair<QString, QString>>{{u"ин"_s, u"JHN"_s}, {u"кор"_s, u"1CO"_s}, {u"2 к"_s, u"2CO"_s}, {u"2к"_s, u"2CO"_s}, {u"1 ин"_s, u"1JN"_s}, {u"հովհ"_s, u"JHN"_s}, {u"հովե"_s, u"JOL"_s}, {u"rev"_s, {}}, {u"коринф"_s, u"1CO"_s}, {u"by"_s, u"JHN"_s}, {u"bjfy"_s, u"JHN"_s}, {u"ощрт"_s, u"JHN"_s}, {u"Иоанна"_s, u"JHN"_s}, {u"Первое послание к Коринфянам"_s, u"1CO"_s}}) {
@@ -55,15 +55,15 @@ private slots:
     {
         Desk d;
         d.keys(u"ин⇥3⇥16↩"_s); const auto on = d.onScreen();
-        d.keys(u"41"_s); QCOMPARE(d.b.troubled()->text, u"Հովհաննես 3 has 40 verses"_s); d.keys(u"↩"_s); QCOMPARE(d.onScreen(), on);
-        d.keys(u"⇤99"_s); QCOMPARE(d.b.troubled()->text, u"Հովհաննես has 21 chapters"_s); d.keys(u"⇥"_s); QVERIFY(d.b.entry() == Entry::Chapter); d.keys(u"↩"_s); QVERIFY(d.b.entry() == Entry::Chapter); QVERIFY(d.chosen().startsWith(u"Հովհաննես 9:"_s));
+        d.keys(u"41"_s); QCOMPARE(d.b.fields->trouble()->text, u"Հովհաննես 3 has 40 verses"_s); d.keys(u"↩"_s); QCOMPARE(d.onScreen(), on);
+        d.keys(u"⇤99"_s); QCOMPARE(d.b.fields->trouble()->text, u"Հովհաննես has 21 chapters"_s); d.keys(u"⇥"_s); QVERIFY(d.b.fields->entry() == Entry::Chapter); d.keys(u"↩"_s); QVERIFY(d.b.fields->entry() == Entry::Chapter); QVERIFY(d.chosen().startsWith(u"Հովհաննես 9:"_s));
         d.keys(u"2⇥↩"_s); QVERIFY(d.onScreen().startsWith(u"Հովհաննես line 2 1 by"_s));
         // No such book: Return looks for the words in the text instead.
-        d.keys(u"⎋river⇥"_s); QVERIFY(d.b.entry() == Entry::Book); QVERIFY(d.b.matches() && d.b.matches()->isEmpty()); QVERIFY(d.b.troubled()); d.keys(u"↩"_s); QVERIFY(d.b.entry() == Entry::Words); QCOMPARE(d.text(Entry::Words), u"river"_s);
-        QVERIFY(d.until([&] { return !d.b.found().isEmpty(); }));
-        QCOMPARE(d.b.hitTotal(), d.b.first()->bible.verseCount()); QCOMPARE(d.b.found().size(), 300); d.keys(u"↓↓↩"_s); QVERIFY2(d.onScreen().startsWith(u"Ծննդոց line 1 3 by"_s), qPrintable(d.onScreen())); QVERIFY(d.b.entry() == Entry::Words);
-        d.b.setSearchesBook(true); QVERIFY(d.until([&] { return d.b.hitTotal() == 2000; }));
-        d.keys(u"⎋"_s); QVERIFY(!d.b.isSearching()); QVERIFY(d.b.entry() == Entry::Book); QCOMPARE(d.chosen(), u"Ծննդոց 1:3"_s); QVERIFY(d.b.found().isEmpty());
+        d.keys(u"⎋river⇥"_s); QVERIFY(d.b.fields->entry() == Entry::Book); QVERIFY(d.b.fields->matches() && d.b.fields->matches()->isEmpty()); QVERIFY(d.b.fields->trouble()); d.keys(u"↩"_s); QVERIFY(d.b.fields->entry() == Entry::Words); QCOMPARE(d.text(Entry::Words), u"river"_s);
+        QVERIFY(d.until([&] { return !d.b.words->hits().isEmpty(); }));
+        QCOMPARE(d.b.words->total(), d.b.first()->bible.verseCount()); QCOMPARE(d.b.words->hits().size(), 300); d.keys(u"↓↓↩"_s); QVERIFY2(d.onScreen().startsWith(u"Ծննդոց line 1 3 by"_s), qPrintable(d.onScreen())); QVERIFY(d.b.fields->entry() == Entry::Words);
+        d.b.setSearchesBook(true); QVERIFY(d.until([&] { return d.b.words->total() == 2000; }));
+        d.keys(u"⎋"_s); QVERIFY(!d.b.fields->isSearching()); QVERIFY(d.b.fields->entry() == Entry::Book); QCOMPARE(d.chosen(), u"Ծննդոց 1:3"_s); QVERIFY(d.b.words->hits().isEmpty());
     }
     void theScreenGoesAlong()
     {
@@ -105,16 +105,16 @@ private slots:
         d.keys(u"john⇥1⇥2↩"_s); QVERIFY(d.b.air()); const int n = d.b.air()->parts; QVERIFY(n > 2); QCOMPARE(d.b.air()->part, 1); d.keys(u"↓"_s); QCOMPARE(d.b.air()->part, 2); QCOMPARE(d.chosen(), u"John 1:2"_s); d.keys(QString(n - 1, u'↓')); QCOMPARE(d.chosen(), u"John 1:3–5"_s); QCOMPARE(d.field(), u"3–5"_s);
         d.keys(u"↑"_s); QCOMPARE(d.b.air()->part, n); QCOMPARE(d.chosen(), u"John 1:2"_s); d.keys(u"4↩"_s); QCOMPARE(d.onAir(), u"John 1:3–5"_s); d.keys(u"↓"_s); QCOMPARE(d.chosen(), u"John 1:6"_s);
         // A chapter this Bible does not have is stepped over.
-        d.keys(u"↓"_s); QCOMPARE(d.chosen(), u"John 3:1"_s); QVERIFY(d.onScreen().startsWith(u"third chapter"_s)); d.keys(u"↑"_s); QCOMPARE(d.chosen(), u"John 1:6"_s); d.keys(u"⇤2"_s); QCOMPARE(d.b.troubled()->text, u"John 2 is not in this Bible"_s); d.keys(u"⎋⇥↓"_s); QCOMPARE(d.chosen(), u"John 3:1"_s);
+        d.keys(u"↓"_s); QCOMPARE(d.chosen(), u"John 3:1"_s); QVERIFY(d.onScreen().startsWith(u"third chapter"_s)); d.keys(u"↑"_s); QCOMPARE(d.chosen(), u"John 1:6"_s); d.keys(u"⇤2"_s); QCOMPARE(d.b.fields->trouble()->text, u"John 2 is not in this Bible"_s); d.keys(u"⎋⇥↓"_s); QCOMPARE(d.chosen(), u"John 3:1"_s);
     }
     void typedBeforeTheTextIsThere()
     {
         Scratch s; Workspace ws(s(u"Workspace"_s));
         { BibleShelf shelf(ws); shelf.add(gardenText(), u"x"_s); shelf.list.flush(); }
         AppContext c(&ws); InterchangeModel m(&c); auto &b = *m.bible;
-        b.type(u"ин 3 1"_s, Entry::Book); b.type(u"ин 3 16"_s, Entry::Book); QVERIFY(!b.first()); QCOMPARE(b.text(Entry::Book), u"ин 3 16"_s);
+        b.fields->type(u"ин 3 1"_s, Entry::Book); b.fields->type(u"ин 3 16"_s, Entry::Book); QVERIFY(!b.first()); QCOMPARE(b.fields->text(Entry::Book), u"ин 3 16"_s);
         bool there = false; b.start([&] { there = true; }); QTRY_VERIFY(there);
-        QCOMPARE(b.title(b.spot()), u"Հովհաննես 3:16"_s); QCOMPARE(b.text(Entry::Book), u"ин 3 16"_s);
+        QCOMPARE(b.title(b.spot()), u"Հովհաննես 3:16"_s); QCOMPARE(b.fields->text(Entry::Book), u"ин 3 16"_s);
         m.settings.flush();
     }
     /// From the keys to the light on the screen, in the style of that screen.
@@ -123,7 +123,7 @@ private slots:
         Desk d(made(u"hy"_s, u"Հովհաննես"_s, {{{1, u"Over the river and under the trees we go "_s.repeated(6)}, {2, u"Short"_s}}}), false);
         Screen on(dress(d));
         auto lit = [&] { return on.rows([](const QColor &c) { return c.valueF() > 0.4; }); };
-        QCOMPARE(lit().first, -1); d.b.type(u"ин 1 1"_s, Entry::Book); d.b.show(); QVERIFY(d.live.slide() && d.live.slide()->fits);
+        QCOMPARE(lit().first, -1); d.b.fields->type(u"ин 1 1"_s, Entry::Book); d.b.show(); QVERIFY(d.live.slide() && d.live.slide()->fits);
         const auto r = lit(); QVERIFY2(r.first > 0 && r.second <= 113 && r.second - r.first > 60, qPrintable(u"inside its place: %1–%2"_s.arg(r.first).arg(r.second)));
         const auto e = theming::fit(songStyle(oneSeen()), d.live.slide()->slide).elements().first(); const TextLayout words(e);
         QVERIFY2(words.height <= words.area.height() && words.height > words.area.height() * 0.8, "all of it, and as big as the place allows");
@@ -150,15 +150,34 @@ private slots:
     void theFileSaysItIsScripture()
     {
         Desk d(gardenText(), false);
-        d.b.type(u"ин 3 16-18"_s, Entry::Book); d.b.save(); QTRY_VERIFY(!d.b.savedPath().isEmpty()); const auto p = ProPresentation::parse(content(d.b.savedPath())).value(); QVERIFY(p.isScripture());
+        d.b.fields->type(u"ин 3 16-18"_s, Entry::Book); d.b.save(); QTRY_VERIFY(!d.b.savedPath().isEmpty()); const auto p = ProPresentation::parse(content(d.b.savedPath())).value(); QVERIFY(p.isScripture());
         const auto m = p.raw.message(15); QVERIFY(m); QCOMPARE(m->string(2), u"Հովհաննես"_s); QCOMPARE(m->message(3)->integer(1), 3); QCOMPARE(m->message(3)->integer(2), 3); QCOMPARE(m->message(4)->integer(1), 16); QCOMPARE(m->message(4)->integer(2), 18); QCOMPARE(m->string(5), u"Garden Text"_s); QCOMPARE(m->string(6), u"GT"_s);
         QVERIFY(!ProPresentation(u"Song"_s).isScripture());
+    }
+    /// Whatever is chosen for the slides is on the screen at once, and nothing comes back that was cleared.
+    void optionsAreOnTheScreenAtOnce()
+    {
+        Desk d; dress(d); auto set = [&](const char *name, const QVariant &v) { d.b.setOption(QString::fromLatin1(name), v); return d.onScreen(); };
+        d.keys(u"ин 3 16↩"_s); QVERIFY(!d.onScreen().contains(u"16 "_s + u"Հ"_s));
+        QVERIFY(set("numbers", true).startsWith(u"16"_s)); QVERIFY(set("reference", u"before"_s).contains(u"3:16"_s)); QVERIFY(set("addsTranslation", true).contains(u"GT"_s)); QVERIFY(set("versesPerSlide", 2).contains(u"line 3 17"_s));
+        QCOMPARE(d.onAir(), u"Հովհաննես 3:16–17"_s);
+        // The style too, which has a menu of its own.
+        const auto before = d.live.slide()->slide; d.m.setTheme(u"scripture.theme"_s, u"Songs"_s, d.ws.theme(u"Songs"_s)->slides.first().id()); QVERIFY(d.live.slide()->slide != before);
+        d.b.clear(); QVERIFY(!d.live.slide()); QVERIFY(set("numbers", false).isEmpty()); QVERIFY(!d.live.slide());
+    }
+    /// Keys faster than the search mean what it finds, not what was there before.
+    void returnWaitsForTheWords()
+    {
+        Desk d; d.b.fields->focus(Entry::Words); d.keys(u"line 3 16↓↓↩"_s); QVERIFY(!d.live.slide()); QVERIFY(d.until([&] { return d.live.slide().has_value(); })); QCOMPARE(d.b.words->chosen(), 2); QVERIFY(d.onScreen().startsWith(d.b.words->hit()->text));
+        // Other words, or Escape, take the key back.
+        d.b.clear(); d.b.fields->focus(Entry::Words); d.keys(u"⎋"_s); d.b.fields->focus(Entry::Words); d.keys(u"line 4 5↩⎋"_s); QTest::qWait(250); QVERIFY(!d.live.slide()); QVERIFY(!d.b.words->isRunning());
+        d.b.fields->focus(Entry::Words); d.keys(u"line 4↩ 5"_s); QVERIFY(d.until([&] { return !d.b.words->isRunning(); })); QTest::qWait(50); QVERIFY(!d.live.slide());
     }
     void kept()
     {
         Desk d(gardenText(), false);
-        d.b.type(u"ин 3 16"_s, Entry::Book); d.b.show(); d.b.save(); QTRY_VERIFY(!d.b.savedPath().isEmpty()); QCOMPARE(QFileInfo(d.b.savedPath()).fileName(), u"Հովհաննես 3-16.pro"_s); QVERIFY(d.b.problemText().isEmpty());
-        QVERIFY(d.b.open(u"Մարկոս 4:1–3"_s)); QCOMPARE(d.chosen(), u"Մարկոս 4:1–3"_s); QVERIFY(!d.b.open(u"Nothing 1"_s)); QVERIFY(d.b.sample(d.b.spot()));
+        d.b.fields->type(u"ин 3 16"_s, Entry::Book); d.b.show(); d.b.save(); QTRY_VERIFY(!d.b.savedPath().isEmpty()); QCOMPARE(QFileInfo(d.b.savedPath()).fileName(), u"Հովհաննես 3-16.pro"_s); QVERIFY(d.b.problemText().isEmpty());
+        QVERIFY(d.b.open(u"Մարկոս 4:1–3"_s)); QCOMPARE(d.chosen(), u"Մարկոս 4:1–3"_s); QVERIFY(!d.b.open(u"Nothing 1"_s)); QVERIFY(d.b.slides.sample(d.b.spot()));
         // The next start opens where the last one ended, and another translation keeps the place.
         d.m.settings.flush(); d.m.shelf.list.flush();
         { Workspace w(d.s(u"Workspace"_s)); AppContext c(&w); InterchangeModel again(&c); bool there = false; again.bible->start([&] { there = true; }); QTRY_VERIFY(there); QCOMPARE(again.bible->title(again.bible->spot()), u"Հովհաննես 3:16"_s); }

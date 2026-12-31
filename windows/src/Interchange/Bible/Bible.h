@@ -5,6 +5,8 @@
 
 namespace amvon {
 
+struct BiblePlace;
+
 /// One translation. Loaded from a file the user provides; Amvon comes without any.
 struct Bible {
     struct Verse {
@@ -25,6 +27,8 @@ struct Bible {
         QList<Chapter> chapters;
         /// Verses of a chapter, counted from 1.
         Chapter chapter(int n) const { return chapters.value(n - 1); }
+        /// The next chapter after `n` that has verses, or with `d` −1 the one before; 0 when there is none.
+        int chapterFrom(int n, int d) const;
         template<class V, class S> static void fields(V &v, S &s) { v("code", s.code); v("name", s.name); v("chapters", s.chapters); }
         bool operator==(const Book &) const = default;
     };
@@ -45,6 +49,19 @@ struct Bible {
     QList<Found> verses(const struct Passage &p) const;
     /// The name to print for a passage, in this translation's own words.
     QString title(const Passage &p) const;
+
+    // Places of the page and the screen, see BiblePlace.h
+    Chapter chapter(const BiblePlace &p) const;
+    std::optional<Verse> verse(int n, const BiblePlace &p) const;
+    /// Verses that are translated together are chosen together, and none that are not there.
+    BiblePlace whole(BiblePlace p) const;
+    /// The first verse of a book, if it has any.
+    std::optional<BiblePlace> beginning(const QString &book) const;
+    /// The verse after a place, or before it, over the end of a chapter too.
+    std::optional<BiblePlace> neighbour(const BiblePlace &p, int d) const;
+    /// The shortest or the longest verse of its chapter.
+    BiblePlace extreme(bool longest, const BiblePlace &p) const;
+    QString title(const BiblePlace &p) const;
 };
 
 struct VerseAddress {

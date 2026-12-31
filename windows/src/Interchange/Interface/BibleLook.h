@@ -1,4 +1,6 @@
 #pragma once
+#include "Core/Undo.h"
+#include "Interchange/Bible/Scripture.h"
 #include "Interchange/Bible/ScriptureLook.h"
 #include <QObject>
 #include <QSizeF>
@@ -37,8 +39,11 @@ class BibleLook : public QObject {
     Q_PROPERTY(bool live READ isLive NOTIFY changed)
     /// The full editor for slides is there.
     Q_PROPERTY(bool canEdit READ canEdit NOTIFY changed)
+    /// The window has an undo of its own, so that nothing behind it changes.
+    Q_PROPERTY(amvon::UndoHub *undo READ undo CONSTANT)
     /// Fonts that can draw the letters of the text.
     Q_PROPERTY(QStringList fittingFonts READ fittingFonts NOTIFY fontsChanged)
+    struct State { std::optional<ProSlide> slide; bool own = false; bool operator==(const State &) const = default; };
 public:
     using Part = scripturelook::Part;
     explicit BibleLook(BibleModel *b);
@@ -56,8 +61,10 @@ public:
     void setHasReference(bool v);
     bool addsTranslation() const;
     void setAddsTranslation(bool v);
-    void change(const ProSlide &s);
-    void edit(Part p, const std::function<void(ProElement &)> &f);
+    /// `key`: for what is dragged or typed, so that it is one step to take back.
+    void change(const ProSlide &s, const QString &name = QStringLiteral("Look"), const QString &key = {}) { change(State{s, own}, name, key); }
+    void edit(Part p, const std::function<void(ProElement &)> &f, const QString &name = QStringLiteral("Style"), const QString &key = {});
+    UndoHub *undo() { return &hub; }
     std::optional<ProElement> element(Part p) const;
     QVariantMap style() const;
     Q_INVOKABLE void set(const QString &name, const QVariant &value);
@@ -78,6 +85,10 @@ signals:
     void changed();
     void fontsChanged();
 private:
+    void change(const State &s, const QString &name, const QString &key);
+    void put(const State &s);
+    /// An option of the slides that is changed in this window, and taken back there.
+    template<class T> void option(const QString &name, T ScriptureOptions::*k, const T &v);
     ProSize size() const;
     ProSlide standard() const;
     void publish();
@@ -94,6 +105,7 @@ private:
     QStringList fittingFonts() const { return fitting; }
 
     BibleModel *const bible;
+    UndoHub hub;
     std::optional<ProSlide> slide_;
     bool own = false;
     int part_ = 0, trial_ = 0;

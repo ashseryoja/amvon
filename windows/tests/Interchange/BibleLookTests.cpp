@@ -10,7 +10,7 @@ using namespace Qt::StringLiterals;
 /// The look of verses: the words and the reference, each on its own.
 class BibleLookTests : public QObject {
     Q_OBJECT
-    using Entry = BibleModel::Entry;
+    using Entry = BibleFields::Entry;
     using Part = BibleLook::Part;
     static ProColor colorOf(const std::optional<ProElement> &e) { return e ? RichText::styled(*e).styleAt(0).character.color : ProColor(); }
     static Bible oneBook(const QString &long_) { Bible b; b.name = u"Long"_s; b.abbreviation = u"L"_s; b.language = u"hy"_s; b.books = {{u"JHN"_s, u"Հովհաննես"_s, {{{1, long_}, {2, u"Short"_s}}}}}; return b; }
@@ -54,7 +54,7 @@ private slots:
     void onTheScreen()
     {
         Desk d(gardenText(), false); Screen on(dress(d)); auto &look = *d.b.look;
-        d.b.type(u"ин 3 16"_s, Entry::Book); d.b.show(); QCOMPARE(d.live.slide()->slide.elements().size(), 1); QVERIFY(on.rows(isLight).second <= 113);
+        d.b.fields->type(u"ин 3 16"_s, Entry::Book); d.b.show(); QCOMPARE(d.live.slide()->slide.elements().size(), 1); QVERIFY(on.rows(isLight).second <= 113);
         // The verse on air changes at once, and its reference leaves the words.
         look.use(true); QVERIFY(d.live.scriptureLook()); QCOMPARE(d.live.slide()->slide.elements().size(), 2); QCOMPARE(d.b.air()->spot.from, 16); const auto stamp = d.live.slide()->stamp;
         look.arrange(0); look.setPart(0); look.set(u"color"_s, QColor(Qt::red)); look.setPart(1); look.set(u"color"_s, QColor(Qt::green));
@@ -72,12 +72,25 @@ private slots:
     void referenceOnAndOff()
     {
         Desk d(oneBook(u"Over the river and under the trees we go. "_s.repeated(12)), false);
-        d.b.look->use(true); d.b.type(u"ин 1 1"_s, Entry::Book); d.b.show(); QCOMPARE(d.b.air()->parts, 2); QCOMPARE(d.words(u"Reference"_s), u"Հովհաննես 1:1"_s);
+        d.b.look->use(true); d.b.fields->type(u"ин 1 1"_s, Entry::Book); d.b.show(); QCOMPARE(d.b.air()->parts, 2); QCOMPARE(d.words(u"Reference"_s), u"Հովհաննես 1:1"_s);
         d.b.look->setAddsTranslation(true); QCOMPARE(d.words(u"Reference"_s), u"Հովհաննես 1:1 (L)"_s);
         d.b.look->setHasReference(false); QVERIFY(!d.element(u"Reference"_s)); QCOMPARE(d.b.air()->part, 1);
         // A change of the look in the middle of a long verse does not lose its second part.
         d.b.look->set(u"lines"_s, 1.1); d.b.step(1); QCOMPARE(d.b.air()->part, 2); QCOMPARE(d.b.air()->spot.from, 1); QCOMPARE(d.b.spot().from, 1); d.b.step(1); QCOMPARE(d.b.air()->spot.from, 2);
         d.b.step(-1); QCOMPARE(d.b.air()->part, 2);
+    }
+    /// Its window has an undo of its own: what is dragged or typed is one step, and “Start over” can be taken back from the message too.
+    void itsOwnUndo()
+    {
+        Desk d; auto &l = *d.b.look; auto *u = l.undo(); auto *notices = d.c.ui()->notices(); l.use(true); const auto first = *l.slide();
+        l.set(u"capitals"_s, true); l.set(u"capitals"_s, false); QVERIFY(u->undo()); QCOMPARE(l.style()[u"capitals"_s].toBool(), true); QVERIFY(u->undo()); QVERIFY(*l.slide() == first);
+        for (int i = 1; i < 9; ++i) l.place(0, QRectF(10 * i, 20, 900, 500)); for (int i = 1; i < 9; ++i) l.set(u"lines"_s, 1 + i / 10.0);
+        const auto moved = *l.slide(); QVERIFY(u->undo()); QCOMPARE(l.style()[u"x"_s].toDouble(), 80.0); QVERIFY(u->undo()); QVERIFY2(*l.slide() == first, "a drag is one step"); QVERIFY(u->redo() && u->redo()); QVERIFY(*l.slide() == moved);
+        l.arrange(2); QVERIFY(u->undo()); QVERIFY2(*l.slide() == moved, "both boxes at once");
+        l.startOver(); QVERIFY(*l.slide() != moved); QVERIFY(notices->now()); notices->act(); QVERIFY(*l.slide() == moved); QVERIFY(!notices->now());
+        // What the verse says, and the look as a whole.
+        l.setPart(1); l.setHasReference(false); QVERIFY(!l.hasReference()); QVERIFY(u->undo()); QVERIFY(l.hasReference()); l.use(false); QVERIFY(!d.live.scriptureLook()); QVERIFY(u->undo()); QVERIFY(l.isOwn() && d.live.scriptureLook() == moved);
+        QVERIFY2(!d.c.undo()->canUndo(), "nothing of it in the main window");
     }
     void kept()
     {
@@ -92,7 +105,7 @@ private slots:
     {
         Desk d(gardenText(), false); auto &look = *d.b.look;
         look.use(true); look.set(u"color"_s, QColor(Qt::red));
-        d.b.type(u"ин 3 16"_s, Entry::Book); d.b.save(); QTRY_VERIFY(!d.b.savedPath().isEmpty()); const auto p = ProPresentation::parse(content(d.b.savedPath())).value(); const auto e = p.cues[0].slide()->elements(); QVERIFY(p.isScripture());
+        d.b.fields->type(u"ин 3 16"_s, Entry::Book); d.b.save(); QTRY_VERIFY(!d.b.savedPath().isEmpty()); const auto p = ProPresentation::parse(content(d.b.savedPath())).value(); const auto e = p.cues[0].slide()->elements(); QVERIFY(p.isScripture());
         // ProPresenter shows the file the same way: the look is in it.
         QCOMPARE(e.size(), 2); QCOMPARE(e[0].name(), u"Original"_s); QCOMPARE(e[1].name(), u"Reference"_s); QCOMPARE(colorOf(e[0]), ProColor(QColor(Qt::red))); QCOMPARE(colorOf(e[1]), ProColor(1, 1, 1)); QVERIFY(e[0].frame() == look.element(Part::Verse)->frame()); QVERIFY(e[1].frame() == look.element(Part::Reference)->frame());
     }
@@ -100,9 +113,9 @@ private slots:
     {
         Desk d; d.b.setEditsLook(true); d.settle(); QVERIFY(!d.b.look->isOwn()); d.b.look->use(true); d.settle();
         // The fields go on working while the look is open, and the picture follows the chosen verse.
-        d.b.focus(Entry::Book); d.keys(u"ин⇥3⇥16↩"_s); QCOMPARE(d.words(u"Reference"_s), u"Հովհաննես 3:16"_s);
-        const auto s = d.b.sample(d.b.spot()); QVERIFY(s); QCOMPARE(plain::text(s->slide.elements().first()), u"Հովհաննես line 3 16 by the river"_s); QVERIFY(s->slide.elements().first().frame() == d.b.look->element(Part::Verse)->frame());
-        d.b.look->setPart(1); d.settle(); d.b.look->setHasReference(false); d.settle(); QCOMPARE(d.b.sample(d.b.spot())->slide.elements().size(), 1); d.b.setEditsLook(false); d.settle(); QCOMPARE(d.warnings, QStringList());
+        d.b.fields->focus(Entry::Book); d.keys(u"ин⇥3⇥16↩"_s); QCOMPARE(d.words(u"Reference"_s), u"Հովհաննես 3:16"_s);
+        const auto s = d.b.slides.sample(d.b.spot()); QVERIFY(s); QCOMPARE(plain::text(s->slide.elements().first()), u"Հովհաննես line 3 16 by the river"_s); QVERIFY(s->slide.elements().first().frame() == d.b.look->element(Part::Verse)->frame());
+        d.b.look->setPart(1); d.settle(); d.b.look->setHasReference(false); d.settle(); QCOMPARE(d.b.slides.sample(d.b.spot())->slide.elements().size(), 1); d.b.setEditsLook(false); d.settle(); QCOMPARE(d.warnings, QStringList());
     }
     void arranging()
     {
@@ -117,10 +130,10 @@ private slots:
     {
         const auto text = numbered(70); Desk d(oneBook(text), false); auto &l = *d.b.look;
         d.b.changeOptions([](ScriptureOptions &o) { o.longest = 0; }); l.use(true); l.arrange(2); auto words = [&] { return d.words(u"Original"_s); };
-        d.b.type(u"ин 1 1"_s, Entry::Book); d.b.show(); QCOMPARE(d.b.air()->parts, 1); QCOMPARE(words(), text);
+        d.b.fields->type(u"ин 1 1"_s, Entry::Book); d.b.show(); QCOMPARE(d.b.air()->parts, 1); QCOMPARE(words(), text);
         // A change that needs no other division does not touch the slide on air.
         const auto stamp = d.live.slide()->stamp; l.setFit({{u"smallest"_s, 12.0}}); d.b.refit(); l.set(u"color"_s, QColor(Qt::red)); d.b.refit(); QCOMPARE(d.live.slide()->stamp, stamp);
-        l.setFit({{u"smallest"_s, 70.0}}); d.b.refit(); const int parts = d.b.air()->parts; QVERIFY(parts > 1 && parts < 9); QCOMPARE(d.b.air()->part, 1); QCOMPARE(d.b.sample(d.b.spot())->parts, parts);
+        l.setFit({{u"smallest"_s, 70.0}}); d.b.refit(); const int parts = d.b.air()->parts; QVERIFY(parts > 1 && parts < 9); QCOMPARE(d.b.air()->part, 1); QCOMPARE(d.b.slides.sample(d.b.spot())->parts, parts);
         // Every part fits its box on the screen, and together they are the whole verse.
         QStringList said;
         for (int k = 1; k <= parts; ++k) {
@@ -130,7 +143,7 @@ private slots:
         }
         QCOMPARE(said.join(u' '), text); QCOMPARE(words(), u"Short"_s); QCOMPARE(d.b.extreme(true).from, 1); QCOMPARE(d.b.extreme(false).from, 2);
         // A fixed size works the same. A box too low for one line divides nothing.
-        l.setFit({{u"fills"_s, false}, {u"size"_s, 40.0}}); d.b.type(u"ин 1 1"_s, Entry::Book); d.b.show(); const int fixed = d.b.air()->parts; QVERIFY(fixed >= 1 && fixed <= parts);
+        l.setFit({{u"fills"_s, false}, {u"size"_s, 40.0}}); d.b.fields->type(u"ин 1 1"_s, Entry::Book); d.b.show(); const int fixed = d.b.air()->parts; QVERIFY(fixed >= 1 && fixed <= parts);
         l.setFit({{u"size"_s, 900.0}}); d.b.show(); QCOMPARE(d.b.air()->parts, 1); l.setFit({{u"fills"_s, true}, {u"largest"_s, QVariant()}}); d.b.show(); QCOMPARE(d.b.air()->parts, 1);
         // Saved files are divided in the same way.
         l.setFit({{u"smallest"_s, 70.0}}); d.b.save(); QTRY_VERIFY(!d.b.savedPath().isEmpty()); QCOMPARE(int(ProPresentation::parse(content(d.b.savedPath()))->cues.size()), parts);
@@ -139,7 +152,7 @@ private slots:
     {
         const auto verse = u"Over the river and under the trees we go, and nobody knows how far it is to the end of the road. "_s; Bible b; b.name = u"Long"_s; b.language = u"hy"_s; Bible::Chapter c; for (int i = 1; i <= 176; ++i) c.append({i, verse.repeated(1 + i % 3)}); b.books = {{u"PSA"_s, u"Սաղմոս"_s, {c}}};
         Desk d(b, false); auto &l = *d.b.look; l.use(true); l.arrange(1); l.setFit({{u"fills"_s, false}, {u"size"_s, 90.0}});
-        QElapsedTimer t; t.start(); d.b.type(u"սաղմոս 1 1"_s, Entry::Book); d.b.show(); qInfo("longest chapter, fixed size: %lld ms", t.elapsed()); QVERIFY(d.b.air()); QVERIFY(t.elapsed() < 1500);
+        QElapsedTimer t; t.start(); d.b.fields->type(u"սաղմոս 1 1"_s, Entry::Book); d.b.show(); qInfo("longest chapter, fixed size: %lld ms", t.elapsed()); QVERIFY(d.b.air()); QVERIFY(t.elapsed() < 1500);
     }
 };
 AMVON_TEST(BibleLookTests)
@@ -161,7 +174,7 @@ private slots:
         // A broken download leaves the text alone.
         const auto old = content(file); auto broken = f; broken.files.remove(u"garden.example/data/json/b07.json"_s); site.get = broken.get(); site.check(i); QVERIFY(came()); QVERIFY2(site.problemText().contains(u"Nothing was changed"_s), qPrintable(site.problemText())); QCOMPARE(content(file), old); site.close();
         // Changes are shown first and replace the text only when confirmed.
-        f.correct({FakeSite::record(u"1_1"_s, QStringList{u"Corrected again"_s, u"Corrected"_s})}); site.get = f.get(); b.type(u"Genesis 1:1"_s, BibleModel::Entry::Book);
+        f.correct({FakeSite::record(u"1_1"_s, QStringList{u"Corrected again"_s, u"Corrected"_s})}); site.get = f.get(); b.fields->type(u"Genesis 1:1"_s, BibleFields::Entry::Book);
         site.check(i); QVERIFY(came()); QVERIFY(site.compared()); QCOMPARE(site.compared()->second.verses.size(), 1); QCOMPARE(site.compared()->second.verses.first().after.value_or(QString()), u"Corrected again"_s); QCOMPARE(content(file), old);
         site.confirm(); QTRY_VERIFY(!site.isOpen()); QCOMPARE(m.shelf.list.items().size(), 1); QCOMPARE(m.shelf.list.items().first().id, i.id); QVERIFY(m.shelf.list.items().first().fingerprint != i.fingerprint); QTRY_COMPARE(b.first()->bible.book(u"GEN"_s)->chapters[0][0].text, u"Corrected again"_s); QCOMPARE(QDir(s(u"Workspace/Bibles"_s)).entryList(QDir::Files).size(), 1); QCOMPARE(discarded.size(), 1); QVERIFY(discarded[0].startsWith(u"Garden Text "_s));
         m.settings.flush();
@@ -177,10 +190,10 @@ private slots:
     /// The fields mean the numbers of this Bible, and the page says when the other tradition has another one.
     void numbersOfPsalms()
     {
-        auto text = FakeBible::psalms({{9, 20}, {10, 18}, {23, 6}, {51, 19}, {114, 8}, {115, 18}, {116, 19}, {147, 20}}, u"hy"_s); text.books[0].name = u"Սաղմոս"_s; Desk d(text, false); auto &b = d.b; using E = BibleModel::Entry; auto hint = [&] { return b.hinted() ? b.hinted()->text : QString(); };
-        b.type(u"Пс"_s, E::Book); QCOMPARE(hint(), QString()); b.type(u"22"_s, E::Chapter);
-        QCOMPARE(d.chosen(), u"Սաղմոս 22:1"_s); QCOMPARE(hint(), u"Псалом 22 of a Russian Bible is 23 here"_s); b.useHint(); QCOMPARE(d.chosen(), u"Սաղմոս 23:1"_s); QVERIFY(!b.hinted());
-        b.type(u"Пс 22 4"_s, E::Book); QCOMPARE(hint(), u"Псалом 22:4 of a Russian Bible is 23:4 here"_s); b.type(u"Սաղմոս 22"_s, E::Book); QVERIFY(!b.hinted()); b.type(u"Пс 5"_s, E::Book); QVERIFY(!b.hinted());
+        auto text = FakeBible::psalms({{9, 20}, {10, 18}, {23, 6}, {51, 19}, {114, 8}, {115, 18}, {116, 19}, {147, 20}}, u"hy"_s); text.books[0].name = u"Սաղմոս"_s; Desk d(text, false); auto &b = d.b; using E = BibleFields::Entry; auto hint = [&] { return b.fields->hint() ? b.fields->hint()->text : QString(); };
+        b.fields->type(u"Пс"_s, E::Book); QCOMPARE(hint(), QString()); b.fields->type(u"22"_s, E::Chapter);
+        QCOMPARE(d.chosen(), u"Սաղմոս 22:1"_s); QCOMPARE(hint(), u"Псалом 22 of a Russian Bible is 23 here"_s); b.fields->useHint(); QCOMPARE(d.chosen(), u"Սաղմոս 23:1"_s); QVERIFY(!b.fields->hint());
+        b.fields->type(u"Пс 22 4"_s, E::Book); QCOMPARE(hint(), u"Псалом 22:4 of a Russian Bible is 23:4 here"_s); b.fields->type(u"Սաղմոս 22"_s, E::Book); QVERIFY(!b.fields->hint()); b.fields->type(u"Пс 5"_s, E::Book); QVERIFY(!b.fields->hint());
     }
 };
 AMVON_TEST(BibleSiteSteps)

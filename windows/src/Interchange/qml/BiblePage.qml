@@ -47,7 +47,7 @@ Item {
                         BibleField { Layout.preferredWidth: 92; Layout.maximumWidth: 92; entry: 2; name: "Verse" }
                         component Low: RowLayout { Layout.alignment: Qt.AlignBottom; Layout.preferredHeight: 36; spacing: 0 }
                         Low {
-                            enabled: Bible.trouble === "" && Bible.hasVerses
+                            enabled: Bible.fields.trouble === "" && Bible.hasVerses
                             DSButton { visible: !Bible.gathering; text: "Show"; kind: "primary"; tip: "Put the chosen verse on the screen"; key: "↩"; onClicked: Bible.show() }
                             DSButton { visible: Bible.gathering; text: Bible.isPicked ? "Remove" : "Add"; kind: "outline"; tip: Bible.isPicked ? "Take this verse out of the gathered ones" : "Add this verse to the ones to copy"; key: "↩"; onClicked: Bible.pick() }
                         }
@@ -65,7 +65,7 @@ Item {
                             spacing: 0
                             BibleField {
                                 Layout.fillWidth: true; entry: 3; name: "Words in the text"; tip: ""; size: 13; placeholder: "Find (" + Fonts.main + "F)"
-                                IconButton { parent: root.wordsField; visible: Bible.searching; anchors { right: parent ? parent.right : undefined; rightMargin: 4; verticalCenter: parent ? parent.verticalCenter : undefined } symbol: "xmark.circle.fill"; label: "Close the results"; key: "Esc"; tint: DS.ink3; size: 26; onClicked: Bible.cancelSearch() }
+                                IconButton { parent: root.wordsField; visible: Bible.fields.searching; anchors { right: parent ? parent.right : undefined; rightMargin: 4; verticalCenter: parent ? parent.verticalCenter : undefined } symbol: "xmark.circle.fill"; label: "Close the results"; key: "Esc"; tint: DS.ink3; size: 26; onClicked: Bible.fields.cancelSearch() }
                                 Component.onCompleted: root.wordsField = children[1]
                             }
                             IconButton {
@@ -91,8 +91,8 @@ Item {
                 ColumnLayout {
                     Layout.fillWidth: true; Layout.fillHeight: true
                     spacing: 0
-                    BibleVerses { visible: !Bible.searching; Layout.fillWidth: true; Layout.fillHeight: true }
-                    BibleHits { visible: Bible.searching; Layout.fillWidth: true; Layout.fillHeight: true }
+                    BibleVerses { visible: !Bible.fields.searching; Layout.fillWidth: true; Layout.fillHeight: true }
+                    BibleHits { visible: Bible.fields.searching; Layout.fillWidth: true; Layout.fillHeight: true }
                     BibleTray { visible: Bible.gathering; Layout.fillWidth: true }
                 }
                 Hairline { vertical: true }
