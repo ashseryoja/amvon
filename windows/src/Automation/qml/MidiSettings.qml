@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import Amvon.Core
 import Amvon.Design
 import Amvon.Automation
 
@@ -7,6 +8,7 @@ ColumnLayout {
     id: root
     spacing: DS.space.l
     MidiPage { id: page }
+    WindowUndo { undo: page.undo }
     component Devices: ColumnLayout {
         id: devices
         property string title

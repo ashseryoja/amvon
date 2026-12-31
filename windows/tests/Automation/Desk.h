@@ -1,6 +1,6 @@
 #pragma once
 #include "Automation/AutomationModel.h"
-#include "Automation/Interface/WindowKeys.h"
+#include "Core/WindowUndo.h"
 #include "Design/Fonts.h"
 #include "Stage.h"
 #include <QAccessible>
@@ -30,7 +30,7 @@ struct Desk : Stage {
         engine.addImageProvider(QStringLiteral("symbol"), new SymbolProvider);
         engine.addImageProvider(QStringLiteral("ground"), new GroundProvider);
         QObject::connect(&engine, &QQmlEngine::warnings, &window, [this](const QList<QQmlError> &l) { for (const auto &e : l) warnings.append(e.toString()); });
-        WindowKeys::front = [this] { return &window; };
+        WindowUndo::front = [this] { return &window; };
         AutomationModel::toClipboard = [this](const QString &s) { copied = s; };
     }
     ~Desk() { view.reset(); model->finish(); }

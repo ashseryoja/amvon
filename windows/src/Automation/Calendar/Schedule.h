@@ -2,6 +2,8 @@
 #include "Automation/WallTime.h"
 #include "Core/Models.h"
 #include "Core/Store.h"
+#include <QHash>
+#include <QSet>
 #include <QTimer>
 #include <functional>
 #include <set>
@@ -28,7 +30,7 @@ struct ScheduledEvent {
     When when;
     std::optional<Command> command;
     std::optional<WallTime> lastRun;
-    /// Times before this are not made up for: the event did not exist yet or was off.
+    /// Times before this are not made up for: the event did not exist yet or was off. `Scheduler` keeps it, whoever changes the event.
     WallTime since = WallTime::now();
 
     std::optional<double> next(double after, const QTimeZone &zone) const;
@@ -68,11 +70,16 @@ signals:
     void changed();
     void limitChanged();
 private:
+    void settle(double now);
     QTimer timer;
     double late;
     QList<Entry> done;
     std::optional<double> coming;
     bool checking = false;
+    /// Every event as it was last seen, also those that were deleted since, and when each ran.
+    QHash<QUuid, ScheduledEvent> seen;
+    QSet<QUuid> gone;
+    QHash<QUuid, double> ran;
 };
 
 } // namespace amvon

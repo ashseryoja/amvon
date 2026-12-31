@@ -24,8 +24,8 @@ public:
     bool goesOn(const QString &key);
     /// After `add`: the change may still go on.
     void began(const QString &key);
-    /// A value outside the lists, such as a setting: `put` writes it, undo writes the old one back.
-    template<class T> void change(const QString &name, const QString &key, const T &from, const T &to, std::function<void(const T &)> put)
+    /// A value outside the lists, such as a setting: `put` writes it, undo writes the old one back. By value, because `from` is often the very thing `put` changes.
+    template<class T> void change(const QString &name, const QString &key, const T from, const T to, std::function<void(const T &)> put)
     {
         if (from == to) return;
         if (!key.isEmpty() && goesOn(key)) { put(to); return; }
@@ -44,6 +44,8 @@ public:
     QString redoName(const PresentationDocument *open = nullptr) const;
     /// Takes back the last change of the lists, whatever was done in the open presentation since.
     bool undoLists();
+    /// Forgets everything: what the steps were about is no longer there.
+    void clear();
 signals:
     /// The lists were changed, or something of them was taken back or made again.
     void changed();

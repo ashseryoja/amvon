@@ -1,4 +1,8 @@
 #include "Automation/Commands/CommandText.h"
+#include "Automation/Commands/RemoteActions.h"
+#include "Automation/Network/Catalog.h"
+#include "Automation/Timeline/CueChoice.h"
+#include "Automation/Timeline/StripMath.h"
 #include "Automation/Timeline/SoundLook.h"
 #include "Automation/Timeline/Timeline.h"
 #include "Stage.h"
@@ -57,7 +61,40 @@ private slots:
         p.setRecording(true); p.play(); s.pass(1); c->commands()->run(Command::nextSlide()); s.recorder->flush(); s.pass(1); c->commands()->run(Command::macro(m.id, "M")); s.recorder->flush(); s.pass(1); c->commands()->show(s.cueID(2), s.document, 2); QVERIFY(until([&] { return s.cues().size() == 3; }));
         const QList<Command> wanted{s.slide(0), Command::macro(m.id, "M"), s.slide(2)}; for (int i = 0; i < 3; ++i) { QCOMPARE(s.cues()[i].command, wanted[i]); QVERIFY(about(s.cues()[i].time, i + 1, 0.03)); } QCOMPARE(s.cues()[0].position, 0); QVERIFY(!s.cues()[1].position); QCOMPARE(s.cues()[2].position, 2);
         p.setRecording(false); p.seek(0); s.pass(3.5); s.recorder->flush(); QCOMPARE(s.cues().size(), 3); // playing back records nothing
-        p.undo(); QCOMPARE(s.cues().size(), 2); QVERIFY(p.canRedo()); p.redo(); QCOMPARE(s.cues().size(), 3);
+        p.undo.undoLists(); QCOMPARE(s.cues().size(), 2); QVERIFY(p.undo.canRedo()); p.undo.redo(); QCOMPARE(s.cues().size(), 3);
+    }
+    void goesPastTheEndToAddSomethingThere()
+    {
+        Show s; auto &p = *s.player; QCOMPARE(p.timeline()->reach(), 10.0); p.seek(8); QCOMPARE(p.position(), 8.0); p.add(sign("a"), p.position()); QCOMPARE(p.timeline()->end(), 10.0); p.seek(500); QCOMPARE(p.position(), p.timeline()->reach()); QVERIFY(p.position() > 12);
+        p.play(); QCOMPARE(p.position(), 0.0); p.seek(500); QCOMPARE(p.position(), 10.0); s.pass(0.1); QVERIFY(!p.isPlaying()); // while it plays, no further than the end
+        p.setRecording(true); p.play(); s.pass(30, 0.5); QVERIFY(p.position() > 25); QVERIFY(p.span() > p.position()); p.pause(); p.setRecording(false); p.seek(0); QCOMPARE(p.span(), p.timeline()->reach());
+    }
+    void takesOverWhatABackupHolds()
+    {
+        Show s; auto &p = *s.player; s.fill({{1, sign("a")}, {2, sign("b")}}); const auto kept = QJsonDocument(json::write(p.library.store.items()).toArray()).toJson(); QSet<QUuid> all; for (const auto &c : s.cues()) all.insert(c.id);
+        p.remove(all); p.play(); QVERIFY(s.cues().isEmpty()); QCOMPARE(s.c()->ui()->notices()->current().value("text").toString(), "Deleted 2 cues."); s.c()->ui()->notices()->dismiss();
+        QVERIFY(p.library.store.replace(kept)); QCOMPARE(s.cues().size(), 2); QVERIFY(!p.isPlaying() && !p.undo.canUndo()); p.edit("Loop", [](Timeline &t) { t.loops = true; }); QCOMPARE(p.library.store.items().size(), 1); QCOMPARE(p.library.store.items()[0].cues.size(), 2); // nothing of the old one is written back
+        const auto path = p.timeline()->path; QVERIFY(p.library.store.replace("[]")); QVERIFY(s.cues().isEmpty()); QCOMPARE(p.timeline()->path, path);
+    }
+    void numbersFollowTheOrderInUse()
+    {
+        Show s; auto *c = s.c(); const auto first = s.cueID(0); s.document->edit("Order", [&](ProPresentation &x) {
+            ProGroup refrain(QStringLiteral("Refrain"), ProColor{1, 0, 0}); auto ids = x.groups[0].cueIDs(); refrain.setCueIDs({ids.takeLast()}); x.groups[0].setCueIDs(ids); x.groups.append(refrain);
+            x.arrangements = {ProArrangement(QStringLiteral("Refrain first"), {refrain.id(), x.groups[0].id()})};
+        });
+        const CommandText words(c); const auto slide = Command::slide(s.document->path(), first); QCOMPARE(words.title(slide), QStringLiteral("Show “Sample”, slide 1")); s.document->setArrangement(s.document->content().arrangements[0].id()); QCOMPARE(words.title(slide), QStringLiteral("Show “Sample”, slide 2"));
+        Catalog catalog(c); RemoteActions api(c, &catalog); api.run({{"action", "slideNumber"}, {"number", 2}}); QVERIFY(c->live()->slide()); QCOMPARE(c->live()->slide()->cueID, first); QCOMPARE(c->live()->slideIndex(), 1);
+    }
+    void choosingCues()
+    {
+        QList<QUuid> a; for (int i = 0; i < 5; ++i) a.append(QUuid::createUuid()); const auto some = [&](std::initializer_list<int> l) { QSet<QUuid> s; for (const int i : l) s.insert(a[i]); return s; };
+        CueChoice c; c.step(1, false, a); QCOMPARE(c.ids(), some({0})); c.clear(); c.step(-1, false, a); QCOMPARE(c.ids(), some({4})); c.choose(a[1]); c.extend(a[3], a); QCOMPARE(c.ids(), some({1, 2, 3})); c.extend(a[0], a); QCOMPARE(c.ids(), some({0, 1})); // the range turns around where it began
+        c.toggle(a[4]); QCOMPARE(c.ids(), some({0, 1, 4})); c.toggle(a[0]); QCOMPARE(c.count(), 2); c.chooseAll(a); QCOMPARE(c.count(), 5); c.step(1, false, a); QCOMPARE(c.ids(), some({4})); c.step(-1, true, a); QCOMPARE(c.ids(), some({3, 4})); c.keep({a[4]}); QCOMPARE(c.ids(), some({4})); QVERIFY(!c.shown());
+    }
+    void theStripFollowsAndZoomsAroundItsMiddle()
+    {
+        QVERIFY(!strip::following(900, 895, 0, 800)); QCOMPARE(strip::following(801, 799, 0, 800).value(), 721.0); QCOMPARE(strip::following(2000, std::nullopt, 0, 800).value(), 1920.0); QCOMPARE(strip::following(5, std::nullopt, 700, 800).value(), 0.0); // scrolled away to somewhere else: stays
+        QCOMPARE(strip::keepingMiddle(100, 200, 10, 20), 300.0); QCOMPARE(strip::keepingMiddle(0, 200, 20, 10), 0.0); QCOMPARE(strip::zoomed(10, 2, 8), 20.0); QCOMPARE(strip::zoomed(10, 0.5, 8), 0.0); QCOMPARE(strip::zoomed(300, 2, 8), strip::largest);
     }
     void separatesASlideFromItsOwnActions()
     {

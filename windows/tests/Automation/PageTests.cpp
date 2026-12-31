@@ -58,6 +58,14 @@ private slots:
         d.model->change([](auto &a) { a.network.place = QStringLiteral("lo0"); }); d.settle(); QVERIFY(!d.says(QStringLiteral("keeps other devices away")));
         QCOMPARE(d.warnings, QStringList());
     }
+    void midiLinesAreTakenBack()
+    {
+        Desk d; auto &m = *d.model; const auto lines = [&] { return m.settings().midi.mappings; }; d.open("MidiSettings", {640, 900});
+        QVERIFY(d.click(QStringLiteral("Add a line"))); QCOMPARE(lines().size(), 1); QCOMPARE(lines()[0].number, 60); QVERIFY(d.click(QStringLiteral("Number"))); for (int i = 0; i < 4; ++i) d.key(Qt::Key_Up); d.key(Qt::Key_Return); QCOMPARE(lines()[0].number, 64);
+        d.key(Qt::Key_Z, Qt::ControlModifier); QCOMPARE(lines()[0].number, 60); // steps at once are one
+        QVERIFY(d.click(QStringLiteral("Delete this line"))); QVERIFY(lines().isEmpty()); QCOMPARE(d.c()->ui()->notices()->current().value(QStringLiteral("text")).toString(), QStringLiteral("Deleted a line.")); d.key(Qt::Key_Z, Qt::ControlModifier); QCOMPARE(lines().size(), 1); d.key(Qt::Key_Z, Qt::ControlModifier); QVERIFY(lines().isEmpty());
+        QCOMPARE(d.warnings, QStringList());
+    }
 };
 AMVON_TEST(SettingsPageTests)
 
@@ -101,7 +109,7 @@ private slots:
     {
         Desk d; auto &store = d.model->scheduler.store; d.open("CalendarWindow"); QVERIFY(d.says(QStringLiteral("Nothing is scheduled")));
         d.key(Qt::Key_N, Qt::ControlModifier); QCOMPARE(store.items().size(), 1); QVERIFY(d.says(QStringLiteral("New event")));
-        QVERIFY(d.click(QStringLiteral("Name"))); d.type(QStringLiteral("Doors open")); QCOMPARE(store.items()[0].name, QStringLiteral("Doors open"));
+        QVERIFY(d.click(QStringLiteral("Name"))); d.type(QStringLiteral("Doors open")); d.key(Qt::Key_Return); QCOMPARE(store.items()[0].name, QStringLiteral("Doors open"));
         QVERIFY(d.click(QStringLiteral("Action"))); d.fade(); d.type(QStringLiteral("next slide")); d.key(Qt::Key_Return); d.fade(); QCOMPARE(store.items()[0].command, std::optional(Command::nextSlide()));
         QVERIFY(d.click(QStringLiteral("By day of the week"))); QVERIFY(store.items()[0].when.isWeekly); const auto days = store.items()[0].when.days.size(); QCOMPARE(days, size_t(1));
         for (int i = 1; i <= 7; ++i) if (!store.items()[0].when.days.count(i)) { QVERIFY(d.click(DateWords::weekday(i))); break; }
@@ -116,14 +124,17 @@ private slots:
     void worksThroughTheListOfEvents()
     {
         Desk d; auto &store = d.model->scheduler.store; d.open("CalendarWindow");
-        for (int i = 0; i < 3; ++i) { d.key(Qt::Key_N, Qt::ControlModifier); QVERIFY(d.click(QStringLiteral("Name"))); d.type(QStringLiteral("Event %1").arg(i)); }
+        for (int i = 0; i < 3; ++i) { d.key(Qt::Key_N, Qt::ControlModifier); QVERIFY(d.click(QStringLiteral("Name"))); d.type(QStringLiteral("Event %1").arg(i)); d.key(Qt::Key_Return); }
         const auto names = [&] { QStringList l; for (const auto &e : store.items()) l.append(e.name.right(1)); return l.join(QString()); }; QCOMPARE(names(), QStringLiteral("012"));
         QVERIFY(d.click(QStringLiteral("Event 0"))); d.key(Qt::Key_Down); d.key(Qt::Key_Down); d.key(Qt::Key_Down); d.key(Qt::Key_Up); d.key(Qt::Key_Delete); QCOMPARE(names(), QStringLiteral("02"));
+        QCOMPARE(d.c()->ui()->notices()->current().value(QStringLiteral("text")).toString(), QStringLiteral("Deleted “Event 1”.")); d.key(Qt::Key_Z, Qt::ControlModifier); QCOMPARE(names(), QStringLiteral("012")); d.key(Qt::Key_Y, Qt::ControlModifier); QCOMPARE(names(), QStringLiteral("02")); d.c()->ui()->notices()->dismiss();
         QVERIFY(d.click(QStringLiteral("Event 2"), Qt::RightButton)); d.fade(); QVERIFY(d.click(QStringLiteral("Move up"))); d.fade(); QCOMPARE(names(), QStringLiteral("20"));
         QVERIFY(d.click(QStringLiteral("Event 2"), Qt::RightButton)); d.fade(); QVERIFY(d.click(QStringLiteral("Duplicate"))); d.fade(); QCOMPARE(store.items().size(), 3);
-        QVERIFY(d.click(QStringLiteral("Event 0 is on"))); { QStringList l; for (const auto &e : store.items()) l.append(e.name + (e.isOn ? QStringLiteral("+") : QStringLiteral("-"))); QCOMPARE(l.join(u' '), QStringLiteral("Event 2+ Event 0- Event 2+")); }
+        QVERIFY(d.click(QStringLiteral("Event 0 is on"))); { QStringList l; for (const auto &e : store.items()) l.append(e.name + (e.isOn ? QStringLiteral("+") : QStringLiteral("-"))); QCOMPARE(l.join(u' '), QStringLiteral("Event 2+ Event 2 copy+ Event 0-")); }
+        // Dragged to the end.
+        d.drag(d.centre(d.find(QStringLiteral("Event 2"))), {0, 115}); QCOMPARE(store.items().last().name, QStringLiteral("Event 2")); d.key(Qt::Key_Z, Qt::ControlModifier); QCOMPARE(store.items().first().name, QStringLiteral("Event 2"));
         // While a name is typed, Delete belongs to the field.
-        QVERIFY(d.click(QStringLiteral("Event 0"))); QVERIFY(d.click(QStringLiteral("Name"))); d.window.activeFocusItem()->setProperty("cursorPosition", 0); d.key(Qt::Key_Delete); QCOMPARE(store.items().size(), 3); QCOMPARE(store.items()[1].name, QStringLiteral("vent 0"));
+        QVERIFY(d.click(QStringLiteral("Event 0"))); QVERIFY(d.click(QStringLiteral("Name"))); d.window.activeFocusItem()->setProperty("cursorPosition", 0); d.key(Qt::Key_Delete); QCOMPARE(store.items().size(), 3); d.key(Qt::Key_Return); QCOMPARE(store.items()[2].name, QStringLiteral("vent 0"));
         QCOMPARE(d.warnings, QStringList());
     }
 
@@ -153,8 +164,9 @@ private slots:
         d.drag(d.centre(block), {perSecond * 2, 3}); QCOMPARE(p.timeline()->cues.size(), 3); QVERIFY2(std::abs(p.timeline()->cues[1].time - 7) < 0.15, qPrintable(times()));
         d.key(Qt::Key_Z, Qt::ControlModifier); QCOMPARE(times(), QStringLiteral("0.0 5.0 10.0")); d.key(Qt::Key_Y, Qt::ControlModifier); QVERIFY(times() != QStringLiteral("0.0 5.0 10.0")); d.key(Qt::Key_Z, Qt::ControlModifier);
         // Another time in the list; nonsense is not taken.
-        auto fields = d.named(QStringLiteral("Time")); QCOMPARE(fields.size(), 3); d.click(d.centre(fields[1])); d.key(Qt::Key_A, Qt::ControlModifier); d.type(QStringLiteral("0:06.5")); d.key(Qt::Key_Return); QCOMPARE(times(), QStringLiteral("0.0 6.5 10.0"));
-        d.key(Qt::Key_A, Qt::ControlModifier); d.type(QStringLiteral("soon")); d.key(Qt::Key_Return); QCOMPARE(times(), QStringLiteral("0.0 6.5 10.0"));
+        auto fields = d.named(QStringLiteral("Time")); QCOMPARE(fields.size(), 3); d.click(d.centre(fields[1])); d.key(Qt::Key_A, Qt::ControlModifier); d.type(QStringLiteral("0:06.5")); d.key(Qt::Key_Return); QVERIFY(!d.has(QStringLiteral("Search"))); QCOMPARE(times(), QStringLiteral("0.0 6.5 10.0"));
+        d.click(d.centre(d.named(QStringLiteral("Time"))[1])); d.key(Qt::Key_A, Qt::ControlModifier); d.type(QStringLiteral("soon")); d.key(Qt::Key_Return); QCOMPARE(times(), QStringLiteral("0.0 6.5 10.0"));
+        d.key(Qt::Key_Escape);
         // Choosing several, and deleting them.
         const auto first = d.named(QStringLiteral("0:00.00, Show “Sample”, slide 1")).last(), last = d.named(QStringLiteral("0:10.00, Show “Sample”, slide 3")).last();
         const auto edge = [&](QQuickItem *i) { return i->mapToScene(QPointF(i->width() - 4, 4)); };
@@ -174,13 +186,46 @@ private slots:
         QVERIFY(d.click(QStringLiteral("Read from"))); d.fade(); QVERIFY(d.click(QStringLiteral("MIDI timecode"))); d.fade(); QVERIFY(d.has(QStringLiteral("Turn on MIDI"))); QVERIFY(!d.has(QStringLiteral("Frames per second")));
         QCOMPARE(d.warnings, QStringList());
     }
+    void aClickChoosesACueAndTheKeysGoOn()
+    {
+        Desk d; fill(d, d.sample()); auto &p = d.model->player; d.open("TimelineWindow", {1000, 700}); const auto count = [&] { return p.timeline()->cues.size(); };
+        const auto cue = [](int i) { return QStringLiteral("0:%1.00, Show “Sample”, slide %2").arg(i * 5, 2, 10, QLatin1Char('0')).arg(i + 1); };
+        // In the list: nothing opens, the arrows go on from there.
+        const auto inList = [&](int i) { auto *r = d.named(cue(i)).last(); return r->mapToScene(QPointF(r->width() / 2, r->height() / 2)); };
+        d.click(inList(0)); QVERIFY(!d.has(QStringLiteral("Search"))); QVERIFY(d.has(QStringLiteral("Delete"))); d.key(Qt::Key_Down); d.key(Qt::Key_Down, Qt::ShiftModifier); QVERIFY(d.says(QStringLiteral("2 of 3 chosen")));
+        d.key(Qt::Key_Delete); QCOMPARE(count(), 1); QCOMPARE(d.c()->ui()->notices()->current().value(QStringLiteral("text")).toString(), QStringLiteral("Deleted 2 cues.")); d.key(Qt::Key_Z, Qt::ControlModifier); QCOMPARE(count(), 3); QVERIFY(d.c()->ui()->notices()->current().isEmpty());
+        d.key(Qt::Key_A, Qt::ControlModifier); QVERIFY(d.says(QStringLiteral("3 of 3 chosen"))); d.key(Qt::Key_Escape); QVERIFY(d.says(QStringLiteral("3 cues")));
+        // On the strip the same.
+        d.click(d.centre(d.named(cue(1)).first())); d.key(Qt::Key_Delete); QCOMPARE(count(), 2); QVERIFY(!p.timeline()->cue(QUuid()) && p.timeline()->cues[1].time == 10); d.key(Qt::Key_Z, Qt::ControlModifier); QCOMPARE(count(), 3);
+        d.click(d.centre(d.named(cue(0)).first())); d.click(d.centre(d.named(cue(2)).first()), Qt::LeftButton, Qt::ShiftModifier); QVERIFY(d.says(QStringLiteral("3 of 3 chosen")));
+        // The empty lane takes the choice away.
+        d.click(d.centre(d.named(cue(0)).first()) + QPointF(0, 44)); QVERIFY(d.says(QStringLiteral("3 cues")));
+        // A double click and Return open what the cue does.
+        d.click(inList(1)); d.key(Qt::Key_Return); d.fade(); QVERIFY(d.has(QStringLiteral("Search"))); d.type(QStringLiteral("clear everything")); d.key(Qt::Key_Return); d.fade(); QCOMPARE(p.timeline()->cues[1].command, Command::clearAll()); QVERIFY(!d.has(QStringLiteral("Search")));
+        d.key(Qt::Key_Z, Qt::ControlModifier); QVERIFY(p.timeline()->cues[1].isSlide()); QCOMPARE(d.warnings, QStringList());
+    }
+    void theStripZoomsFollowsAndGoesPastTheEnd()
+    {
+        Desk d; auto *doc = d.sample(); auto &p = d.model->player; double now = 1000; p.usesTimer = false; p.now = [&] { return now; }; p.open(doc->path());
+        p.edit(QStringLiteral("Fill"), [](Timeline &t) { for (const double at : {0.0, 60.0, 118.0}) { TimelineCue c; c.time = at; c.command = Command::previousSlide(); t.cues.append(c); } });
+        d.open("TimelineWindow", {1000, 700}); auto *ruler = d.find(QStringLiteral("Time ruler")); auto *track = ruler->parentItem()->parentItem(); const double fits = track->property("contentWidth").toDouble(), width = track->width();
+        // The end of the last cue is at 120 s; the pointer goes on past it.
+        d.click(ruler->mapToScene(QPointF(width * 125 / p.span(), 12))); QVERIFY2(std::abs(p.position() - 125) < 1, qPrintable(QString::number(p.position()))); QVERIFY(d.says(QStringLiteral("Add cue at 2:0")));
+        for (int i = 0; i < 4; ++i) d.key(Qt::Key_Equal, Qt::ControlModifier);
+        const double wide = track->property("contentWidth").toDouble(), from = track->property("contentX").toDouble(); QVERIFY(wide > fits * 6); QVERIFY2(std::abs((from + width / 2) / wide - 0.5) < 0.02, qPrintable(QString::number((from + width / 2) / wide)));
+        p.seek(0); d.settle(); QCOMPARE(track->property("contentX").toDouble(), 0.0);
+        p.play(); for (int i = 0; i < 60 && p.position() < 24; ++i) { now += 0.5; p.tick(); } d.settle(); const double x = p.position() * wide / p.span(), left = track->property("contentX").toDouble(); QVERIFY2(left > 0 && left < x && left + width > x, qPrintable(QString::number(left))); p.pause();
+        for (int i = 0; i < 4; ++i) d.key(Qt::Key_Minus, Qt::ControlModifier);
+        QVERIFY(track->property("contentWidth").toDouble() <= fits + 1);
+        QCOMPARE(d.warnings, QStringList()); p.now = &steadySeconds;
+    }
     void keysBelongToTheWindowInFront()
     {
         Desk d; fill(d, d.sample()); d.open("TimelineWindow"); int others = 0;
         d.c()->ui()->addMenu(QStringLiteral("Edit"), QStringLiteral("Undo"), KeyShortcut::parse(QStringLiteral("Ctrl+Z")), [&] { ++others; });
         d.model->player.edit(QStringLiteral("Loop"), [](Timeline &t) { t.loops = true; });
         d.key(Qt::Key_Z, Qt::ControlModifier); QVERIFY(!d.model->player.timeline()->loops); QCOMPARE(others, 0);
-        WindowKeys::front = [] { return nullptr; }; d.key(Qt::Key_Z, Qt::ControlModifier); QCOMPARE(others, 1);
+        WindowUndo::front = [] { return nullptr; }; d.key(Qt::Key_Z, Qt::ControlModifier); QCOMPARE(others, 1);
     }
 };
 AMVON_TEST(TimelinePageTests)

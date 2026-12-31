@@ -8,7 +8,8 @@ class CommandText {
 public:
     explicit CommandText(AppContext *c) : context(c) {}
     static QString layer(OutputLayer l);
-    QString title(const Command &c) const;
+    /// `position`: which occurrence of a slide is meant when an arrangement repeats its group.
+    QString title(const Command &c, std::optional<int> position = std::nullopt) const;
     static QString symbol(const Command &c);
     QList<MediaItem> inputs() const;
     /// Opens the presentation if needed. Nothing when its file is gone.

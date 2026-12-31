@@ -51,6 +51,14 @@ bool UndoHub::move(QList<Step> &from, QList<Step> &to)
     to.append(std::move(back));
     return true;
 }
+void UndoHub::clear()
+{
+    running.clear();
+    if (done.isEmpty() && undone.isEmpty()) return;
+    done.clear();
+    undone.clear();
+    emit changed();
+}
 bool UndoHub::undoLists() { running.clear(); if (!move(done, undone)) return false; emit changed(); return true; }
 bool UndoHub::undo(PresentationDocument *open)
 {

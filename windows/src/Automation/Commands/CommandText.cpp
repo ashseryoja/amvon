@@ -20,7 +20,7 @@ QString CommandText::layer(OutputLayer l)
     }
     return QStringLiteral("audio");
 }
-QString CommandText::title(const Command &c) const
+QString CommandText::title(const Command &c, std::optional<int> position) const
 {
     const auto &ws = *context->workspace();
     const auto quoted = [](const QString &s) { return u'“' + s + u'”'; };
@@ -49,9 +49,8 @@ QString CommandText::title(const Command &c) const
     case K::Slide: {
         const auto *d = document(c.text);
         if (!d) return QStringLiteral("Show a slide from ") + file(c.text);
-        const auto &seq = d->sequence();
-        for (qsizetype i = 0; i < seq.size(); ++i) if (sameID(seq[i].cue.id(), c.name)) return QStringLiteral("Show %1, slide %2").arg(file(c.text)).arg(i + 1);
-        return QStringLiteral("Show a deleted slide from ") + file(c.text);
+        const int i = d->place(c.name, position);
+        return i < 0 ? QStringLiteral("Show a deleted slide from ") + file(c.text) : QStringLiteral("Show %1, slide %2").arg(file(c.text)).arg(i + 1);
     }
     case K::NextSlide: return QStringLiteral("Next slide");
     case K::PreviousSlide: return QStringLiteral("Previous slide");

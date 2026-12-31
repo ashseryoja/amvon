@@ -41,6 +41,8 @@ public:
     void setArrangement(const std::optional<QString> &a);
     /// Slides in the running order in use. `LiveSlide::index` and `CommandCenter::show(position:)` count in this list.
     const QList<ProPresentation::Step> &sequence() const;
+    /// Where a slide stands in that list, or −1. `position` picks one occurrence when an arrangement repeats its group, and counts only while that slide is still there.
+    int place(const QString &cue, std::optional<int> position = std::nullopt) const;
 
     const QString &error() const { return problem; }
     /// True while an edit waits to be saved or could not be saved.

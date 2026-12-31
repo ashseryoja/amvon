@@ -74,6 +74,7 @@ class MidiPage : public QObject {
     Q_PROPERTY(QString last READ last NOTIFY lastChanged)
     Q_PROPERTY(bool hasOwnPort READ hasOwnPort NOTIFY changed)
     Q_PROPERTY(amvon::RowList *lines READ lineRows CONSTANT)
+    Q_PROPERTY(amvon::UndoHub *undo READ undo CONSTANT)
     /// The line that takes the next key from the device.
     Q_PROPERTY(QString learning READ learningLine NOTIFY learningChanged)
 public:
@@ -87,6 +88,7 @@ public:
     QString last() const { return model->midi.lastReceived().isEmpty() ? QString() : model->midi.lastReceived() + QStringLiteral(", from ") + model->midi.lastDevice(); }
     bool hasOwnPort() const { return model->midi.hasOwnPort(); }
     RowList *lineRows() { return &lines; }
+    UndoHub *undo() const { return &model->midiUndo; }
     const QString &learningLine() const { return learning; }
     Q_INVOKABLE void listenTo(const QString &device, bool on);
     Q_INVOKABLE void sendTo(const QString &device, bool on);
@@ -102,7 +104,7 @@ signals:
     void learningChanged();
 private:
     void update();
-    void edit(const QString &id, const std::function<void(MidiMapping &)> &f);
+    void edit(const QString &id, const std::function<void(MidiMapping &)> &f, const QString &what = {});
     AutomationModel *model;
     RowList lines{{"isOn", "kind", "number", "channel", "note", "device", "command"}};
     QString learning;

@@ -1,11 +1,12 @@
 #pragma once
 #include "Automation/AutomationModel.h"
+#include "Automation/Timeline/CueChoice.h"
 #include "Automation/Timeline/SoundLook.h"
+#include "Automation/Timeline/StripMath.h"
 #include "Core/RowList.h"
 #include <QColor>
 #include <QPointer>
 #include <QQuickPaintedItem>
-#include <QSet>
 
 namespace amvon {
 
@@ -26,6 +27,9 @@ class TimelinePage : public QObject {
     Q_PROPERTY(QString start READ start NOTIFY changed)
     Q_PROPERTY(double end READ end NOTIFY changed)
     Q_PROPERTY(QString endText READ endText NOTIFY changed)
+    /// Seconds there is room for on the strip.
+    Q_PROPERTY(double span READ span NOTIFY spanChanged)
+    Q_PROPERTY(amvon::UndoHub *undo READ undo CONSTANT)
     Q_PROPERTY(bool isPlaying READ isPlaying NOTIFY playingChanged)
     Q_PROPERTY(bool isRecording READ isRecording NOTIFY playingChanged)
     Q_PROPERTY(bool canPlay READ canPlay NOTIFY playingChanged)
@@ -34,10 +38,15 @@ class TimelinePage : public QObject {
     Q_PROPERTY(amvon::RowList *cues READ cueRows CONSTANT)
     Q_PROPERTY(QString countText READ countText NOTIFY selectionChanged)
     Q_PROPERTY(bool hasSelection READ hasSelection NOTIFY selectionChanged)
-    /// The only chosen cue, or nothing.
-    Q_PROPERTY(QString chosen READ chosen NOTIFY selectionChanged)
+    /// The cue a list scrolls to, or nothing.
+    Q_PROPERTY(QString shown READ shownCue NOTIFY selectionChanged)
     /// How far the chosen cues are being dragged, in seconds.
     Q_PROPERTY(double dragged READ draggedBy NOTIFY draggedChanged)
+    /// Where the cue under the pointer would land, in seconds and as "0:07.25"; empty while nothing is dragged.
+    Q_PROPERTY(double landsAt READ landsAt NOTIFY draggedChanged)
+    Q_PROPERTY(QString landing READ landing NOTIFY draggedChanged)
+    /// "Delete" or "Delete 3 cues"
+    Q_PROPERTY(QString deleteText READ deleteText NOTIFY selectionChanged)
 public:
     explicit TimelinePage(QObject *parent = nullptr);
     bool hasTimeline() const { return line().has_value(); }
@@ -52,6 +61,8 @@ public:
     QString start() const { return Timecode::fromTime(line() ? line()->timecodeStart : 0, Timecode::Rate::Video30).text(); }
     double end() const { return line() ? line()->end() : 0; }
     QString endText() const { return time(end()); }
+    double span() const { return player().span(); }
+    UndoHub *undo() const { return &player().undo; }
     bool isPlaying() const { return player().isPlaying(); }
     bool isRecording() const { return player().isRecording(); }
     bool canPlay() const { return end() > 0 || isRecording(); }
@@ -59,9 +70,12 @@ public:
     QString positionText() const { return time(position()); }
     RowList *cueRows() { return &rows; }
     QString countText() const;
-    bool hasSelection() const { return !selected.isEmpty(); }
-    QString chosen() const { return selected.size() == 1 ? selected.begin()->toString(QUuid::WithoutBraces) : QString(); }
+    bool hasSelection() const { return !choice.isEmpty(); }
+    QString shownCue() const { return choice.shown() ? choice.shown()->toString(QUuid::WithoutBraces) : QString(); }
     double draggedBy() const { return dragged; }
+    double landsAt() const { const auto *c = line() && !held.isNull() ? line()->cue(held) : nullptr; return c ? c->time + dragged : 0; }
+    QString landing() const { return held.isNull() ? QString() : time(landsAt()); }
+    QString deleteText() const { return choice.count() > 1 ? QStringLiteral("Delete %1 cues").arg(choice.count()) : QStringLiteral("Delete"); }
     const QList<float> &peaks() const { return wave; }
 
     /// [{path, title, library, hasTimeline, isOpen}]
@@ -72,55 +86,67 @@ public:
     Q_INVOKABLE QVariantList sounds() const;
     Q_INVOKABLE void useSound(const QString &id);
     Q_INVOKABLE void useFile(const QUrl &file);
-    Q_INVOKABLE void removeSound() { player().edit(QStringLiteral("Remove sound"), [](Timeline &t) { t.audio.reset(); t.audioLength.reset(); }); }
+    Q_INVOKABLE void removeSound() { player().setSound(std::nullopt); }
 
     Q_INVOKABLE void toggle() { if (isPlaying()) player().pause(); else if (canPlay()) player().play(); }
     Q_INVOKABLE void toggleLoop() { player().edit(QStringLiteral("Loop"), [](Timeline &t) { t.loops = !t.loops; }); }
     Q_INVOKABLE void toggleRecording() { player().setRecording(!isRecording()); }
     Q_INVOKABLE void seek(double s) { player().seek(s); }
-    /// False when it cannot be read as timecode.
-    Q_INVOKABLE bool setStart(const QString &text);
-    Q_INVOKABLE void undo() { player().undo(); }
-    Q_INVOKABLE void redo() { player().redo(); }
+    Q_INVOKABLE void setStart(const QString &timecode);
+    /// What was typed, written as timecode; nothing when it cannot be read.
+    Q_INVOKABLE static QVariant timecode(const QString &text) { const auto c = Timecode::parse(text, Timecode::Rate::Video30); return c ? QVariant(c->text()) : QVariant(); }
+
+    // How the strip is zoomed and follows the playhead, see `StripMath`.
+    Q_INVOKABLE static double zoomed(double points, double by, double fitting) { return strip::zoomed(points, by, fitting); }
+    Q_INVOKABLE static double keepingMiddle(double from, double width, double old, double now) { return strip::keepingMiddle(from, width, old, now); }
+    /// Where it has to begin, or −1 when it can stay. `was` below zero: the playhead was put there.
+    Q_INVOKABLE static double following(double x, double was, double from, double width) { return strip::following(x, was < 0 ? std::nullopt : std::optional(was), from, width).value_or(-1); }
 
     /// `adds`: Ctrl, `extends`: Shift.
     Q_INVOKABLE void pick(const QString &id, bool adds, bool extends);
-    Q_INVOKABLE void pickNothing() { setSelected({}); }
-    Q_INVOKABLE void step(int by);
+    Q_INVOKABLE void pickAll() { choose([](auto &c, const auto &all) { c.chooseAll(all); }); }
+    Q_INVOKABLE void pickNothing() { choose([](auto &c, const auto &) { c.clear(); }); }
+    Q_INVOKABLE void step(int by, bool extends = false) { choose([&](auto &c, const auto &all) { c.step(by, extends, all); }); }
     Q_INVOKABLE void remove();
     /// Moves the chosen cues by so many seconds, for now only on the screen.
     Q_INVOKABLE void drag(const QString &id, double by);
     Q_INVOKABLE void drop();
-    Q_INVOKABLE void add(const QVariant &command);
+    /// At this time, which is the one shown when the list of actions was opened.
+    Q_INVOKABLE void add(const QVariant &command, double time);
     Q_INVOKABLE void setCommand(const QString &id, const QVariant &command);
-    /// False when it cannot be read as a time.
-    Q_INVOKABLE bool setTime(const QString &id, const QString &text);
+    Q_INVOKABLE void setTime(const QString &id, double time);
     Q_INVOKABLE void playFrom(const QString &id);
 
     /// "1:15.50"
     Q_INVOKABLE static QString time(double seconds);
     /// Reads `75.5`, `1:15.5` or `1:02:03`.
     static std::optional<double> seconds(const QString &text);
+    /// The same for a field: NaN when it cannot be read.
+    Q_INVOKABLE static double read(const QString &text) { return seconds(text).value_or(qQNaN()); }
 signals:
     void changed();
     void playingChanged();
     void positionChanged();
+    void spanChanged();
+    void jumped();
     void selectionChanged();
     void draggedChanged();
     void waveChanged();
-    /// Something went wrong that has to be read.
-    void problem(const QString &text);
 private:
     TimelinePlayer &player() const { return model->player; }
     const std::optional<Timeline> &line() const { return player().timeline(); }
     void update();
-    void setSelected(const QSet<QUuid> &s);
+    /// Changes what is chosen: `f(choice, all cues in their order)`.
+    template<class F> void choose(F f) { auto next = choice; f(next, order()); setChoice(next); }
+    void setChoice(const CueChoice &c);
+    QList<QUuid> order() const { QList<QUuid> l; if (line()) for (const auto &c : line()->cues) l.append(c.id); return l; }
     void useSound(const MediaItem &item);
     void lookAtSound();
     AutomationModel *model;
     RowList rows{{"time", "timeText", "command", "title", "symbol", "isSlide", "label", "tint", "room", "isChosen"}};
-    QSet<QUuid> selected;
+    CueChoice choice;
     double dragged = 0;
+    QUuid held;
     QUuid shown;
     QPointer<PresentationDocument> watched;
     QString waveOf;

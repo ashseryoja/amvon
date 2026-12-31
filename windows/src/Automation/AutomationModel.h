@@ -1,5 +1,7 @@
 #pragma once
 #include "Calendar/Schedule.h"
+#include "Core/EditedList.h"
+#include "Core/Undo.h"
 #include "Commands/CommandText.h"
 #include "Midi/MidiService.h"
 #include "Network/Api.h"
@@ -59,6 +61,9 @@ public:
     ActionRecorder recorder;
     TimelinePlayer player;
     Scheduler scheduler;
+    // What the calendar and the lines of the MIDI page have for Ctrl+Z, each in its own window.
+    UndoHub calendarUndo, midiUndo;
+    EditedList<ScheduledEvent> events;
 private:
     std::unique_ptr<NetworkServer> server;
 public:
@@ -70,6 +75,8 @@ public:
 
     const AutomationSettings &settings() const { return now; }
     void change(const std::function<void(AutomationSettings &)> &f);
+    /// The lines of the MIDI page, as one step of its undo. `key`: what is stepped or typed, see `UndoHub::goesOn`.
+    void editLines(const QString &name, const std::function<void(QList<MidiMapping> &)> &f, const QString &key = {});
     const NetworkServer::State &serverState() const { return state; }
     /// How many windows each paired device has open now.
     const QHash<QUuid, int> &sockets() const { return open; }

@@ -11,6 +11,7 @@ class CalendarPage : public QObject {
     QML_ELEMENT
     Q_PROPERTY(amvon::RowList *events READ eventRows CONSTANT)
     Q_PROPERTY(QString selected READ selectedID WRITE select NOTIFY changed)
+    Q_PROPERTY(amvon::UndoHub *undo READ undo CONSTANT)
     // The open event.
     Q_PROPERTY(QString name READ name WRITE setName NOTIFY changed)
     /// What it is called when it has no name of its own.
@@ -29,10 +30,11 @@ class CalendarPage : public QObject {
 public:
     explicit CalendarPage(QObject *parent = nullptr);
     RowList *eventRows() { return &rows; }
+    UndoHub *undo() const { return &model->calendarUndo; }
     const QString &selectedID() const { return selected; }
     void select(const QString &id) { if (id == selected) return; selected = id; emit changed(); }
     QString name() const { const auto *e = opened(); return e ? e->name : QString(); }
-    void setName(const QString &v) { edit([&](auto &e) { e.name = v; }); }
+    void setName(const QString &v) { edit([&](auto &e) { e.name = v.trimmed(); }); }
     QString plainName() const { const auto *e = opened(); return e && e->command ? model->text.title(*e->command) : QString(); }
     QVariant command() const { const auto *e = opened(); return e ? commandValue(e->command) : QVariant(); }
     void setCommand(const QVariant &v) { edit([&](auto &e) { e.command = commandOf(v); }); }
@@ -48,7 +50,9 @@ public:
     Q_INVOKABLE void add();
     Q_INVOKABLE void duplicate(const QString &id);
     Q_INVOKABLE void remove(const QString &id);
-    Q_INVOKABLE void shift(const QString &id, int by);
+    Q_INVOKABLE void shift(const QString &id, int by) { model->events.move(QUuid(id), by); }
+    /// In front of another, or to the end when that is empty.
+    Q_INVOKABLE void move(const QString &id, const QString &before) { model->events.moveBefore(QUuid(id), before.isEmpty() ? std::nullopt : std::optional(QUuid(before))); }
     Q_INVOKABLE void setOn(const QString &id, bool on);
     Q_INVOKABLE void toggleDay(int day);
     /// The next or previous event of the list.
@@ -64,10 +68,10 @@ signals:
     void changed();
 private:
     const ScheduledEvent *opened() const { return model->scheduler.store.find(QUuid(selected)); }
-    void edit(const std::function<void(ScheduledEvent &)> &f) { model->scheduler.store.editItem(QUuid(selected), f); }
-    /// Another time counts from now on: what was missed before is not made up for.
-    void setWhen(const ScheduledEvent::When &w) { edit([&](auto &e) { e.when = w; e.since = WallTime::now(); }); }
-    void setMoment(const QDateTime &t);
+    /// `what`: the field whose changes are one step while they follow each other at once.
+    void edit(const std::function<void(ScheduledEvent &)> &f, const QString &what = {}) { model->events.change(QUuid(selected), f, what); }
+    void setWhen(const ScheduledEvent::When &w, const QString &what = {}) { edit([&](auto &e) { e.when = w; }, what); }
+    void setMoment(const QDateTime &t, const QString &what = {});
     QDateTime moment() const;
     QString title(const ScheduledEvent &e) const { return !e.name.isEmpty() ? e.name : e.command ? model->text.title(*e.command) : QStringLiteral("New event"); }
     void update();

@@ -1,6 +1,8 @@
 #pragma once
 #include "ActionRecorder.h"
 #include "Core/DayTime.h"
+#include "Core/Undo.h"
+#include <QSet>
 #include <QTimer>
 
 namespace amvon {
@@ -26,6 +28,8 @@ struct Timeline {
     double timecodeStart = 0;
     /// Where it ends: as set, or after the sound and the last cue.
     double end() const;
+    /// How far the pointer and new cues can go: past the end, so that something can still be added there.
+    double reach() const { return std::max(10.0, end() * 1.05 + 2); }
     bool isEmpty() const { return cues.isEmpty() && !audio && !followsTimecode; }
     const TimelineCue *cue(const QUuid &id) const { for (const auto &c : cues) if (c.id == id) return &c; return nullptr; }
     template<class V, class S> static void fields(V &v, S &s)
@@ -56,11 +60,14 @@ class TimelinePlayer : public QObject {
 public:
     TimelinePlayer(AppContext *c, ActionRecorder *recorder, QObject *parent = nullptr);
     TimelineLibrary library;
+    UndoHub undo;
     const std::optional<Timeline> &timeline() const { return line; }
     bool isPlaying() const { return playing; }
     bool isFollowing() const { return following; }
     bool isRecording() const { return recording; }
     double position() const { return at; }
+    /// Seconds there is room for on the strip: a recording goes on past the end.
+    double span() const { return room; }
     void setRecording(bool on);
     /// Replaced in tests so time can be moved by hand.
     std::function<double()> now = &steadySeconds;
@@ -68,11 +75,14 @@ public:
 
     PresentationDocument *document() const;
     void open(const QString &file);
-    void edit(const QString &name, const std::function<void(Timeline &)> &change);
-    bool canUndo() const { return !undone.isEmpty(); }
-    bool canRedo() const { return !redone.isEmpty(); }
-    void undo();
-    void redo();
+    /// `key`: what is stepped or typed; the same one again at once is still the same step of undo.
+    void edit(const QString &name, const std::function<void(Timeline &)> &change, const QString &key = {});
+    void add(const Command &c, double time);
+    void changeCue(const QUuid &id, const QString &name, const std::function<void(TimelineCue &)> &change, const QString &key = {});
+    void move(const QSet<QUuid> &ids, double seconds);
+    void remove(const QSet<QUuid> &ids);
+    /// The sound that plays along: it runs once from its beginning, whatever the bin says about the file.
+    void setSound(const std::optional<MediaItem> &item, std::optional<double> length = std::nullopt);
 
     bool handle(const QString &file, bool play);
     void play();
@@ -85,11 +95,14 @@ signals:
     void timelineChanged();
     void playingChanged();
     void positionChanged();
-    void undoChanged();
+    void spanChanged();
+    /// It was put somewhere instead of running there.
+    void jumped();
 private:
-    struct Version { Timeline line; QString name; };
-    void apply(const Timeline &t);
+    void show(const Timeline &t);
+    void take(const Timeline &t);
     void reload();
+    void stretch();
     void record(const ActionRecorder::Action &a);
     void setPosition(double p);
     void begin();
@@ -102,12 +115,11 @@ private:
     ActionRecorder *recorder;
     std::optional<Timeline> line;
     bool playing = false, following = false, recording = false, audioStarted = false;
-    double at = 0;
+    double at = 0, room = 10;
     struct { double time = 0, when = 0; } anchor;
     /// Cues before this time have run or were skipped.
     double fired = 0;
     QTimer timer;
-    QList<Version> undone, redone;
 };
 
 } // namespace amvon

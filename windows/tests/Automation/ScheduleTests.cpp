@@ -1,4 +1,6 @@
 #include "Automation/Calendar/Schedule.h"
+#include "Core/EditedList.h"
+#include "Core/Undo.h"
 #include "Stage.h"
 
 using namespace amvon;
@@ -57,6 +59,19 @@ private slots:
         now = date(2026, 6, 1, 10, 3); s.check(); QCOMPARE(ran, 1); QCOMPARE(s.log()[0].text, "Welcome, late"); QCOMPARE(s.next().value(), date(2026, 6, 2, 10)); now = date(2026, 6, 1, 9); s.check(); now = date(2026, 6, 1, 10); s.check(); QCOMPARE(ran, 1); // the clock was set back: the same hour does not run twice
         now = date(2026, 6, 4, 23); s.check(); QCOMPARE(ran, 1); works = false; now = date(2026, 6, 5, 10); s.check(); QCOMPARE(s.log()[0].text, "Welcome: could not run"); QVERIFY(!s.log()[0].ok);
         Scheduler again(*c.workspace, 300); QCOMPARE(again.store.items()[0].lastRun->seconds, now); // on disk before it ran
+    }
+    void undoNeverRunsAnEventTwiceOrLate()
+    {
+        Stage c; double now = date(2026, 6, 1, 9); const double start = now; Scheduler s(*c.workspace, 300); s.now = [&] { return now; }; s.zone = [this] { return zone; }; UndoHub hub; EditedList<ScheduledEvent> events(s.store, "event", hub); int ran = 0; s.run = [&](const Command &) { ++ran; return true; };
+        const auto at = [&](double t) { now = start + t; s.check(); }; const auto made = [&](const QString &name, double t, bool acts = true) { auto e = event(W::at({start + t}), now); e.name = name; if (!acts) e.command.reset(); return events.add(e); };
+        const auto id = made("Start", 60); at(0); events.rename(id, "Begin"); at(61); QCOMPARE(ran, 1); QVERIFY(!s.store.items()[0].isOn);
+        hub.undoLists(); QCOMPARE(s.store.items()[0].name, "Start"); at(62); QCOMPARE(ran, 1); QVERIFY(s.store.items()[0].lastRun); // it ran already
+        // Deleted before its time, brought back after it.
+        const auto other = made("Later", 120); at(70); events.remove(other); at(71); hub.undoLists(); at(130); QCOMPARE(ran, 1); QCOMPARE(s.store.items().size(), 2);
+        // The same for one without an action, and for one that was off.
+        const auto third = made("Third", 200, false); at(140); events.change(third, [](auto &e) { e.command = Command::clearAll(); }); at(210); QCOMPARE(ran, 1);
+        events.change(third, [&](auto &e) { e.when = W::at({start + 230}); }); at(220); at(231); QCOMPARE(ran, 2); // moved ahead, it runs
+        const auto fourth = made("Fourth", 300); events.change(fourth, [](auto &e) { e.isOn = false; }); at(290); at(310); events.change(fourth, [](auto &e) { e.isOn = true; }); at(311); QCOMPARE(ran, 2);
     }
 };
 AMVON_TEST(ScheduleTests)

@@ -50,11 +50,11 @@ QDateTime CalendarPage::moment() const
     if (!e) return QDateTime::currentDateTime();
     return e->when.isWeekly ? QDateTime(QDate(2001, 1, 1), QTime(e->when.hour, e->when.minute, e->when.second), QTimeZone::UTC) : e->when.once.date();
 }
-void CalendarPage::setMoment(const QDateTime &t)
+void CalendarPage::setMoment(const QDateTime &t, const QString &what)
 {
     const auto *e = opened();
     if (!e) return;
-    setWhen(e->when.isWeekly ? ScheduledEvent::When::weekly(e->when.days, t.time().hour(), t.time().minute(), t.time().second()) : ScheduledEvent::When::at({double(t.toMSecsSinceEpoch()) / 1000}));
+    setWhen(e->when.isWeekly ? ScheduledEvent::When::weekly(e->when.days, t.time().hour(), t.time().minute(), t.time().second()) : ScheduledEvent::When::at({double(t.toMSecsSinceEpoch()) / 1000}), what);
 }
 QString CalendarPage::time() const { return opened() ? dates.write(moment(), !isWeekly()) : QString(); }
 bool CalendarPage::writeTime(const QString &text)
@@ -66,7 +66,7 @@ bool CalendarPage::writeTime(const QString &text)
 QVariantList CalendarPage::stepTime(int cursor, int by)
 {
     const auto s = dates.step(moment(), !isWeekly(), cursor, by);
-    setMoment(s.time);
+    setMoment(s.time, u"time"_s);
     return {s.start, s.start + s.length};
 }
 void CalendarPage::setWeekly(bool v)
@@ -103,37 +103,24 @@ void CalendarPage::add()
     const auto now = QDateTime::currentDateTime();
     ScheduledEvent e;
     e.when = ScheduledEvent::When::at({double(now.toSecsSinceEpoch() + 3600 - now.time().minute() * 60 - now.time().second())});
-    selected = e.id.toString(QUuid::WithoutBraces);
-    model->scheduler.store.edit([&](auto &l) { l.append(e); });
+    const auto after = opened() ? std::optional(opened()->id) : std::nullopt;
+    select(e.id.toString(QUuid::WithoutBraces));
+    model->events.add(e, after);
 }
 void CalendarPage::duplicate(const QString &id)
 {
-    const auto *old = model->scheduler.store.find(QUuid(id));
-    if (!old) return;
-    auto e = *old;
-    e.id = QUuid::createUuid();
-    e.lastRun.reset();
-    e.since = WallTime::now();
-    selected = e.id.toString(QUuid::WithoutBraces);
-    model->scheduler.store.edit([&](auto &l) { l.append(e); });
+    if (const auto copy = model->events.duplicate(QUuid(id), [](auto &e) { e.lastRun.reset(); e.since = WallTime::now(); })) select(copy->toString(QUuid::WithoutBraces));
 }
 void CalendarPage::remove(const QString &id)
 {
-    auto &store = model->scheduler.store;
-    const auto i = store.indexOf(QUuid(id));
-    if (i < 0) return;
-    auto l = store.items();
-    l.removeAt(i);
-    if (QUuid(id) == QUuid(selected)) selected = l.isEmpty() ? QString() : l[std::min(i, l.size() - 1)].id.toString(QUuid::WithoutBraces);
-    store.set(l);
+    const auto *e = model->events.find(QUuid(id));
+    if (!e) return;
+    const auto name = title(*e);
+    if (id == selected) if (const auto next = neighbour(model->events.items(), e->id)) select(next->toString(QUuid::WithoutBraces));
+    model->events.remove(QUuid(id));
+    model->context->postUndoable(u"Deleted “%1”."_s.arg(name), undo());
 }
-void CalendarPage::shift(const QString &id, int by)
-{
-    auto &store = model->scheduler.store;
-    const auto i = store.indexOf(QUuid(id)), to = i + by;
-    if (i >= 0 && to >= 0 && to < store.items().size()) store.edit([&](auto &l) { l.swapItemsAt(i, to); });
-}
-void CalendarPage::setOn(const QString &id, bool on) { model->scheduler.store.editItem(QUuid(id), [&](auto &e) { e.isOn = on; e.since = WallTime::now(); }); }
+void CalendarPage::setOn(const QString &id, bool on) { model->events.change(QUuid(id), [&](auto &e) { e.isOn = on; }); }
 void CalendarPage::step(int by)
 {
     const auto to = rows.indexOf(selected) + by;

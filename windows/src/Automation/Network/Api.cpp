@@ -294,7 +294,7 @@ QJsonObject RemoteApi::presentation(PresentationDocument *d, const QString &id) 
 {
     QJsonArray slides;
     std::optional<ProSize> size;
-    const auto steps = d->content().sequence();
+    const auto steps = d->sequence();
     for (qsizetype i = 0; i < steps.size(); ++i) {
         const auto &[group, cue] = steps[i];
         const auto slide = cue.slide();

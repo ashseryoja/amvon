@@ -62,7 +62,7 @@ void RemoteActions::run(const QJsonObject &o)
     else if (is("previous")) command(Command::previousSlide(), "There is no previous slide");
     else if (is("trigger")) {
         auto *d = catalog->document(text(o, "presentation"));
-        const auto &steps = d->content().sequence();
+        const auto &steps = d->sequence();
         const auto position = whole(o.value(QStringLiteral("position")));
         QString cue = o.value(QStringLiteral("slide")).toString();
         if (cue.isEmpty()) {
@@ -76,7 +76,7 @@ void RemoteActions::run(const QJsonObject &o)
         auto *d = context->live()->slideDocument().isEmpty() ? nullptr : context->documents()->document(context->live()->slideDocument());
         if (!d) d = context->documents()->current();
         if (!d) throw ActionError{409, QStringLiteral("No presentation is open")};
-        const auto steps = d->content().sequence();
+        const auto steps = d->sequence();
         const int i = whole(o.value(QStringLiteral("number"))).value_or(0) - 1;
         if (i < 0 || i >= steps.size()) throw missing("slide");
         show(d, steps[i].cue.id(), i);

@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
+import Amvon.Core
 import Amvon.Design
 import Amvon.Automation
 
@@ -10,10 +11,11 @@ Item {
     readonly property real smallestWidth: 780
     readonly property real smallestHeight: 470
     CalendarPage { id: page }
+    WindowUndo { undo: page.undo }
     WindowKeys { keys: ["Ctrl+N"]; onPressed: root.add() }
     /// Whoever types gives up the field first, so what was typed goes where it belongs.
     function settle() { list.forceActiveFocus() }
-    function add() { settle(); page.add(); list.positionViewAtEnd() }
+    function add() { settle(); page.add(); list.show() }
     Component.onCompleted: settle()
     EmptyState {
         anchors.fill: parent; visible: list.count === 0
@@ -28,18 +30,20 @@ Item {
             ListView {
                 id: list
                 Layout.fillWidth: true; Layout.fillHeight: true; Layout.leftMargin: DS.space.m
-                model: page.events; clip: true; spacing: 2; topMargin: DS.space.m; bottomMargin: DS.space.m
+                model: page.events; clip: true; spacing: 2; topMargin: DS.space.m; bottomMargin: 0
                 boundsBehavior: Flickable.StopAtBounds; acceptedButtons: Qt.NoButton
                 activeFocusOnTab: true
                 currentIndex: -1 // or the first row would take the keys
                 ScrollBar.vertical: SlimScrollBar {}
                 WheelScroll { flickable: list }
-                function step(by) { page.step(by); positionViewAtIndex(page.events.indexOf(page.selected), ListView.Contain) }
+                function show() { positionViewAtIndex(page.events.indexOf(page.selected), ListView.Contain) }
+                function step(by) { page.step(by); show() }
+                footer: Item { width: list.width; height: 24; Reorder { kind: "event"; movable: false; onDropped: id => page.move(id, "") } }
                 Keys.onUpPressed: step(-1)
                 Keys.onDownPressed: step(1)
                 Keys.onDeletePressed: page.remove(page.selected)
                 Keys.onPressed: e => { if (Qt.platform.os === "osx" && e.key === Qt.Key_Backspace) { page.remove(page.selected); e.accepted = true } }
-                delegate: ListRow {
+                delegate: Item {
                     id: row
                     required property int index
                     required property string key
@@ -49,18 +53,24 @@ Item {
                     required property bool needsAction
                     required property bool isPast
                     width: list.width - DS.space.m; height: 48
-                    selected: key === page.selected
-                    Accessible.name: name; Accessible.description: when; Accessible.selected: selected
-                    onClicked: { root.settle(); page.selected = key }
-                    ColumnLayout {
-                        spacing: 2; opacity: row.isOn ? 1 : 0.5
-                        Text { Layout.fillWidth: true; text: row.name; font: DS.body; color: row.inkColor; elide: Text.ElideRight }
-                        Text { Layout.fillWidth: true; text: row.when; font: DS.caption; color: DS.ink3; elide: Text.ElideRight }
+                    Reorder { kind: "event"; key: row.key; rows: page.events; onDropped: (id, before) => page.move(id, before) }
+                    TapHandler { acceptedButtons: Qt.RightButton; onTapped: { menu.key = row.key; menu.index = row.index; menu.popup() } }
+                    ListRow {
+                        id: face
+                        anchors.fill: parent
+                        selected: row.key === page.selected
+                        Accessible.name: row.name; Accessible.description: row.when; Accessible.selected: selected
+                        onClicked: { root.settle(); page.selected = row.key }
+                        ColumnLayout {
+                            spacing: 2; opacity: row.isOn ? 1 : 0.5
+                            Text { id: words; Layout.fillWidth: true; text: row.name; font: DS.body; color: face.inkColor; elide: Text.ElideRight }
+                            Text { id: time; Layout.fillWidth: true; text: row.when; font: DS.caption; color: DS.ink3; elide: Text.ElideRight }
+                        }
+                        Symbol { id: warning; visible: row.needsAction; name: "exclamationmark.triangle"; size: 16; color: DS.warn; Accessible.role: Accessible.StaticText; Accessible.name: "No action chosen"; HoverHandler { id: over } Tip { text: "Choose an action for this event"; shown: over.hovered && warning.visible } }
+                        Text { visible: row.isPast; text: "Past"; font: DS.caption; color: DS.ink3 }
+                        Toggle { checked: row.isOn; Accessible.name: row.name + " is on"; onToggled: page.setOn(row.key, checked) }
+                        Tip { text: row.name + "\n" + row.when; shown: face.hovered && !over.hovered && (words.truncated || time.truncated) }
                     }
-                    Symbol { id: warning; visible: row.needsAction; name: "exclamationmark.triangle"; size: 16; color: DS.warn; Accessible.role: Accessible.StaticText; Accessible.name: "No action chosen"; HoverHandler { id: over } Tip { text: "Choose an action for this event"; shown: over.hovered } }
-                    Text { visible: row.isPast; text: "Past"; font: DS.caption; color: DS.ink3 }
-                    Toggle { checked: row.isOn; Accessible.name: row.name + " is on"; onToggled: page.setOn(row.key, checked) }
-                    TapHandler { parent: row; acceptedButtons: Qt.RightButton; onTapped: { menu.key = row.key; menu.index = row.index; menu.popup() } }
                 }
             }
             Hairline { Layout.fillWidth: true }
@@ -77,7 +87,7 @@ Item {
             spacing: 0
             ScrollColumn {
                 Layout.fillWidth: true; Layout.fillHeight: true; spacing: DS.space.m
-                Field { title: "Name"; TextBox { id: name; Layout.preferredWidth: 340; placeholderText: page.plainName || "Optional"; Accessible.name: "Name"; onTextEdited: page.name = text; Binding { target: name; property: "text"; value: page.name; when: !name.activeFocus; restoreMode: Binding.RestoreNone } } }
+                Field { title: "Name"; NameBox { Layout.preferredWidth: 340; name: page.name; allowsEmpty: true; placeholderText: page.plainName || "Optional"; onRenamed: t => page.name = t } }
                 Field { title: "Action"; ActionField { Layout.preferredWidth: 340; command: page.command; onPicked: c => page.command = c } }
                 Field { title: "Repeat"; Segments { items: [{ value: false, title: "Once" }, { value: true, title: "By day of the week" }]; value: page.isWeekly; onPicked: v => page.isWeekly = v } }
                 Field {

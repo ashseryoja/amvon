@@ -37,6 +37,13 @@ void PresentationDocument::redo() { if (redone.isEmpty()) return; const auto v =
 void PresentationDocument::apply(const ProPresentation &next) { current = next; steps.reset(); pending.start(); emit contentChanged(); emit undoChanged(); }
 void PresentationDocument::setArrangement(const std::optional<QString> &a) { if (a == followed) return; followed = a; steps.reset(); emit arrangementChanged(); }
 const QList<ProPresentation::Step> &PresentationDocument::sequence() const { if (!steps) steps = current.sequence(followed); return *steps; }
+int PresentationDocument::place(const QString &cue, std::optional<int> position) const
+{
+    const auto &all = sequence();
+    if (position && *position >= 0 && *position < all.size() && sameID(all[*position].cue.id(), cue)) return *position;
+    for (qsizetype i = 0; i < all.size(); ++i) if (sameID(all[i].cue.id(), cue)) return int(i);
+    return -1;
+}
 void PresentationDocument::setError(const QString &e) { if (e == problem) return; problem = e; emit errorChanged(); }
 void PresentationDocument::pickUpOutsideChange()
 {

@@ -68,6 +68,7 @@ Scheduler::Scheduler(Workspace &ws, double limit, QObject *parent) : QObject(par
     connect(system, &SystemEvents::woke, this, &Scheduler::check);
     connect(system, &SystemEvents::clockChanged, this, &Scheduler::check);
     connect(system, &SystemEvents::zoneChanged, this, &Scheduler::check);
+    settle(now());
 }
 void Scheduler::setLimit(double v)
 {
@@ -75,11 +76,27 @@ void Scheduler::setLimit(double v)
     late = v;
     emit limitChanged();
 }
+/// An event that is turned on, moved to another time or brought back does not make up for what it missed until now, and undo does not let one run twice.
+void Scheduler::settle(double now)
+{
+    store.edit([&](auto &l) {
+        for (auto &e : l) {
+            if (const auto t = ran.constFind(e.id); t != ran.cend() && *t > (e.lastRun ? e.lastRun->seconds : WallTime::never().seconds)) e.lastRun = WallTime{*t};
+            const auto was = seen.constFind(e.id);
+            if (was == seen.cend()) continue;
+            const bool isNew = gone.contains(e.id) || was->when != e.when || (e.isOn && !was->isOn) || (!was->command && e.command);
+            e.since.seconds = std::max(e.since.seconds, isNew ? now : was->since.seconds);
+        }
+    });
+    for (auto i = seen.cbegin(); i != seen.cend(); ++i) gone.insert(i.key());
+    for (const auto &e : store.items()) { seen.insert(e.id, e); gone.remove(e.id); }
+}
 void Scheduler::check()
 {
     if (checking) return;
     checking = true;
     const double t = now();
+    settle(t);
     const auto z = zone();
     struct Due { ScheduledEvent event; double time; };
     QList<Due> due;
@@ -88,6 +105,7 @@ void Scheduler::check()
     // Marked before running, so a command that takes long or fails cannot start twice.
     if (!due.isEmpty()) {
         store.edit([&](auto &l) { for (auto &e : l) if (std::any_of(due.begin(), due.end(), [&](const auto &d) { return d.event.id == e.id; })) { e.lastRun = WallTime{t}; if (!e.when.isWeekly) e.isOn = false; } });
+        for (const auto &d : std::as_const(due)) { ran.insert(d.event.id, t); if (const auto *e = store.find(d.event.id)) seen.insert(e->id, *e); }
         store.flush(); // a computer that crashes and starts again must not run it a second time
     }
     for (const auto &d : std::as_const(due)) {

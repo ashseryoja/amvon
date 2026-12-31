@@ -20,6 +20,8 @@ TimelinePage::TimelinePage(QObject *parent) : QObject(parent), model(AutomationM
     connect(&player(), &TimelinePlayer::timelineChanged, this, [this] { update(); emit playingChanged(); });
     connect(&player(), &TimelinePlayer::playingChanged, this, &TimelinePage::playingChanged);
     connect(&player(), &TimelinePlayer::positionChanged, this, &TimelinePage::positionChanged);
+    connect(&player(), &TimelinePlayer::spanChanged, this, &TimelinePage::spanChanged);
+    connect(&player(), &TimelinePlayer::jumped, this, &TimelinePage::jumped);
     connect(docs, &DocumentStore::currentChanged, this, &TimelinePage::changed);
     update();
 }
@@ -35,25 +37,23 @@ void TimelinePage::update()
     QList<RowList::Row> next;
     if (line()) {
         const auto &t = *line();
-        if (t.id != shown) { shown = t.id; selected.clear(); dragged = 0; }
-        selected.removeIf([&](const QUuid &id) { return !t.cue(id); });
+        if (t.id != shown) { shown = t.id; choice.clear(); dragged = 0; }
+        choice.keep(order());
         auto *own = player().document();
-        if (own != watched) { if (watched) watched->disconnect(this); watched = own; if (own) connect(own, &PresentationDocument::contentChanged, this, &TimelinePage::update); }
+        if (own != watched) { if (watched) watched->disconnect(this); watched = own; if (own) for (const auto changes : {&PresentationDocument::contentChanged, &PresentationDocument::arrangementChanged}) connect(own, changes, this, &TimelinePage::update); }
         for (qsizetype i = 0; i < t.cues.size(); ++i) {
             const auto &c = t.cues[i];
-            double until = t.end();
+            double until = std::max(t.end(), c.time + 2);
             for (auto j = i + 1; j < t.cues.size(); ++j) if (t.cues[j].isSlide() == c.isSlide()) { until = t.cues[j].time; break; }
-            const auto title = model->text.title(c.command);
-            QString label = title;
+            QString title = model->text.title(c.command, c.position), label;
             QVariant tint;
-            if (c.isSlide()) if (const auto *d = own && files::same(model->context->workspace()->locate(c.command.text), own->path()) ? own : model->text.document(c.command.text)) {
-                const auto &seq = d->sequence();
-                qsizetype at = c.position && *c.position >= 0 && *c.position < seq.size() && sameID(seq[*c.position].cue.id(), c.command.name) ? *c.position : -1;
-                for (qsizetype k = 0; at < 0 && k < seq.size(); ++k) if (sameID(seq[k].cue.id(), c.command.name)) at = k;
-                label = at < 0 ? u"Deleted slide"_s : u"%1 %2"_s.arg(at + 1).arg(seq[at].group.name());
-                if (at >= 0) if (const auto g = seq[at].group.color()) tint = QColor::fromRgbF(float(g->r), float(g->g), float(g->b));
+            if (c.isSlide()) if (const auto *d = own && (own->place(c.command.name) >= 0 || files::same(model->context->workspace()->locate(c.command.text), own->path())) ? own : model->text.document(c.command.text)) {
+                const int at = d->place(c.command.name, c.position);
+                if (d == own && at >= 0) title = u"Show “%1”, slide %2"_s.arg(TimelineLibrary::nameOf(own->path())).arg(at + 1); // found by its identifier, also after the file was renamed
+                label = u"Deleted slide"_s;
+                if (at >= 0) { const auto &group = d->sequence()[at].group; label = u"%1 %2"_s.arg(at + 1).arg(group.name()); if (const auto g = group.color()) tint = QColor::fromRgbF(float(g->r), float(g->g), float(g->b)); }
             }
-            next.append({c.id.toString(QUuid::WithoutBraces), {c.time, time(c.time), QVariant::fromValue(c.command), title, CommandText::symbol(c.command), c.isSlide(), label, tint, until - c.time, selected.contains(c.id)}});
+            next.append({c.id.toString(QUuid::WithoutBraces), {c.time, time(c.time), QVariant::fromValue(c.command), title, CommandText::symbol(c.command), c.isSlide(), label.isEmpty() ? title : label, tint, until - c.time, choice.contains(c.id)}});
         }
     }
     rows.setRows(next);
@@ -75,11 +75,9 @@ QVariantList TimelinePage::presentations(const QString &search) const
     }
     return l;
 }
-bool TimelinePage::setStart(const QString &text)
+void TimelinePage::setStart(const QString &text)
 {
-    const auto c = Timecode::parse(text, Timecode::Rate::Video30);
-    if (c) player().edit(u"Timecode start"_s, [&](Timeline &t) { t.timecodeStart = c->time(); });
-    return c.has_value();
+    if (const auto c = Timecode::parse(text, Timecode::Rate::Video30)) player().edit(u"Timecode start"_s, [&](Timeline &t) { t.timecodeStart = c->time(); }, u"timecode"_s);
 }
 
 // MARK: Chosen cues
@@ -87,83 +85,59 @@ bool TimelinePage::setStart(const QString &text)
 QString TimelinePage::countText() const
 {
     const int n = rows.count();
-    return selected.size() > 1 ? u"%1 of %2 chosen"_s.arg(selected.size()).arg(n) : n == 1 ? u"1 cue"_s : u"%1 cues"_s.arg(n);
+    return choice.count() > 1 ? u"%1 of %2 chosen"_s.arg(choice.count()).arg(n) : n == 1 ? u"1 cue"_s : u"%1 cues"_s.arg(n);
 }
-void TimelinePage::setSelected(const QSet<QUuid> &s)
+void TimelinePage::setChoice(const CueChoice &c)
 {
-    if (s == selected) return;
-    selected = s;
+    if (c == choice) return;
+    choice = c;
     auto next = rows.rows();
-    for (auto &r : next) r.values.last() = s.contains(QUuid(r.key));
+    for (auto &r : next) r.values.last() = choice.contains(QUuid(r.key));
     rows.setRows(next);
     emit selectionChanged();
 }
 void TimelinePage::pick(const QString &key, bool adds, bool extends)
 {
-    if (!line()) return;
     const QUuid id(key);
-    const auto &cues = line()->cues;
-    auto s = selected;
-    const auto index = [&](auto is) { return std::find_if(cues.begin(), cues.end(), is) - cues.begin(); };
-    const auto a = index([&](const auto &c) { return selected.contains(c.id); }), b = index([&](const auto &c) { return c.id == id; });
-    if (adds) { if (!s.remove(id)) s.insert(id); }
-    else if (extends && a < cues.size() && b < cues.size()) for (auto i = std::min(a, b); i <= std::max(a, b); ++i) s.insert(cues[i].id);
-    else s = {id};
-    setSelected(s);
-}
-void TimelinePage::step(int by)
-{
-    if (!line() || line()->cues.isEmpty()) return;
-    const auto &cues = line()->cues;
-    qsizetype first = -1, last = -1;
-    for (qsizetype i = 0; i < cues.size(); ++i) if (selected.contains(cues[i].id)) { if (first < 0) first = i; last = i; }
-    const auto from = by > 0 ? last : first < 0 ? cues.size() : first;
-    setSelected({cues[std::clamp<qsizetype>(from + by, 0, cues.size() - 1)].id});
+    choose([&](auto &c, const auto &all) { if (adds) c.toggle(id); else if (extends) c.extend(id, all); else c.choose(id); });
 }
 void TimelinePage::remove()
 {
-    const auto s = selected;
-    if (s.isEmpty()) return;
-    setSelected({});
-    player().edit(u"Delete"_s, [&](Timeline &t) { t.cues.removeIf([&](const auto &c) { return s.contains(c.id); }); });
+    if (choice.isEmpty()) return;
+    // The keys go on with the cue behind the last one that goes, or else with the one before.
+    const auto ids = choice.ids();
+    const auto all = order();
+    auto at = all.size();
+    while (!ids.contains(all[at - 1])) --at;
+    std::optional<QUuid> next;
+    if (at < all.size()) next = all[at]; else while (--at >= 0 && !next) if (!ids.contains(all[at])) next = all[at];
+    choose([&](auto &c, const auto &) { if (next) c.choose(*next); else c.clear(); });
+    player().remove(ids);
 }
 void TimelinePage::drag(const QString &id, double by)
 {
     if (!line()) return;
-    if (!selected.contains(QUuid(id))) setSelected({QUuid(id)});
+    held = QUuid(id);
+    if (!choice.contains(held)) choose([&](auto &c, const auto &) { c.choose(held); });
     double first = 1e9;
-    for (const auto &c : line()->cues) if (selected.contains(c.id)) first = std::min(first, c.time);
+    for (const auto &c : line()->cues) if (choice.contains(c.id)) first = std::min(first, c.time);
     dragged = std::max(-first, by);
     emit draggedChanged();
 }
 void TimelinePage::drop()
 {
     const double by = std::exchange(dragged, 0);
-    if (by != 0) player().edit(u"Move"_s, [&](Timeline &t) { for (auto &c : t.cues) if (selected.contains(c.id)) c.time = std::max(0.0, c.time + by); });
+    held = {};
+    player().move(choice.ids(), by);
     emit draggedChanged();
 }
-void TimelinePage::add(const QVariant &v)
-{
-    const auto c = commandOf(v);
-    if (!c) return;
-    TimelineCue cue;
-    cue.time = position();
-    cue.command = *c;
-    player().edit(u"Add cue"_s, [&](Timeline &t) { t.cues.append(cue); });
-}
+void TimelinePage::add(const QVariant &v, double time) { if (const auto c = commandOf(v)) player().add(*c, time); }
 void TimelinePage::setCommand(const QString &id, const QVariant &v)
 {
     const auto c = commandOf(v);
-    if (c) player().edit(u"Change action"_s, [&](Timeline &t) { for (auto &x : t.cues) if (x.id == QUuid(id)) { x.command = *c; x.position.reset(); } });
+    if (c) player().changeCue(QUuid(id), u"Change action"_s, [&](TimelineCue &x) { x.command = *c; x.position.reset(); });
 }
-bool TimelinePage::setTime(const QString &id, const QString &text)
-{
-    const auto s = seconds(text);
-    const auto *old = line() ? line()->cue(QUuid(id)) : nullptr;
-    if (!s || !old) return false;
-    if (text != time(old->time)) player().edit(u"Change time"_s, [&](Timeline &t) { for (auto &x : t.cues) if (x.id == QUuid(id)) x.time = *s; });
-    return true;
-}
+void TimelinePage::setTime(const QString &id, double time) { player().changeCue(QUuid(id), u"Change time"_s, [&](TimelineCue &x) { x.time = std::max(0.0, time); }, u"time"_s); }
 void TimelinePage::playFrom(const QString &id) { if (const auto *c = line() ? line()->cue(QUuid(id)) : nullptr) { player().seek(c->time); player().play(); } }
 
 QString TimelinePage::time(double s)
@@ -206,18 +180,13 @@ void TimelinePage::useSound(const QString &id)
 void TimelinePage::useFile(const QUrl &file) { const auto p = file.toLocalFile(); useSound(MediaItem(QFileInfo(p).completeBaseName(), p, MediaItem::Kind::Audio)); }
 void TimelinePage::useSound(const MediaItem &item)
 {
-    auto a = item;
-    a.id = QUuid::createUuid();
-    a.inPoint = 0;
-    a.outPoint.reset();
-    a.playback = PlaybackMode::Stop;
     const auto of = lineID();
-    measuring = SoundLook::read(model->context->workspace()->locate(a.path), this, [this, a, of](const std::optional<SoundLook> &look) {
-        if (!look || look->seconds <= 0) { emit problem(u"“%1” cannot be read as sound."_s.arg(a.name)); return; }
+    measuring = SoundLook::read(model->context->workspace()->locate(item.path), this, [this, item, of](const std::optional<SoundLook> &look) {
+        if (!look || look->seconds <= 0) { model->context->ui()->notices()->post(u"“%1” cannot be read as sound."_s.arg(item.name)); return; }
         if (of != lineID()) return; // another timeline is open by now
-        waveOf = a.path;
+        waveOf = item.path;
         wave = look->peaks;
-        player().edit(u"Add sound"_s, [&](Timeline &t) { t.audio = a; t.audioLength = look->seconds; });
+        player().setSound(item, look->seconds);
         emit waveChanged();
     });
 }

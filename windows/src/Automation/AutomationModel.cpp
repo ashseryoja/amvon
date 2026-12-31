@@ -13,7 +13,7 @@ QVariant commandValue(const std::optional<Command> &c) { return c ? QVariant::fr
 std::optional<Command> commandOf(const QVariant &v) { return v.metaType() == QMetaType::fromType<Command>() ? std::optional(v.value<Command>()) : std::nullopt; }
 
 AutomationModel::AutomationModel(AppContext *c, QObject *parent)
-    : QObject(parent), context(c), text(c), saved(*c->workspace(), QStringLiteral("automation")), now(saved.items().value(0)), api(c), auth(now.access), timecode(c->live()), recorder(c), player(c, &recorder), scheduler(*c->workspace(), now.scheduleLimit), server(std::make_unique<NetworkServer>(&auth))
+    : QObject(parent), context(c), text(c), saved(*c->workspace(), QStringLiteral("automation")), now(saved.items().value(0)), api(c), auth(now.access), timecode(c->live()), recorder(c), player(c, &recorder), scheduler(*c->workspace(), now.scheduleLimit), events(scheduler.store, QStringLiteral("event"), calendarUndo), server(std::make_unique<NetworkServer>(&auth))
 {
     shared = this;
     known = findPlaces();
@@ -60,6 +60,7 @@ void AutomationModel::connectAll()
     connect(&timecode, &TimecodeService::settingsChanged, this, [this] { change([&](auto &s) { s.timecode = timecode.settings(); }); });
     connect(&scheduler, &Scheduler::limitChanged, this, [this] { change([&](auto &s) { s.scheduleLimit = scheduler.limit(); }); });
     connect(&saved, &StoreBase::replaced, this, [this] {
+        midiUndo.clear();
         const auto old = std::exchange(now, saved.items().value(0));
         if (now.access != old.access) { auth.use(now.access); emit accessChanged(); }
         timecode.setSettings(now.timecode);
@@ -86,6 +87,13 @@ void AutomationModel::change(const std::function<void(AutomationSettings &)> &f)
     saved.set({now});
     apply(old);
     emit settingsChanged();
+}
+void AutomationModel::editLines(const QString &name, const std::function<void(QList<MidiMapping> &)> &f, const QString &key)
+{
+    const auto old = now.midi.mappings;
+    auto next = old;
+    f(next);
+    midiUndo.change<QList<MidiMapping>>(name, key, old, next, [this](const auto &l) { change([&](auto &s) { s.midi.mappings = l; }); });
 }
 void AutomationModel::apply(const AutomationSettings &old)
 {

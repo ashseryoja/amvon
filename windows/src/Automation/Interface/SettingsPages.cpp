@@ -125,13 +125,17 @@ QVariantList MidiPage::outputs() const
 }
 void MidiPage::listenTo(const QString &d, bool on) { model->change([&](auto &s) { s.midi.mutedInputs.removeAll(d); if (!on) s.midi.mutedInputs.append(d); }); }
 void MidiPage::sendTo(const QString &d, bool on) { model->change([&](auto &s) { s.midi.outputs.removeAll(d); if (on) s.midi.outputs.append(d); }); }
-void MidiPage::add() { model->change([](auto &s) { MidiMapping m; m.number = 60; s.midi.mappings.append(m); }); }
+void MidiPage::add() { model->editLines(u"Add line"_s, [](auto &l) { MidiMapping m; m.number = 60; l.append(m); }); }
 void MidiPage::remove(const QString &id)
 {
     if (learning == id) learn(id);
-    model->change([&](auto &s) { s.midi.mappings.removeIf([&](const auto &m) { return m.id == QUuid(id); }); });
+    model->editLines(u"Delete line"_s, [&](auto &l) { l.removeIf([&](const auto &m) { return m.id == QUuid(id); }); });
+    model->context->postUndoable(u"Deleted a line."_s, undo());
 }
-void MidiPage::edit(const QString &id, const std::function<void(MidiMapping &)> &f) { model->change([&](auto &s) { for (auto &m : s.midi.mappings) if (m.id == QUuid(id)) f(m); }); }
+void MidiPage::edit(const QString &id, const std::function<void(MidiMapping &)> &f, const QString &what)
+{
+    model->editLines(u"Change line"_s, [&](auto &l) { for (auto &m : l) if (m.id == QUuid(id)) f(m); }, what.isEmpty() ? what : id + what);
+}
 void MidiPage::set(const QString &id, const QString &what, const QVariant &v)
 {
     edit(id, [&](MidiMapping &m) {
@@ -141,7 +145,7 @@ void MidiPage::set(const QString &id, const QString &what, const QVariant &v)
         else if (what == u"channel") m.channel = v.toInt() ? std::optional(v.toInt()) : std::nullopt;
         else if (what == u"device") m.device = v.toString().isEmpty() ? std::nullopt : std::optional(v.toString());
         else if (what == u"command") m.command = commandOf(v);
-    });
+    }, what == u"number" ? what : QString());
 }
 void MidiPage::learn(const QString &id)
 {

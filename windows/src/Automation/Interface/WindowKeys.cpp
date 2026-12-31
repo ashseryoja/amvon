@@ -1,11 +1,10 @@
 #include "WindowKeys.h"
-#include <QGuiApplication>
+#include "Core/WindowUndo.h"
 #include <QPointer>
 #include <QQuickWindow>
 
 namespace amvon {
 
-std::function<QWindow *()> WindowKeys::front = [] { return QGuiApplication::focusWindow(); };
 QList<WindowKeys *> WindowKeys::all;
 
 WindowKeys::WindowKeys(QQuickItem *parent) : QQuickItem(parent) { all.append(this); }
@@ -22,13 +21,13 @@ void WindowKeys::componentComplete()
 }
 bool WindowKeys::take(const KeyShortcut &s, bool typing)
 {
-    const auto *w = front();
+    const auto *w = WindowUndo::front();
     for (auto *k : std::as_const(all)) {
         if (!w || k->window() != w || !k->isVisible()) continue;
         for (const auto &key : std::as_const(k->keys)) {
             const auto mine = KeyShortcut::parse(key);
             // While something is typed its own keys stay with the field.
-            if (!mine.matches(s) || (typing && (s.keyName() == u"Left" || s.keyName() == u"Right" || s.character() == u"Z" || s.character() == u"Y"))) continue;
+            if (!mine.matches(s) || (typing && (s.keyName() == u"Left" || s.keyName() == u"Right" || s.character() == u"A"))) continue;
             emit k->pressed(key);
             return true;
         }
