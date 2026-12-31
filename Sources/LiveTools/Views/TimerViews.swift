@@ -172,7 +172,7 @@ struct TimerFields: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.m) {
-            Field("Name") { TextField("Name", text: $spec.name).dsField().frame(maxWidth: 260) }
+            Field("Name") { NameField("Name", spec.name) { spec.name = $0 }.id(spec.id).frame(maxWidth: 260) }
             Field("Type") { Segments(sort, [.init(.countdown, "Countdown"), .init(.until, "Time of day"), .init(.elapsed, "Count up")]) }
             switch spec.kind {
             case .countdown(let s): Field("Length") { LengthField("Length", Binding(get: { s }, set: { spec.kind = .countdown(seconds: $0) })) }

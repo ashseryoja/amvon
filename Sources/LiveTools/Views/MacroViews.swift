@@ -80,7 +80,7 @@ struct MacroEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.m) {
             HStack(spacing: DS.Space.m) {
-                TextField("Name", text: $spec.name).dsField()
+                NameField("Name", spec.name) { spec.name = $0 }.id(spec.id)
                 Button { tools.context.commands.run(.macro(id: spec.id, name: spec.name)) } label: { Label("Run", systemImage: "play.fill") }.buttonStyle(.ds(.outline)).disabled(steps.isEmpty)
             }
             Field("Collection") { CollectionChoice(collection: $spec.collection, known: collections).frame(width: 200) }

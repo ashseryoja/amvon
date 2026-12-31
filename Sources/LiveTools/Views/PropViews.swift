@@ -142,7 +142,7 @@ struct PropEditor: View {
                         ElementFields(tools: tools, timers: timers.items, size: slide.wrappedValue.size, element: Binding(get: { let l = slide.wrappedValue.elements; return l.indices.contains(i) ? l[i] : ProElement(name: "", frame: ProRect(0, 0, 1, 1)) }, set: { if slide.wrappedValue.elements.indices.contains(i) { slide.wrappedValue.elements[i] = $0 } }))
                     } else {
                         SectionLabel("Prop")
-                        TextField("Name", text: $spec.name).dsField()
+                        NameField("Name", spec.name) { spec.name = $0 }.id(spec.id)
                         CollectionChoice(collection: $spec.collection, known: collections)
                         SectionLabel("Transition").padding(.top, DS.Space.m)
                         TransitionFields($spec.transition)

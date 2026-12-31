@@ -52,7 +52,8 @@ import ProFormat
         let s = Stage(LiveToolsWindow(b.tools)); await s.settle(150); defer { s.close() }; #expect(s.window.delegate?.windowWillReturnUndoManager?(s.window) === b.context.undo.lists, "⌘Z in this window takes back the lists")
         let f = try #require(s.field("Timer 1")); s.window.makeFirstResponder(f); f.selectText(nil)
         for (n, c) in "Sermon".enumerated() { (f.currentEditor() as? NSTextView)?.insertText(String(c), replacementRange: n == 0 ? NSRange(location: 0, length: 7) : NSRange(location: NSNotFound, length: 0)); await s.settle(20) }
-        #expect(await s.eventually { b.ws.timers.items[0].name == "Sermon" }); s.window.makeFirstResponder(nil); await s.settle()
+        s.window.makeFirstResponder(nil); #expect(await s.eventually { b.ws.timers.items[0].name == "Sermon" })
+        s.window.makeFirstResponder(f); f.selectText(nil); (f.currentEditor() as? NSTextView)?.insertText("", replacementRange: NSRange(location: 0, length: 6)); s.window.makeFirstResponder(nil); await s.settle(); #expect(b.ws.timers.items[0].name == "Sermon", "a timer always has a name")
         b.context.undo.undo(with: nil); #expect(b.ws.timers.items[0].name == "Timer 1"); #expect(!b.context.undo.lists.canUndo, "and nothing is left behind by the field"); #expect(await s.eventually { s.field("Timer 1") != nil })
     }
     @Test func stepsAreTakenBackOneByOne() async throws {

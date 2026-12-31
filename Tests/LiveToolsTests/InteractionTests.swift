@@ -36,7 +36,7 @@ import ProFormat
         let s = Stage(LiveToolsWindow(b.tools)); await s.settle(150); defer { s.close() }
         let f = try #require(s.field("5:00")); await s.type("1h 30m", into: f); #expect(await s.eventually { b.ws.timers.items[0].kind == .countdown(seconds: 5400) && f.stringValue == "1:30:00" })
         await s.type("nonsense", into: f); #expect(await s.eventually { f.stringValue == "1:30:00" }); #expect(b.ws.timers.items[0].kind == .countdown(seconds: 5400))
-        await s.type("Sermon", into: try #require(s.field("Timer 1")), enter: false); #expect(await s.eventually { b.ws.timers.items[0].name == "Sermon" })
+        await s.type("Sermon", into: try #require(s.field("Timer 1")), enter: false); s.window.makeFirstResponder(nil); #expect(await s.eventually { b.ws.timers.items[0].name == "Sermon" }, "without Return as well")
     }
     @Test func runsAMacroByClick() async throws {
         let b = Bench(); var m = MacroSpec(name: "Go"); m.commands = [b.sign("go")]; b.ws.macros.items = [m]
