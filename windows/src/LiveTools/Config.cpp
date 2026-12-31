@@ -24,5 +24,24 @@ void LiveToolsSettings::set(const LiveToolsConfig &c)
     emit changed();
 }
 void LiveToolsSettings::setStyle(const std::optional<TimerStyle> &s, const QUuid &timer) { edit([&](auto &c) { if (s) c.timerStyles[text(timer)] = *s; else c.timerStyles.remove(text(timer)); }); }
+void LiveToolsSettings::setStyle(const QString &name, UndoHub &undo, const std::optional<TimerStyle> &s, const QUuid &timer, const QString &key)
+{
+    using V = std::optional<TimerStyle>;
+    const V now = hasStyle(timer) ? V(style(timer)) : V();
+    undo.change<V>(name, key.isEmpty() ? key : place(text(timer) + key), now, s, [self = QPointer<LiveToolsSettings>(this), timer](const V &v) { if (self) self->setStyle(v, timer); });
+}
+std::optional<KeyShortcut> LiveToolsSettings::shortcut(const QString &macro) const
+{
+    const auto i = current.macroShortcuts.constFind(macro);
+    if (i == current.macroShortcuts.constEnd()) return std::nullopt;
+    return *i;
+}
+void LiveToolsSettings::setShortcut(const QString &name, UndoHub &undo, const std::optional<KeyShortcut> &s, const QString &macro)
+{
+    using V = std::optional<KeyShortcut>;
+    undo.change<V>(name, {}, shortcut(macro), s, [self = QPointer<LiveToolsSettings>(this), macro](const V &v) {
+        if (self) self->edit([&](LiveToolsConfig &c) { if (v) c.macroShortcuts[macro] = *v; else c.macroShortcuts.remove(macro); });
+    });
+}
 
 } // namespace amvon

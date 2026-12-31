@@ -31,13 +31,13 @@ public:
     QString timer() const { return id.isNull() ? QString() : text(id); }
     void setTimer(const QString &v);
     QString name() const { return spec.name; }
-    void setName(const QString &v) { change([&](TimerSpec &t) { t.name = v; }); }
+    void setName(const QString &v) { change([&](TimerSpec &t) { t.name = v; }, QStringLiteral("name")); }
     QString type() const;
     void setType(const QString &v);
     double seconds() const { return spec.kind.seconds; }
-    void setSeconds(double v) { change([&](TimerSpec &t) { t.kind.seconds = v; }); }
+    void setSeconds(double v) { change([&](TimerSpec &t) { t.kind.seconds = v; }, QStringLiteral("seconds")); }
     double to() const { return spec.kind.to.value_or(0); }
-    void setTo(double v) { change([&](TimerSpec &t) { t.kind.to = v > 0 ? std::optional(qMax(v, t.kind.seconds + 1)) : std::nullopt; }); }
+    void setTo(double v) { change([&](TimerSpec &t) { t.kind.to = v > 0 ? std::optional(qMax(v, t.kind.seconds + 1)) : std::nullopt; }, QStringLiteral("to")); }
     bool hasEnd() const { return timing::hasEnd(spec); }
     bool overruns() const { return spec.allowsOverrun; }
     void setOverruns(bool v) { change([&](TimerSpec &t) { t.allowsOverrun = v; }); }
@@ -53,7 +53,8 @@ signals:
     void ticked();
 private:
     void read();
-    void change(const std::function<void(TimerSpec &)> &f);
+    /// `what`: the field that is typed in, whose changes are one step of undo while they follow each other at once.
+    void change(const std::function<void(TimerSpec &)> &f, const QString &what = {});
     QPointer<LiveTools> tools;
     QUuid id;
     TimerSpec spec;
@@ -85,16 +86,16 @@ public:
     bool colorsOverrun() const { return style().overrunColor.has_value(); }
     void setColorsOverrun(bool v) { change([v](TimerStyle &s) { if (v != s.overrunColor.has_value()) s.overrunColor = v ? std::optional(timerOverrun) : std::nullopt; }); }
     QColor overrunColor() const { return style().overrunColor.value_or(timerOverrun).color(); }
-    void setOverrunColor(const QColor &c) { change([&](TimerStyle &s) { s.overrunColor = ProColor(c); }); }
-    Q_INVOKABLE void setWarningTime(int i, double seconds) { change([&](TimerStyle &s) { if (i < s.warnings.size()) s.warnings[i].seconds = seconds; }); }
-    Q_INVOKABLE void setWarningColor(int i, const QColor &c) { change([&](TimerStyle &s) { if (i < s.warnings.size()) s.warnings[i].color = ProColor(c); }); }
+    void setOverrunColor(const QColor &c) { change([&](TimerStyle &s) { s.overrunColor = ProColor(c); }, QStringLiteral("overrun")); }
+    Q_INVOKABLE void setWarningTime(int i, double seconds) { change([&](TimerStyle &s) { if (i < s.warnings.size()) s.warnings[i].seconds = seconds; }, QStringLiteral("time%1").arg(i)); }
+    Q_INVOKABLE void setWarningColor(int i, const QColor &c) { change([&](TimerStyle &s) { if (i < s.warnings.size()) s.warnings[i].color = ProColor(c); }, QStringLiteral("color%1").arg(i)); }
     Q_INVOKABLE void addWarning();
     Q_INVOKABLE void removeWarning(int i) { change([&](TimerStyle &s) { if (i < s.warnings.size()) s.warnings.removeAt(i); }); }
 signals:
     void changed();
 private:
     TimerStyle style() const { return !tools ? TimerStyle() : id.isNull() ? tools->settings->config().defaults.timerStyle : tools->settings->style(id); }
-    void change(const std::function<void(TimerStyle &)> &f);
+    void change(const std::function<void(TimerStyle &)> &f, const QString &what = {});
     QPointer<LiveTools> tools;
     QUuid id;
 };
@@ -152,11 +153,11 @@ public:
     QVariantMap transition() const;
     void setTransition(const QVariantMap &m);
     double hidesAfter() const { const auto *p = spec(); return p ? p->autoClearAfter.value_or(0) : 0; }
-    void setHidesAfter(double v) { changeProp([v](PropSpec &p) { p.autoClearAfter = v > 0 ? std::optional(qMax(1.0, v)) : std::nullopt; }); }
+    void setHidesAfter(double v) { changeProp([v](PropSpec &p) { p.autoClearAfter = v > 0 ? std::optional(qMax(1.0, v)) : std::nullopt; }, QStringLiteral("hides")); }
     bool covers() const { return slide().drawsBackground(); }
     void setCovers(bool v);
     QColor background() const { return slide().background().color(); }
-    void setBackground(const QColor &c) { change([&](ProSlide &s) { s.setBackground(ProColor(c)); }); }
+    void setBackground(const QColor &c) { change([&](ProSlide &s) { s.setBackground(ProColor(c)); }, QStringLiteral("background")); }
     bool isStandard() const { return tools && tools->settings->config().timerLook == TimerLook(); }
 
     /// Changes one thing about the chosen object, by its name in `object`.
@@ -181,9 +182,10 @@ signals:
     void changed();
 private:
     const PropSpec *spec() const { return tools && !look ? tools->context->workspace()->props.find(id) : nullptr; }
-    void changeProp(const std::function<void(PropSpec &)> &f) { if (tools) tools->context->workspace()->props.editItem(id, f); }
-    void change(const std::function<void(ProSlide &)> &f);
-    void changeObject(const std::function<void(ProElement &)> &f);
+    void changeProp(const std::function<void(PropSpec &)> &f, const QString &what = {}) { if (tools) tools->props().change(id, f, what); }
+    void changeLook(const std::function<void(TimerLook &)> &f, const QString &what = {}, const QString &name = QStringLiteral("Change timer look"));
+    void change(const std::function<void(ProSlide &)> &f, const QString &what = {});
+    void changeObject(const std::function<void(ProElement &)> &f, const QString &what = {});
     void add(const ProElement &e);
     QList<TimerSpec> timers() const { return tools ? tools->context->workspace()->timers.items() : QList<TimerSpec>(); }
     QPointer<LiveTools> tools;
@@ -217,7 +219,7 @@ public:
     QString symbol() const { const auto *m = spec(); return m ? m->symbol : QString(); }
     void setSymbol(const QString &v) { change([&](MacroSpec &m) { m.symbol = v; }); }
     QColor color() const { const auto *m = spec(); return m ? m->color.color() : QColor(); }
-    void setColor(const QColor &v) { change([&](MacroSpec &m) { m.color = ProColor(v); }); }
+    void setColor(const QColor &v) { change([&](MacroSpec &m) { m.color = ProColor(v); }, QStringLiteral("color")); }
     QVariant shortcut() const;
     void setShortcut(const QVariant &v);
     bool leadsBack() const { return tools && macros::loops(id, tools->context->workspace()->macros.items()); }
@@ -245,9 +247,9 @@ signals:
 private:
     struct Step { QString key; Command command; };
     const MacroSpec *spec() const { return tools ? tools->context->workspace()->macros.find(id) : nullptr; }
-    void change(const std::function<void(MacroSpec &)> &f) { if (tools) tools->context->workspace()->macros.editItem(id, f); }
+    void change(const std::function<void(MacroSpec &)> &f, const QString &what = {}) { if (tools) tools->macros().change(id, f, what); }
     void read();
-    void write();
+    void write(const QString &what = {});
     void fill();
     QVariantList fields(const Command &c) const;
     QVariantList extras(const Command &c) const;

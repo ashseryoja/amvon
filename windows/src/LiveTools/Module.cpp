@@ -18,11 +18,11 @@ public:
         ui->add("window", QStringLiteral("live-tools"), QStringLiteral("Live tools"), QStringLiteral("wand.and.rays"), page("ToolsWindow"), 40);
         ui->add("settings", QStringLiteral("live-tools"), QStringLiteral("Live tools"), QStringLiteral("wand.and.rays"), page("SettingsPage"), 50);
         const QString actions = QStringLiteral("Actions"), view = QStringLiteral("View");
-        ui->addMenu(actions, QStringLiteral("Start all timers"), "Ctrl+T", [t] { t->startAll(); });
-        ui->addMenu(actions, QStringLiteral("Stop all timers"), "Ctrl+Shift+T", [t] { t->stopAll(); });
-        ui->addMenu(actions, QStringLiteral("Reset all timers"), {}, [t] { t->resetAll(); });
+        ui->addMenu(actions, QStringLiteral("Start all timers"), "Ctrl+T", [t] { t->startAll(); }, [t] { return t->timerCount() > 0 && !t->allRunning(); });
+        ui->addMenu(actions, QStringLiteral("Stop all timers"), "Ctrl+Shift+T", [t] { t->stopAll(); }, [t] { return t->anyRunning(); });
+        ui->addMenu(actions, QStringLiteral("Reset all timers"), {}, [t] { t->resetAll(); }, [t] { return t->anyMoved(); });
         ui->addMenu(actions, QStringLiteral("Change how timers look…"), {}, [t] { t->editLook(); });
-        ui->addMenu(actions, QStringLiteral("Hide the timer on the screen"), {}, [context] { context->commands()->run(Command::clear(OutputLayer::Timers)); });
+        ui->addMenu(actions, QStringLiteral("Hide the timer on the screen"), {}, [context] { context->commands()->run(Command::clear(OutputLayer::Timers)); }, [context] { return context->live()->shownTimer().has_value(); });
         const std::pair<const char *, const char *> tools[] = {{"Timers", "timers"}, {"Props", "props"}, {"Macros", "macros"}};
         for (int i = 0; i < 3; ++i) {
             const QString id = QString::fromLatin1(tools[i].second);

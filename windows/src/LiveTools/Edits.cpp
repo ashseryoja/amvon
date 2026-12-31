@@ -27,12 +27,12 @@ void TimerEdit::read()
     if (const auto *t = tools->context->workspace()->timers.find(id); t && !(*t == spec)) { spec = *t; emit changed(); }
 }
 void TimerEdit::renew() { if (tools) spec = tools->newTimer(); emit changed(); }
-void TimerEdit::change(const std::function<void(TimerSpec &)> &f)
+void TimerEdit::change(const std::function<void(TimerSpec &)> &f, const QString &what)
 {
     TimerSpec t = spec;
     f(t);
     if (t == spec) return;
-    if (!id.isNull() && tools) { tools->context->workspace()->timers.editItem(id, f); return; }
+    if (!id.isNull() && tools) { tools->timers().change(id, f, what); return; }
     spec = t;
     emit changed();
 }
@@ -54,7 +54,7 @@ QString TimerEdit::add()
 // MARK: How it looks
 
 StyleEdit::StyleEdit(QObject *parent) : QObject(parent), tools(LiveTools::instance()) { if (tools) connect(tools->settings, &LiveToolsSettings::changed, this, &StyleEdit::changed); }
-void StyleEdit::setOwn(bool v) { if (tools && !id.isNull() && v != own()) tools->settings->setStyle(v ? std::optional(tools->settings->style(id)) : std::nullopt, id); }
+void StyleEdit::setOwn(bool v) { if (tools && !id.isNull() && v != own()) tools->settings->setStyle(QStringLiteral("Change timer"), tools->undo(), v ? std::optional(tools->settings->style(id)) : std::nullopt, id); }
 QVariantList StyleEdit::formats() { QVariantList r; for (int i = 0; i <= int(TimerFormat::Tenths); ++i) r.append(entry(i, title(TimerFormat(i)))); return r; }
 QVariantList StyleEdit::warnings() const { QVariantList r; for (const auto &w : style().warnings) r.append(QVariantMap{{"seconds", w.seconds}, {"color", w.color.color()}}); return r; }
 void StyleEdit::addWarning()
@@ -65,13 +65,13 @@ void StyleEdit::addWarning()
         s.warnings.append({std::round(last / 2), timerOverrun});
     });
 }
-void StyleEdit::change(const std::function<void(TimerStyle &)> &f)
+void StyleEdit::change(const std::function<void(TimerStyle &)> &f, const QString &what)
 {
     if (!tools) return;
     TimerStyle s = style();
     f(s);
-    if (id.isNull()) tools->settings->edit([&](LiveToolsConfig &c) { c.defaults.timerStyle = s; });
-    else tools->settings->setStyle(s, id);
+    if (id.isNull()) tools->settings->change(QStringLiteral("Change timer look"), tools->undo(), [](LiveToolsConfig &c) -> auto & { return c.defaults.timerStyle; }, s, what.isEmpty() ? what : QStringLiteral("style/") + what);
+    else tools->settings->setStyle(QStringLiteral("Change timer"), tools->undo(), s, id, what);
 }
 
 // MARK: Slides behind props and the look
@@ -102,20 +102,27 @@ ProSlide SlideEdit::slide() const
     const auto *p = spec();
     return p ? tools->slideOf(*p) : ProSlide(ProSize());
 }
-void SlideEdit::change(const std::function<void(ProSlide &)> &f)
+void SlideEdit::changeLook(const std::function<void(TimerLook &)> &f, const QString &what, const QString &name)
+{
+    if (!tools) return;
+    TimerLook l = tools->settings->config().timerLook;
+    f(l);
+    tools->settings->change(name, tools->undo(), [](LiveToolsConfig &c) -> auto & { return c.timerLook; }, l, what.isEmpty() ? what : QStringLiteral("look/") + what);
+}
+void SlideEdit::change(const std::function<void(ProSlide &)> &f, const QString &what)
 {
     if (!tools) return;
     ProSlide s = slide();
     f(s);
     const QByteArray data = s.raw.encoded();
-    if (look) tools->settings->edit([&](LiveToolsConfig &c) { c.timerLook.slide = data; });
-    else changeProp([&](PropSpec &p) { p.slide = data; });
+    if (look) changeLook([&](TimerLook &l) { l.slide = data; }, what);
+    else changeProp([&](PropSpec &p) { p.slide = data; }, what);
 }
-void SlideEdit::changeObject(const std::function<void(ProElement &)> &f)
+void SlideEdit::changeObject(const std::function<void(ProElement &)> &f, const QString &what)
 {
     const int i = index();
     if (i < 0) return;
-    change([&](ProSlide &s) { auto l = s.elements(); f(l[i]); s.setElements(l); });
+    change([&](ProSlide &s) { auto l = s.elements(); f(l[i]); s.setElements(l); }, what.isEmpty() ? what : selected() + what);
 }
 bool SlideEdit::isLive() const { return tools && (look ? tools->context->live()->shownTimer().has_value() : tools->context->live()->props().contains(id)); }
 int SlideEdit::index() const
@@ -161,6 +168,9 @@ QVariantMap SlideEdit::facts() const
 }
 void SlideEdit::set(const QString &what, const QVariant &v)
 {
+    // Typed, dragged or picked: many changes in a row that are one for the user.
+    static const QStringList flowing{QStringLiteral("text"), QStringLiteral("color"), QStringLiteral("fillColor"), QStringLiteral("outlineWidth"), QStringLiteral("outlineColor"), QStringLiteral("opacity"),
+                                     QStringLiteral("x"), QStringLiteral("y"), QStringLiteral("width"), QStringLiteral("height")};
     using L = propArt::Link::Kind;
     changeObject([&](ProElement &e) {
         auto frame = [&](double ProRect::*k) { auto f = e.frame(); f.*k = v.toDouble(); e.setFrame(f); };
@@ -187,9 +197,9 @@ void SlideEdit::set(const QString &what, const QVariant &v)
         else if (what == u"y") frame(&ProRect::y);
         else if (what == u"width") frame(&ProRect::width);
         else if (what == u"height") frame(&ProRect::height);
-    });
+    }, flowing.contains(what) ? what : QString());
 }
-void SlideEdit::setFit(const QVariantMap &c) { changeObject([&](ProElement &e) { TextFit::edit(e, [&](TextFit &f) { textfit::take(f, c); }); }); }
+void SlideEdit::setFit(const QVariantMap &c) { changeObject([&](ProElement &e) { TextFit::edit(e, [&](TextFit &f) { textfit::take(f, c); }); }, QStringLiteral("fit")); }
 void SlideEdit::place(int x, int y) { const auto size = slide().size(); changeObject([&](ProElement &e) { e.setFrame(propArt::placed(e.frame(), {x, y}, size)); }); }
 bool SlideEdit::isAt(int x, int y) const
 {
@@ -202,7 +212,7 @@ bool SlideEdit::isAt(int x, int y) const
 void SlideEdit::moveObject(const QString &object, const QRectF &f)
 {
     chosen = object;
-    changeObject([&](ProElement &e) { e.setFrame({f.x(), f.y(), f.width(), f.height()}); });
+    changeObject([&](ProElement &e) { e.setFrame({f.x(), f.y(), f.width(), f.height()}); }, QStringLiteral("frame"));
 }
 void SlideEdit::add(const ProElement &e)
 {
@@ -231,11 +241,11 @@ QVariantMap SlideEdit::transition() const { const auto *p = spec(); return trans
 void SlideEdit::setTransition(const QVariantMap &m)
 {
     const auto t = transitions::read(m);
-    if (look && tools) tools->settings->edit([&](LiveToolsConfig &c) { c.timerLook.transition = t; });
-    else changeProp([&](PropSpec &p) { p.transition = t; });
+    if (look) changeLook([&](TimerLook &l) { l.transition = t; }, QStringLiteral("transition"));
+    else changeProp([&](PropSpec &p) { p.transition = t; }, QStringLiteral("transition"));
 }
 void SlideEdit::setCovers(bool v) { change([&](ProSlide &s) { if (v && s.background().a == 0) s.setBackground(ProColor::black()); s.setDrawsBackground(v); }); }
-void SlideEdit::startOver() { if (tools) tools->settings->edit([](LiveToolsConfig &c) { c.timerLook = TimerLook(); }); select({}); }
+void SlideEdit::startOver() { changeLook([](TimerLook &l) { l = TimerLook(); }, {}, QStringLiteral("Start the timer look over")); select({}); }
 void SlideEdit::openInEditor() { if (!tools) return; if (look) tools->openLookInEditor(); else tools->openPropInEditor(prop()); }
 
 // MARK: Steps of a macro
@@ -261,7 +271,7 @@ void MacroEdit::read()
     if (mine != now) { steps.clear(); for (const auto &c : now) steps.append({newProID(), c}); }
     fill();
 }
-void MacroEdit::write() { QList<Command> l; for (const auto &s : std::as_const(steps)) l.append(s.command); change([&](MacroSpec &m) { m.commands = l; }); fill(); }
+void MacroEdit::write(const QString &what) { QList<Command> l; for (const auto &s : std::as_const(steps)) l.append(s.command); change([&](MacroSpec &m) { m.commands = l; }, what); fill(); }
 void MacroEdit::fill()
 {
     if (!tools) return;
@@ -283,7 +293,7 @@ void MacroEdit::setShortcut(const QVariant &v)
     if (!tools) return;
     const auto m = v.toMap();
     const KeyShortcut s(m.value("keyCode", -1).toInt(), m.value("modifiers").toUInt());
-    tools->settings->edit([&](LiveToolsConfig &c) { if (s.isValid()) c.macroShortcuts[id] = s; else c.macroShortcuts.remove(id); });
+    tools->settings->setShortcut(QStringLiteral("Change shortcut"), tools->undo(), s.isValid() ? std::optional(s) : std::nullopt, id);
 }
 static std::optional<Command> made(commands::Kind k, LiveTools &t, const QString &macro)
 {
@@ -420,7 +430,9 @@ void MacroEdit::set(const QString &step, const QString &field, const QVariant &v
     else if (field == u"first") midi([&](MidiParts &m) { m.first = v.toInt(); });
     else if (field == u"second") midi([&](MidiParts &m) { m.second = v.toInt(); });
     else if (field == u"bytes") { if (const auto b = MidiParts::fromHex(v.toString())) c.bytes = *b; }
-    write();
+    // Numbers are typed or stepped through; everything else is chosen once.
+    static const QStringList flowing{QStringLiteral("by"), QStringLiteral("channel"), QStringLiteral("first"), QStringLiteral("second"), QStringLiteral("bytes")};
+    write(flowing.contains(field) ? step + field : QString());
 }
 QVariantList MacroEdit::bins(bool audio) const
 {

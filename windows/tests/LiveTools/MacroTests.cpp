@@ -161,12 +161,12 @@ private slots:
         Bench b; auto &t = *b.tools; const auto x = b.macro("X", {}), y = b.macro("Y", {call(x)}), z = b.macro("Z", {});
         auto names = [&] { QStringList r; for (const auto &m : b.ws().macros.items()) r.append(m.name); return r; };
         t.move("macros", z.id, x.id); QCOMPARE(names(), QStringList({"Z", "X", "Y"})); t.move("macros", z.id, ""); QCOMPARE(names(), QStringList({"X", "Y", "Z"}));
-        QCOMPARE(t.warning("macros", x.id), "Slides that use it will do nothing. 1 macro uses it and will skip that step. This cannot be undone.");
+        QCOMPARE(t.warning("macros", x.id), "Slides that use it will do nothing. 1 macro uses it and will skip that step.");
         t.duplicate("macros", x.id); QCOMPARE(names(), QStringList({"X", "X copy", "Y", "Z"})); t.setSectionName("macros"); QCOMPARE(t.name("macros", t.selected()), "X copy");
         t.remove("macros", x.id); QCOMPARE(names(), QStringList({"X copy", "Y", "Z"}));
         const auto timer = b.add(Kind::countdown(5)); TimerStyle s; s.format = TimerFormat::Seconds; t.settings->setStyle(s, timer); t.duplicate("timers", text(timer));
         QCOMPARE(b.ws().timers.items().size(), 2); QCOMPARE(t.settings->style(b.ws().timers.items()[1].id).format, TimerFormat::Seconds);
-        QCOMPARE(t.warning("timers", text(timer)), "This cannot be undone.");
+        QCOMPARE(t.warning("timers", text(timer)), "");
         const auto added = b.tools->addTimer(); QCOMPARE(added, b.ws().timers.items()[2].id); QCOMPARE(b.ws().timers.items()[2].name, "Timer");
     }
     void collections()

@@ -1,6 +1,9 @@
 #pragma once
 #include "Core/Feature.h"
 #include "TimerMath.h"
+#include <QPointer>
+#include <type_traits>
+#include <utility>
 
 namespace amvon {
 
@@ -50,13 +53,25 @@ public:
     const LiveToolsConfig &config() const { return current; }
     template<class F> void edit(F change) { LiveToolsConfig c = current; change(c); set(c); }
     void set(const LiveToolsConfig &c);
+    /// One value as a step of undo. `at` finds it: `[](LiveToolsConfig &c) -> auto & { return c.timerLook; }`.
+    /// `key`: what is dragged or typed, whose changes are one step while they follow each other at once.
+    template<class At> void change(const QString &name, UndoHub &undo, At at, const std::decay_t<std::invoke_result_t<At, LiveToolsConfig &>> &to, const QString &key = {})
+    {
+        using V = std::decay_t<std::invoke_result_t<At, LiveToolsConfig &>>;
+        LiveToolsConfig now = current;
+        undo.change<V>(name, place(key), at(now), to, [self = QPointer<LiveToolsSettings>(this), at](const V &v) { if (self) self->edit([&](LiveToolsConfig &c) { at(c) = v; }); });
+    }
     TimerStyle style(const QUuid &timer) const { return current.timerStyles.value(text(timer), current.defaults.timerStyle); }
     bool hasStyle(const QUuid &timer) const { return current.timerStyles.contains(text(timer)); }
     void setStyle(const std::optional<TimerStyle> &s, const QUuid &timer);
+    void setStyle(const QString &name, UndoHub &undo, const std::optional<TimerStyle> &s, const QUuid &timer, const QString &key = {});
+    std::optional<KeyShortcut> shortcut(const QString &macro) const;
+    void setShortcut(const QString &name, UndoHub &undo, const std::optional<KeyShortcut> &s, const QString &macro);
     void flush() { store.flush(); }
 signals:
     void changed();
 private:
+    static QString place(const QString &key) { return key.isEmpty() ? key : QStringLiteral("live-tools/") + key; }
     Store<LiveToolsConfig> store;
     LiveToolsConfig current;
 };

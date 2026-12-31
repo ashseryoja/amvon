@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
+import Amvon.Core
 import Amvon.Design
 import Amvon.LiveTools
 
@@ -75,14 +76,11 @@ Item {
                         Reorder {
                             id: order
                             kind: "entry"; key: entry.key; movable: !entry.heading; rows: entry.heading ? null : Tools.entries
-                            // Dropped on a heading it only joins the collection.
-                            onDropped: (k, before) => {
-                                if (Tools.section !== "timers") Tools.putInto(k, entry.collection)
-                                if (!entry.heading) Tools.move(Tools.section, k, Tools.entries.value(before, "kind") === "header" ? "" : before)
-                            }
+                            // Dropped on a heading it goes to the end of that collection.
+                            onDropped: (k, before) => Tools.place(k, entry.collection, Tools.entries.value(before, "kind") === "header" ? "" : before)
                         }
                     }
-                    footer: Item { width: list.width; height: 24; Reorder { kind: "entry"; movable: false; onDropped: k => Tools.move(Tools.section, k, "") } }
+                    footer: Item { width: list.width; height: 24; Reorder { kind: "entry"; movable: false; onDropped: k => Tools.place(k, Tools.entries.value(Tools.entries.keyAt(list.count - 1), "collection"), "") } }
                 }
                 Hairline { Layout.fillWidth: true }
                 RowLayout {
@@ -125,6 +123,10 @@ Item {
         property bool up
         DSMenuItem { text: "Rename…"; symbol: "pencil"; onTriggered: { const old = collections.name; asking.name("Rename collection", old, "Rename", n => Tools.renameCollection(old, n)) } }
         DSMenuItem { text: "Move up"; symbol: "arrow.up"; enabled: collections.up; onTriggered: Tools.raiseCollection(collections.name) }
+        DSMenuSeparator {}
+        DSMenuItem { readonly property string home: collections.name && Tools.neighbour(collections.name); text: "Remove, and move its items to “" + home + "”"; symbol: "trash"; enabled: home !== ""; onTriggered: Tools.removeCollection(collections.name) }
     }
     Questions { id: asking }
+    // Ctrl+Z in this window is about its lists, never about the open song.
+    WindowUndo { undo: App.undo }
 }

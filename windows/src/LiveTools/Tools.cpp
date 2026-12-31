@@ -174,81 +174,48 @@ void LiveTools::editLook()
 
 // MARK: Order, copies, deleting
 
-template<class T, class ID> static void moveIn(Store<T> &store, const ID &id, const std::optional<ID> &before)
-{
-    const auto from = store.indexOf(id);
-    if (from < 0 || (before && *before == id)) return;
-    store.edit([&](QList<T> &l) {
-        const T x = l.takeAt(from);
-        qsizetype to = l.size();
-        if (before) for (qsizetype i = 0; i < l.size(); ++i) if (l[i].id == *before) { to = i; break; }
-        l.insert(to, x);
-    });
-}
+template<class L> static typename L::ID keyIn(const L &, const QString &s) { return typename L::ID(s); }
+/// Timers are one list without collections.
+template<class T> static QString collectionOf(const T &x) { if constexpr (requires { x.collection; }) return x.collection; else return {}; }
+template<class T> static void setCollection(T &x, const QString &c) { if constexpr (requires { x.collection; }) x.collection = c; }
+
 void LiveTools::move(const QString &section, const QString &id, const QString &before)
 {
-    const auto next = before.isEmpty() ? std::nullopt : std::optional(QUuid(before));
-    const auto s = sectionOf(section);
-    switch (s) {
-    case ToolSection::Timers: moveIn(ws()->timers, QUuid(id), next); break;
-    case ToolSection::Props: moveIn(ws()->props, QUuid(id), next); break;
-    case ToolSection::Macros: moveIn(ws()->macros, id, before.isEmpty() ? std::nullopt : std::optional(before)); break;
-    }
-}
-template<class T, class ID> static bool copyIn(Store<T> &store, const ID &id, const ID &fresh)
-{
-    const auto i = store.indexOf(id);
-    if (i < 0) return false;
-    store.edit([&](QList<T> &l) { T n = l[i]; n.id = fresh; n.name += QStringLiteral(" copy"); l.insert(i + 1, n); });
-    return true;
+    with(sectionOf(section), [&](auto l) { l.moveBefore(keyIn(l, id), before.isEmpty() ? std::nullopt : std::optional(keyIn(l, before))); });
 }
 void LiveTools::shift(const QString &id, int by)
 {
     // Its neighbours are the ones of the same collection.
-    QStringList own;
-    QString group;
-    for (const auto &r : entryList.rows()) if (r.key == id) group = r.values[5].toString();
-    for (const auto &r : entryList.rows()) if (r.values[0].toString() == u"row" && r.values[5].toString() == group) own.append(r.key);
-    const auto i = own.indexOf(id), n = i + by;
-    if (i < 0 || n < 0 || n >= own.size()) return;
-    if (by < 0) move(sectionName(), id, own[n]); else move(sectionName(), own[n], id);
+    with(page, [&](auto l) { if (const auto *x = l.find(keyIn(l, id))) l.move(x->id, by, [c = collectionOf(*x)](const auto &o) { return collectionOf(o) == c; }); });
 }
 void LiveTools::duplicate(const QString &section, const QString &id)
 {
-    const QUuid fresh = QUuid::createUuid();
-    const QString key = text(fresh);
     const auto s = sectionOf(section);
-    open[int(s)] = key;
-    bool done = false;
-    switch (s) {
-    case ToolSection::Timers:
-        if (settings->hasStyle(QUuid(id))) settings->setStyle(settings->style(QUuid(id)), fresh);
-        done = copyIn(ws()->timers, QUuid(id), fresh);
-        break;
-    case ToolSection::Props: done = copyIn(ws()->props, QUuid(id), fresh); break;
-    case ToolSection::Macros: done = copyIn(ws()->macros, id, key); break;
-    }
-    if (!done) open[int(s)] = id;
+    QString made;
+    undo().step([&] {
+        made = with(s, [&](auto l) { const auto n = l.duplicate(keyIn(l, id)); return n ? text(*n) : QString(); });
+        if (s == ToolSection::Timers && !made.isEmpty() && settings->hasStyle(QUuid(id))) settings->setStyle(QStringLiteral("Duplicate timer"), undo(), settings->style(QUuid(id)), QUuid(made));
+    });
+    if (made.isEmpty()) return;
+    open[int(s)] = made;
     emit selectionChanged();
 }
+/// With its own look or shortcut, which come back with it.
 void LiveTools::remove(const QString &section, const QString &id)
 {
-    switch (sectionOf(section)) {
-    case ToolSection::Timers: ws()->timers.edit([&](auto &l) { l.removeIf([&](const TimerSpec &t) { return t.id == QUuid(id); }); }); settings->setStyle({}, QUuid(id)); break;
-    case ToolSection::Props: ws()->props.edit([&](auto &l) { l.removeIf([&](const PropSpec &p) { return p.id == QUuid(id); }); }); parsed.remove(QUuid(id)); break;
-    case ToolSection::Macros: ws()->macros.edit([&](auto &l) { l.removeIf([&](const MacroSpec &m) { return m.id == id; }); }); settings->edit([&](auto &c) { c.macroShortcuts.remove(id); }); break;
-    }
+    const auto s = sectionOf(section);
+    if (!with(s, [&](auto l) { return l.find(keyIn(l, id)) != nullptr; })) return;
+    const QString n = name(section, id), was = n.isEmpty() ? QStringLiteral("Untitled") : n;
+    undo().step([&] {
+        if (s == ToolSection::Timers) settings->setStyle(QStringLiteral("Delete timer"), undo(), std::nullopt, QUuid(id));
+        if (s == ToolSection::Macros) settings->setShortcut(QStringLiteral("Delete macro"), undo(), std::nullopt, id);
+        with(s, [&](auto l) { l.remove(keyIn(l, id)); });
+    });
+    parsed.remove(QUuid(id));
     engine->update();
+    context->postUndoable(QStringLiteral("Deleted “%1”.").arg(was));
 }
-QString LiveTools::name(const QString &section, const QString &id) const
-{
-    switch (sectionOf(section)) {
-    case ToolSection::Timers: { const auto *t = ws()->timers.find(QUuid(id)); return t ? t->name : QString(); }
-    case ToolSection::Props: { const auto *p = ws()->props.find(QUuid(id)); return p ? p->name : QString(); }
-    case ToolSection::Macros: { const auto *m = ws()->macros.find(id); return m ? m->name : QString(); }
-    }
-    return {};
-}
+QString LiveTools::name(const QString &section, const QString &id) const { return with(sectionOf(section), [&](auto l) { const auto *x = l.find(keyIn(l, id)); return x ? x->name : QString(); }); }
 QString LiveTools::warning(const QString &section, const QString &id) const
 {
     using K = Command::Kind;
@@ -267,7 +234,6 @@ QString LiveTools::warning(const QString &section, const QString &id) const
     QStringList w;
     if (s == ToolSection::Macros) w.append(QStringLiteral("Slides that use it will do nothing."));
     if (n > 0) w.append(QStringLiteral("%1 macro%2 it and will skip that step.").arg(QString::number(n), n == 1 ? QStringLiteral(" uses") : QStringLiteral("s use")));
-    w.append(QStringLiteral("This cannot be undone."));
     return w.join(u' ');
 }
 void LiveTools::openPropInEditor(const QString &id)
@@ -275,24 +241,26 @@ void LiveTools::openPropInEditor(const QString &id)
     const QUuid u(id);
     const auto *p = ws()->props.find(u);
     if (!p || !context->editSlide) return;
-    context->editSlide(p->name, slideOf(*p), [w = QPointer<Workspace>(ws()), u](const ProSlide &s) { if (w) w->props.editItem(u, [&](PropSpec &x) { x.slide = s.raw.encoded(); }); });
+    context->editSlide(p->name, slideOf(*p), [t = QPointer<LiveTools>(this), u](const ProSlide &s) { if (t) t->props().change(u, [&](PropSpec &x) { x.slide = s.raw.encoded(); }, QStringLiteral("slide")); });
 }
 void LiveTools::openLookInEditor()
 {
     if (!context->editSlide) return;
     const ProSlide s = timerArt::shown(timerArt::slide(settings->config().timerLook, propArt::canvas(*ws())), timerArt::sample);
-    context->editSlide(QStringLiteral("Timer look"), s, [x = QPointer<LiveToolsSettings>(settings)](const ProSlide &n) { if (x) x->edit([&](auto &c) { c.timerLook.slide = timerArt::repaired(n).raw.encoded(); }); });
+    context->editSlide(QStringLiteral("Timer look"), s, [t = QPointer<LiveTools>(this)](const ProSlide &n) {
+        if (t) t->settings->change(QStringLiteral("Change timer look"), t->undo(), [](LiveToolsConfig &c) -> auto & { return c.timerLook.slide; }, timerArt::repaired(n).raw.encoded(), QStringLiteral("look/slide"));
+    });
 }
 
 // MARK: New ones
 
-QString LiveTools::freeName(const QString &base, const QStringList &used) const { QString n = base; for (int i = 2; used.contains(n); ++i) n = base + u' ' + QString::number(i); return n; }
-template<class T> static QStringList namesOf(const QList<T> &l) { QStringList r; for (const auto &x : l) r.append(x.name); return r; }
+/// Behind all others, under exactly this name: it was typed, or a song looks for it.
+template<class T> static void append(const EditedList<T> &list, const T &x) { list.store.edit(QStringLiteral("Add ") + list.noun, list.undo, [&](QList<T> &l) { l.append(x); }); }
 TimerSpec LiveTools::newTimer() const
 {
     const auto &d = settings->config().defaults;
     TimerSpec t;
-    t.name = freeName(QStringLiteral("Timer"), namesOf(ws()->timers.items()));
+    t.name = timers().free(QStringLiteral("Timer"));
     t.kind = TimerSpec::Kind::countdown(d.timerSeconds);
     t.allowsOverrun = d.timerOverrun;
     return t;
@@ -302,26 +270,26 @@ QUuid LiveTools::addTimer(const std::optional<TimerSpec> &given)
     TimerSpec t = given ? *given : newTimer();
     t.name = t.name.trimmed();
     if (t.name.isEmpty()) t.name = newTimer().name;
-    ws()->timers.edit([&](auto &l) { l.append(t); });
+    append(timers(), t);
     return t.id;
 }
 QUuid LiveTools::addProp(const QString &name, const ProSlide &slide)
 {
     const auto &c = settings->config();
     PropSpec p;
-    p.name = freeName(name, namesOf(ws()->props.items()));
+    p.name = props().free(name);
     p.slide = slide.raw.encoded();
     p.transition = c.defaults.propTransition;
     p.autoClearAfter = c.defaults.propAutoClear;
     if (!c.propCollections.isEmpty()) p.collection = c.propCollections.first();
     else if (!ws()->props.items().isEmpty()) p.collection = ws()->props.items().last().collection;
-    ws()->props.edit([&](auto &l) { l.append(p); });
+    append(props(), p);
     return p.id;
 }
 QString LiveTools::addMacro(const QString &id, const QString &name, const QString &collection)
 {
     MacroSpec m;
-    m.name = name.isEmpty() ? freeName(QStringLiteral("Macro"), namesOf(ws()->macros.items())) : name;
+    m.name = name.isEmpty() ? macros().free(QStringLiteral("Macro")) : name;
     m.symbol = QStringLiteral("bolt");
     m.color = ProColor(0.55, 0.62, 0.95);
     if (!id.isEmpty()) m.id = id;
@@ -329,7 +297,7 @@ QString LiveTools::addMacro(const QString &id, const QString &name, const QStrin
     if (!collection.isEmpty()) m.collection = collection;
     else if (!order.isEmpty()) m.collection = order.first();
     else if (!ws()->macros.items().isEmpty()) m.collection = ws()->macros.items().last().collection;
-    ws()->macros.edit([&](auto &l) { l.append(m); });
+    append(macros(), m);
     return m.id;
 }
 void LiveTools::addHere()
@@ -393,29 +361,54 @@ QStringList LiveTools::collections(const QStringList &used, const QStringList &o
 template<class T> static QStringList collectionsOf(const QList<T> &l) { QStringList r; for (const auto &x : l) r.append(x.collection); return r; }
 QStringList LiveTools::propCollections() const { return collections(collectionsOf(ws()->props.items()), settings->config().propCollections); }
 QStringList LiveTools::macroCollections() const { return collections(collectionsOf(ws()->macros.items()), settings->config().macroCollections); }
+void LiveTools::setCollections(const QString &name, const QStringList &order) { settings->change(name, undo(), [p = page](LiveToolsConfig &c) -> auto & { return p == ToolSection::Props ? c.propCollections : c.macroCollections; }, order); }
+/// Everything that is in one collection goes to another.
+template<class T> static void empty(const EditedList<T> &list, const QString &name, const QString &from, const QString &to)
+{
+    list.store.edit(name, list.undo, [&](QList<T> &l) { for (auto &x : l) if (collectionOf(x) == from) setCollection(x, to); });
+}
 void LiveTools::renameCollection(const QString &from, const QString &to)
 {
-    const QString n = to.trimmed();
+    const QString n = to.trimmed(), what = QStringLiteral("Rename collection");
     if (n.isEmpty() || n == from || page == ToolSection::Timers) return;
     QStringList order;
-    for (const auto &c : page == ToolSection::Props ? propCollections() : macroCollections()) { const QString x = c == from ? n : c; if (!order.contains(x)) order.append(x); }
-    settings->edit([&](auto &c) { (page == ToolSection::Props ? c.propCollections : c.macroCollections) = order; });
-    if (page == ToolSection::Props) ws()->props.edit([&](auto &l) { for (auto &p : l) if (p.collection == from) p.collection = n; });
-    else ws()->macros.edit([&](auto &l) { for (auto &m : l) if (m.collection == from) m.collection = n; });
+    for (const auto &c : collections()) { const QString x = c == from ? n : c; if (!order.contains(x)) order.append(x); }
+    undo().step([&] {
+        setCollections(what, order);
+        with(page, [&](auto l) { empty(l, what, from, n); });
+    });
 }
 void LiveTools::raiseCollection(const QString &name)
 {
-    if (page == ToolSection::Timers) return;
-    QStringList o = page == ToolSection::Props ? propCollections() : macroCollections();
+    QStringList o = collections();
     const auto i = o.indexOf(name);
     if (i <= 0) return;
     o.swapItemsAt(i, i - 1);
-    settings->edit([&](auto &c) { (page == ToolSection::Props ? c.propCollections : c.macroCollections) = o; });
+    setCollections(QStringLiteral("Move collection"), o);
 }
-void LiveTools::putInto(const QString &id, const QString &collection)
+QString LiveTools::neighbour(const QString &collection) const
 {
-    if (page == ToolSection::Props) ws()->props.editItem(QUuid(id), [&](PropSpec &p) { p.collection = collection; });
-    if (page == ToolSection::Macros) ws()->macros.editItem(id, [&](MacroSpec &m) { m.collection = collection; });
+    const auto all = collections();
+    const auto i = all.indexOf(collection);
+    return i < 0 || all.size() < 2 ? QString() : all[i > 0 ? i - 1 : 1];
+}
+void LiveTools::removeCollection(const QString &name)
+{
+    const QString n = neighbour(name), what = QStringLiteral("Remove collection");
+    QStringList order = collections();
+    if (n.isEmpty() || !order.removeOne(name)) return;
+    undo().step([&] {
+        setCollections(what, order);
+        with(page, [&](auto l) { empty(l, what, name, n); });
+    });
+    context->postUndoable(QStringLiteral("Removed the collection “%1”.").arg(name));
+}
+void LiveTools::place(const QString &id, const QString &collection, const QString &before)
+{
+    undo().step([&] {
+        with(page, [&](auto l) { l.store.editItem(keyIn(l, id), QStringLiteral("Move ") + l.noun, undo(), [&](auto &x) { setCollection(x, collection); }); });
+        move(sectionName(), id, before);
+    });
 }
 
 // MARK: Small things

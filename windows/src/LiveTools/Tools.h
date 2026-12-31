@@ -1,6 +1,7 @@
 #pragma once
 #include "Render/Fields.h"
 #include "Commands.h"
+#include "Core/EditedList.h"
 #include "Core/RowList.h"
 #include "Engine.h"
 #include <QColor>
@@ -63,6 +64,12 @@ public:
     LiveEngine *const engine;
     MacroRunner *const runner;
 
+    // MARK: The lists, where everything can be taken back
+    EditedList<TimerSpec> timers() const { return {ws()->timers, QStringLiteral("timer"), undo()}; }
+    EditedList<PropSpec> props() const { return {ws()->props, QStringLiteral("prop"), undo()}; }
+    EditedList<MacroSpec> macros() const { return {ws()->macros, QStringLiteral("macro"), undo()}; }
+    UndoHub &undo() const { return *context->undo(); }
+
     // MARK: What the panels do
     Q_INVOKABLE void startAll() { engine->allTimers(Command::TimerCommand::Start); }
     Q_INVOKABLE void stopAll() { engine->allTimers(Command::TimerCommand::Stop); }
@@ -82,7 +89,7 @@ public:
     Q_INVOKABLE void duplicate(const QString &section, const QString &id);
     Q_INVOKABLE void remove(const QString &section, const QString &id);
     Q_INVOKABLE QString name(const QString &section, const QString &id) const;
-    /// What people should know before they delete it.
+    /// What people should know before they delete it; empty when nothing else needs it.
     Q_INVOKABLE QString warning(const QString &section, const QString &id) const;
     /// Opens the Live tools window at this entry; without one just at the page.
     Q_INVOKABLE void edit(const QString &section, const QString &id = {});
@@ -113,8 +120,11 @@ public:
     // MARK: Collections
     Q_INVOKABLE void renameCollection(const QString &from, const QString &to);
     Q_INVOKABLE void raiseCollection(const QString &name);
-    /// Puts an entry of the open page into a collection.
-    Q_INVOKABLE void putInto(const QString &id, const QString &collection);
+    /// Where the entries of a collection go when it is removed: to the one above it, or below the first. Empty when it is the only one.
+    Q_INVOKABLE QString neighbour(const QString &collection) const;
+    Q_INVOKABLE void removeCollection(const QString &name);
+    /// Puts an entry of the open page into a collection, in front of another or to its end.
+    Q_INVOKABLE void place(const QString &id, const QString &collection, const QString &before);
     static QStringList collections(const QStringList &used, const QStringList &order);
 
     // MARK: Small things for the views
@@ -186,7 +196,16 @@ private:
     void fillMacros();
     void fillEntries();
     Workspace *ws() const { return context->workspace(); }
-    QString freeName(const QString &base, const QStringList &used) const;
+    /// The same for whichever of the three lists it is.
+    template<class F> auto with(ToolSection s, F f) const
+    {
+        if (s == ToolSection::Timers) return f(timers());
+        if (s == ToolSection::Props) return f(props());
+        return f(macros());
+    }
+    /// Collections of the open page, and where their order is kept. Timers have none.
+    QStringList collections() const { return page == ToolSection::Props ? propCollections() : page == ToolSection::Macros ? macroCollections() : QStringList(); }
+    void setCollections(const QString &name, const QStringList &order);
 
     ToolSection page = ToolSection::Timers;
     QHash<int, QString> open;
