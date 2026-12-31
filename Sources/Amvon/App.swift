@@ -151,7 +151,7 @@ func option(_ n: String) -> String? { arguments.firstIndex(of: n).flatMap { argu
         if let w = windows[id] { w.makeKeyAndOrderFront(nil); return }
         if id == "settings" { make(id, "Settings", CGSize(width: 860, height: 600), smallest: CGSize(width: 700, height: 420), SettingsRoot(context)).makeKeyAndOrderFront(nil); return }
         guard let e = context.ui.entries(.window).first(where: { $0.id == id }) else { return }
-        make(id, e.title, CGSize(width: 1000, height: 680), smallest: CGSize(width: 760, height: 480), WindowRoot(title: e.title, notices: context.ui.notices, content: e.view())).makeKeyAndOrderFront(nil)
+        make(id, e.title, CGSize(width: 1000, height: 680), smallest: CGSize(width: 860, height: 520), WindowRoot(title: e.title, notices: context.ui.notices, content: e.view())).makeKeyAndOrderFront(nil)
     }
     private var edited: NSWindow?, bench: Bench?
     func snapshot(_ path: String) {

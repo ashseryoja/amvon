@@ -38,6 +38,16 @@ import Testing
         let w = NSWindow(contentRect: CGRect(x: 100, y: 100, width: 300, height: 200), styleMask: [.titled, .resizable], backing: .buffered, defer: true); w.isReleasedWhenClosed = false
         w.keepPlace("Test", smallest: CGSize(width: 500, height: 400)); #expect(w.contentMinSize == CGSize(width: 500, height: 400)); #expect(w.contentLayoutRect.size == CGSize(width: 500, height: 400)); #expect(w.frameAutosaveName.isEmpty)
     }
+    /// Closed and opened again it is where it was left; a second one of its kind opens beside it.
+    @Test func windowsComeBackWhereTheyWere() throws {
+        _ = NSApplication.shared; let name = "Test " + UUID().uuidString, screen = try #require(NSScreen.screens.first).visibleFrame
+        WindowPlace.isRemembered = true; defer { WindowPlace.isRemembered = false; NSWindow.removeFrame(usingName: name) }
+        func open() -> NSWindow { let w = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled, .resizable], backing: .buffered, defer: true); w.isReleasedWhenClosed = false; w.center(); w.keepPlace(name, smallest: CGSize(width: 300, height: 200)); return w }
+        let left = CGRect(x: screen.minX + 60, y: screen.minY + 70, width: 520, height: 340)
+        let first = open(); first.setFrame(left, display: false); first.saveFrame(usingName: name)
+        let second = open(); #expect(second.frame == left.offsetBy(dx: 24, dy: -24))
+        first.setFrameAutosaveName(""); #expect(open().frame == left)
+    }
     /// Names look like the words around them, numbers keep the width of their digits.
     @Test func namesAreWrittenLikeWords() async {
         func font(_ v: some View) async -> NSFont? {
