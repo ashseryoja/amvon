@@ -19,11 +19,11 @@ import Testing
         init(_ text: Bible = BiblePages.text, windowed: Bool = true) async throws {
             s = try Scratch(); c = s.context(); m = InterchangeModel(c); c.ui.mode = "bible"
             _ = NSApplication.shared
-            w = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1200, height: 760), styleMask: [.titled], backing: .buffered, defer: false); w.isReleasedWhenClosed = false
+            w = NSWindow(contentRect: CGRect(x: -6000, y: -6000, width: 1200, height: 760), styleMask: [.titled], backing: .buffered, defer: false); w.isReleasedWhenClosed = false
             _ = try await m.shelf.add(text, source: "x"); await b.start()
             guard windowed else { return }
             w.contentView = NSHostingView(rootView: BiblePage(m).frame(width: 1200, height: 760)); w.layoutIfNeeded()
-            for _ in 0..<100 where b.entry != .book { try await Task.sleep(for: .milliseconds(10)) }
+            for _ in 0..<100 where b.fields.entry != .book { try await Task.sleep(for: .milliseconds(10)) }
         }
         func close() { w.contentView = nil; m.settings.save(); withExtendedLifetime(s) {} }
         func press(_ code: UInt16, _ text: String, _ flags: NSEvent.ModifierFlags = []) {
@@ -49,31 +49,31 @@ import Testing
 
     @Test func bookChapterVerseReturn() async throws {
         let d = try await Desk(); defer { d.close() }
-        #expect(d.b.entry == .book)
+        #expect(d.b.fields.entry == .book)
         // Russian names for an Armenian text, all in one breath.
-        d.keys("ин"); #expect(d.b.texts == [.book: "ин", .chapter: "1", .verse: "1"]); d.keys(" 3 16"); #expect(d.b.texts[.chapter] == "3" && d.b.texts[.verse] == "16"); d.keys("⎋ин⇥3"); #expect(d.b.texts == [.book: "Հովհաննես", .chapter: "3", .verse: "1"])
-        d.keys("⇥16"); #expect(d.b.entry == .verse); #expect(d.chosen == "Հովհաննես 3:16"); #expect(d.c.live.slide == nil)
+        d.keys("ин"); #expect(d.b.fields.texts == [.book: "ин", .chapter: "1", .verse: "1"]); d.keys(" 3 16"); #expect(d.b.fields.texts[.chapter] == "3" && d.b.fields.texts[.verse] == "16"); d.keys("⎋ин⇥3"); #expect(d.b.fields.texts == [.book: "Հովհաննես", .chapter: "3", .verse: "1"])
+        d.keys("⇥16"); #expect(d.b.fields.entry == .verse); #expect(d.chosen == "Հովհաննես 3:16"); #expect(d.c.live.slide == nil)
         d.keys("↩"); #expect(d.onScreen == "Հովհաննես line 3 16 by the river\nՀովհաննես 3:16"); #expect(d.b.air?.spot == d.b.spot); #expect(d.field == "16")
         // Another verse of the chapter is a number and Return. The next book is typed straight away.
         d.keys("2↩"); #expect(d.onScreen?.hasPrefix("Հովհաննես line 3 2 by") == true)
-        d.keys("мар⇥4⇥1↩"); #expect(d.onScreen?.hasPrefix("Մարկոս line 4 1 by") == true); await d.settle(); #expect(d.b.texts[.book] == "Մարկոս" && d.b.texts[.chapter] == "4" && d.b.texts[.verse] == "1"); #expect(d.b.matches == nil)
+        d.keys("мар⇥4⇥1↩"); #expect(d.onScreen?.hasPrefix("Մարկոս line 4 1 by") == true); await d.settle(); #expect(d.b.fields.texts[.book] == "Մարկոս" && d.b.fields.texts[.chapter] == "4" && d.b.fields.texts[.verse] == "1"); #expect(d.b.fields.matches == nil)
         #expect(d.m.options.recentPassages == ["Մարկոս 4:1", "Հովհաննես 3:2", "Հովհաննես 3:16"])
         // Tab goes round, Shift-Tab back.
-        d.keys("⇥"); #expect(d.b.entry == .book && d.field == "Մարկոս"); d.keys("⇤"); #expect(d.b.entry == .verse); d.keys("⇤"); #expect(d.b.entry == .chapter && d.field == "4")
+        d.keys("⇥"); #expect(d.b.fields.entry == .book && d.field == "Մարկոս"); d.keys("⇤"); #expect(d.b.fields.entry == .verse); d.keys("⇤"); #expect(d.b.fields.entry == .chapter && d.field == "4")
         // Return leads on as well as Tab does, and only a verse goes to the screen.
-        d.keys("⎋john↩5↩"); #expect(d.b.entry == .verse); #expect(d.onScreen?.hasPrefix("Մարկոս line 4 1 by") == true); d.keys("7↩"); #expect(d.onScreen?.hasPrefix("Հովհաննես line 5 7 by") == true)
+        d.keys("⎋john↩5↩"); #expect(d.b.fields.entry == .verse); #expect(d.onScreen?.hasPrefix("Մարկոս line 4 1 by") == true); d.keys("7↩"); #expect(d.onScreen?.hasPrefix("Հովհաննես line 5 7 by") == true)
     }
     @Test func inOneLine() async throws {
         let d = try await Desk(); defer { d.close() }
         for (t, want) in [("ин 3 16↩", "Հովհաննես 3:16"), ("1 кор 13:4-7↩", "1 Կորնթացիներին 13:4–7"), ("1кор 2 9↩", "1 Կորնթացիներին 2:9"), ("Հուդա 5↩", "Հուդա 1:5"), ("isa 53 5↩", "Եսայի 53:5")] { d.keys("⎋\(t)"); #expect(d.b.air.map { d.b.title($0.spot) } == want, "\(t)") }
-        d.keys("⎋ин 4↩"); #expect(d.b.entry == .verse && d.chosen == "Հովհաննես 4:1"); #expect(d.b.air.map { d.b.title($0.spot) } == "Եսայի 53:5")
+        d.keys("⎋ин 4↩"); #expect(d.b.fields.entry == .verse && d.chosen == "Հովհաննես 4:1"); #expect(d.b.air.map { d.b.title($0.spot) } == "Եսայի 53:5")
         // “3:16” typed into the chapter.
         d.keys("⎋ин⇥3:16↩"); #expect(d.b.air.map { d.b.title($0.spot) } == "Հովհաննես 3:16")
     }
     @Test func booksWhileTyping() async throws {
         let d = try await Desk(); defer { d.close() }
-        d.keys("и"); #expect(d.b.matches?.map(\.code) == ["JOB", "ISA", "JOL", "JHN", "1JN", "JUD"]); #expect(d.b.spot.book == "JOB"); #expect(d.b.matches?.first?.said == "Иов")
-        d.keys("↓↓"); #expect(d.b.spot.book == "JOL"); #expect(d.b.matches?.count == 6 && d.field == "и"); d.keys("⇥2⇥3↩"); #expect(d.onScreen?.hasPrefix("Հովել line 2 3 by") == true)
+        d.keys("и"); #expect(d.b.fields.matches?.map(\.code) == ["JOB", "ISA", "JOL", "JHN", "1JN", "JUD"]); #expect(d.b.spot.book == "JOB"); #expect(d.b.fields.matches?.first?.said == "Иов")
+        d.keys("↓↓"); #expect(d.b.spot.book == "JOL"); #expect(d.b.fields.matches?.count == 6 && d.field == "и"); d.keys("⇥2⇥3↩"); #expect(d.onScreen?.hasPrefix("Հովել line 2 3 by") == true)
         for (t, c) in [("ин", "JHN"), ("кор", "1CO"), ("2 к", "2CO"), ("2к", "2CO"), ("1 ин", "1JN"), ("հովհ", "JHN"), ("հովե", "JOL"), ("rev", nil), ("коринф", "1CO"), ("by", "JHN"), ("bjfy", "JHN"), ("ощрт", "JHN"), ("Иоанна", "JHN"), ("Первое послание к Коринфянам", "1CO")] as [(String, String?)] {
             #expect(d.b.first?.finder.find(t).first?.code == c, "\(t)")
         }
@@ -82,15 +82,15 @@ import Testing
     @Test func numbersThatAreNotThere() async throws {
         let d = try await Desk(); defer { d.close() }
         d.keys("ин⇥3⇥16↩"); let on = d.onScreen
-        d.keys("41"); #expect(d.b.trouble?.text == "Հովհաննես 3 has 40 verses"); d.keys("↩"); #expect(d.onScreen == on)
-        d.keys("⇤99"); #expect(d.b.trouble?.text == "Հովհաննես has 21 chapters"); d.keys("⇥"); #expect(d.b.entry == .chapter); d.keys("↩"); #expect(d.b.entry == .chapter); #expect(d.chosen.hasPrefix("Հովհաննես 9:"))
+        d.keys("41"); #expect(d.b.fields.trouble?.text == "Հովհաննես 3 has 40 verses"); d.keys("↩"); #expect(d.onScreen == on)
+        d.keys("⇤99"); #expect(d.b.fields.trouble?.text == "Հովհաննես has 21 chapters"); d.keys("⇥"); #expect(d.b.fields.entry == .chapter); d.keys("↩"); #expect(d.b.fields.entry == .chapter); #expect(d.chosen.hasPrefix("Հովհաննես 9:"))
         d.keys("2⇥↩"); #expect(d.onScreen?.hasPrefix("Հովհաննես line 2 1 by") == true)
         // No such book: Return looks for the words in the text instead.
-        d.keys("⎋river⇥"); #expect(d.b.entry == .book && d.b.matches == [] && d.b.trouble != nil); d.keys("↩"); #expect(d.b.entry == .words && d.b.texts[.words] == "river")
-        for _ in 0..<200 where d.b.hits.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
-        #expect(d.b.total == d.b.first!.bible.verseCount && d.b.hits.count == 300); d.keys("↓↓↩"); #expect(d.onScreen?.hasPrefix("Ծննդոց line 1 3 by") == true); #expect(d.b.entry == .words)
-        d.b.searchesBook = true; for _ in 0..<200 where d.b.total != 2000 { try await Task.sleep(for: .milliseconds(10)) }; #expect(d.b.total == 2000)
-        d.keys("⎋"); #expect(!d.b.isSearching && d.b.entry == .book && d.chosen == "Ծննդոց 1:3"); #expect(d.b.hits.isEmpty)
+        d.keys("⎋river⇥"); #expect(d.b.fields.entry == .book && d.b.fields.matches == [] && d.b.fields.trouble != nil); d.keys("↩"); #expect(d.b.fields.entry == .words && d.b.fields.texts[.words] == "river")
+        for _ in 0..<200 where d.b.words.hits.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(d.b.words.total == d.b.first!.bible.verseCount && d.b.words.hits.count == 300); d.keys("↓↓↩"); #expect(d.onScreen?.hasPrefix("Ծննդոց line 1 3 by") == true); #expect(d.b.fields.entry == .words)
+        d.b.searchesBook = true; for _ in 0..<200 where d.b.words.total != 2000 { try await Task.sleep(for: .milliseconds(10)) }; #expect(d.b.words.total == 2000)
+        d.keys("⎋"); #expect(!d.b.fields.isSearching && d.b.fields.entry == .book && d.chosen == "Ծննդոց 1:3"); #expect(d.b.words.hits.isEmpty)
     }
     @Test func theScreenGoesAlong() async throws {
         let d = try await Desk(); defer { d.close() }; let folder = d.c.workspace.root.appendingPathComponent("Passages")
@@ -127,12 +127,12 @@ import Testing
         d.keys("john⇥1⇥2↩"); let n = try #require(d.b.air?.parts); #expect(n > 2 && d.b.air?.part == 1); d.keys("↓"); #expect(d.b.air?.part == 2 && d.chosen == "John 1:2"); d.keys(String(repeating: "↓", count: n - 1)); #expect(d.chosen == "John 1:3–5" && d.field == "3–5")
         d.keys("↑"); #expect(d.b.air?.part == n && d.chosen == "John 1:2"); d.keys("4↩"); #expect(d.b.air.map { d.b.title($0.spot) } == "John 1:3–5"); d.keys("↓"); #expect(d.chosen == "John 1:6")
         // A chapter this Bible does not have is stepped over.
-        d.keys("↓"); #expect(d.chosen == "John 3:1" && d.onScreen?.hasPrefix("third chapter") == true); d.keys("↑"); #expect(d.chosen == "John 1:6"); d.keys("⇤2"); #expect(d.b.trouble?.text == "John 2 is not in this Bible"); d.keys("⎋⇥↓"); #expect(d.chosen == "John 3:1")
+        d.keys("↓"); #expect(d.chosen == "John 3:1" && d.onScreen?.hasPrefix("third chapter") == true); d.keys("↑"); #expect(d.chosen == "John 1:6"); d.keys("⇤2"); #expect(d.b.fields.trouble?.text == "John 2 is not in this Bible"); d.keys("⎋⇥↓"); #expect(d.chosen == "John 3:1")
     }
     @Test func typedBeforeTheTextIsThere() async throws {
         let s = try Scratch(), c = s.context(), shelf = BibleShelf(c.workspace); _ = try await shelf.add(Self.text, source: "x"); shelf.list.save()
         let m = InterchangeModel(c), b = m.bible; defer { m.settings.save(); withExtendedLifetime(s) {} }
-        b.type("ин 3 1", in: .book); b.type("ин 3 16", in: .book); #expect(b.first == nil && b.texts[.book] == "ин 3 16"); await b.start(); #expect(b.title(b.spot) == "Հովհաննես 3:16" && b.texts[.book] == "ин 3 16")
+        b.fields.type("ин 3 1", in: .book); b.fields.type("ин 3 16", in: .book); #expect(b.first == nil && b.fields.texts[.book] == "ин 3 16"); await b.start(); #expect(b.title(b.spot) == "Հովհաննես 3:16" && b.fields.texts[.book] == "ин 3 16")
     }
     /// A style made for songs: big letters with nothing that makes them smaller, and the place for the other language under the picture.
     static func style(_ boxes: [(String, ProRect)]) -> ProSlide {
@@ -154,7 +154,7 @@ import Testing
             out.refresh(animated: false); let r = NSBitmapImageRep(cgImage: try #require(frames.image(at: CACurrentMediaTime())))
             return (0..<r.pixelsHigh).filter { y in stride(from: 0, to: r.pixelsWide, by: 2).contains { (r.colorAt(x: $0, y: y)?.brightnessComponent ?? 0) > 0.4 } }
         }
-        #expect(try rows().isEmpty); d.b.type("ин 1 1", in: .book); d.b.show(); #expect(d.c.live.slide?.fits == true)
+        #expect(try rows().isEmpty); d.b.fields.type("ин 1 1", in: .book); d.b.show(); #expect(d.c.live.slide?.fits == true)
         let lit = try rows(); #expect(lit.count > 40, "it is there"); #expect(lit.first! > 0 && lit.last! <= 112, "inside its place: \(lit.first!)–\(lit.last!)")
         let on = try #require(d.c.live.slide?.slide), words = TextLayout(Theming.fit(one.slide, to: on).elements[0]); #expect(words.height <= words.area.height && words.height > words.area.height * 0.8, "all of it, and as big as the place allows")
         // The same words as a song are left the way the style has them.
@@ -176,14 +176,14 @@ import Testing
     }
     @Test func theFileSaysItIsScripture() async throws {
         let d = try await Desk(windowed: false); defer { d.close() }
-        d.b.type("ин 3 16-18", in: .book); d.b.save(); let p = try ProPresentation(data: Data(contentsOf: try #require(d.b.saved))); #expect(p.isScripture)
+        d.b.fields.type("ин 3 16-18", in: .book); d.b.save(); let p = try ProPresentation(data: Data(contentsOf: try #require(d.b.saved))); #expect(p.isScripture)
         let m = try #require(p.raw.message(15)); #expect(m.string(2) == "Հովհաննես" && m.message(3)?.int(1) == 3 && m.message(3)?.int(2) == 3 && m.message(4)?.int(1) == 16 && m.message(4)?.int(2) == 18 && m.string(5) == "Garden Text" && m.string(6) == "GT")
         #expect(!ProPresentation(name: "Song").isScripture)
         if FileManager.default.fileExists(atPath: "/Applications/ProPresenter.app") { let r = Process(), o = Pipe(); r.executableURL = URL(fileURLWithPath: "/usr/bin/python3"); r.arguments = ["-I", URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../scripts/check-format").path, d.b.saved!.path]; r.standardOutput = o; try r.run(); let said = String(decoding: o.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self); r.waitUntilExit(); #expect(r.terminationStatus == 0, "\(said)") }
     }
     @Test func kept() async throws {
         let d = try await Desk(windowed: false); defer { d.close() }
-        d.b.type("ин 3 16", in: .book); d.b.show(); d.b.save(); #expect(d.b.saved?.lastPathComponent == "Հովհաննես 3-16.pro"); #expect(d.b.problem == nil)
+        d.b.fields.type("ин 3 16", in: .book); d.b.show(); d.b.save(); #expect(d.b.saved?.lastPathComponent == "Հովհաննես 3-16.pro"); #expect(d.b.problem == nil)
         #expect(d.b.open("Մարկոս 4:1–3")); #expect(d.chosen == "Մարկոս 4:1–3"); #expect(!d.b.open("Nothing 1")); #expect(d.b.sample != nil)
         // The next start opens where the last one ended, and another translation keeps the place.
         d.m.settings.save(); let again = InterchangeModel(d.s.context()); await again.bible.start(); #expect(again.bible.title(again.bible.spot) == "Հովհաննես 3:16")
@@ -198,13 +198,13 @@ import Testing
         let env = ProcessInfo.processInfo.environment, c = AppContext(workspace: Workspace(root: URL(fileURLWithPath: env["AMVON_BIBLE_LOOK"]!))), m = InterchangeModel(c), size = CGSize(width: 960, height: 540)
         let out = OutputCompositor(context: c, screenID: c.workspace.screens.items.first { !$0.isStage }!.id); out.resize(to: size, scale: 1); let frames = try #require(FrameRenderer(out.root, size: size))
         await m.bible.start(); if let p = env["AMVON_BIBLE_OWN"] { m.bible.look.use(true); if let p = ScriptureLook.Place.allCases.first(where: { "\($0)" == p }) { m.bible.look.arrange(p) } }
-        m.bible.type(env["AMVON_BIBLE_VERSE"] ?? "ин 3 16", in: .book); m.bible.show(); let s = try #require(c.live.slide?.slide)
+        m.bible.fields.type(env["AMVON_BIBLE_VERSE"] ?? "ин 3 16", in: .book); m.bible.show(); let s = try #require(c.live.slide?.slide)
         print("SLIDE", s.size, s.elements.map { ($0.name, $0.isHidden, $0.frame, Plain.text($0).count) }, "theme", m.lookTheme?.theme ?? "none", m.ws.themeSlide(m.lookTheme)?.elements.map { ($0.name, $0.isTextBox, $0.frame) } ?? [])
         for _ in 0..<10 { out.refresh(animated: true); try await Task.sleep(for: .milliseconds(100)) }
         // How long the keys take, with the real text.
         let clock = ContinuousClock(); func ms(_ f: () -> Void) -> String { "\(clock.measure(f) / .milliseconds(1))".prefix(5) + " ms" }
-        let typed = "иоанна".indices.map { i in ms { m.bible.type(String("иоанна"[...i]), in: .book) } }
-        m.bible.type("пс 119 1", in: .book); let first = ms { m.bible.show() }; m.bible.type("пс 119 90", in: .book); let again = ms { m.bible.show() }, next = (0..<5).map { _ in ms { m.bible.step(1) } }, other = ms { m.bible.type("быт 1 1", in: .book); m.bible.show() }
+        let typed = "иоанна".indices.map { i in ms { m.bible.fields.type(String("иоанна"[...i]), in: .book) } }
+        m.bible.fields.type("пс 119 1", in: .book); let first = ms { m.bible.show() }; m.bible.fields.type("пс 119 90", in: .book); let again = ms { m.bible.show() }, next = (0..<5).map { _ in ms { m.bible.step(1) } }, other = ms { m.bible.fields.type("быт 1 1", in: .book); m.bible.show() }
         print("TIMES letters", typed, "longest chapter", first, "same chapter", again, "next", next, "another book", other)
         let i = try #require(frames.image(at: CACurrentMediaTime() + 2)); try NSBitmapImageRep(cgImage: i).representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: env["AMVON_BIBLE_PNG"]!))
     }

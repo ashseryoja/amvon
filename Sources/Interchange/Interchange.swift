@@ -13,7 +13,7 @@ import ProFormat
         model = m
         _ = m.bible.look // verses on the screens wear it from the start
         ui.add(.mode, id: BibleModel.mode, title: "Bible", symbol: "book.closed", order: 3) { BiblePage(m) }
-        ui.finders[BibleModel.mode] = { [weak m] in m?.bible.focus(.words) }
+        ui.finders[BibleModel.mode] = { [weak m] in m?.bible.fields.focus(.words) }
         ui.add(.window, id: InterchangeModel.window, title: "Import and export", symbol: "arrow.left.arrow.right", order: 90) { InterchangeWindow(model: m) }
         ui.add(.settings, id: "interchange", title: "Import and backups", symbol: "arrow.left.arrow.right", order: 80) { InterchangeSettingsPage(model: m) }
         ui.addMenu("Edit", "Select Bible Verses", key: "a", modifiers: [.command, .shift]) { let here = context.ui.mode == BibleModel.mode; context.ui.mode = BibleModel.mode; m.bible.gather(!here || m.bible.picks == nil) }

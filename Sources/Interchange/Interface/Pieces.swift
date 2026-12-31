@@ -4,18 +4,25 @@ import Core
 import ProFormat
 import Render
 
-/// A small number with minus and plus.
-struct Counter: View {
-    let label: String, range: ClosedRange<Int>, step: Int, text: (Int) -> String
+/// A whole number. `zero`: what it is called when there is none; an empty field means the same.
+struct CountField: View {
+    let label: String, range: ClosedRange<Double>, step: Int, zero: String?, caption: String, width: CGFloat
     @Binding var value: Int
-    init(_ label: String, _ value: Binding<Int>, in range: ClosedRange<Int>, step: Int = 1, text: @escaping (Int) -> String = { "\($0)" }) { self.label = label; _value = value; self.range = range; self.step = step; self.text = text }
-    private func move(_ by: Int) { value = min(range.upperBound, max(range.lowerBound, value + by * step)) }
+    init(_ label: String, _ value: Binding<Int>, in range: ClosedRange<Int>, step: Int = 1, zero: String? = nil, caption: String = "", width: CGFloat = 64) { self.label = label; _value = value; self.range = Double(range.lowerBound)...Double(range.upperBound); self.step = step; self.zero = zero; self.caption = caption; self.width = width }
     var body: some View {
-        HStack(spacing: 0) {
-            IconButton("minus", "Less", size: 28) { move(-1) }.disabled(value <= range.lowerBound)
-            Text(text(value)).font(DS.small).monospacedDigit().lineLimit(1).frame(minWidth: 28)
-            IconButton("plus", "More", size: 28) { move(1) }.disabled(value >= range.upperBound)
-        }.background(DS.raised, in: .capsule).accessibilityElement().accessibilityLabel(label).accessibilityValue(text(value)).accessibilityAdjustableAction { move($0 == .increment ? 1 : -1) }
+        if let zero { NumberField(optional: label, value == 0 ? nil : Double(value), none: zero, caption: caption, in: range, step: Double(step), width: width) { value = Int($0 ?? 0) } }
+        else { NumberField(label, Double(value), caption: caption, in: range, step: Double(step), width: width) { value = Int($0) } }
+    }
+}
+/// The boxes texts go into, by the names a theme gives them. They count when typing ends.
+struct BoxNames: View {
+    @Binding var first: String
+    let second: Binding<String>?
+    var body: some View {
+        HStack(spacing: DS.Space.s) {
+            NameField("First box", first) { first = $0 }
+            if let second { NameField("Second box", second.wrappedValue) { second.wrappedValue = $0 } }
+        }.frame(width: 200)
     }
 }
 /// A row that can be ticked.

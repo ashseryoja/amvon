@@ -85,8 +85,8 @@ extension DemoWorkspace {
         site.load(); try await wait(); try await picture(BiblePage(m), "site-new", size: size); site.confirm(); while site.isOpen { try await Task.sleep(for: .milliseconds(10)) }
         let i = try #require(m.shelf.list.items.last); site.check(i); try await wait(); try await picture(BiblePage(m), "site-same", size: size)
         f.files["garden.example/data/index.js"] = nil; site.get = f.get; site.check(i); try await wait(); try await picture(BiblePage(m), "site-failed", size: size); site.close()
-        await m.bible.use(second: nil); await m.bible.use(first: i.id); m.bible.type("Псалом 1:1-2", in: .book); try await picture(BiblePage(m), "bible", size: size)
+        await m.bible.use(second: nil); await m.bible.use(first: i.id); m.bible.fields.type("Псалом 1:1-2", in: .book); try await picture(BiblePage(m), "bible", size: size)
         var h = FakeBible.psalms([9: 20, 10: 18, 23: 6, 51: 19, 114: 8, 115: 18, 116: 19, 147: 20], language: "hy"); h.name = "Hill Text"; h.books[0].name = "Սաղմոս"
-        await m.bible.use(first: try await m.shelf.add(h, source: "x").info.id); m.bible.type("Псалом 22:1-3", in: .book); try await picture(BiblePage(m), "psalm-number", size: size); m.settings.save()
+        await m.bible.use(first: try await m.shelf.add(h, source: "x").info.id); m.bible.fields.type("Псалом 22:1-3", in: .book); try await picture(BiblePage(m), "psalm-number", size: size); m.settings.save()
     }
 }

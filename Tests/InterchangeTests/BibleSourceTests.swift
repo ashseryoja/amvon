@@ -121,7 +121,7 @@ struct FakeSite: Sendable {
         let old = try Data(contentsOf: s("Workspace/Bibles/\(i.id.uuidString).json")); var broken = f; broken.files["garden.example/data/json/b07.json"] = nil; site.get = broken.get
         site.check(i); try await wait(site); #expect(site.problem?.contains("Nothing was changed") == true); #expect(try Data(contentsOf: s("Workspace/Bibles/\(i.id.uuidString).json")) == old); site.close()
         // Changes are shown first and replace the text only when confirmed.
-        f.correct([FakeSite.record("1_1", ["Corrected again", "Corrected"])]); site.get = f.get; b.type("Genesis 1:1", in: .book); #expect(b.verses.first?.text != "Corrected again")
+        f.correct([FakeSite.record("1_1", ["Corrected again", "Corrected"])]); site.get = f.get; b.fields.type("Genesis 1:1", in: .book); #expect(b.verses.first?.text != "Corrected again")
         site.check(i); try await wait(site); #expect(changes(site)?.verses.map(\.after) == ["Corrected again"]); #expect(try Data(contentsOf: s("Workspace/Bibles/\(i.id.uuidString).json")) == old)
         site.confirm(); for _ in 0..<300 where site.isOpen { try await Task.sleep(for: .milliseconds(10)) }
         #expect(m.shelf.list.items.count == 1 && m.shelf.list.items[0].id == i.id && m.shelf.list.items[0].fingerprint != i.fingerprint); #expect(b.first?.bible.book("GEN")?.chapter(1)[0].text == "Corrected again"); #expect(try FileManager.default.contentsOfDirectory(atPath: s("Workspace/Bibles").path).count == 1); #expect(discarded.count == 1 && discarded[0].hasPrefix("Garden Text "))
@@ -161,10 +161,10 @@ struct FakeSite: Sendable {
     }
     @Test @MainActor func thePageSaysSo() async throws {
         let s = try Scratch(), m = InterchangeModel(s.context()), b = m.bible; defer { m.settings.save(); withExtendedLifetime(s) {} }
-        await b.take(try await m.shelf.add(hebrew, source: "x").info); b.type("Пс", in: .book); #expect(b.hint == nil); b.type("22", in: .chapter)
+        await b.take(try await m.shelf.add(hebrew, source: "x").info); b.fields.type("Пс", in: .book); #expect(b.fields.hint == nil); b.fields.type("22", in: .chapter)
         // The fields mean the numbers of this Bible, and the page says when the other tradition has another one.
-        #expect(b.title(b.spot) == "Սաղմոս 22:1"); #expect(b.hint?.text == "Псалом 22 of a Russian Bible is 23 here"); b.useHint(); #expect(b.title(b.spot) == "Սաղմոս 23:1" && b.hint == nil)
-        b.type("Пс 22 4", in: .book); #expect(b.hint?.text == "Псалом 22:4 of a Russian Bible is 23:4 here"); b.type("Սաղմոս 22", in: .book); #expect(b.hint == nil); b.type("Пс 5", in: .book); #expect(b.hint == nil)
+        #expect(b.title(b.spot) == "Սաղմոս 22:1"); #expect(b.fields.hint?.text == "Псалом 22 of a Russian Bible is 23 here"); b.fields.useHint(); #expect(b.title(b.spot) == "Սաղմոս 23:1" && b.fields.hint == nil)
+        b.fields.type("Пс 22 4", in: .book); #expect(b.fields.hint?.text == "Псалом 22:4 of a Russian Bible is 23:4 here"); b.fields.type("Սաղմոս 22", in: .book); #expect(b.fields.hint == nil); b.fields.type("Пс 5", in: .book); #expect(b.fields.hint == nil)
     }
 }
 

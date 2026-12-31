@@ -1,5 +1,6 @@
 import AppKit
 import Core
+import DragRig
 import ProFormat
 import Render
 import SwiftUI
@@ -42,7 +43,7 @@ import Testing
             let y = (0..<r.pixelsHigh).filter { y in stride(from: 0, to: r.pixelsWide, by: 2).contains { r.colorAt(x: $0, y: y).map(want) == true } }; return y.isEmpty ? nil : y.first!...y.last!
         }
         func isRed(_ c: NSColor) -> Bool { c.redComponent > 0.6 && c.greenComponent < 0.3 }; func isGreen(_ c: NSColor) -> Bool { c.greenComponent > 0.6 && c.redComponent < 0.3 }; func isLight(_ c: NSColor) -> Bool { c.brightnessComponent > 0.6 }
-        d.b.type("ин 3 16", in: .book); d.b.show(); #expect(d.c.live.slide?.slide.elements.count == 1); #expect(try #require(try rows(isLight)).upperBound <= 112)
+        d.b.fields.type("ин 3 16", in: .book); d.b.show(); #expect(d.c.live.slide?.slide.elements.count == 1); #expect(try #require(try rows(isLight)).upperBound <= 112)
         // The verse on air changes at once, and its reference leaves the words.
         let look = d.b.look; look.use(true); #expect(d.c.live.scriptureLook != nil && d.c.live.slide?.slide.elements.count == 2 && d.b.air?.spot.verses == 16...16); let stamp = d.c.live.slide?.stamp
         look.arrange(.whole); look.edit(.verse) { ScriptureLook.setColor(&$0, Self.red) }; look.edit(.reference) { ScriptureLook.setColor(&$0, Self.green) }
@@ -58,7 +59,7 @@ import Testing
     }
     @Test func referenceOnAndOff() async throws {
         let long = String(repeating: "Over the river and under the trees we go. ", count: 12), d = try await Desk(Bible(name: "Long", abbreviation: "L", language: "hy", books: [.init(code: "JHN", name: "Հովհաննես", chapters: [[.init(1, long), .init(2, "Short")]])]), windowed: false); defer { d.close() }
-        d.b.look.use(true); d.b.type("ин 1 1", in: .book); d.b.show(); #expect(d.b.air?.parts == 2 && element(d, "Reference").map(Plain.text) == "Հովհաննես 1:1")
+        d.b.look.use(true); d.b.fields.type("ин 1 1", in: .book); d.b.show(); #expect(d.b.air?.parts == 2 && element(d, "Reference").map(Plain.text) == "Հովհաննես 1:1")
         d.b.options.addsTranslation = true; d.b.renew(); #expect(element(d, "Reference").map(Plain.text) == "Հովհաննես 1:1 (L)")
         d.b.options.reference = .none; d.b.renew(); #expect(element(d, "Reference") == nil && d.b.air?.part == 1)
         // A change of the look in the middle of a long verse does not lose its second part.
@@ -79,7 +80,7 @@ import Testing
     @Test func filesAndExport() async throws {
         let d = try await Desk(windowed: false); defer { d.close() }
         d.b.look.use(true); d.b.look.edit(.verse) { ScriptureLook.setColor(&$0, Self.red) }
-        d.b.type("ин 3 16", in: .book); d.b.save(); let u = try #require(d.b.saved), p = try ProPresentation(data: Data(contentsOf: u)), s = try #require(p.cues[0].slide); #expect(p.isScripture)
+        d.b.fields.type("ин 3 16", in: .book); d.b.save(); let u = try #require(d.b.saved), p = try ProPresentation(data: Data(contentsOf: u)), s = try #require(p.cues[0].slide); #expect(p.isScripture)
         // ProPresenter shows the file the same way: the look is in it.
         #expect(s.elements.map(\.name) == ["Original", "Reference"] && s.elements.map { ScriptureLook.style($0).color } == [Self.red, .white] && s.elements[0].frame == d.b.look.element(.verse)?.frame && s.elements[1].frame == d.b.look.element(.reference)?.frame)
         // A later change reaches it on the screens and in an export.
@@ -109,20 +110,51 @@ import Testing
         for p in ScriptureLook.Place.allCases { l.arrange(p); let v = try #require(l.element(.verse)).frame, r = try #require(l.element(.reference)).frame; #expect(v.y + v.height <= r.y && r.y + r.height <= 1080 && v.x == r.x, "\(p)") }
         #expect(try #require(l.element(.verse)).frame.y > 540)
     }
+    /// ⌘Z takes back what was done to the look, in one step for whatever was dragged, and nothing else.
+    @Test func undo() async throws {
+        let d = try await Desk(windowed: false); defer { d.close() }; let l = d.b.look, u = l.undo.lists
+        let song = try d.c.documents.create(named: "Song", in: d.c.workspace.libraries[0]); song.edit("Name") { $0.name = "Other" }; d.c.documents.current = song
+        d.b.fields.type("ин 3 16", in: .book); d.b.show(); l.use(true); u.endEvent(); let first = l.slide
+        for x in 1...5 { l.edit(.verse, "Place", goesOn: true) { $0.frame.x = Double(x) } }; u.endEvent(); l.edit(.verse, "Capitals") { ScriptureLook.setCapitals(&$0, true) }; u.endEvent(); l.arrange(.lower); u.endEvent()
+        l.option("Reference", \.reference).wrappedValue = .none; u.endEvent(); #expect(element(d, "Reference") == nil)
+        u.undo(); u.endEvent(); #expect(d.b.options.reference != .none && element(d, "Reference") != nil, "on the screen too")
+        u.undo(); u.endEvent(); #expect(l.element(.verse)?.frame.x == 5); u.undo(); u.endEvent(); #expect(ScriptureLook.style(try #require(l.element(.verse))).capitals == false); u.undo(); u.endEvent(); #expect(l.slide == first)
+        u.redo(); u.endEvent(); #expect(l.element(.verse)?.frame.x == 5 && d.c.live.scriptureLook == l.slide)
+        // Starting over says so and can be taken back there; the song is as it was.
+        l.startOver(); #expect(l.element(.verse)?.frame == first.flatMap { ScriptureLook.index(.verse, in: $0).map { n in first!.elements[n].frame } } && d.c.ui.notices.current?.button == "Undo"); u.endEvent(); d.c.ui.notices.current?.action?(); u.endEvent(); #expect(l.element(.verse)?.frame.x == 5 && d.c.ui.notices.current == nil)
+        while u.canUndo { u.undo(); u.endEvent() }; #expect(!l.isOwn && d.c.live.scriptureLook == nil && song.content.name == "Other" && song.undo.canUndo)
+    }
+    /// ⌘Z in the window over the page reaches the look and not the song. (A real sheet would come onto the screen, so it stands in a window of its own here.)
+    @Test func theWindowHasAnUndo() async throws {
+        let d = try await Desk(windowed: false), l = d.b.look; defer { d.close() }; l.use(true); l.undo.lists.endEvent()
+        let r = InputRig(BibleLookSheet(d.b, fitting: CGSize(width: 1200, height: 760)), CGSize(width: 1152, height: 736)); defer { r.close() }; await r.rest(200)
+        // The box of the verse is pulled, then Escape lets go of it.
+        let x = try #require(l.element(.verse)).frame.x; await r.drag(from: CGPoint(x: 400, y: 250), to: CGPoint(x: 440, y: 250)); #expect(try #require(l.element(.verse)).frame.x > x + 20)
+        await r.key(123, "\u{F702}", [.numericPad, .function]); let moved = try #require(l.element(.verse)).frame.x; await r.key(53, "\u{1B}"); await r.key(123, "\u{F702}", [.numericPad, .function]); #expect(l.element(.verse)?.frame.x == moved)
+        l.undo.lists.endEvent(); while l.undo.lists.canUndo, l.element(.verse)?.frame.x != x { r.undo(); l.undo.lists.endEvent() }; #expect(l.isOwn && l.element(.verse)?.frame.x == x)
+    }
+    /// Every option of the slides is on the screen at once.
+    @Test func optionsAtOnce() async throws {
+        let d = try await Desk(windowed: false), b = d.b; defer { d.close() }; func words() -> String { d.onScreen ?? "" }
+        b.fields.type("ин 3 16", in: .book); b.show(); #expect(words() == "Հովհաննես line 3 16 by the river\nՀովհաննես 3:16")
+        b.bind(\.numbers).wrappedValue = true; #expect(words().hasPrefix("16 Հովհաննես")); b.bind(\.addsTranslation).wrappedValue = true; #expect(words().hasSuffix("3:16 (GT)")); b.bind(\.reference).wrappedValue = .none; #expect(!words().contains("\n"))
+        b.bind(\.versesPerSlide).wrappedValue = 2; #expect(words().contains("16 ") && words().contains("17 ") && b.spot.verses == 16...17 && b.air?.spot == b.spot); b.bind(\.newLines).wrappedValue = true; #expect(words().contains("\n17 "))
+        b.clear(); b.bind(\.numbers).wrappedValue = false; #expect(d.c.live.slide == nil, "nothing comes to the screen by itself")
+    }
     /// Letters that must not get smaller: the verse goes on to the next slide, and no word is lost.
     @Test func whatDoesNotFitGoesOn() async throws {
         let long = (1...70).map { "word\($0)" }.joined(separator: " "), d = try await Desk(Bible(name: "Long", language: "hy", books: [.init(code: "JHN", name: "Հովհաննես", chapters: [[.init(1, long), .init(2, "Short")]])]), windowed: false); defer { d.close() }
         d.b.options.longest = 0; let l = d.b.look; l.use(true); l.arrange(.lower); func words() -> String { element(d, "Original").map(Plain.text) ?? "" }
-        d.b.type("ин 1 1", in: .book); d.b.show(); #expect(d.b.air?.parts == 1 && words() == long)
+        d.b.fields.type("ин 1 1", in: .book); d.b.show(); #expect(d.b.air?.parts == 1 && words() == long)
         // A change that needs no other division does not touch the slide on air.
         let stamp = d.c.live.slide?.stamp; l.edit(.verse) { TextFit.edit(&$0) { $0.setSmallest(12) } }; d.b.refit(); l.edit(.verse) { ScriptureLook.setColor(&$0, Self.red) }; d.b.refit(); #expect(d.c.live.slide?.stamp == stamp)
-        l.edit(.verse) { TextFit.edit(&$0) { $0.setSmallest(70) } }; d.b.refit(); let parts = try #require(d.b.air?.parts); #expect(parts > 1 && parts < 9 && d.b.air?.part == 1 && d.b.sample(d.b.spot)?.parts == parts)
+        l.edit(.verse) { TextFit.edit(&$0) { $0.setSmallest(70) } }; d.b.refit(); let parts = try #require(d.b.air?.parts); #expect(parts > 1 && parts < 9 && d.b.air?.part == 1 && d.b.slides.sample(d.b.spot)?.parts == parts)
         // Every part fits its box on the screen, and together they are the whole verse.
         var said: [String] = []
         for k in 1...parts { #expect(d.b.air?.part == k); said.append(words()); let on = Theming.scripture(try #require(d.c.live.scriptureLook), to: try #require(d.c.live.slide?.slide)); #expect(on.elements.filter(\.isTextBox).allSatisfy { !RichText.overflows($0) } && TextFit.shown(on.elements.first { $0.name == "Original" }!) >= 69.9); d.b.step(1) }
         #expect(said.joined(separator: " ") == long && words() == "Short"); #expect(d.b.extreme(longest: true).verses == 1...1 && d.b.extreme(longest: false).verses == 2...2)
         // A fixed size works the same. A box too low for one line divides nothing.
-        l.edit(.verse) { TextFit.edit(&$0) { $0.fills = false; $0.size = 40 } }; d.b.type("ин 1 1", in: .book); d.b.show(); let fixed = try #require(d.b.air?.parts); #expect(fixed >= 1 && fixed <= parts)
+        l.edit(.verse) { TextFit.edit(&$0) { $0.fills = false; $0.size = 40 } }; d.b.fields.type("ин 1 1", in: .book); d.b.show(); let fixed = try #require(d.b.air?.parts); #expect(fixed >= 1 && fixed <= parts)
         l.edit(.verse) { TextFit.edit(&$0) { $0.size = 900 } }; d.b.show(); #expect(d.b.air?.parts == 1); l.edit(.verse) { TextFit.edit(&$0) { $0.fills = true; $0.setLargest(nil) } }; d.b.show(); #expect(d.b.air?.parts == 1)
         // Saved files are divided in the same way.
         l.edit(.verse) { TextFit.edit(&$0) { $0.setSmallest(70) } }; d.b.save(); #expect(try ProPresentation(data: Data(contentsOf: try #require(d.b.saved))).cues.count == parts)
@@ -130,10 +162,10 @@ import Testing
     @Test func longChaptersStayQuick() async throws {
         let verse = "Over the river and under the trees we go, and nobody knows how far it is to the end of the road. ", d = try await Desk(Bible(name: "Long", language: "hy", books: [.init(code: "PSA", name: "Սաղմոս", chapters: [(1...176).map { .init($0, String(repeating: verse, count: 1 + $0 % 3)) }])]), windowed: false); defer { d.close() }
         let l = d.b.look; l.use(true); l.arrange(.upper); l.edit(.verse) { TextFit.edit(&$0) { $0.fills = false; $0.size = 90 } }
-        d.b.type("սաղմոս 1 1", in: .book); let t = ContinuousClock().measure { d.b.show() }; print("LONGEST CHAPTER, FIXED SIZE", t); #expect(d.b.air != nil && t < .seconds(1.5))
+        d.b.fields.type("սաղմոս 1 1", in: .book); let t = ContinuousClock().measure { d.b.show() }; print("LONGEST CHAPTER, FIXED SIZE", t); #expect(d.b.air != nil && t < .seconds(1.5))
     }
     @Test func theWindow() async throws {
-        let d = try await Desk(windowed: false); defer { d.close() }; d.b.type("ин 3 16", in: .book)
+        let d = try await Desk(windowed: false); defer { d.close() }; d.b.fields.type("ин 3 16", in: .book)
         for (n, own, part, set) in [("window-screen", false, ScriptureLook.Part.verse, { (_: inout TextFit) in }), ("window-verse", true, .verse, { $0.setSmallest(60) }), ("window-reference", true, .reference, { $0.fills = false })] as [(String, Bool, ScriptureLook.Part, (inout TextFit) -> Void)] {
             d.b.look.use(own); d.b.look.part = part; if own { d.b.look.edit(part) { TextFit.edit(&$0, set) } }
             let v = NSHostingView(rootView: BibleLookSheet(d.b, fitting: CGSize(width: 1200, height: 760))); v.frame.size = v.fittingSize; for _ in 0..<6 { v.layoutSubtreeIfNeeded(); try await Task.sleep(for: .milliseconds(80)) }
