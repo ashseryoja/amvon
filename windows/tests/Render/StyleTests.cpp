@@ -1,5 +1,7 @@
 #include "Golden.h"
 #include "Tests.h"
+#include "Render/ElementStyle.h"
+#include "Render/EmptySlide.h"
 
 using namespace amvon;
 using namespace amvon::tests;
@@ -52,6 +54,38 @@ private slots:
         QCOMPARE(attributes(again), attributes(element(o, "stored")));
         // And back: what is written is read the same.
         QCOMPARE(difference(dump(RichText::styled(again)), dump(styled)), QString());
+    }
+    void aNewSlideLooksLikeItsNeighbour()
+    {
+        ProSlide s(ProSize{1280, 720});
+        TextStyle big;
+        big.character.size = 77;
+        big.character.color = ProColor(1, 0.5, 0);
+        ProElement words(QStringLiteral("Main"), {10, 20, 300, 200}, QByteArray()), shape(QStringLiteral("Shape"), {0, 0, 50, 50});
+        words.raw.setInt(4, 2);
+        RichText(QStringLiteral("Morning"), big).store(words, big);
+        s.setElements({shape, words});
+        s.setDrawsBackground(true);
+        s.setBackground(ProColor(0, 0, 0.5));
+        s.setNotesRTF(RichText(QStringLiteral("quietly"), big).rtf());
+        setTransition(s, Transition{Transition::Kind::Dissolve, 2});
+        const auto n = emptySlide(s, ProSize{1920, 1080});
+        QCOMPARE(n.size().width, 1280.0);
+        QCOMPARE(n.elements().size(), 1);
+        const auto e = n.elements().first();
+        QCOMPARE(RichText::plain(e), QString());
+        QCOMPARE(RichText::baseStyle(e).character.size, 77.0);
+        QCOMPARE(RichText::baseStyle(e).character.color, big.character.color);
+        QCOMPARE(e.frame().width, 300.0);
+        QVERIFY(n.drawsBackground() && !n.notesRTF() && !transition(n));
+        // Alone, or beside a slide without words, it has a box to type in.
+        for (const auto &beside : {std::optional<ProSlide>(), std::optional<ProSlide>(ProSlide(ProSize{800, 600}))}) {
+            const auto m = emptySlide(beside, ProSize{1920, 1080});
+            QCOMPARE(m.size().width, beside ? 800.0 : 1920.0);
+            QCOMPARE(m.elements().size(), 1);
+            QVERIFY(isTextBox(m.elements().first()));
+            QCOMPARE(RichText::baseStyle(m.elements().first()).character.size, beside ? 44.0 : 80.0);
+        }
     }
     void linesOfOneObjectBecomeOne()
     {

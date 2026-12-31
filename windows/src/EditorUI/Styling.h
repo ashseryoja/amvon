@@ -57,10 +57,7 @@ void eachSlide(ProPresentation &p, const std::function<void(ProSlide &)> &change
 ProSlide apply(const ProSlide &theme, const ProSlide &slide, bool background = true);
 }
 
-/// New objects as the Mac app and ProPresenter make them.
-/// The font of a new text: Helvetica Neue as on the Mac, or Arial where that is not installed. Both computers have Arial.
-QString newTextFont();
-ProElement makeText(const QString &words, const ProRect &frame, const QString &name, double size = 42);
+/// A new shape as the Mac app and ProPresenter make it. Texts: `makeText` of Render.
 ProElement makeShape(const QString &name, const ProRect &frame);
 /// Name for lists: its own, otherwise its first words or its kind.
 QString titleOf(const ProElement &e);

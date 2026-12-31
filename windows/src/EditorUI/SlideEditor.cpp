@@ -1,5 +1,6 @@
 #include "SlideEditor.h"
 #include "Core/MediaFiles.h"
+#include "Render/EmptySlide.h"
 #include <QClipboard>
 #include <QDateTime>
 #include <QGuiApplication>
@@ -75,16 +76,28 @@ void SlideEditor::show(const QString &id)
     objects = now.elements();
     emit slideChanged();
 }
+/// The slide that takes the place of one that is gone: the next one, otherwise the one before it.
+static QString neighbour(const QString &gone, const QList<HostSlide> &was, const QList<HostSlide> &now)
+{
+    QSet<QString> left;
+    for (const auto &s : now) left.insert(s.id);
+    const auto at = std::find_if(was.begin(), was.end(), [&](const HostSlide &s) { return s.id == gone; });
+    for (auto i = at; i != was.end(); ++i) if (left.contains(i->id)) return i->id;
+    if (at != was.end()) for (auto i = at; i != was.begin();) if (left.contains((--i)->id)) return i->id;
+    return now.isEmpty() ? QString() : now.first().id;
+}
 void SlideEditor::reload()
 {
     if (session) session->hostChanged();
+    const auto before = list;
     if (const auto fresh = host->slides(); fresh != list) { list = fresh; emit slidesChanged(); }
     if (!pending.isEmpty()) return;
     const auto s = shownID.isEmpty() ? std::nullopt : host->slide(shownID);
     if (!s) {
         if (session) { auto *old = session; session = nullptr; old->discard(); old->deleteLater(); emit typingChanged(); }
+        const QString next = neighbour(shownID, before, list);
         shownID.clear();
-        show(list.isEmpty() ? QString() : list.first().id);
+        show(next);
         return;
     }
     setSlide(*s);
@@ -102,17 +115,7 @@ void SlideEditor::reload()
 void SlideEditor::addSlide(bool copying)
 {
     endTyping(); flush();
-    std::optional<ProSlide> s;
-    if (copying) s = now;
-    else if (const auto old = shownID.isEmpty() ? std::nullopt : host->slide(shownID)) {
-        // A new slide starts with the same text boxes, empty, so its look matches its neighbour.
-        s = old;
-        QList<ProElement> boxes;
-        for (auto e : old->elements()) if (isTextBox(e)) { const auto look = RichText::baseStyle(e); RichText().store(e, look); boxes.append(e); }
-        s->setElements(boxes);
-        if (s->notesRTF()) s->setNotesRTF(std::nullopt);
-        if (transition(*s)) setTransition(*s, std::nullopt);
-    }
+    const auto s = copying ? now : emptySlide(shownID.isEmpty() ? std::nullopt : host->slide(shownID), now.size());
     const QString id = host->insert(s, shownID, copying ? QStringLiteral("Duplicate slide") : QStringLiteral("Add slide"));
     if (!id.isEmpty()) { reload(); show(id); }
 }

@@ -290,6 +290,27 @@ private slots:
         QCOMPARE(QColor(i.pixel(c->toView({60, 60}).toPoint())).name(), ProColor(0.05, 0.10, 0.16).color().name());
         QCOMPARE(QColor(i.pixel(30, 600)).lightness(), 0);
     }
+    void undoStaysNearTheSlideTakenBack()
+    {
+        Desk d(3);
+        auto *e = d.editor(1);
+        e->addSlide();
+        const QString made = e->slideID();
+        QCOMPARE(d.doc->content().cues.size(), 4);
+        QCOMPARE(e->slides()[2].id, made);
+        // Empty boxes in the look of the slide it stands behind.
+        QCOMPARE(e->elements().size(), 2);
+        QCOMPARE(RichText::plain(e->elements()[0]), QString());
+        QCOMPARE(RichText::baseStyle(e->elements()[0]).character.size, 96.0);
+        e->undo();
+        QVERIFY(e->slideID() == d.doc->content().cues[2].id());
+        e->addSlide();
+        e->undo(); // it was the last one
+        QVERIFY(e->slideID() == d.doc->content().cues[2].id());
+        e->redo();
+        QCOMPARE(d.doc->content().cues.size(), 4);
+        QVERIFY(e->slideID() == d.doc->content().cues[2].id());
+    }
 };
 AMVON_TEST(CanvasTests)
 #include "CanvasTests.moc"

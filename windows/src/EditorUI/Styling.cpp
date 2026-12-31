@@ -244,25 +244,6 @@ ProSlide apply(const ProSlide &theme, const ProSlide &slide, bool background)
 } // namespace slidetools
 
 // MARK: New objects
-QString newTextFont()
-{
-    static const QString name = fontbook::isInstalled(QStringLiteral("HelveticaNeue")) ? QStringLiteral("HelveticaNeue") : QStringLiteral("ArialMT");
-    return name;
-}
-ProElement makeText(const QString &words, const ProRect &frame, const QString &name, double size)
-{
-    ProElement e(name, frame, QByteArray());
-    e.raw.setInt(4, 2);
-    TextStyle s;
-    s.character.font = newTextFont();
-    s.character.size = size;
-    s.paragraph.alignment = ProElement::Alignment::Center;
-    RichText(words, s).store(e, s);
-    e.raw.edit({1, 13}, [](WireMessage &t) { t.edit({4}, [](WireMessage &m) { m.setReal(2, 315); m.setReal(3, 5); m.setReal(4, 5); m.setMessage(5, ProColor::black().raw()); m.setReal(6, 0.75); }); });
-    setScroller(e, ProScroller());
-    e.raw.edit({9}, [](WireMessage &m) { m.remove(1); });
-    return e;
-}
 ProElement makeShape(const QString &name, const ProRect &frame)
 {
     ProElement e(name, frame);

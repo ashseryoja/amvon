@@ -1,4 +1,5 @@
 #include "Themes.h"
+#include "Render/EmptySlide.h"
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
