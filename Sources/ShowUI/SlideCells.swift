@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 
 /// What decides how a cell looks. Cells redraw only when one of these changes.
 struct CellState: Equatable {
-    var selected: Bool, live: Bool, announced: Bool, typed: Bool, mark: ShowModel.Mark?
+    var selected: Bool, live: Bool, announced: Bool, typed: Bool, mark: DropMark?
     /// On the screen, on either layer.
     var onAir: Bool { live || announced }
 }
@@ -75,7 +75,7 @@ struct SlideCell: View, Equatable {
             SlideCaption(entry: entry, facts: facts, state: state)
         }
         .overlay(alignment: state.mark == .after(entry.id) ? .trailing : .leading) {
-            if state.mark == .before(entry.id) || state.mark == .after(entry.id) { Capsule().fill(DS.ink).frame(width: 3).padding(.bottom, 26).offset(x: state.mark == .after(entry.id) ? 8.5 : -8.5) }
+            if state.mark == .before(entry.id) || state.mark == .after(entry.id) { DropLine(vertical: true).padding(.bottom, 26).offset(x: state.mark == .after(entry.id) ? 8.5 : -8.5) }
         }
         .contentShape(.rect)
         .slideAccessibility(entry, facts, state)
@@ -133,7 +133,7 @@ struct SlideRow: View, Equatable {
         }
         .opacity(i.isEnabled ? 1 : 0.4).padding(.horizontal, DS.Space.l).padding(.vertical, 5)
         .background(state.mark == .onto(entry.id) ? DS.pressed : state.selected ? DS.selected : state.onAir ? DS.live.opacity(0.14) : .clear, in: .rect(cornerRadius: DS.Radius.m, style: .continuous))
-        .overlay(alignment: state.mark == .after(entry.id) ? .bottom : .top) { if state.mark == .before(entry.id) || state.mark == .after(entry.id) { Capsule().fill(DS.ink).frame(height: 2) } }
+        .overlay(alignment: state.mark == .after(entry.id) ? .bottom : .top) { if state.mark == .before(entry.id) || state.mark == .after(entry.id) { DropLine(vertical: false) } }
         .overlay(alignment: .trailing) { if !i.isEnabled { Image(systemName: "eye.slash").foregroundStyle(DS.ink3).padding(.trailing, 44) } }
         .contentShape(.rect).slideAccessibility(entry, facts, state)
     }
@@ -142,6 +142,10 @@ struct SlideRow: View, Equatable {
 // MARK: Drag and drop
 enum DropTypes {
     static let slides = UTType(importedAs: DragKind.slides), command = UTType(importedAs: DragKind.command), media = UTType(importedAs: DragKind.mediaItem)
+    /// A playlist or its entries on their way inside the sidebar.
+    static let row = UTType(importedAs: "app.amvon.row")
+    /// Files and media, from other panels and from Finder.
+    static let files: [UTType] = [.fileURL, media]
     static let slideTargets: [UTType] = [slides, command, media, .fileURL]
     /// Reads whatever another module or Finder dropped, then calls back on the main thread.
     @MainActor static func load(_ providers: [NSItemProvider], _ done: @escaping @MainActor (_ urls: [URL], _ media: [MediaItem], _ commands: [Command]) -> Void) {
@@ -161,9 +165,9 @@ enum DropTypes {
 /// Drops on a slide: slides go before or after it, media and commands onto it.
 struct SlideDrop: DropDelegate {
     let model: ShowModel, id: String, length: Double, vertical: Bool
-    private func mark(_ i: DropInfo) -> ShowModel.Mark {
+    private func mark(_ i: DropInfo) -> DropMark {
         guard i.hasItemsConforming(to: [DropTypes.slides]) else { return .onto(id) }
-        return (vertical ? i.location.y : i.location.x) < length / 2 ? .before(id) : .after(id)
+        return .gap(id, at: vertical ? i.location.y : i.location.x, of: length)
     }
     func validateDrop(info: DropInfo) -> Bool { info.hasItemsConforming(to: DropTypes.slideTargets) }
     func dropEntered(info: DropInfo) { model.mark = mark(info) }
@@ -172,7 +176,7 @@ struct SlideDrop: DropDelegate {
         if case .onto = m { return DropProposal(operation: .copy) }
         return DropProposal(operation: NSEvent.modifierFlags.contains(.option) ? .copy : .move)
     }
-    func dropExited(info: DropInfo) { DispatchQueue.main.async { [model, id] in switch model.mark { case .before(id), .after(id), .onto(id): model.mark = nil; default: break } } }
+    func dropExited(info: DropInfo) { DispatchQueue.main.async { [model, id] in if model.mark?.row == id { model.mark = nil } } }
     func performDrop(info: DropInfo) -> Bool {
         let m = mark(info); model.mark = nil
         if case .onto = m {
@@ -186,5 +190,21 @@ struct SlideDrop: DropDelegate {
         guard !ids.isEmpty else { return false }
         model.drop(ids, at: m, copying: NSEvent.modifierFlags.contains(.option))
         return true
+    }
+}
+/// Drops beside all slides: below the last row they go to the end, in the margins to the slide they passed last.
+struct BoardDrop: DropDelegate {
+    let model: ShowModel, bottom: () -> Double
+    private func mark(_ i: DropInfo) -> DropMark? { i.location.y > bottom() ? model.entries.last.map { .after($0.id) } : model.lastMark }
+    func validateDrop(info: DropInfo) -> Bool { info.hasItemsConforming(to: [DropTypes.slides]) && !model.dragged.isEmpty }
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        let m = mark(info); if model.mark != m { model.mark = m }
+        return DropProposal(operation: NSEvent.modifierFlags.contains(.option) ? .copy : .move)
+    }
+    func dropExited(info: DropInfo) { model.mark = nil }
+    func performDrop(info: DropInfo) -> Bool {
+        let m = mark(info), ids = model.dragged; model.mark = nil; model.dragged = []
+        guard let m, !ids.isEmpty else { return false }
+        model.drop(ids, at: m, copying: NSEvent.modifierFlags.contains(.option)); return true
     }
 }

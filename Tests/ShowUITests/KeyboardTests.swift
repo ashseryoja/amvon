@@ -42,4 +42,18 @@ import Testing
         let search = try #require(field(w.contentView!)); w.makeFirstResponder(search); #expect(!model.hasFocus)
         model.library.open(d.url); #expect(w.firstResponder is SlideResponder); #expect(model.hasFocus)
     }
+    /// ↑ and ↓ walk through what was found while the caret stays in the search, and Return opens that row.
+    @Test func arrowsWalkThroughTheSearch() async throws {
+        var cursor = ListCursor<Int>(); let rows = [4, 5, 6]; #expect(cursor.row(in: rows) == 4); cursor.move(1, in: rows); cursor.move(1, in: rows); cursor.move(1, in: rows); #expect(cursor.row(in: rows) == 6)
+        #expect(cursor.row(in: [6, 7]) == 6); #expect(cursor.row(in: [7, 8]) == 7); cursor.move(-1, in: rows); #expect(cursor.row(in: rows) == 5); #expect(cursor.row(in: []) == nil)
+        let model = try #require(module.model); for n in ["River A", "River B"] { _ = try open(song(n, [("V", ["x"])]), in: c) }; model.library.refresh()
+        let w = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 900, height: 500), styleMask: [.titled], backing: .buffered, defer: false); w.isReleasedWhenClosed = false
+        w.contentView = NSHostingView(rootView: HStack { Sidebar(library: model.library, show: model).frame(width: 280); ShowView(model: model, advance: AutoAdvance(c)) }.frame(width: 900, height: 500))
+        w.layoutIfNeeded(); #expect(await wait { w.firstResponder is SlideResponder })
+        func field(_ v: NSView) -> NSTextField? { (v as? NSTextField).flatMap { $0.isEditable ? $0 : nil } ?? v.subviews.lazy.compactMap(field).first }
+        #expect(await wait { !model.library.isIndexing }); model.library.query = "river"; #expect(await wait { model.library.hits.count == 2 }); await settle(0.1)
+        w.makeFirstResponder(try #require(field(w.contentView!)))
+        func key(_ code: UInt16, _ s: String) { for t in [NSEvent.EventType.keyDown, .keyUp] { w.sendEvent(NSEvent.keyEvent(with: t, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: w.windowNumber, context: nil, characters: s, charactersIgnoringModifiers: s, isARepeat: false, keyCode: code)!) } }
+        key(125, "\u{F701}"); await settle(0.05); key(36, "\r"); #expect(await wait(1) { model.library.query.isEmpty }, "\(model.library.query)"); #expect(model.document?.content.name == "River B")
+    }
 }

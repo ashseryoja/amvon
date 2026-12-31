@@ -7,9 +7,6 @@ import SwiftUI
 
 /// State of the main view: what is open, what is selected, what is on air, and everything the operator can do with slides.
 @MainActor final class ShowModel: ObservableObject {
-    /// Where a drop would land.
-    enum Mark: Equatable { case before(String), after(String), onto(String) }
-
     let context: AppContext
     let store: Store<ShowOptions>
     private(set) lazy var library = LibraryModel(self)
@@ -27,10 +24,17 @@ import SwiftUI
     /// The presentation on air when it is not the one being looked at.
     @Published private(set) var liveElsewhere: URL?
     @Published private(set) var problem: Error?
-    @Published var selection: Set<String> = [] { didSet { if selection != oldValue { publishSelection() } } }
+    @Published private var rows = RowSelection() { didSet { if rows.ids != oldValue.ids { publishSelection() } } }
+    var selection: Set<String> { get { rows.ids } set { rows.ids = newValue } }
+    /// Where the operator clicked last. Delete works there, and only there.
+    enum Side { case slides, sidebar }
+    var side = Side.slides
     /// A slide number on its way: typed digits, shown until Return.
     @Published var typed = ""
-    @Published var mark: Mark?
+    /// Where a drop would land.
+    @Published var mark: DropMark? { didSet { if let mark { lastMark = mark } } }
+    /// The last such place, for a drop beside all slides.
+    private(set) var lastMark: DropMark?
     /// The slide whose words are about to be fixed in the small window. It says where it is, and that ends it.
     @Published var quick: Quick?
     /// Every request is one of its own, also when it follows the last one for the same slide at once.
@@ -41,7 +45,6 @@ import SwiftUI
     let findMedia: MediaFinder
     var dragged: Set<String> = []
     weak var window: NSWindow?
-    private(set) var anchor: String?
     private var infos: [String: SlideInfo] = [:]
     private var factKeys: [String: Int] = [:]
     private var bag: Set<AnyCancellable> = [], docBag: Set<AnyCancellable> = [], liveBag: Set<AnyCancellable> = []
@@ -60,6 +63,8 @@ import SwiftUI
         Publishers.Merge4(c.live.$lookID.map { _ in () }, c.live.$editedLook.map { _ in () }, c.workspace.looks.$items.map { _ in () }, c.workspace.screens.$items.map { _ in () })
             .debounce(for: .milliseconds(30), scheduler: RunLoop.main).sink { [weak self] in self?.refreshTheme() }.store(in: &bag)
         c.live.$scriptureLook.dropFirst().debounce(for: .milliseconds(200), scheduler: RunLoop.main).sink { [weak self] _ in self?.refreshTheme() }.store(in: &bag)
+        // The editor leaves behind the slide it was on. The value is read when it has arrived, so that an old one never undoes a new click.
+        c.documents.$selectedCues.dropFirst().receive(on: RunLoop.main).sink { [weak self] _ in self?.takeSelection() }.store(in: &bag)
         c.workspace.groupColors.objectWillChange.receive(on: RunLoop.main).sink { [weak self] _ in self?.rebuild() }.store(in: &bag)
         refreshTheme()
     }
@@ -79,14 +84,14 @@ import SwiftUI
     // MARK: Following the document
     private func open(_ d: PresentationDocument?) {
         guard d !== document else { return }
-        docBag = []; document = d; infos = [:]; facts = [:]; factKeys = [:]; selection = []; anchor = nil; typed = ""; mark = nil; quick = nil; problem = nil
+        docBag = []; document = d; infos = [:]; facts = [:]; factKeys = [:]; rows = RowSelection(); typed = ""; mark = nil; quick = nil; problem = nil
         guard let d else { entries = []; followLive(); return }
         // Published values arrive before they are stored, so read the document on the next turn.
         Publishers.Merge(d.$content.dropFirst().map { _ in () }, d.$arrangement.dropFirst().map { _ in () }).receive(on: RunLoop.main).sink { [weak self] in self?.rebuild() }.store(in: &docBag)
         d.$lastError.receive(on: RunLoop.main).sink { [weak self] in self?.problem = $0 }.store(in: &docBag)
         rebuild()
         // The place where the operator will most likely go on.
-        if let id = currentID { selection = [id]; anchor = id; reveal.send(id) }
+        if let id = currentID { select(id) }
     }
     /// The slides of the open presentation go to the announcements layer.
     var announces: Bool { document?.content.isAnnouncement ?? false }
@@ -96,8 +101,7 @@ import SwiftUI
         guard let d = document else { return }
         entries = Self.entries(d.content, arrangement: d.arrangement, keys: groupKeys, cache: &infos)
         let ids = Set(entries.map(\.id))
-        if !selection.isSubset(of: ids) { selection.formIntersection(ids) }
-        if let a = anchor, !ids.contains(a) { anchor = nil }
+        var left = rows; left.keep(ids); if left != rows { rows = left }
         library.follow(d); followLive(); collectFacts()
     }
     /// Keys of the workspace's groups, for groups without a key of their own.
@@ -154,9 +158,11 @@ import SwiftUI
             if entries.indices.contains(s.index), entries[s.index].cueID.key == s.cueID.key { return entries[s.index].id }
             return entries.filter { $0.cueID.key == s.cueID.key }.min { abs($0.position - s.index) < abs($1.position - s.index) }?.id
         }
-        let a = place(live.slide), b = place(live.announcement), other = live.slide?.document.flatMap { $0 == here ? nil : $0 }
+        let before = currentID, a = place(live.slide), b = place(live.announcement), other = live.slide?.document.flatMap { $0 == here ? nil : $0 }
         if a != liveID { liveID = a; if let a { reveal.send(a) } }
         if b != announcedID { announcedID = b; if announces, let b { reveal.send(b) } }
+        // Who sees the shown slide selected goes on from there: with Shift, with Return, in the editor. Another choice of the operator's stays.
+        rows.follow(before, to: currentID)
         if other != liveElsewhere { liveElsewhere = other }
         if live.announcement?.document != announcedURL { announcedURL = live.announcement?.document }
         watch(Set([live.slide?.document, live.announcement?.document].compactMap { $0 }))
@@ -190,7 +196,7 @@ import SwiftUI
     @discardableResult func show(_ e: SlideEntry, asAnnouncement: Bool? = nil) -> Bool {
         guard let d = document, e.info.isEnabled else { NSSound.beep(); return false }
         let own = d.content.isAnnouncement, asAnnouncement = asAnnouncement ?? own
-        library.noteShown(announced: asAnnouncement)
+        side = .slides; library.runner.noteShown(announced: asAnnouncement)
         // Recorders of timelines and macros listen to commands, and a click is one.
         if asAnnouncement == own { context.commands.performed.send(.slide(presentation: d.url.path, cue: e.cueID)) }
         return context.commands.show(cue: e.cueID, in: d, position: e.position, asAnnouncement: asAnnouncement)
@@ -202,8 +208,8 @@ import SwiftUI
     /// Space and arrows. They follow the operator: a newly opened presentation starts, instead of the old one going on.
     func step(_ d: Int) {
         typed = ""
-        guard let doc = document, !library.isBetweenPresentations else { step(live: d); return }
-        if doc.content.isAnnouncement { if context.live.announcement?.document == doc.url { library.step(announcement: doc, d); return } }
+        guard let doc = document, !library.runner.isBetweenPresentations else { step(live: d); return }
+        if doc.content.isAnnouncement { if context.live.announcement?.document == doc.url { library.runner.step(announcement: doc, d); return } }
         else if context.live.slide?.document == doc.url { step(live: d); return }
         guard d > 0 else { return }
         let start = selection.count == 1 ? entries.firstIndex { selection.contains($0.id) } ?? 0 : 0
@@ -230,20 +236,14 @@ import SwiftUI
 
     // MARK: Selecting
     func entry(_ id: String) -> SlideEntry? { entries.first { $0.id == id } }
-    func select(_ id: String) { selection = [id]; anchor = id; reveal.send(id) }
+    func select(_ id: String) { rows.select(id); reveal.send(id) }
     func click(_ id: String, _ m: NSEvent.ModifierFlags, count: Int = 1) {
-        takeKeys(); typed = ""
-        if m.contains(.command) { if selection.contains(id) { selection.remove(id) } else { selection.insert(id) }; anchor = id }
-        else if m.contains(.shift), let a = anchor.flatMap(entry), let b = entry(id) {
-            selection = Set(entries[min(a.position, b.position)...max(a.position, b.position)].map(\.id))
-        } else {
-            guard let e = entry(id) else { return }
-            if count == 1 { selection = [id]; anchor = id }
-            if count == (options.clickShows ? 1 : 2) { show(e) }
-        }
+        takeKeys(); typed = ""; side = .slides
+        guard let e = entry(id), rows.click(id, in: entries.map(\.id), m) else { return }
+        if count == (options.clickShows ? 1 : 2) { show(e) }
     }
-    func selectGroup(_ e: SlideEntry) { selection = Set(entries.filter { $0.group.occurrence == e.group.occurrence }.map(\.id)); anchor = selection.count == 1 ? selection.first : e.id }
-    func selectAll() { selection = Set(entries.map(\.id)) }
+    func selectGroup(_ e: SlideEntry) { side = .slides; rows.select(Set(entries.filter { $0.group.occurrence == e.group.occurrence }.map(\.id)), from: e.id) }
+    func selectAll() { side = .slides; selection = Set(entries.map(\.id)) }
     weak var responder: NSView?
     /// Gives the keyboard back to the slides, for example after a search.
     func takeKeys() { if let r = responder, let w = r.window, w === window { w.makeFirstResponder(r) } }
@@ -268,14 +268,20 @@ import SwiftUI
         return Set(entries.filter { ids.contains($0.id) }.map(\.cueID))
     }
     private func publishSelection() { let ids = targets(); if ids != context.documents.selectedCues { context.documents.selectedCues = ids } }
+    private func takeSelection() {
+        let ids = context.documents.selectedCues, keys = Set(ids.map(\.key))
+        if ids != targets(), entries.contains(where: { keys.contains($0.cueID.key) }) { selectCues(Array(ids)) }
+    }
+    /// The slide to look at when the slides come into view.
+    var place: String? { entries.first { selection.contains($0.id) }?.id ?? currentID }
     /// Selects slides by cue, after a change that made or moved them.
     func selectCues(_ ids: [String]) {
         rebuild()
         let keys = Set(ids.map(\.key))
         var seen: Set<String> = []
-        selection = Set(entries.filter { keys.contains($0.cueID.key) && seen.insert($0.cueID.key).inserted }.map(\.id))
-        anchor = entries.first { selection.contains($0.id) }?.id
-        if let a = anchor { reveal.send(a) }
+        let new = entries.filter { keys.contains($0.cueID.key) && seen.insert($0.cueID.key).inserted }.map(\.id)
+        side = .slides; rows.select(Set(new), from: new.first)
+        if let a = new.first { reveal.send(a) }
     }
 
     // MARK: Changing the running order
@@ -313,11 +319,11 @@ import SwiftUI
     /// Behind the last slide, for a presentation chosen in a list.
     func pasteAtEnd(from board: NSPasteboard = .general) { paste(after: entries.last?.id, from: board) }
     /// Drops dragged slides next to another one. Complete groups dropped at the edge of a group stay groups.
-    func drop(_ ids: Set<String>, at mark: Mark, copying: Bool) {
+    func drop(_ ids: Set<String>, at mark: DropMark, copying: Bool) {
         guard let d = document else { return }
-        let target: SlideEntry?, after: Bool
-        switch mark { case .before(let i): target = entry(i); after = false; case .after(let i): target = entry(i); after = true; case .onto: return }
-        guard let t = target else { return }
+        if case .onto = mark { return }
+        guard let t = entry(mark.row) else { return }
+        let after = mark == .after(mark.row)
         let picked = entries.filter { ids.contains($0.id) }, cues = d.content.ordered(Set(picked.map(\.cueID)))
         guard !cues.isEmpty else { return }
         let byGroup = Dictionary(grouping: picked, by: \.group.occurrence)

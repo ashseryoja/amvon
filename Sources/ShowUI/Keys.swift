@@ -1,5 +1,6 @@
 import AppKit
 import Core
+import Render
 
 /// Keys that drive the show. They work wherever the pointer is, unless text is being typed or a sheet is open.
 @MainActor final class ShowKeys {
@@ -23,6 +24,8 @@ import Core
         // After another mode nothing may have the keys yet: then Command-V still pastes.
         if held == .command, e.keyCode == 9, !(w.firstResponder is SlideResponder) { return clip(9, board) }
         guard e.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return false }
+        // A list that was clicked, such as the media, keeps the few keys it needs. A number being typed for the slides comes first.
+        if model.typed.isEmpty, w.firstResponder is ListKeyView, ListKeys.key(e) != nil { return false }
         return press(e.keyCode, shift: e.modifierFlags.contains(.shift))
     }
     /// Cut, copy and paste by the place of the key.
@@ -41,7 +44,11 @@ import Core
         case 115: if let e = model.entries.first(where: \.info.isEnabled) { model.select(e.id); model.show(e) }; return true // Home
         case 36, 76: if model.typed.isEmpty { model.showSelected() } else { model.commitNumber() }; return true
         case 53: guard !model.typed.isEmpty || model.selection.count > 1 else { return false }; model.typed = ""; if model.selection.count > 1 { model.selection = [] }; return true
-        case 51, 117: if model.typed.isEmpty { guard !model.selection.isEmpty else { return false }; model.delete(model.targets()) } else { model.typed.removeLast() }; return true
+        case 51, 117:
+            if !model.typed.isEmpty { model.typed.removeLast() }
+            else if model.side == .sidebar { model.library.deletePicked() }
+            else { guard !model.selection.isEmpty else { return false }; model.delete(model.targets()) }
+            return true
         default:
             guard !shift else { return false }
             if let l = Self.letters[code] { return model.press(l) }

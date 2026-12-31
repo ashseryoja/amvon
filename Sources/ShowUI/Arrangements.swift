@@ -58,7 +58,7 @@ struct ArrangementEditor: View {
                     ForEach(Array(order.enumerated()), id: \.offset) { i, id in
                         GroupChip(group: p.groups.first { $0.id.key == id.key }, playing: playing(i, p, order)) { model.editArrangement("Remove from arrangement") { $0.remove(at: i) } }
                             .overlay(alignment: .leading) { if target == i { Capsule().fill(DS.ink).frame(width: 2).offset(x: -4) } }
-                            .opacity(dragging == i ? 0.4 : 1)
+                            .opacity(dragging == i && target != nil ? 0.4 : 1)
                             .onDrag { dragging = i; return NSItemProvider(object: "\(i)" as NSString) }
                             .onDrop(of: [.text], delegate: ChipDrop(index: i, dragging: $dragging, target: $target) { from, to in model.editArrangement("Reorder arrangement") { $0.move([from], before: to) } })
                             .contextMenu {

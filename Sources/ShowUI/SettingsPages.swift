@@ -38,7 +38,7 @@ struct NamedColorSettings: View {
     @ViewBuilder private func row(_ i: Int) -> some View {
         let item = store.items[i], clash = item.key.map { k in store.items.enumerated().contains { $0.offset != i && $0.element.key == k } } ?? false
         HStack(spacing: DS.Space.m) {
-            ColorPicker("Colour of \(item.name)", selection: Binding { store.items.indices.contains(i) ? store.items[i].color.ui : .clear } set: { if store.items.indices.contains(i) { store.items[i].color = ProColor(NSColor($0)) } }, supportsOpacity: false).labelsHidden()
+            ColorDot("Colour of \(item.name)", Binding { store.items.indices.contains(i) ? store.items[i].color : item.color } set: { if store.items.indices.contains(i) { store.items[i].color = $0 } }, alpha: false)
             TextField("Name", text: Binding { store.items.indices.contains(i) ? store.items[i].name : "" } set: { if store.items.indices.contains(i) { store.items[i].name = $0 } }).dsField()
             if hasKeys {
                 Choice("Key of \(item.name)", current: item.key ?? "No key", look: .pill) { Button("No key") { store.items[i].key = nil }; ForEach(1...26, id: \.self) { k in Button(ProKey.name(k)!) { store.items[i].key = ProKey.name(k) } } }.frame(width: 84, alignment: .leading)

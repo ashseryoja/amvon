@@ -163,21 +163,27 @@ struct PickSheet: View {
     @State private var query = ""
     @State private var found: [SearchHit] = []
     @State private var added: [URL] = []
+    @State private var cursor = ListCursor<URL>()
     @FocusState private var focused: Bool
     @Environment(\.dismiss) private var dismiss
     var body: some View {
+        let rows = rows, now = cursor.row(in: rows)
         VStack(spacing: DS.Space.l) {
             HStack { Text("Add to “\(library.playlist(list)?.name ?? "")”").font(DS.display(15)).lineLimit(1); Spacer() }
-            TextField("Search songs and words", text: $query).dsField().focused($focused)
-            ScrollView { LazyVStack(spacing: 2) { ForEach(rows, id: \.self) { u in
-                Button { library.insert([u], in: list, before: before); added.append(u) } label: {
-                    HStack { Text(u.deletingPathExtension().lastPathComponent).lineLimit(1); Spacer(); Image(systemName: added.contains(u) ? "checkmark" : "plus").foregroundStyle(added.contains(u) ? DS.good : DS.ink3) }.dsRow()
-                }.buttonStyle(.plain)
-            } } }
+            TextField("Search songs and words", text: $query).dsField().focused($focused).moves($cursor, in: rows).onSubmit { if let now { add(now) }; focused = true }
+            ScrollViewReader { proxy in
+                ScrollView { LazyVStack(spacing: 2) { ForEach(rows, id: \.self) { u in
+                    let name = u.deletingPathExtension().lastPathComponent
+                    Button { add(u) } label: {
+                        HStack { Text(name).lineLimit(1); Spacer(); Image(systemName: added.contains(u) ? "checkmark" : "plus").foregroundStyle(added.contains(u) ? DS.good : DS.ink3) }.dsRow(selected: u == now)
+                    }.buttonStyle(.plain).help(name).id(u)
+                } } }.onChange(of: now) { if let u = $1 { proxy.scrollTo(u) } }
+            }
             HStack { Text(added.isEmpty ? "" : "\(added.count) added").foregroundStyle(DS.ink3); Spacer(); Button("Done") { dismiss() }.buttonStyle(.ds(.primary)).keyboardShortcut(.cancelAction) }
         }.padding(DS.Space.xxl).frame(width: 440, height: 480).onAppear { focused = true }
-            .task(id: query) { found = query.isEmpty ? [] : await library.index.search(query) }
+            .task(id: query) { found = query.isEmpty ? [] : await library.index.search(query); cursor.reset() }
     }
+    private func add(_ u: URL) { library.insert([u], in: list, before: before); added.append(u) }
     private var rows: [URL] { query.isEmpty ? library.allPresentations : found.map(\.url) }
 }
 

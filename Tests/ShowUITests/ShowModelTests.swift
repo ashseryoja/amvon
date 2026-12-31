@@ -24,6 +24,15 @@ import Testing
         model.click(model.entries[2].id, .command); #expect(model.targets() == [d.content.id("b"), d.content.id("d")])
         model.options.clickShows = false; model.click(model.entries[0].id, []); #expect(live == "b"); model.click(model.entries[0].id, [], count: 2); #expect(live == "a")
     }
+    /// Going on takes the selection along, so Shift, Return and the editor start from what is on air. A choice of the operator's stays.
+    @Test func theSelectionGoesAlong() async {
+        model.click(entry("a").id, []); await settle(); model.step(1); await settle(); #expect(live == "b"); #expect(model.selection == [entry("b").id])
+        model.click(entry("d").id, .shift); #expect(model.selection.count == 3); model.step(1); await settle(); #expect(model.selection.count == 3)
+        model.options.clickShows = false; model.click(entry("e").id, []); model.step(1); await settle(); #expect(live == "d"); #expect(model.selection == [entry("e").id])
+        // The editor hands back the slide it was on.
+        c.documents.selectedCues = [d.content.id("b")]; await settle(); #expect(model.selection == [entry("b").id]); #expect(model.place == entry("b").id)
+        c.documents.selectedCues = ["elsewhere"]; await settle(); #expect(model.selection == [entry("b").id])
+    }
     @Test func spaceAndArrowsWalkAndSkipDisabled() {
         model.setEnabled(false, [d.content.id("b")]); model.rebuild()
         model.step(1); #expect(live == "a"); model.step(1); #expect(live == "c"); model.step(-1); #expect(live == "a")
@@ -75,6 +84,15 @@ import Testing
         #expect(!keys.press(9, shift: true)); #expect(!keys.press(96))
         model.setHotKey(ProKey.code("5"), [d.content.id("b")]); model.rebuild(); #expect(keys.press(23)); #expect(live == "b")
         model.selection = []; #expect(!keys.press(51)); #expect(d.content.cues.count == 5)
+    }
+    /// Delete works where the last click was.
+    @Test func deleteStaysInTheListThatWasClicked() async {
+        let keys = ShowKeys(model), lib = model.library, list = lib.addPlaylist("Plan").id; lib.insert([d.url, d.url], in: list); let ids = lib.playlist(list)!.items.map(\.id.uuidString)
+        func open(_ n: Int) { if lib.pick(ids[n], in: ids, []) { lib.open(lib.playlist(list)!.items[n], in: list) } }
+        open(0); #expect(!model.selection.isEmpty || model.entries.count == 5); #expect(keys.press(51)); #expect(lib.playlist(list)?.items.count == 1); #expect(d.content.cues.count == 5)
+        #expect(keys.press(51)); #expect(lib.playlist(list)?.items.count == 1); #expect(d.content.cues.count == 5) // nothing is picked any more
+        lib.choose(.library(c.workspace.libraries[0].url)); _ = lib.pick(d.url.path, in: [d.url.path], []); lib.open(d.url); #expect(keys.press(51)); #expect(await wait { model.sheet != nil }); #expect(FileManager.default.fileExists(atPath: d.url.path))
+        model.click(model.entries[0].id, []); #expect(keys.press(51)); #expect(d.content.cues.count == 4)
     }
     @Test func keysStayOutOfTextFieldsAndOtherModes() {
         let keys = ShowKeys(model), w = NSWindow(contentRect: .init(x: 0, y: 0, width: 300, height: 200), styleMask: [.titled], backing: .buffered, defer: false); w.isReleasedWhenClosed = false

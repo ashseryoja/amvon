@@ -20,9 +20,12 @@ struct ShowOptions: Codable, Equatable {
     var transition = Transition()
     var previewScreen: UUID?
     var sourcesHeight = 270.0
+    /// The library or playlist looked at last, and the playlist folders that are folded.
+    var source: LibraryModel.Source?
+    var closedFolders: Set<String> = []
 
     /// `themedGrid` was `usesTheme` while it was on by default; that stored value was nobody's choice, so it is not read.
-    enum CodingKeys: String, CodingKey { case style, size, usesTheme = "themedGrid", showsMedia, clickShows, continuesPlaylist, updatesLive, slideSize, transition, previewScreen, sourcesHeight }
+    enum CodingKeys: String, CodingKey { case style, size, usesTheme = "themedGrid", showsMedia, clickShows, continuesPlaylist, updatesLive, slideSize, transition, previewScreen, sourcesHeight, source, closedFolders }
     init() {}
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self), n = ShowOptions()
@@ -30,6 +33,7 @@ struct ShowOptions: Codable, Equatable {
         style = v(.style, n.style); size = min(max(v(.size, n.size), 120), 520); usesTheme = v(.usesTheme, false); showsMedia = v(.showsMedia, true)
         clickShows = v(.clickShows, true); continuesPlaylist = v(.continuesPlaylist, true); updatesLive = v(.updatesLive, true)
         slideSize = v(.slideSize, n.slideSize); transition = v(.transition, n.transition); previewScreen = v(.previewScreen, nil as UUID?); sourcesHeight = v(.sourcesHeight, n.sourcesHeight)
+        source = v(.source, nil as LibraryModel.Source?); closedFolders = v(.closedFolders, [])
     }
 }
 

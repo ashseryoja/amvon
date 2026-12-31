@@ -105,16 +105,17 @@ struct LayerChoice: View {
         }
     }
 }
+/// The way out when the open presentation could not be saved. What happened was already said in a message; the reason stays in the tooltip.
 struct ProblemBar: View {
     let model: ShowModel, error: Error
     var body: some View {
         HStack(spacing: DS.Space.m) {
             Image(systemName: "exclamationmark.triangle").foregroundStyle(DS.warn)
-            Text(error.localizedDescription).font(DS.small).foregroundStyle(DS.ink).fixedSize(horizontal: false, vertical: true)
+            Text("Your changes are not in the file yet.").font(DS.small).foregroundStyle(DS.ink).lineLimit(1)
             Spacer(minLength: DS.Space.m)
             Button("Reload") { model.reloadFromDisk() }.buttonStyle(.ds()).help("Open the version on disk and drop the changes made here")
             Button("Save a copy") { model.saveCopy() }.buttonStyle(.ds(.outline)).help("Keep the changes made here in a new presentation")
-        }.padding(.horizontal, DS.Space.l).padding(.vertical, DS.Space.m).background(DS.warn.opacity(0.10))
+        }.padding(.horizontal, DS.Space.l).padding(.vertical, DS.Space.m).background(DS.warn.opacity(0.10)).help(error.localizedDescription)
     }
 }
 
@@ -122,6 +123,14 @@ struct ProblemBar: View {
 struct SlideBoard: View {
     @ObservedObject var model: ShowModel
     @Environment(\.accessibilityReduceMotion) private var still
+    /// Where the last slide ends. Nothing is drawn after it, so it needs no redrawing.
+    private final class End {
+        private var id = ""
+        private(set) var y = Double.infinity
+        func set(_ i: String, _ v: Double) { id = i; y = v }
+        func forget(_ i: String) { if id == i { y = .infinity } }
+    }
+    @State private var end = End()
     var body: some View {
         let o = model.options
         GeometryReader { area in ScrollViewReader { proxy in
@@ -136,21 +145,17 @@ struct SlideBoard: View {
                             ForEach(model.entries) { e in item(e, vertical: false) { SlideCell(entry: e, facts: model.facts[e.cueID.key], state: state(e), theme: model.theme(for: e.info), options: o, find: model.findMedia, endsRow: (e.position + 1) % columns == 0).equatable() } }
                         }.padding(DS.Space.xl)
                     }
-                }.frame(maxWidth: .infinity).background { Color.clear.contentShape(.rect).onTapGesture { model.selection = []; model.takeKeys() } }
+                }.frame(maxWidth: .infinity, minHeight: area.size.height, alignment: .top).background { Color.clear.contentShape(.rect).onTapGesture { model.selection = []; model.side = .slides; model.takeKeys() } }
             }
             .onReceive(model.reveal) { id in withAnimation(still ? nil : DS.Motion.base) { proxy.scrollTo(id) } }
-            .onAppear { if let id = model.currentID ?? model.selection.first { proxy.scrollTo(id, anchor: .center) } }
+            .onAppear { if let id = model.place { proxy.scrollTo(id, anchor: .center) } }
             .contextMenu { Button("Add slide") { model.addSlide() }; PasteButton("Paste") { model.paste() }; Button("Select all") { model.selectAll() } }
-            // Nothing reaches a slide's drop area below the last row, so the board takes it to the end.
-            .onDrop(of: [DropTypes.slides], isTargeted: nil) { _ in
-                guard let last = model.entries.last, !model.dragged.isEmpty else { return false }
-                model.drop(model.dragged, at: .after(last.id), copying: false); model.dragged = []; return true
-            }
+            .onDrop(of: [DropTypes.slides], delegate: BoardDrop(model: model) { end.y })
+            .coordinateSpace(.named("board"))
         } }
     }
     private func state(_ e: SlideEntry) -> CellState {
-        let mark: ShowModel.Mark? = switch model.mark { case .before(e.id), .after(e.id), .onto(e.id): model.mark; default: nil }
-        return CellState(selected: model.selection.contains(e.id), live: model.liveID == e.id, announced: model.announcedID == e.id, typed: !model.typed.isEmpty && model.typed == "\(e.position + 1)", mark: mark)
+        CellState(selected: model.selection.contains(e.id), live: model.liveID == e.id, announced: model.announcedID == e.id, typed: !model.typed.isEmpty && model.typed == "\(e.position + 1)", mark: model.mark?.row == e.id ? model.mark : nil)
     }
     /// The picture of a slide inside its cell or row.
     private func picture(_ r: CGRect, _ e: SlideEntry, row: Bool) -> CGRect {
@@ -170,7 +175,9 @@ struct SlideBoard: View {
                 p.registerDataRepresentation(forTypeIdentifier: DragKind.slides, visibility: .ownProcess) { $0(data, nil); return nil }
                 return p
             }
-            .background { GeometryReader { g in Color.clear.onDrop(of: DropTypes.slideTargets, delegate: SlideDrop(model: model, id: e.id, length: vertical ? g.size.height : g.size.width, vertical: vertical)) } }
+            // The areas of neighbours meet in the middle of the gap, so there is no place between two slides that takes nothing.
+            .background { GeometryReader { g in Color.clear.onDrop(of: DropTypes.slideTargets, delegate: SlideDrop(model: model, id: e.id, length: vertical ? g.size.height : g.size.width, vertical: vertical)) }.padding(vertical ? .vertical : .horizontal, vertical ? -1 : -ShowView.gap / 2).padding(.vertical, vertical ? 0 : -DS.Space.l / 2) }
+            .background { if e.position == model.entries.count - 1 { GeometryReader { g in let y = g.frame(in: .named("board")).maxY; Color.clear.onAppear { end.set(e.id, y) }.onChange(of: y) { end.set(e.id, $1) }.onDisappear { end.forget(e.id) } } } }
             .background { if let q = model.quick, q.id == e.id { SlidePlace { model.openQuickEdit(e, at: picture($0, e, row: vertical), within: $1, in: $2) }.id(q.turn) } }
             .id(e.id)
     }

@@ -110,10 +110,10 @@ import Testing
     }
     @Test func goesOnToTheNextEntryAndBack() {
         lib.open(items[1], in: list); model.step(1); #expect(live == "a"); model.step(1); #expect(live == "b")
-        model.step(1); #expect(live == "d"); #expect(c.documents.current === two); #expect(lib.openPlace?.item == items[3].id)
-        model.step(1); #expect(live == "c"); model.step(1); #expect(live == "c"); #expect(lib.openPlace?.item == items[4].id) // the same file again, in its own order
+        model.step(1); #expect(live == "d"); #expect(c.documents.current === two); #expect(lib.runner.open?.item == items[3].id)
+        model.step(1); #expect(live == "c"); model.step(1); #expect(live == "c"); #expect(lib.runner.open?.item == items[4].id) // the same file again, in its own order
         model.step(1); #expect(live == "d"); model.step(1); #expect(live == "d")                                              // the end of the plan
-        model.step(-1); #expect(live == "c"); model.step(-1); #expect(live == "c"); #expect(lib.openPlace?.item == items[3].id)
+        model.step(-1); #expect(live == "c"); model.step(-1); #expect(live == "c"); #expect(lib.runner.open?.item == items[3].id)
         model.step(-1); model.step(-1); #expect(live == "b")
     }
     @Test func staysWhenSwitchedOffOrOpenedByItself() {
@@ -126,23 +126,66 @@ import Testing
         var announced: String? { c.live.announcement?.slide.elements.first.map(RichText.plain) }
         func go(_ d: Int) { if remote { c.commands.run(d > 0 ? .nextSlide : .previousSlide) } else { model.step(d) } }
         lib.open(items[1], in: list); model.step(1); go(1); #expect(live == "b"); #expect(announced == nil)
-        go(1); #expect(announced == "n"); #expect(live == "b"); #expect(lib.announcedPlace?.item == items[2].id); #expect(lib.shownPlace?.item == items[1].id)
+        go(1); #expect(announced == "n"); #expect(live == "b"); #expect(lib.runner.announced?.item == items[2].id); #expect(lib.runner.shown?.item == items[1].id)
         go(1); #expect(announced == "m"); go(-1); #expect(announced == "n"); go(1)
-        go(1); #expect(live == "d"); #expect(announced == nil); #expect(lib.shownPlace?.item == items[4].id) // it makes room for the next song
+        go(1); #expect(live == "d"); #expect(announced == nil); #expect(lib.runner.shown?.item == items[4].id) // it makes room for the next song
         go(-1); #expect(announced == "m"); go(-1); go(-1); #expect(live == "b"); #expect(announced == nil)
     }
     @Test func anAnnouncementByItselfDoesNotMoveThePlan() throws {
         let news = try open(song("News", [("V", ["n"])]), in: c); lib.setAnnouncement(true, [news.url]); lib.insert([news.url], in: list, before: nil)
         lib.open(items[1], in: list); model.show(model.entries[1]); #expect(live == "b")
-        lib.open(items[5], in: list); model.step(1); #expect(c.live.announcement != nil); #expect(lib.shownPlace?.item == items[1].id)
+        lib.open(items[5], in: list); model.step(1); #expect(c.live.announcement != nil); #expect(lib.runner.shown?.item == items[1].id)
         lib.open(items[1], in: list); model.step(1); #expect(live == "d"); #expect(c.live.announcement != nil) // the song goes on to its own neighbour
     }
     @Test func mediaBetweenPresentations() throws {
         let url = try Sample.gradient(c.workspace.mediaURL.appendingPathComponent("m.png")); lib.insert([url], in: list, before: items[2].id)
         lib.open(items[1], in: list); model.show(model.entries[1]); model.step(1)
-        #expect(c.live.media?.item.path == url.path); #expect(c.live.media?.item.isForeground == true); #expect(c.live.slide == nil); #expect(lib.isBetweenPresentations)
-        model.step(1); #expect(live == "d"); #expect(!lib.isBetweenPresentations)
+        #expect(c.live.media?.item.path == url.path); #expect(c.live.media?.item.isForeground == true); #expect(c.live.slide == nil); #expect(lib.runner.isBetweenPresentations)
+        model.step(1); #expect(live == "d"); #expect(!lib.runner.isBetweenPresentations)
         lib.open(items[2], in: list); model.step(-1); #expect(live == "b")
+    }
+    /// ⌘Z takes back what was changed in a plan, and nothing else.
+    @Test func changesOfAPlanCanBeUndone() async {
+        let ids = items.map(\.id), undo = c.undo.lists; await settle()
+        func step(_ name: String, _ f: () -> Void) async { await settle(); let before = lib.playlists; f(); #expect(lib.playlists != before); #expect(undo.undoActionName == name); undo.undo(); #expect(lib.playlists == before, "\(name)") }
+        await step("Remove entries") { lib.removeItems([ids[1], ids[2]], in: list) }
+        await step("Move entry") { lib.moveItems([ids[0]], in: list, before: nil) }
+        await step("Add entry") { lib.insert([one.url], in: list, before: ids[0]) }
+        await step("Change colour") { lib.setColor(.black, of: items[0], in: list) }
+        await step("Duplicate playlist") { lib.duplicatePlaylist(lib.playlist(list)!) }
+        await step("Move playlist") { lib.movePlaylist(list, toFolder: "June") }
+        lib.movePlaylist(list, toFolder: "June"); await step("Rename folder") { lib.renameFolder("June", to: "July") }; await step("Remove folder") { lib.renameFolder("June", to: nil) }
+        // The arrangement of the open entry comes back too.
+        await settle(); lib.open(items[3], in: list); let words = two.content.words(two.arrangement); model.useArrangement(nil); #expect(two.content.words(two.arrangement) != words)
+        await settle(); undo.undo(); await settle(); #expect(two.content.words(two.arrangement) == words)
+    }
+    @Test func dropsGoIntoTheGapUnderThePointer() async {
+        let ids = items.map(\.id), other = lib.addPlaylist("Other").id, third = lib.addPlaylist("Third").id
+        func names() -> [String] { lib.playlists.map(\.name) }
+        #expect(DropMark.gap("x", at: 3, of: 28) == .before("x")); #expect(DropMark.gap("x", at: 20, of: 28) == .after("x"))
+        lib.movePlaylist(list, to: .after(third.uuidString), folder: nil); #expect(names() == ["Other", "Third", "Plan"]); lib.movePlaylist(third, to: .before(other.uuidString), folder: "June"); #expect(names() == ["Third", "Other", "Plan"]); #expect(lib.folders == ["June"])
+        lib.movePlaylist(list, to: .onto("folder June"), folder: "June"); #expect(lib.playlist(list)?.folder == "June")
+        #expect(lib.entry(after: ids[4], in: list) == nil); #expect(lib.entry(after: ids[0], in: list) == ids[1])
+        await settle(); lib.moveItems([ids[0], ids[2]], from: list, to: other, copying: false); #expect(items.map(\.id) == [ids[1], ids[3], ids[4]]); #expect(lib.playlist(other)?.items.map(\.id) == [ids[0], ids[2]])
+        await settle(); lib.moveItems([ids[1]], from: list, to: other, copying: true); #expect(items.count == 3); #expect(lib.playlist(other)?.items.last?.name == "One"); #expect(lib.playlist(other)?.items.last?.id != ids[1])
+        c.undo.lists.undo(); c.undo.lists.undo(); #expect(items.map(\.id) == ids); #expect(lib.playlist(other)?.items.isEmpty == true)
+    }
+    /// The marked row is the one whose slides are open.
+    @Test func theOpenRowIsTheMarkedOne() throws {
+        lib.source = .playlist(list); lib.open(items[1], in: list); #expect(lib.picked == [items[1].id.uuidString]); model.step(1); model.step(1); model.step(1); #expect(lib.picked == [items[3].id.uuidString])
+        lib.source = .library(c.workspace.libraries[0].url); lib.open(two.url)
+        func names() -> [String] { lib.picked.map { ($0 as NSString).lastPathComponent } }
+        #expect(names() == ["Two.pro"], "\(lib.picked) \(lib.visible)"); lib.duplicate([two.url]); #expect(lib.presentations.count == 3); #expect(names() == ["Two.pro"]); #expect(model.document === two)
+        lib.source = .playlist(list); lib.open(one.url); #expect(lib.picked.isEmpty)
+    }
+    @Test func movedFilesStillPlay() throws {
+        let other = try lib.files.createLibrary("Second"); try FileManager.default.moveItem(at: two.url, to: other.url.appendingPathComponent("Two.pro"))
+        lib.open(items[1], in: list); model.show(model.entries[1]); model.step(1); #expect(live == "d"); #expect(model.document?.url.path.contains("/Second/") == true)
+        try FileManager.default.removeItem(at: other.url.appendingPathComponent("Two.pro")); lib.open(items[3], in: list); #expect(c.ui.notices.current?.text.contains("“Two” was not found") == true)
+    }
+    @Test func theChosenListAndFoldersAreRemembered() {
+        lib.source = .playlist(list); lib.closedFolders = ["June"]; model.store.save(); let next = ShowModel(c); #expect(next.library.currentPlaylist?.id == list); #expect(next.library.closedFolders == ["June"])
+        c.workspace.playlists.items = []; #expect(ShowModel(c).library.library == c.workspace.libraries[0])
     }
     @Test func editingThePlan() {
         let ids = items.map(\.id)
@@ -159,8 +202,8 @@ import Testing
     }
     @Test func foldersAndOrder() {
         let b = lib.addPlaylist("B").id, x = lib.addPlaylist("X", folder: "F").id
-        #expect(lib.folders == ["F"]); lib.movePlaylist(b, before: x, folder: "F"); #expect(lib.playlists.filter { $0.folder == "F" }.map(\.id) == [b, x])
-        lib.movePlaylist(x, before: list, folder: nil); #expect(lib.playlists.map(\.id) == [x, list, b]); lib.dissolveFolder("F"); #expect(lib.folders.isEmpty)
+        #expect(lib.folders == ["F"]); lib.movePlaylist(b, to: .before(x.uuidString), folder: "F"); #expect(lib.playlists.filter { $0.folder == "F" }.map(\.id) == [b, x])
+        lib.movePlaylist(x, to: .before(list.uuidString), folder: nil); #expect(lib.playlists.map(\.id) == [x, list, b]); lib.renameFolder("F", to: nil); #expect(lib.folders.isEmpty)
     }
     @Test func savedWithTheWorkspace() throws {
         c.workspace.playlists.save(); let again = Workspace(root: c.workspace.root); #expect(again.playlists.items == c.workspace.playlists.items)
