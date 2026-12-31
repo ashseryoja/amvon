@@ -24,7 +24,7 @@ Item {
                         DSMenuItem { text: "Open a backup file…"; onTriggered: root.backups.openFile() }
                         DSMenuItem { text: "Open an Amvon folder from another computer…"; onTriggered: root.backups.openFolder() }
                         DSMenuItem { text: "Show in File Explorer"; onTriggered: root.backups.reveal(root.backups.selected) }
-                        DSMenuItem { text: "Backup settings…"; onTriggered: App.ui.openWindow("settings") }
+                        DSMenuItem { text: "Backup settings…"; onTriggered: App.ui.openSettings("interchange") }
                     }
                 }
             }

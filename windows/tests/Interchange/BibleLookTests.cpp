@@ -1,4 +1,5 @@
 #include "Desk.h"
+#include "Core/WindowUndo.h"
 #include "Interchange/Bible/ScriptureLook.h"
 #include "Render/RichText.h"
 #include "Render/SlideRenderer.h"
@@ -91,6 +92,18 @@ private slots:
         // What the verse says, and the look as a whole.
         l.setPart(1); l.setHasReference(false); QVERIFY(!l.hasReference()); QVERIFY(u->undo()); QVERIFY(l.hasReference()); l.use(false); QVERIFY(!d.live.scriptureLook()); QVERIFY(u->undo()); QVERIFY(l.isOwn() && d.live.scriptureLook() == moved);
         QVERIFY2(!d.c.undo()->canUndo(), "nothing of it in the main window");
+    }
+    /// The message with its way out lies over the open window too, and Ctrl+Z there means the look.
+    void takenBackFromTheMessage()
+    {
+        Desk d; auto &l = *d.b.look; l.use(true); l.set(u"color"_s, QColor(Qt::red)); const auto red = *l.slide();
+        QQmlComponent q(&d.engine); q.setData("import QtQuick\nItem { Notice {} }", QUrl::fromLocalFile(data(u"../../src/App/qml/Here.qml"_s))); auto *over = qobject_cast<QQuickItem *>(q.beginCreate(d.engine.rootContext())); QVERIFY2(over, qPrintable(q.errorString())); over->setParent(d.w.contentItem()); over->setParentItem(d.w.contentItem()); q.completeCreate();
+        d.b.setEditsLook(true); d.settle(); const auto old = std::exchange(WindowUndo::front, [&] { return static_cast<QWindow *>(&d.w); }); QCOMPARE(WindowUndo::inFront(), l.undo());
+        l.startOver(); QTest::qWait(300); d.w.grabWindow(); d.settle(); d.w.grabWindow();
+        std::function<QQuickItem *(QQuickItem *)> find = [&](QQuickItem *i) -> QQuickItem * { if (i->isVisible() && i->property("text").toString() == u"Undo" && i->inherits("QQuickAbstractButton")) return i; for (auto *x : i->childItems()) if (auto *r = find(x)) return r; return nullptr; };
+        auto *undo = find(d.w.contentItem()->parentItem() ? d.w.contentItem()->parentItem() : d.w.contentItem()); QVERIFY(undo); const auto at = undo->mapToScene({undo->width() / 2, undo->height() / 2}).toPoint();
+        QTest::mouseClick(&d.w, Qt::LeftButton, {}, at); QVERIFY(*l.slide() == red); QVERIFY(!d.c.ui()->notices()->now()); QVERIFY2(d.b.editsLook(), "the window stays open");
+        d.b.setEditsLook(false); QTest::qWait(300); QVERIFY(!WindowUndo::inFront()); WindowUndo::front = old; QVERIFY2(d.warnings.isEmpty(), qPrintable(d.warnings.join(u'\n')));
     }
     void kept()
     {

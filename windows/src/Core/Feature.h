@@ -59,6 +59,8 @@ class UIRegistry : public QObject {
     /// Selected main mode: "show", "edit", "bible" or "browser", which takes the place of the slides and leaves the panels around them.
     Q_PROPERTY(QString mode READ mode WRITE setMode NOTIFY modeChanged)
     Q_PROPERTY(QString tool READ tool WRITE setTool NOTIFY toolChanged)
+    /// The open page of the settings, an entry of the slot `settings`. Empty: the first one.
+    Q_PROPERTY(QString settingsPage READ settingsPage WRITE setSettingsPage NOTIFY settingsPageChanged)
     Q_PROPERTY(QVariantList menus READ menus NOTIFY menusChanged)
     /// Messages for the operator.
     Q_PROPERTY(amvon::Notices *notices READ notices CONSTANT)
@@ -92,6 +94,10 @@ public:
     void setTool(const QString &v) { if (v == t) return; t = v; emit toolChanged(); }
     /// Goes back to the tool that was open last, and remembers every other one that is chosen.
     void keepTool();
+    const QString &settingsPage() const { return pageOfSettings; }
+    void setSettingsPage(const QString &v) { if (v == pageOfSettings) return; pageOfSettings = v; emit settingsPageChanged(); }
+    /// Opens the settings at one of their pages.
+    Q_INVOKABLE void openSettings(const QString &page) { setSettingsPage(page); openWindow(QStringLiteral("settings")); }
     bool showsTray() const { return tray; }
     void setShowsTray(bool v) { if (v == tray) return; tray = v; emit showsTrayChanged(); }
     bool hasTray() const { return trays; }
@@ -114,6 +120,7 @@ signals:
     void menusChanged();
     void modeChanged();
     void toolChanged();
+    void settingsPageChanged();
     void showsTrayChanged();
     void windowRequested(const QString &id);
 private:
@@ -121,6 +128,7 @@ private:
     QList<Entry> all;
     QList<MenuItem> items;
     QString m = QStringLiteral("show"), t;
+    QString pageOfSettings;
     bool tray = true, trays = false;
 };
 

@@ -194,6 +194,15 @@ private slots:
         e.setSearch({});
         e.toggle(paths[2]);
         QCOMPARE(e.chosenCount(), 2);
+        // What is gone cannot be chosen any more, and what is new is there.
+        const QString extra = addPresentation(ws, song(u"Extra"_s), u"Songs"_s);
+        ws.reloadLibraries();
+        QVERIFY(Room::until([&] { return r.column(e.songs(), 1).contains(u"Extra"_s); }));
+        e.toggle(extra);
+        QCOMPARE(e.chosenCount(), 3);
+        QVERIFY(QFile::remove(extra));
+        ws.reloadLibraries();
+        QVERIFY(Room::until([&] { return e.chosenCount() == 2; }));
         QDir().mkpath(r.s(u"out"_s));
         r.m.set(u"export.format"_s, u"text"_s);
         r.reply = {r.s(u"out"_s)};
@@ -239,8 +248,8 @@ private slots:
         x.relink();
         const auto done = r.report(u"media"_s);
         QVERIFY2(done.count(Report::Level::Done) == 1 && done.count(Report::Level::Failed) == 0, qPrintable(done.text()));
+        // Closing the report looks again by itself, because what was found before is out of date.
         r.pages->job(u"media"_s)->close();
-        x.scanNow();
         QVERIFY(Room::until([&] { return x.isScanned() && !r.pages->job(u"media"_s)->isRunning(); }));
         QVERIFY2(x.count() == 0, qPrintable(r.column(x.missing(), 1).join(u' ')));
         QCOMPARE(x.outsideCount(), 1);

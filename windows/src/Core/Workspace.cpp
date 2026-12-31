@@ -183,9 +183,8 @@ void Workspace::list(const std::function<bool(const QString &)> &isThere)
     for (const auto &i : QDir(librariesPath()).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot)) l.append({i.fileName(), i.absoluteFilePath(), false});
     for (const QString &p : externalLibraries.items()) if (isThere(p)) l.append({QFileInfo(p).fileName(), files::standard(p), true});
     std::sort(l.begin(), l.end(), [](const Library &a, const Library &b) { return files::before(a.name, b.name); });
-    if (l == found) return;
-    found = l;
-    emit librariesChanged();
+    if (l != found) { found = l; emit librariesChanged(); }
+    emit librariesRead();
 }
 QStringList Workspace::presentations(const Library &l) const
 {

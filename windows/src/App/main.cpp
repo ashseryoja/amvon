@@ -116,7 +116,7 @@ int main(int argc, char **argv)
     engine.addImageProvider(QStringLiteral("ground"), new GroundProvider);
     engine.setInitialProperties({});
     context.setProperty("engine", QVariant::fromValue<QObject *>(&engine)); // modules add picture providers through it
-    if (const QString p = option("--page"); !p.isEmpty()) context.ui()->setProperty("settingsPage", p);
+    if (const QString p = option("--page"); !p.isEmpty()) context.ui()->setSettingsPage(p);
 
     Windows windows(&context, &engine, !quiet);
     auto *ui = context.ui();

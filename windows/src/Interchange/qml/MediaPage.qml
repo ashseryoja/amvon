@@ -8,11 +8,11 @@ import Amvon.Interchange
 Item {
     id: root
     readonly property var media: Pages.media
-    Component.onCompleted: media.appear()
     Working { page: "media"; content: root.media.scanned ? list : none }
     Component {
         id: none
         EmptyState {
+            Component.onCompleted: Qt.callLater(root.media.appear)
             symbol: "photo.badge.exclamationmark"; title: "Look for missing media"; hint: "Amvon goes through every presentation, playlist and prop."
             DSButton { text: "Look"; kind: "primary"; onClicked: root.media.scanNow() }
         }

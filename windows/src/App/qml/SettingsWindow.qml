@@ -8,8 +8,7 @@ AppWindow {
     title: "Settings"
     width: 860; height: 600; minimumWidth: 720; minimumHeight: 440
     property var pages: App.ui.entries("settings")
-    property string selected: App.ui.settingsPage || (pages.length ? pages[0].id : "")
-    readonly property var current: { for (const p of pages) if (p.id === selected) return p; return pages.length ? pages[0] : null }
+    readonly property var current: { for (const p of pages) if (p.id === App.ui.settingsPage) return p; return pages.length ? pages[0] : null }
     Connections { target: App.ui; function onEntriesChanged() { root.pages = App.ui.entries("settings") } }
     RowLayout {
         anchors { fill: parent; margins: 8; topMargin: 40 }
@@ -22,7 +21,7 @@ AppWindow {
                 Text { text: "Settings"; font: DS.display(17); color: DS.ink; Layout.leftMargin: DS.space.m; Layout.topMargin: DS.space.s; Layout.bottomMargin: DS.space.m }
                 Repeater {
                     model: root.pages
-                    ListRow { required property var modelData; selected: root.current && modelData.id === root.current.id; onClicked: root.selected = modelData.id; Symbol { name: parent.parent.modelData ? parent.parent.modelData.symbol : ""; size: 16 } Text { text: modelData.title; font: DS.body; color: parent.parent.inkColor || DS.ink2; Layout.fillWidth: true; elide: Text.ElideRight } }
+                    ListRow { required property var modelData; selected: root.current && modelData.id === root.current.id; onClicked: App.ui.settingsPage = modelData.id; Symbol { name: parent.parent.modelData ? parent.parent.modelData.symbol : ""; size: 16 } Text { text: modelData.title; font: DS.body; color: parent.parent.inkColor || DS.ink2; Layout.fillWidth: true; elide: Text.ElideRight } }
                 }
                 Item { Layout.fillHeight: true }
             }

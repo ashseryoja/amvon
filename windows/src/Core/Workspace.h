@@ -93,6 +93,8 @@ public:
     static QList<NamedColor> defaultGroups();
 signals:
     void librariesChanged();
+    /// The folders of the libraries were read again: there may be other songs in them, also where `librariesChanged` says nothing.
+    void librariesRead();
 private:
     QList<Library> found;
     struct Folder;
