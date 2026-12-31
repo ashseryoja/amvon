@@ -25,7 +25,7 @@ public enum FieldSize: Sendable {
 /// How a field writes: numbers and times with digits of one width, so that nothing moves while they change; names like all other words.
 public enum FieldFont: Sendable {
     case digits, words
-    func of(_ size: Double) -> NSFont { self == .digits ? DSFonts.digits(size) : DSFonts.words(size) }
+    public func of(_ size: Double) -> NSFont { self == .digits ? DSFonts.digits(size) : DSFonts.words(size) }
 }
 
 /// A number: type it, step it with ↑ and ↓ (⇧ for ten) or the small arrows, or drag its caption. Shows a dash when objects differ.
