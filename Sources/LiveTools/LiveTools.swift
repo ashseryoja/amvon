@@ -10,7 +10,7 @@ import ProFormat
     private var bag: Set<AnyCancellable> = []
     init(_ context: AppContext, clock: LiveClock = SystemClock(), runsByItself: Bool = true) {
         self.context = context
-        settings = LiveToolsSettings(context.workspace); problems = Problems()
+        settings = LiveToolsSettings(context.workspace, undo: context.undo); problems = Problems()
         engine = LiveEngine(context, settings: settings, problems: problems, clock: clock, runsByItself: runsByItself)
         macros = MacroRunner(context, problems: problems); shortcuts = ShortcutCenter(context, settings: settings)
         context.commands.register { [weak self] in self?.handle($0) ?? false }

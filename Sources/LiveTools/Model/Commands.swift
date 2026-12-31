@@ -2,14 +2,6 @@ import Foundation
 import Core
 import ProFormat
 
-extension OutputLayer {
-    var title: String {
-        switch self { case .mask: "Mask"; case .timers: "Timers"; case .props: "Props"; case .announcements: "Announcements"; case .slide: "Slide"; case .media: "Media"; case .videoInput: "Video input"; case .audio: "Audio" }
-    }
-    /// Layers that can be cleared: a mask belongs to a look.
-    static let clearable = allCases.filter { $0 != .mask }
-}
-
 /// The kinds of command, for menus and editors.
 enum CommandKind: String, CaseIterable, Identifiable {
     case slide, nextSlide, previousSlide, media, audio, playlist, videoInput, prop, timer, showTimer, adjustTimer, look, stageLayout, clear, clearGroup, clearAll, macro, timeline, record, midi, retired
@@ -39,7 +31,7 @@ enum CommandKind: String, CaseIterable, Identifiable {
         switch self {
         case .slide:
             guard let d = c.documents.current else { return .slide(presentation: "", cue: "") }
-            return .slide(presentation: d.url.path, cue: c.documents.selectedCues.count == 1 ? c.documents.selectedCues.first! : d.content.sequence().first?.cue.id ?? "")
+            return .slide(presentation: d.url.path, cue: c.documents.selectedCues.count == 1 ? c.documents.selectedCues.first! : d.sequence().first?.cue.id ?? "")
         case .nextSlide: return .nextSlide
         case .previousSlide: return .previousSlide
         case .media: return ws.media.items.lazy.filter { !$0.isAudio }.compactMap(\.items.first).first.map { .media($0) } ?? .media(MediaItem(name: "", path: "", kind: .image))

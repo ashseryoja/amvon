@@ -62,6 +62,7 @@ import ProFormat
         try await draw("copy-slide", CGSize(width: 640, height: 480), SlideCopySheet(tools: t))
         try await draw("symbols", CGSize(width: 330, height: 330), SymbolGrid(symbol: .constant("bolt")) {})
         try await draw("presentations", CGSize(width: 340, height: 360), PresentationList(tools: t, current: "") { _ in })
+        for n in ["Collection", "New collection"] { try await draw("prompt-\(n.count)", CGSize(width: 260, height: 140), NamePrompt(n, name: n == "Collection" ? "Default" : "", action: n == "Collection" ? "Save" : "Create") { _ in }) }
         _ = b.run(.macro(id: "X", name: "Lights up")); b.ws.macros.items[1].commands = [.look(UUID())]; _ = b.run(.macro(id: b.ws.macros.items[1].id, name: ""))
         try await draw("problems", CGSize(width: 340, height: 420), ProblemList(tools: t, problems: t.problems).frame(maxHeight: .infinity, alignment: .top)); try await draw("badge", CGSize(width: 120, height: 48), ProblemBadge(tools: t, problems: t.problems))
     }

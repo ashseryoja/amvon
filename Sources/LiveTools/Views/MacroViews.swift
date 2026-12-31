@@ -15,8 +15,8 @@ struct MacrosPanel: View {
     @State private var flash: String?
     init(_ t: LiveTools) { tools = t; store = t.context.workspace.macros; settings = t.settings; runner = t.macros }
     var body: some View {
-        let names = Collections.names(store.items.map(\.collection), order: settings.config.macroCollections)
-        let list = store.items.filter { (collection == nil || $0.collection == collection) && (search.isEmpty || $0.name.localizedCaseInsensitiveContains(search)) }
+        let names = tools.collections(.macros), wanted = SearchText(search)
+        let list = store.items.filter { (collection == nil || $0.collection == collection) && wanted.matches($0.name) }, ids = list.map(\.key)
         VStack(spacing: 0) {
             PanelHeader("Macros") {
                 IconButton(settings.config.macrosAsList ? "square.grid.2x2" : "list.bullet", settings.config.macrosAsList ? "Show as tiles" : "Show as list") { settings.config.macrosAsList.toggle() }
@@ -26,13 +26,15 @@ struct MacrosPanel: View {
             else {
                 if names.count > 1 || store.items.count > 12 {
                     HStack(spacing: DS.Space.s) {
-                        if names.count > 1 { Choice("Collection", current: collection ?? "All collections") { Tick("All collections", collection == nil) { collection = nil }; Divider(); ForEach(names, id: \.self) { n in Tick(n, n == collection) { collection = n } } } }
-                        if store.items.count > 12 { TextField("Filter", text: $search).dsField() }
+                        if names.count > 1 { CollectionFilter(collection: $collection, names: names) }
+                        if store.items.count > 12 || !search.isEmpty { SearchField("Search macros", text: $search, submit: { if let m = list.first { run(m) } }) }
                     }.padding(.horizontal, DS.Space.m)
                 }
-                ScrollView {
-                    if settings.config.macrosAsList { LazyVStack(spacing: 2) { ForEach(list) { row($0) } }.padding(DS.Space.s) }
-                    else { LazyVGrid(columns: [GridItem(.adaptive(minimum: 90), spacing: DS.Space.m)], spacing: DS.Space.m) { ForEach(list) { tile($0) } }.padding(DS.Space.m) }
+                if list.isEmpty { EmptyState("magnifyingglass", "Nothing found", hint: search.isEmpty ? "This collection is empty." : "No macro here contains “\(search)”.") } else {
+                    ScrollView {
+                        if settings.config.macrosAsList { LazyVStack(spacing: 2) { ForEach(list) { row($0, ids) } }.padding(DS.Space.s) }
+                        else { LazyVGrid(columns: [GridItem(.adaptive(minimum: 90), spacing: DS.Space.m)], spacing: DS.Space.m) { ForEach(list) { tile($0, ids) } }.padding(DS.Space.m) }
+                    }
                 }
             }
         }.onChange(of: runner.lastRun?.stamp) {
@@ -40,16 +42,17 @@ struct MacrosPanel: View {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { if flash == id { flash = nil } }
         }
     }
-    private func tile(_ m: MacroSpec) -> some View {
-        button(m) {
+    private func run(_ m: MacroSpec) { tools.context.commands.run(.macro(id: m.id, name: m.name)) }
+    private func tile(_ m: MacroSpec, _ ids: [String]) -> some View {
+        button(m, ids, sideways: true, gap: DS.Space.m) {
             VStack(spacing: DS.Space.s) {
                 Image(systemName: Symbols.exists(m.symbol) ? m.symbol : "bolt").font(DS.text(18)).foregroundStyle(m.color.ui).frame(height: 24)
                 Text(m.name).font(DS.small).foregroundStyle(DS.ink).lineLimit(2).multilineTextAlignment(.center).frame(minHeight: 30)
             }.padding(DS.Space.m).frame(maxWidth: .infinity).dsCard(selected: flash == m.id)
         }
     }
-    private func row(_ m: MacroSpec) -> some View {
-        button(m) {
+    private func row(_ m: MacroSpec, _ ids: [String]) -> some View {
+        button(m, ids, sideways: false, gap: 2) {
             HStack(spacing: DS.Space.m) {
                 Image(systemName: Symbols.exists(m.symbol) ? m.symbol : "bolt").foregroundStyle(m.color.ui).frame(width: 20)
                 Text(m.name).lineLimit(1); Spacer(minLength: DS.Space.s)
@@ -57,13 +60,13 @@ struct MacrosPanel: View {
             }.dsRow(selected: flash == m.id)
         }
     }
-    private func button<L: View>(_ m: MacroSpec, @ViewBuilder label: () -> L) -> some View {
-        Button { tools.context.commands.run(.macro(id: m.id, name: m.name)) } label: { label() }.buttonStyle(.plain)
+    private func button<L: View>(_ m: MacroSpec, _ ids: [String], sideways: Bool, gap: Double, @ViewBuilder label: () -> L) -> some View {
+        Button { run(m) } label: { label() }.buttonStyle(.plain)
             .help(settings.config.macroShortcuts[m.id].map { "Run \(m.name) (\($0.title))" } ?? "Run \(m.name)").accessibilityLabel("Run \(m.name)")
             .contextMenu {
                 Button("Edit…") { tools.router.edit(.macros, m.id) }; Button("Duplicate") { tools.duplicate(.macros, m.id) }
                 Divider(); Button("Delete…") { tools.router.deleting = .init(section: .macros, id: m.id) }
-            }.reorderable("macro", m.id) { store.move($0, before: m.id) }
+            }.reorderable(Router.Section.macros.kind, m.key, among: ids, sideways: sideways, gap: gap) { tools.move(.macros, $0, before: $1) }
     }
 }
 
@@ -82,30 +85,35 @@ struct MacroEditor: View {
             }
             Field("Collection") { CollectionChoice(collection: $spec.collection, known: collections).frame(width: 200) }
             Field("Symbol and colour") { HStack(spacing: DS.Space.m) { SymbolField(symbol: $spec.symbol, color: spec.color.ui); ColorDot("Colour", $spec.color) } }
-            Field("Shortcut") { ShortcutField(Binding(get: { settings.config.macroShortcuts[spec.id] }, set: { settings.config.macroShortcuts[spec.id] = $0 })) { tools.shortcuts.owner(of: $0, except: "macro/\(spec.id)") } }
+            Field("Shortcut") { ShortcutField(Binding(get: { settings.config.macroShortcuts[spec.id] }, set: { settings.edit("Change shortcut", \.macroShortcuts[spec.id], to: $0) })) { tools.shortcuts.owner(of: $0, except: "macro/\(spec.id)") } }
             HStack { SectionLabel("Steps, from top to bottom"); add }.padding(.top, DS.Space.l)
             if steps.isEmpty { Text("Add what this macro should do. Slides that use it run it too.").font(DS.small).foregroundStyle(DS.ink3) }
             if MacroLookup.loops(spec.id, in: tools.context.workspace.macros.items) { Label("This macro leads back to itself. The repeat is skipped.", systemImage: "arrow.triangle.2.circlepath").font(DS.small).foregroundStyle(DS.warn) }
             ForEach(Array(steps.enumerated()), id: \.element.id) { i, s in
                 if i > 0 { Hairline() }
-                StepRow(tools: tools, number: i + 1, macro: spec.id, command: Binding(get: { steps.first { $0.id == s.id }?.command ?? s.command }, set: { n in if let j = steps.firstIndex(where: { $0.id == s.id }) { steps[j].command = n } })) {
+                StepRow(tools: tools, number: i + 1, macro: spec.id, command: Binding(get: { steps.first { $0.id == s.id }?.command ?? s.command }, set: { n in write { l in if let j = l.firstIndex(where: { $0.id == s.id }) { l[j].command = n } } })) {
                     Button("Run this step") { tools.context.commands.run(s.command) }
-                    Divider(); Button("Move up") { steps.swapAt(i, i - 1) }.disabled(i == 0); Button("Move down") { steps.swapAt(i, i + 1) }.disabled(i == steps.count - 1)
-                    Button("Duplicate") { steps.insert(Step(command: s.command), at: i + 1) }; Divider(); Button("Remove") { steps.removeAll { $0.id == s.id } }
-                }.reorderable("step", s.id.uuidString) { id in
-                    guard let from = steps.firstIndex(where: { $0.id.uuidString == id }), from != i else { return }
-                    let x = steps.remove(at: from); steps.insert(x, at: steps.firstIndex { $0.id == s.id } ?? steps.count)
+                    Divider(); Button("Move up") { change { $0.swapAt(i, i - 1) } }.disabled(i == 0); Button("Move down") { change { $0.swapAt(i, i + 1) } }.disabled(i == steps.count - 1)
+                    Button("Duplicate") { change { $0.insert(Step(command: s.command), at: i + 1) } }; Divider(); Button("Remove") { change { $0.removeAll { $0.id == s.id } } }
+                }.reorderable("step", s.id.uuidString, among: steps.map(\.id.uuidString), gap: DS.Space.m) { id, next in
+                    change { l in
+                        guard id != next, let from = l.firstIndex(where: { $0.id.uuidString == id }) else { return }
+                        let x = l.remove(at: from); l.insert(x, at: next.flatMap { n in l.firstIndex { $0.id.uuidString == n } } ?? l.count)
+                    }
                 }
             }
         }.editorPage()
-            .onAppear(perform: load).onChange(of: spec.commands) { if spec.commands != steps.map(\.command) { load() } }.onChange(of: steps) { let c = steps.map(\.command); if c != spec.commands { spec.commands = c } }
+            .onAppear(perform: load).onChange(of: spec.commands) { if spec.commands != steps.map(\.command) { load() } }
     }
+    /// What is typed or chosen in a step goes on as one change. Adding, moving and removing are steps of undo of their own.
+    private func write(_ f: (inout [Step]) -> Void) { var l = steps; f(&l); guard l != steps else { return }; steps = l; spec.commands = l.map(\.command) }
+    private func change(_ f: (inout [Step]) -> Void) { tools.context.undo.step { write(f) } }
     private func load() { steps = spec.commands.map { Step(command: $0) } }
     private var add: some View {
         Menu {
             ForEach(CommandKind.groups, id: \.title) { g in Section(g.title) { ForEach(g.kinds) { k in
                 let c = k == .macro ? tools.context.workspace.macros.items.first { $0.id != spec.id }.map { Command.macro(id: $0.id, name: $0.name) } : k.make(tools.context)
-                Button { if let c { steps.append(Step(command: c)) } } label: { Label(c == nil ? "\(k.title) (\(k.missing.lowercased()))" : k.title, systemImage: k.symbol) }.disabled(c == nil)
+                Button { if let c { change { $0.append(Step(command: c)) } } } label: { Label(c == nil ? "\(k.title) (\(k.missing.lowercased()))" : k.title, systemImage: k.symbol) }.disabled(c == nil)
             } } }
         } label: { Label("Add step", systemImage: "plus").font(DS.strong).padding(.horizontal, DS.Space.m).frame(minHeight: DS.Height.control).contentShape(.rect) }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
     }
@@ -159,7 +167,7 @@ struct CommandFields: View {
             pick("Playlist", DJPlaylists.list(tools.context).map { ($0.id, $0.name) }, id) { .playlist($0, how) }
             Segments(Binding(get: { how }, set: { command = .playlist(id, $0) }), [.init(.play, "Play"), .init(.press, "Play or stop")]).fixedSize() }
         case .videoInput(let id): pick("Video input", VideoInputs.list(tools.context).map { ($0.id, $0.name) }, id) { .videoInput($0) }
-        case .slide(let p, let cue): PresentationChoice(tools: tools, path: p) { new in command = .slide(presentation: new, cue: new == p ? cue : (try? tools.context.documents.document(URL(fileURLWithPath: new)))?.content.sequence().first?.cue.id ?? "") }
+        case .slide(let p, let cue): PresentationChoice(tools: tools, path: p) { new in command = .slide(presentation: new, cue: new == p ? cue : (try? tools.context.documents.document(URL(fileURLWithPath: new)))?.sequence().first?.cue.id ?? "") }
         case .timeline(let p, let on): HStack(spacing: DS.Space.s) { PresentationChoice(tools: tools, path: p) { command = .timeline(presentation: $0, play: on) }; onOff("Play", "Stop", on) { .timeline(presentation: p, play: $0) } }
         case .record(let on): onOff("Start", "Stop", on) { .record($0) }
         case .midi(let b): Choice("MIDI message", current: MidiMessage(b)?.kind.title ?? "Bytes") {
@@ -222,14 +230,17 @@ struct PresentationChoice: View {
 struct PresentationList: View {
     let tools: LiveTools, current: String, pick: (String) -> Void
     @State private var search = ""
+    @State private var cursor = ListCursor<URL>()
+    /// Until something is typed or an arrow is pressed, the list shows the presentation that is chosen now.
+    @State private var isLooking = false
     @State private var all: [(library: String, url: URL)] = []
     var body: some View {
-        let hits = search.isEmpty ? all : all.filter { $0.url.lastPathComponent.localizedCaseInsensitiveContains(search) }
+        let wanted = SearchText(search), hits = wanted.isEmpty ? all : all.filter { wanted.matches($0.url.deletingPathExtension().lastPathComponent) }, rows = hits.map(\.url), aim = isLooking ? cursor.row(in: rows) : nil
         VStack(spacing: DS.Space.m) {
-            TextField("Find a presentation", text: $search).dsField()
-            ScrollView { LazyVStack(spacing: 2) { ForEach(hits, id: \.url) { x in
-                Button { pick(x.url.path) } label: { HStack { Text(x.url.deletingPathExtension().lastPathComponent).lineLimit(1); Spacer(minLength: DS.Space.m); Text(x.library).font(DS.caption).foregroundStyle(DS.ink3) }.dsRow(selected: x.url.path == current) }.buttonStyle(.plain)
-            } } ; if hits.isEmpty { Text(all.isEmpty ? "The libraries are empty" : "Nothing found").font(DS.small).foregroundStyle(DS.ink3).padding(DS.Space.xl) } }.frame(height: 300)
+            SearchField("Find a presentation", text: $search, typesAtOnce: true, move: { if isLooking { cursor.move($0, in: rows) } else { isLooking = true } }, submit: { if let u = aim { pick(u.path) } }).onChange(of: search) { cursor.reset(); isLooking = !search.isEmpty }
+            ScrollViewReader { place in ScrollView { LazyVStack(spacing: 2) { ForEach(hits, id: \.url) { x in
+                Button { pick(x.url.path) } label: { HStack { Text(x.url.deletingPathExtension().lastPathComponent).lineLimit(1); Spacer(minLength: DS.Space.m); Text(x.library).font(DS.caption).foregroundStyle(DS.ink3) }.dsRow(selected: aim.map { $0 == x.url } ?? (x.url.path == current)) }.buttonStyle(.plain)
+            } } ; if hits.isEmpty { Text(all.isEmpty ? "The libraries are empty" : "Nothing found").font(DS.small).foregroundStyle(DS.ink3).padding(DS.Space.xl) } }.onChange(of: aim) { if let aim { place.scrollTo(aim) } } }.frame(height: 300)
         }.padding(DS.Space.l).frame(width: 340).background(DS.panel).foregroundStyle(DS.ink)
             .onAppear { let ws = tools.context.workspace; all = ws.libraries.flatMap { l in ws.presentations(in: l).map { (l.name, $0) } } }
     }
@@ -238,7 +249,7 @@ struct SlideChoice: View {
     let tools: LiveTools, path: String, cue: String, pick: (String) -> Void
     var body: some View {
         // Opening the file is fine here: the editor shows a handful of steps, and documents stay open once read.
-        let seq = FileManager.default.fileExists(atPath: path) ? (try? tools.context.documents.document(URL(fileURLWithPath: path)))?.content.sequence() ?? [] : []
+        let seq = FileManager.default.fileExists(atPath: path) ? (try? tools.context.documents.document(URL(fileURLWithPath: path)))?.sequence() ?? [] : []
         if !seq.isEmpty {
             let i = seq.firstIndex { $0.cue.id == cue }
             Choice("Slide", current: i.map { title(seq[$0].group.name, seq[$0].cue, $0) }) { ForEach(seq.indices, id: \.self) { n in Tick(title(seq[n].group.name, seq[n].cue, n), n == i) { pick(seq[n].cue.id) } } }

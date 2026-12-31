@@ -1,6 +1,7 @@
 import Foundation
 import AppKit
 import Combine
+import SwiftUI
 import Core
 import ProFormat
 
@@ -73,8 +74,10 @@ struct LiveToolsConfig: Codable, Equatable {
 /// `Settings/live-tools.json` in the workspace.
 @MainActor final class LiveToolsSettings: ObservableObject {
     private let store: Store<LiveToolsConfig>
+    private let undo: UndoHub
     private var bag: Set<AnyCancellable> = []
-    init(_ workspace: Workspace) {
+    init(_ workspace: Workspace, undo: UndoHub) {
+        self.undo = undo
         store = workspace.list("live-tools", defaults: [LiveToolsConfig()])
         store.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &bag)
     }
@@ -83,7 +86,13 @@ struct LiveToolsConfig: Codable, Equatable {
         set { if newValue != store.items.first { store.items = [newValue] } }
     }
     func save() { store.save() }
+    /// Changes one of them so that ⌘Z takes it back; `key` as in `Store.edit`.
+    func edit<T: Equatable>(_ name: String, _ path: WritableKeyPath<LiveToolsConfig, T>, as key: String? = nil, to new: T) {
+        undo.change(name, as: key.map { "live-tools/\($0)" }, from: config[keyPath: path], to: new) { [weak self] in self?.config[keyPath: path] = $0 }
+    }
+    /// The same for the fields of an editor.
+    func binding<T: Equatable>(_ path: WritableKeyPath<LiveToolsConfig, T>, _ name: String) -> Binding<T> { Binding { self.config[keyPath: path] } set: { self.edit(name, path, as: "\(path.hashValue)", to: $0) } }
 
     func style(_ timer: UUID) -> TimerStyle { config.timerStyles[timer.uuidString] ?? config.defaults.timerStyle }
-    func setStyle(_ s: TimerStyle?, for timer: UUID) { config.timerStyles[timer.uuidString] = s }
+    func setStyle(_ s: TimerStyle?, for timer: UUID) { edit("Change timer", \.timerStyles[timer.uuidString], as: timer.uuidString, to: s) }
 }

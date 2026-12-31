@@ -4,8 +4,6 @@ import Core
 import Render
 import ProFormat
 
-
-
 struct LengthField: View {
     let label: String; @Binding var seconds: Double
     init(_ label: String, _ s: Binding<Double>) { self.label = label; _seconds = s }
@@ -52,7 +50,7 @@ struct SymbolGrid: View {
     var body: some View {
         let q = search.trimmingCharacters(in: .whitespaces).lowercased(), hits = q.isEmpty ? Symbols.all : Symbols.all.filter { $0.contains(q) } + (Symbols.exists(q) && !Symbols.all.contains(q) ? [q] : [])
         VStack(spacing: DS.Space.m) {
-            TextField("Search, or any SF Symbols name", text: $search).dsField()
+            SearchField("Search, or any SF Symbols name", text: $search, typesAtOnce: true, submit: { if let s = hits.first { symbol = s; done() } })
             ScrollView {
                 LazyVGrid(columns: Array(repeating: GridItem(.fixed(DS.Height.row), spacing: DS.Space.xs), count: 8), spacing: DS.Space.xs) { ForEach(hits, id: \.self) { s in IconButton(s, s, active: s == symbol, size: DS.Height.row) { symbol = s; done() } } }
                 if hits.isEmpty { Text("No symbol has this name").font(DS.small).foregroundStyle(DS.ink3).padding(DS.Space.xl) }
@@ -66,16 +64,23 @@ struct CollectionChoice: View {
     @Binding var collection: String
     let known: [String]
     @State private var naming = false
-    @State private var name = ""
     var body: some View {
         Choice("Collection", current: collection) {
             ForEach(known, id: \.self) { c in Tick(c, c == collection) { collection = c } }
-            Divider(); Button("New collection…") { name = ""; naming = true }
-        }.alert("New collection", isPresented: $naming) {
-            TextField("Name", text: $name); Button("Cancel", role: .cancel) {}
-            Button("Create") { let n = name.trimmingCharacters(in: .whitespacesAndNewlines); if !n.isEmpty { collection = n } }
-        }
+            Divider(); Button("New collection…") { naming = true }
+        }.popover(isPresented: $naming, arrowEdge: .bottom) { NamePrompt("New collection", action: "Create") { collection = $0 } }
     }
+}
+/// Shows one collection of a panel, or all of them.
+struct CollectionFilter: View {
+    @Binding var collection: String?
+    let names: [String]
+    var body: some View {
+        Choice("Collection", current: shown ?? "All collections") { Tick("All collections", shown == nil) { collection = nil }; Divider(); ForEach(names, id: \.self) { n in Tick(n, n == shown) { collection = n } } }
+            .onChange(of: names) { if shown == nil { collection = nil } }
+    }
+    /// A collection may be renamed or removed while it is open.
+    private var shown: String? { collection.flatMap { names.contains($0) ? $0 : nil } }
 }
 enum Collections {
     /// The user's order first, then any others as they come.
@@ -85,20 +90,7 @@ enum Collections {
     }
 }
 
-/// Lets items be dragged into a new order. The line shows where the item will land.
-struct Reorderable: ViewModifier {
-    let kind: String, id: String, move: (String) -> Void
-    @State private var over = false
-    func body(content: Content) -> some View {
-        content.draggable("\(kind)|\(id)").overlay(alignment: .top) { if over { Capsule().fill(.white).frame(height: 2).offset(y: -2) } }
-            .dropDestination(for: String.self) { items, _ in
-                guard let s = items.first, s.hasPrefix(kind + "|") else { return false }
-                move(String(s.dropFirst(kind.count + 1))); return true
-            } isTargeted: { over = $0 }
-    }
-}
 extension View {
-    func reorderable(_ kind: String, _ id: String, move: @escaping (String) -> Void) -> some View { modifier(Reorderable(kind: kind, id: id, move: move)) }
     /// An editor page: a scrolling column of fields.
     func editorPage() -> some View { padding(DS.Space.xl).frame(maxWidth: 560, alignment: .leading).frame(maxWidth: .infinity) }
 }

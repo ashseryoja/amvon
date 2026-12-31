@@ -37,7 +37,7 @@ struct PropsPanel: View {
     init(_ t: LiveTools) { tools = t; store = t.context.workspace.props; settings = t.settings; _shown = StateObject(wrappedValue: Part(t.context.live) { $0.props }) }
     private var menu: NewPropMenu { NewPropMenu(tools: tools) }
     var body: some View {
-        let names = Collections.names(store.items.map(\.collection), order: settings.config.propCollections), list = store.items.filter { collection == nil || $0.collection == collection }
+        let names = tools.collections(.props), list = store.items.filter { collection == nil || $0.collection == collection }, ids = list.map(\.key)
         VStack(spacing: 0) {
             PanelHeader("Props") {
                 if !shown.value.isEmpty { IconButton("xmark.circle", "Hide all props") { tools.context.commands.run(.clear(.props)) } }
@@ -46,9 +46,9 @@ struct PropsPanel: View {
             }
             if store.items.isEmpty { EmptyState("seal", "No props yet", hint: "A logo, a lower third or a countdown that stays while slides change.") { Button("Add text") { menu.text() }.buttonStyle(.ds(.primary)); Button("Add picture…") { menu.picture() }.buttonStyle(.ds(.outline)) } }
             else {
-                if names.count > 1 { Choice("Collection", current: collection ?? "All collections") { Tick("All collections", collection == nil) { collection = nil }; Divider(); ForEach(names, id: \.self) { n in Tick(n, n == collection) { collection = n } } }.padding(.horizontal, DS.Space.m) }
+                if names.count > 1 { CollectionFilter(collection: $collection, names: names).padding(.horizontal, DS.Space.m) }
                 ScrollView { LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: DS.Space.m)], spacing: DS.Space.m) { ForEach(list) { p in
-                    PropTile(tools: tools, spec: p, isLive: shown.value.contains(p.id)).reorderable("prop", p.id.uuidString) { id in UUID(uuidString: id).map { store.move($0, before: p.id) } }
+                    PropTile(tools: tools, spec: p, isLive: shown.value.contains(p.id)).reorderable(Router.Section.props.kind, p.key, among: ids, sideways: true, gap: DS.Space.m) { tools.move(.props, $0, before: $1) }
                 } }.padding(DS.Space.m) }
             }
         }
@@ -78,7 +78,7 @@ struct SlideCopySheet: View {
     @State private var background = false
     @State private var picked: String?
     var body: some View {
-        let d = tools.context.documents.current, slides = d?.content.sequence() ?? [], on = tools.context.live.slide.flatMap { $0.document == d?.url ? $0.cueID : nil }
+        let d = tools.context.documents.current, slides = d?.sequence() ?? [], on = tools.context.live.slide.flatMap { $0.document == d?.url ? $0.cueID : nil }
         VStack(spacing: 0) {
             PanelHeader("Copy a slide", detail: d?.content.name)
             ScrollView { LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: DS.Space.m)], spacing: DS.Space.m) { ForEach(slides.indices, id: \.self) { i in
@@ -121,7 +121,7 @@ struct PropEditor: View {
                     if let i = index(slide.wrappedValue) {
                         IconButton("square.3.layers.3d.top.filled", "Move forward") { shift(slide, i, 1) }.disabled(i == slide.wrappedValue.elements.count - 1)
                         IconButton("square.3.layers.3d.bottom.filled", "Move back") { shift(slide, i, -1) }.disabled(i == 0)
-                        IconButton("trash", "Remove from the prop") { slide.wrappedValue.elements.remove(at: i); selected = nil }
+                        IconButton("trash", "Remove from the prop") { tools.context.undo.step { _ = slide.wrappedValue.elements.remove(at: i) }; selected = nil }
                     }
                     Spacer()
                     if let open = tools.context.editSlide { Button("Open in slide editor") { tools.openInEditor(spec, open) }.buttonStyle(.ds(.outline)) }
@@ -158,8 +158,8 @@ struct PropEditor: View {
         return e.name.isEmpty ? (e.fillMedia != nil ? "Picture" : "Shape") : e.name
     }
     private func index(_ s: ProSlide) -> Int? { selected.flatMap { id in s.elements.firstIndex { $0.id == id } } }
-    private func add(_ s: Binding<ProSlide>, _ e: ProElement) { s.wrappedValue.elements.append(e); selected = e.id }
-    private func shift(_ s: Binding<ProSlide>, _ i: Int, _ d: Int) { var l = s.wrappedValue.elements; guard l.indices.contains(i + d) else { return }; l.swapAt(i, i + d); s.wrappedValue.elements = l }
+    private func add(_ s: Binding<ProSlide>, _ e: ProElement) { tools.context.undo.step { s.wrappedValue.elements.append(e) }; selected = e.id }
+    private func shift(_ s: Binding<ProSlide>, _ i: Int, _ d: Int) { var l = s.wrappedValue.elements; guard l.indices.contains(i + d) else { return }; l.swapAt(i, i + d); tools.context.undo.step { s.wrappedValue.elements = l } }
 }
 
 

@@ -9,6 +9,8 @@ import ProFormat
         var title: String { switch self { case .timers: "Timers"; case .props: "Props"; case .macros: "Macros" } }
         var one: String { switch self { case .timers: "timer"; case .props: "prop"; case .macros: "macro" } }
         var symbol: String { switch self { case .timers: "timer"; case .props: "seal"; case .macros: "bolt" } }
+        /// What is dragged, the same in the panels and in the window.
+        var kind: String { "live-\(rawValue)" }
     }
     struct Item: Identifiable, Equatable { var section: Section, id: String }
     static let windowID = "live-tools"
@@ -24,78 +26,6 @@ import ProFormat
     func edit(_ s: Section, _ id: String?) { section = s; if let id { selection[s] = id }; open() }
 }
 
-extension LiveTools {
-    private var ws: Workspace { context.workspace }
-    private func free(_ base: String, _ used: [String]) -> String { var n = 2, name = base; while used.contains(name) { name = "\(base) \(n)"; n += 1 }; return name }
-
-    func newTimer() -> TimerSpec {
-        let d = settings.config.defaults
-        var t = TimerSpec(name: free("Timer", ws.timers.items.map(\.name)), kind: .countdown(seconds: d.timerSeconds)); t.allowsOverrun = d.timerOverrun
-        return t
-    }
-    @discardableResult func addTimer(_ given: TimerSpec? = nil) -> UUID {
-        var t = given ?? newTimer(); let name = t.name.trimmingCharacters(in: .whitespacesAndNewlines); t.name = name.isEmpty ? newTimer().name : name
-        ws.timers.items.append(t); return t.id
-    }
-    @discardableResult func addProp(_ name: String, _ slide: ProSlide) -> UUID {
-        let d = settings.config.defaults
-        var p = PropSpec(name: free(name, ws.props.items.map(\.name)), slide: slide.raw.encoded()); p.transition = d.propTransition; p.autoClearAfter = d.propAutoClear
-        if let c = settings.config.propCollections.first ?? ws.props.items.last?.collection { p.collection = c }
-        ws.props.items.append(p); return p.id
-    }
-    /// `id` and `name` are given when a song already refers to a macro nobody has.
-    @discardableResult func addMacro(id: String? = nil, name: String? = nil, collection: String? = nil) -> String {
-        var m = MacroSpec(name: name.flatMap { $0.isEmpty ? nil : $0 } ?? free("Macro", ws.macros.items.map(\.name))); m.symbol = "bolt"; m.color = ProColor(0.55, 0.62, 0.95)
-        if let id, !id.isEmpty { m.id = id }
-        if let c = collection ?? settings.config.macroCollections.first ?? ws.macros.items.last?.collection { m.collection = c }
-        ws.macros.items.append(m); return m.id
-    }
-
-    func duplicate(_ s: Router.Section, _ id: String) {
-        func copy<T: Identifiable & Codable & Equatable>(_ store: Store<T>, _ match: (T) -> Bool, _ change: (inout T) -> Void) { if let i = store.items.firstIndex(where: match) { var n = store.items[i]; change(&n); store.items.insert(n, at: i + 1) } }
-        let new = UUID(), key = new.uuidString
-        switch s {
-        case .timers: copy(ws.timers, { $0.id.uuidString == id }) { $0.id = new; $0.name += " copy" }; settings.config.timerStyles[key] = settings.config.timerStyles[id]
-        case .props: copy(ws.props, { $0.id.uuidString == id }) { $0.id = new; $0.name += " copy" }
-        case .macros: copy(ws.macros, { $0.id == id }) { $0.id = key; $0.name += " copy" }
-        }
-        router.selection[s] = key
-    }
-    func delete(_ i: Router.Item) {
-        var c = settings.config
-        switch i.section {
-        case .timers: ws.timers.items.removeAll { $0.id.uuidString == i.id }; c.timerStyles[i.id] = nil
-        case .props: ws.props.items.removeAll { $0.id.uuidString == i.id }
-        case .macros: ws.macros.items.removeAll { $0.id == i.id }; c.macroShortcuts[i.id] = nil
-        }
-        settings.config = c
-        engine.update()
-    }
-    func name(_ i: Router.Item) -> String {
-        switch i.section {
-        case .timers: ws.timers.items.first { $0.id.uuidString == i.id }?.name ?? ""; case .props: ws.props.items.first { $0.id.uuidString == i.id }?.name ?? ""
-        case .macros: ws.macros.items.first { $0.id == i.id }?.name ?? ""
-        }
-    }
-    /// How many macros would lose a step.
-    func uses(_ i: Router.Item) -> Int {
-        ws.macros.items.filter { m in !(i.section == .macros && m.id == i.id) && m.commands.contains { c in
-            switch (i.section, c) {
-            case (.timers, .timer(let id, _)), (.timers, .showTimer(let id, _)), (.timers, .adjustTimer(let id, _)), (.props, .prop(let id, _)): id.uuidString == i.id
-            case (.macros, .macro(let id, let n)): MacroLookup.find(id: id, name: n, in: ws.macros.items)?.id == i.id
-            default: false
-            }
-        } }.count
-    }
-    func openLookInEditor(_ open: (String, ProSlide, @escaping (ProSlide) -> Void) -> Void) {
-        let s = TimerArt.shown(TimerArt.slide(settings.config.timerLook, on: PropArt.canvas(context)), TimerArt.sample)
-        open("Timer look", s) { [settings] new in settings.config.timerLook.slide = TimerArt.repaired(new).raw.encoded() }
-    }
-    func openInEditor(_ p: PropSpec, _ open: (String, ProSlide, @escaping (ProSlide) -> Void) -> Void) {
-        open(p.name, PropArt.slide(p.slide)) { [ws = context.workspace] s in if let i = ws.props.items.firstIndex(where: { $0.id == p.id }) { ws.props.items[i].slide = s.raw.encoded() } }
-    }
-}
-
 /// Questions that can come from a panel or from the window; whichever is in front asks them.
 struct Questions: ViewModifier {
     let tools: LiveTools
@@ -106,7 +36,7 @@ struct Questions: ViewModifier {
         content.alert("Delete “\(item.map(tools.name) ?? "")”?", isPresented: Binding(get: { router.deleting != nil && active == .key }, set: { if !$0 { router.deleting = nil } })) {
             Button("Cancel", role: .cancel) {}; Button("Delete", role: .destructive) { if let item { tools.delete(item) } }
         } message: {
-            Text([item?.section == .macros ? "Slides that use it will do nothing." : nil, n > 0 ? "\(n) macro\(n == 1 ? " uses" : "s use") it and will skip that step." : nil, "This cannot be undone."].compactMap { $0 }.joined(separator: " "))
+            Text([item?.section == .macros ? "Slides that use it will do nothing." : nil, n > 0 ? "\(n) macro\(n == 1 ? " uses" : "s use") it and will skip that step." : nil].compactMap { $0 }.joined(separator: " "))
         }.sheet(isPresented: Binding(get: { router.isCopyingSlide && active == .key }, set: { router.isCopyingSlide = $0 })) { SlideCopySheet(tools: tools) }
     }
 }
@@ -127,7 +57,7 @@ struct LiveToolsWindow: View {
         case .macros: macros.items.map { Row(id: $0.id, name: $0.name, detail: "", symbol: Symbols.exists($0.symbol) ? $0.symbol : "bolt", color: $0.color.ui, collection: $0.collection) }
         }
     }
-    private var collections: [String] { switch router.section { case .props: Collections.names(props.items.map(\.collection), order: settings.config.propCollections); case .macros: Collections.names(macros.items.map(\.collection), order: settings.config.macroCollections); default: [""] } }
+    private var collections: [String] { tools.collections(router.section) }
     var body: some View {
         let list = rows, current = list.first { $0.id == router.selection[router.section] } ?? list.first
         VStack(spacing: 0) {
@@ -137,7 +67,8 @@ struct LiveToolsWindow: View {
                 VStack(spacing: 0) {
                     ScrollView { LazyVStack(alignment: .leading, spacing: 2) { ForEach(collections, id: \.self) { c in
                         if collections.count > 1 { header(c) }
-                        ForEach(list.filter { $0.collection == c || collections.count == 1 }) { row($0, current?.id == $0.id) }
+                        let mine = list.filter { $0.collection == c || collections.count == 1 }, ids = mine.map(\.id)
+                        ForEach(mine) { row($0, current?.id == $0.id, ids) }
                     } }.padding(DS.Space.s) }
                     Hairline(); bar(current?.id)
                 }.frame(width: 220)
@@ -147,59 +78,38 @@ struct LiveToolsWindow: View {
                     else { EmptyState(router.section.symbol, "No \(router.section.title.lowercased()) yet", hint: "Add the first one.") { if router.section == .props { Button("Add text") { NewPropMenu(tools: tools).text() }.buttonStyle(.ds(.primary)); Button("Add picture…") { NewPropMenu(tools: tools).picture() }.buttonStyle(.ds(.outline)) } else { Button("Add \(router.section.one)", action: add).buttonStyle(.ds(.primary)) } } }
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-        }.modifier(Questions(tools: tools, router: router))
+        }.modifier(Questions(tools: tools, router: router)).background(WindowUndo { [undo = tools.context.undo] in undo.lists })
     }
     private func header(_ c: String) -> some View {
-        HStack { SectionLabel(c); IconMenu("ellipsis", "Collection \(c)") { Button("Rename…") { renaming = c; newName = c }; Button("Move up") { shift(c) }.disabled(collections.first == c) } }.padding(.leading, DS.Space.m).padding(.top, DS.Space.m)
-            .dropDestination(for: String.self) { s, _ in guard let id = s.first.flatMap({ $0.split(separator: "|", maxSplits: 1).last }).map(String.init) else { return false }; put(id, into: c); return true }
-            .alert("Rename collection", isPresented: Binding(get: { renaming == c }, set: { if !$0 { renaming = nil } })) {
-                TextField("Name", text: $newName); Button("Cancel", role: .cancel) {}; Button("Rename") { rename(c, newName.trimmingCharacters(in: .whitespacesAndNewlines)) }
-            }
+        let s = router.section
+        return HStack {
+            SectionLabel(c)
+            IconMenu("ellipsis", "Collection \(c)") {
+                Button("Rename…") { renaming = c }; Button("Move up") { tools.raiseCollection(s, c) }.disabled(collections.first == c)
+                if let n = tools.neighbour(of: c, s) { Divider(); Button("Remove, and move its items to “\(n)”") { tools.removeCollection(s, c) } }
+            }.popover(isPresented: Binding { renaming == c } set: { if !$0 { renaming = nil } }, arrowEdge: .bottom) { NamePrompt("Collection name", name: c) { tools.renameCollection(s, c, to: $0) } }
+        }.padding(.leading, DS.Space.m).padding(.top, DS.Space.m)
+            .takesDragged(s.kind) { tools.move(s, $0, before: nil, into: c) }
     }
     @State private var renaming: String?
-    @State private var newName = ""
-    private func rename(_ c: String, _ n: String) {
-        guard !n.isEmpty, n != c else { return }
-        func swap(_ order: [String]) -> [String] { var seen: Set<String> = []; return order.map { $0 == c ? n : $0 }.filter { seen.insert($0).inserted } }
-        if router.section == .props { settings.config.propCollections = swap(collections); props.items = props.items.map { var p = $0; if p.collection == c { p.collection = n }; return p } }
-        if router.section == .macros { settings.config.macroCollections = swap(collections); macros.items = macros.items.map { var m = $0; if m.collection == c { m.collection = n }; return m } }
-    }
-    private func shift(_ c: String) {
-        var o = collections; guard let i = o.firstIndex(of: c), i > 0 else { return }
-        o.swapAt(i, i - 1)
-        if router.section == .props { settings.config.propCollections = o } else { settings.config.macroCollections = o }
-    }
-    private func put(_ id: String, into c: String) {
-        if router.section == .props, let i = props.items.firstIndex(where: { $0.id.uuidString == id }) { props.items[i].collection = c }
-        if router.section == .macros, let i = macros.items.firstIndex(where: { $0.id == id }) { macros.items[i].collection = c }
-    }
-    private func row(_ r: Row, _ on: Bool) -> some View {
+    private func row(_ r: Row, _ on: Bool, _ ids: [String]) -> some View {
         let s = router.section
         return Button { router.selection[s] = r.id } label: {
             HStack(spacing: DS.Space.m) {
                 Image(systemName: r.symbol).foregroundStyle(r.color).frame(width: 18)
                 VStack(alignment: .leading, spacing: 1) { Text(r.name.isEmpty ? "Untitled" : r.name).lineLimit(1); if !r.detail.isEmpty { Text(r.detail).font(DS.caption).foregroundStyle(DS.ink3).lineLimit(1) } }
             }.padding(.vertical, r.detail.isEmpty ? 0 : DS.Space.xs).dsRow(selected: on)
-        }.buttonStyle(.plain).reorderable("edit-\(s.rawValue)", r.id) { move($0, before: r) }
+        }.buttonStyle(.plain).reorderable(s.kind, r.id, among: ids) { move($0, before: $1, in: r.collection) }
             .contextMenu {
-                Button("Move up") { step(r, -1) }.disabled(neighbour(r, -1) == nil); Button("Move down") { step(r, 1) }.disabled(neighbour(r, 1) == nil); Divider()
+                Button("Move up") { step(r, -1, ids) }.disabled(r.id == ids.first); Button("Move down") { step(r, 1, ids) }.disabled(r.id == ids.last); Divider()
                 Button("Duplicate") { tools.duplicate(s, r.id) }; Button("Delete…") { router.deleting = .init(section: s, id: r.id) }
             }
     }
-    private func neighbour(_ r: Row, _ d: Int) -> Row? {
-        let list = rows.filter { $0.collection == r.collection }
-        guard let i = list.firstIndex(where: { $0.id == r.id }), list.indices.contains(i + d) else { return nil }
-        return list[i + d]
+    private func step(_ r: Row, _ d: Int, _ ids: [String]) {
+        guard let i = ids.firstIndex(of: r.id), ids.indices.contains(i + d) else { return }
+        if d < 0 { move(r.id, before: ids[i + d], in: r.collection) } else { move(ids[i + d], before: r.id, in: r.collection) }
     }
-    private func step(_ r: Row, _ d: Int) { if let n = neighbour(r, d) { if d < 0 { move(r.id, before: n) } else { move(n.id, before: r) } } }
-    private func move(_ id: String, before r: Row) {
-        let u = UUID(uuidString: id), v = UUID(uuidString: r.id)
-        if collections.count > 1 { put(id, into: r.collection) }
-        switch router.section {
-        case .timers: if let u, let v { timers.move(u, before: v) }; case .props: if let u, let v { props.move(u, before: v) }
-        case .macros: macros.move(id, before: r.id)
-        }
-    }
+    private func move(_ id: String, before other: String?, in collection: String) { tools.move(router.section, id, before: other, into: collections.count > 1 ? collection : nil) }
     private func bar(_ id: String?) -> some View {
         HStack(spacing: DS.Space.xs) {
             if router.section == .props { NewPropMenu(tools: tools) } else { IconButton("plus", "Add \(router.section.one)", action: add) }
@@ -218,9 +128,9 @@ struct LiveToolsWindow: View {
     @ViewBuilder private func editor(_ id: String) -> some View {
         let c = tools.context
         switch router.section {
-        case .timers: if let t = timers.items.first(where: { $0.id.uuidString == id }) { ScrollView { TimerEditor(tools: tools, settings: settings, live: c.live, engine: tools.engine, spec: timers.binding(t)) } }
-        case .props: if let p = props.items.first(where: { $0.id.uuidString == id }) { PropEditor(tools: tools, settings: settings, timers: timers, live: c.live, spec: props.binding(p), collections: collections) }
-        case .macros: if let m = macros.items.first(where: { $0.id == id }) { ScrollView { MacroEditor(tools: tools, settings: settings, spec: macros.binding(m), collections: collections) } }
+        case .timers: if let t = timers.items.first(where: { $0.id.uuidString == id }) { ScrollView { TimerEditor(tools: tools, settings: settings, live: c.live, engine: tools.engine, spec: timers.binding(t, "Change timer", c.undo)) } }
+        case .props: if let p = props.items.first(where: { $0.id.uuidString == id }) { PropEditor(tools: tools, settings: settings, timers: timers, live: c.live, spec: props.binding(p, "Change prop", c.undo), collections: collections) }
+        case .macros: if let m = macros.items.first(where: { $0.id == id }) { ScrollView { MacroEditor(tools: tools, settings: settings, spec: macros.binding(m, "Change macro", c.undo), collections: collections) } }
         }
     }
 }
