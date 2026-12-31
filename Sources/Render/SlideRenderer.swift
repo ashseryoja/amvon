@@ -10,7 +10,7 @@ public struct SlideRenderer {
     /// Live text for an element, or nil to use what is stored.
     public var liveText: (ProElement) -> NSAttributedString? = { _ in nil }
     public var isVisible: (ProElement) -> Bool = { !$0.isHidden }
-    public var image: (ProMedia) -> CGImage? = { ImageCache.shared.image($0.url) }
+    public var image: (ProMedia) -> CGImage? = { ImageCache.shared.image($0.url, from: $0.start) }
     public var drawsBackground = true
     /// Leaves out an object's words, for example while they are being typed in place.
     public var hidesText: (ProElement) -> Bool = { _ in false }
@@ -237,33 +237,41 @@ public struct SlideRenderer {
 }
 
 public final class ImageCache: @unchecked Sendable {
-    public static let shared = ImageCache()
-    private let cache = NSCache<NSURL, CGImage>()
-    init() { cache.totalCostLimit = 192 << 20 }
-    /// Decodes at most 4K, which keeps large photos from exhausting memory.
-    public func image(_ url: URL?) -> CGImage? {
-        guard let url, url.isFileURL else { return nil }
-        if let hit = cache.object(forKey: url as NSURL) { return hit }
-        if UTType(filenameExtension: url.pathExtension)?.conforms(to: .audiovisualContent) == true {
-            guard let img = Self.still(url) else { return nil }
-            cache.setObject(img, forKey: url as NSURL, cost: img.bytesPerRow * img.height)
-            return img
-        }
-        guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let img = CGImageSourceCreateThumbnailAtIndex(src, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: 3840] as CFDictionary) else { return nil }
-        cache.setObject(img, forKey: url as NSURL, cost: img.bytesPerRow * img.height)
+    public static let shared = ImageCache(pixels: 3840, megabytes: 192)
+    /// Small ones, for lists and grids.
+    public static let small = ImageCache(pixels: 960, megabytes: 64)
+    private struct Name: Hashable { let url: URL, start: Double }
+    private final class Box: NSObject { let n: Name; init(_ n: Name) { self.n = n }; override var hash: Int { n.hashValue }; override func isEqual(_ o: Any?) -> Bool { (o as? Box)?.n == n } }
+    private final class Kept { let image: CGImage, stamp: FileStamp; init(_ i: CGImage, _ s: FileStamp) { image = i; stamp = s } }
+    private let cache = NSCache<Box, Kept>(), pixels: Int
+    /// `pixels`: the longer side at most, which keeps large photos from exhausting memory.
+    init(pixels: Int, megabytes: Int) { self.pixels = pixels; cache.totalCostLimit = megabytes << 20 }
+    public func image(_ url: URL?) -> CGImage? { image(url, from: 0) }
+    /// A picture, or a still of a video that begins `start` seconds into its file. A file replaced by another one is read again.
+    public func image(_ url: URL?, from start: Double) -> CGImage? {
+        guard let url, let stamp = FileStamp(url) else { return nil }
+        let box = Box(Name(url: url, start: start))
+        if let hit = cache.object(forKey: box), hit.stamp == stamp { return hit.image }
+        guard let img = UTType(filenameExtension: url.pathExtension)?.conforms(to: .audiovisualContent) == true ? still(url, start) : picture(url) else { return nil }
+        cache.setObject(Kept(img, stamp), forKey: box, cost: img.bytesPerRow * img.height)
         return img
     }
-    /// A picture from a video, a moment after its start because many begin black.
-    private static func still(_ url: URL) -> CGImage? {
-        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
-        let g = AVAssetImageGenerator(asset: AVURLAsset(url: url))
-        g.appliesPreferredTrackTransform = true; g.maximumSize = CGSize(width: 1920, height: 1920)
-        g.requestedTimeToleranceBefore = .positiveInfinity; g.requestedTimeToleranceAfter = .positiveInfinity
+    private func picture(_ url: URL) -> CGImage? {
+        CGImageSourceCreateWithURL(url as CFURL, nil).flatMap { CGImageSourceCreateThumbnailAtIndex($0, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: pixels] as CFDictionary) }
+    }
+    /// A picture from a video, a moment after its start because many begin black, and never from what is cut off before it.
+    private func still(_ url: URL, _ start: Double) -> CGImage? {
+        let g = AVAssetImageGenerator(asset: AVURLAsset(url: url)), most = Double(min(pixels, 1920))
+        g.appliesPreferredTrackTransform = true; g.maximumSize = CGSize(width: most, height: most)
         final class Box: @unchecked Sendable { var image: CGImage? }
-        let box = Box(), done = DispatchSemaphore(value: 0)
-        g.generateCGImageAsynchronously(for: CMTime(seconds: 1, preferredTimescale: 600)) { i, _, _ in box.image = i; done.signal() }
-        _ = done.wait(timeout: .now() + 3)
-        return box.image
+        func frame(_ t: Double, before: CMTime) -> CGImage? {
+            g.requestedTimeToleranceBefore = before; g.requestedTimeToleranceAfter = .positiveInfinity
+            let box = Box(), done = DispatchSemaphore(value: 0)
+            g.generateCGImageAsynchronously(for: CMTime(seconds: t, preferredTimescale: 600)) { i, _, _ in box.image = i; done.signal() }
+            _ = done.wait(timeout: .now() + 3)
+            return box.image
+        }
+        if start <= 0 { return frame(1, before: .positiveInfinity) }
+        return frame(start + 1, before: CMTime(seconds: 1, preferredTimescale: 600)) ?? frame(start, before: .zero)
     }
 }

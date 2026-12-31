@@ -62,19 +62,28 @@ public struct OutputPreview: NSViewRepresentable {
     public func updateNSView(_ v: OutputView, context c: Context) { if v.screenID != screenID { v.screenID = screenID } }
 }
 
+private struct FinderKey: EnvironmentKey { static let defaultValue = MediaFinder() }
+public extension EnvironmentValues {
+    /// Where small pictures of slides look for media. Set once for every window.
+    var mediaFinder: MediaFinder { get { self[FinderKey.self] } set { self[FinderKey.self] = newValue } }
+}
 /// A slide thumbnail, drawn off the main thread and kept until the slide changes.
 public struct SlideThumbnail: View {
     let slide: ProSlide, width: Double
     @State private var image: CGImage?
+    @Environment(\.mediaFinder) private var find
     public init(_ slide: ProSlide, width: Double) { self.slide = slide; self.width = width }
     public var body: some View {
         ZStack { Color.black; if let image { Image(decorative: image, scale: 2).resizable() } }
             .aspectRatio(slide.size.width / max(slide.size.height, 1), contentMode: .fit)
-            .task(id: Key(raw: slide.raw, width: width)) {
-                let s = slide, w = width * 2
-                let r = await Task.detached(priority: .userInitiated) { SlideRenderer().image(s, pixels: CGSize(width: w, height: w * s.size.height / max(s.size.width, 1))) }.value
+            .task(id: Key(raw: slide.raw, width: width, find: find)) {
+                let s = slide, w = width * 2, find = find
+                let r = await Task.detached(priority: .userInitiated) {
+                    var d = SlideRenderer(); d.image = { ImageCache.shared.image(find($0.url), from: $0.start) }
+                    return d.image(s, pixels: CGSize(width: w, height: w * s.size.height / max(s.size.width, 1)))
+                }.value
                 if !Task.isCancelled { image = r }
             }
     }
-    private struct Key: Equatable { let raw: WireMessage; let width: Double }
+    private struct Key: Equatable { let raw: WireMessage, width: Double, find: MediaFinder }
 }

@@ -92,11 +92,14 @@ struct PartJob: @unchecked Sendable {
     /// Whole pixels, so text is not blurred by a shift of half a pixel.
     var pixels: CGRect { CGRect(x: part.region.minX * scale, y: part.region.minY * scale, width: part.region.width * scale, height: part.region.height * scale).integral }
 
+    /// A file replaced by another one under its name is drawn again.
+    private var stamps: [FileStamp?] { (part.elements + (live.slide?.elements ?? [])).compactMap(\.fillMedia?.url).map { FileStamp(files[$0] ?? $0) } }
+
     func draw() -> Picture? {
         let px = pixels
         guard scale > 0, px.width >= 1, px.height >= 1 else { return nil }
         let frame = CGRect(x: px.minX / scale, y: px.minY / scale, width: px.width / scale, height: px.height / scale)
-        let key = RenderCache.Key(elements: part.elements.map { $0.raw.encoded() }, pixels: px, scale: scale, text: live.text, fill: live.fill, inner: live.slide?.raw.encoded(), files: files)
+        let key = RenderCache.Key(elements: part.elements.map { $0.raw.encoded() }, pixels: px, scale: scale, text: live.text, fill: live.fill, inner: live.slide?.raw.encoded(), files: files, stamps: stamps)
         if let hit = RenderCache.shared[key] { return Picture(image: hit, frame: frame) }
         guard let ctx = Self.context(px.size) else { return nil }
         let full = CGSize(width: canvas.width * scale, height: canvas.height * scale)
@@ -125,7 +128,7 @@ struct PartJob: @unchecked Sendable {
         r.drawsBackground = false
         r.isVisible = { !$0.isHidden }
         if let t = live.text { let id = part.element; r.liveText = { $0.id == id ? t : nil } }
-        r.image = { [files] m in m.url.flatMap { ImageCache.shared.image(files[$0] ?? $0) } }
+        r.image = { [files] m in m.url.flatMap { ImageCache.shared.image(files[$0] ?? $0, from: m.start) } }
         return r
     }
     /// The pixel layout Core Animation shows without converting it.
@@ -139,7 +142,7 @@ struct PartJob: @unchecked Sendable {
 final class RenderCache: @unchecked Sendable {
     static let shared = RenderCache()
     struct Key: Hashable {
-        var elements: [Data], pixels: CGRect, scale: Double, text: NSAttributedString?, fill: ProColor?, inner: Data?, files: [URL: URL]
+        var elements: [Data], pixels: CGRect, scale: Double, text: NSAttributedString?, fill: ProColor?, inner: Data?, files: [URL: URL], stamps: [FileStamp?]
         func hash(into h: inout Hasher) {
             // Data hashes only its first bytes, so add the length and the end, where slides differ.
             for e in elements { h.combine(e.count); h.combine(e.suffix(64)) }
