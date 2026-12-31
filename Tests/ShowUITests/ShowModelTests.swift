@@ -33,6 +33,18 @@ import Testing
         c.documents.selectedCues = [d.content.id("b")]; await settle(); #expect(model.selection == [entry("b").id]); #expect(model.place == entry("b").id)
         c.documents.selectedCues = ["elsewhere"]; await settle(); #expect(model.selection == [entry("b").id])
     }
+    /// Work in another program: a picture is moved away, brought back, and replaced by another one under its name.
+    @Test func filesAreLookedAtAgain() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "amvon-files-" + UUID().uuidString), file = folder.appending(path: "a.png"), away = folder.appending(path: "b.png")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true); try Data("one".utf8).write(to: file)
+        model.add([ProAction(media: MediaItem(file: file)!)], [d.content.id("b")]); model.rebuild()
+        let id = d.content.id("b").key; #expect(entry("b").info.media == [file]); #expect(await wait { model.facts[id] != nil }); #expect(model.facts[id]?.files == SlideFacts.Files())
+        func look() { NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: nil) }
+        try FileManager.default.moveItem(at: file, to: away); look(); #expect(await wait { model.facts[id]?.missing == ["a.png"] })
+        try FileManager.default.moveItem(at: away, to: file); look(); #expect(await wait { model.facts[id]?.missing == [] }); #expect(model.facts[id]?.files.replaced == 0)
+        try Data("another".utf8).write(to: file); look(); #expect(await wait { model.facts[id]?.files.replaced == 1 })
+        let i = entry("b").info; #expect(Thumbnails.key(i, nil, true, 200) != Thumbnails.key(i, nil, true, 200, replaced: 1))
+    }
     @Test func spaceAndArrowsWalkAndSkipDisabled() {
         model.setEnabled(false, [d.content.id("b")]); model.rebuild()
         model.step(1); #expect(live == "a"); model.step(1); #expect(live == "c"); model.step(-1); #expect(live == "a")

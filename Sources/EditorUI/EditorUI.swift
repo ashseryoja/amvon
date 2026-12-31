@@ -27,7 +27,7 @@ import SwiftUI
         let host = SingleHost(title, slide, save: save), editor = SlideEditor(c, host)
         let w = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1060, height: 680), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         w.title = title; w.titlebarAppearsTransparent = true; w.titleVisibility = .hidden; w.backgroundColor = .black; w.isReleasedWhenClosed = false; w.appearance = NSAppearance(named: .darkAqua)
-        w.contentView = NSHostingView(rootView: SlideWindow(title: title, editor: editor, host: host)); w.setContentSize(CGSize(width: 1060, height: 680)); w.center(); w.keepPlace("Slide", smallest: CGSize(width: 760, height: 480))
+        w.contentView = NSHostingView(rootView: SlideWindow(title: title, editor: editor, host: host).environment(\.mediaFinder, c.mediaFinder)); w.setContentSize(CGSize(width: 1060, height: 680)); w.center(); w.keepPlace("Slide", smallest: CGSize(width: 760, height: 480))
         windows.removeAll { !$0.isVisible }; windows.append(w); w.makeKeyAndOrderFront(nil)
     }
 }

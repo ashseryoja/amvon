@@ -58,7 +58,7 @@ struct SlideCell: View, Equatable {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.s) {
-            Group { if options.style == .text { words } else { Thumb(info: entry.info, theme: theme, backdrop: options.showsMedia, width: options.size, find: find) } }
+            Group { if options.style == .text { words } else { Thumb(info: entry.info, theme: theme, backdrop: options.showsMedia, width: options.size, find: find, replaced: facts?.files.replaced ?? 0) } }
                 .opacity(entry.info.isEnabled ? 1 : 0.32)
                 .dsCard(selected: state.selected, live: state.onAir)
                 // Words begin at the top left, so in the text view the sign moves out of their way.
@@ -121,7 +121,7 @@ struct SlideRow: View, Equatable {
         HStack(spacing: DS.Space.l) {
             Text("\(entry.position + 1)").font(DS.caption.monospacedDigit()).foregroundStyle(state.onAir ? DS.live : DS.ink3).frame(width: 26, alignment: .trailing)
             Capsule().fill(entry.group.color?.ui ?? DS.ink4).frame(width: 3).padding(.vertical, -1)
-            Thumb(info: i, theme: theme, backdrop: options.showsMedia, width: height * 16 / 9, find: find).frame(height: height).clipShape(.rect(cornerRadius: DS.Radius.s, style: .continuous))
+            Thumb(info: i, theme: theme, backdrop: options.showsMedia, width: height * 16 / 9, find: find, replaced: facts?.files.replaced ?? 0).frame(height: height).clipShape(.rect(cornerRadius: DS.Radius.s, style: .continuous))
                 .overlay { RoundedRectangle(cornerRadius: DS.Radius.s, style: .continuous).strokeBorder(state.onAir ? DS.live : DS.line, lineWidth: state.onAir ? 2 : 1) }
             VStack(alignment: .leading, spacing: 3) {
                 if entry.opensGroup { Text(entry.group.name).font(DS.caption).foregroundStyle(DS.ink3) }

@@ -54,7 +54,7 @@ import SwiftUI
         context = c
         store = c.workspace.list("show", defaults: [ShowOptions()])
         if store.items.isEmpty { store.items = [ShowOptions()] }
-        findMedia = MediaFinder(folder: c.workspace.mediaURL)
+        findMedia = c.mediaFinder
         c.live.slideTransition = options.transition
         store.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &bag)
         c.documents.$current.sink { [weak self] d in self?.open(d) }.store(in: &bag)
@@ -66,6 +66,7 @@ import SwiftUI
         // The editor leaves behind the slide it was on. The value is read when it has arrived, so that an old one never undoes a new click.
         c.documents.$selectedCues.dropFirst().receive(on: RunLoop.main).sink { [weak self] _ in self?.takeSelection() }.store(in: &bag)
         c.workspace.groupColors.objectWillChange.receive(on: RunLoop.main).sink { [weak self] _ in self?.rebuild() }.store(in: &bag)
+        NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification).sink { [weak self] _ in MainActor.assumeIsolated { self?.lookAtFiles() } }.store(in: &bag)
         refreshTheme()
     }
 
@@ -119,6 +120,18 @@ import SwiftUI
         }
         cache = fresh
         return out
+    }
+    /// While another program was in front, files may have been replaced, moved away or brought back.
+    func lookAtFiles() {
+        let list = infos.values.filter { !$0.media.isEmpty }, find = findMedia
+        guard !list.isEmpty else { return }
+        Task { [weak self] in
+            let now = await Task.detached(priority: .utility) { list.map { ($0.cue.id.key, $0.hash, SlideWork.files($0, find)) } }.value
+            guard let self else { return }
+            var next = facts
+            for (k, h, f) in now where infos[k]?.hash == h { next[k]?.files = f }
+            if next != facts { facts = next }
+        }
     }
     private func collectFacts() {
         func key(_ i: SlideInfo) -> Int { i.hash &* 31 &+ (theme(for: i)?.hash ?? 0) }

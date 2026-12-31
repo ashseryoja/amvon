@@ -587,7 +587,7 @@ final class TypingHost: NSView {
 /// The slide as the audience gets it, but without the words of the object being typed in.
 @MainActor func drawSlide(_ s: ProSlide, without id: String?, _ ctx: CGContext, _ size: CGSize, _ context: AppContext) {
     var draw = SlideRenderer(); draw.hidesText = { $0.id == id }
-    draw.image = { m in context.resolve(m.url).flatMap { ImageCache.shared.image($0) } ?? m.url.flatMap { MissingFile.picture($0.lastPathComponent) } }
+    draw.image = { m in context.resolve(m.url).flatMap { ImageCache.shared.image($0, from: m.start) } ?? m.url.flatMap { MissingFile.picture($0.lastPathComponent) } }
     draw.draw(LiveValues(context).withTimers(s), in: ctx, size: size)
 }
 /// White over a dark edge, so it reads on any slide.
