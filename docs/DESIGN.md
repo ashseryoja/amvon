@@ -16,7 +16,15 @@ Dark, minimal, glassy. The direction was chosen by the user after two products t
 ## Pieces
 `PanelHeader` · `SectionLabel` · `Field` (name left, control right) · `Segments` instead of a segmented Picker · `Toggle(…).toggleStyle(.ds)` · `SlimSlider` · `TextField(…).dsField()` · `.dsRow(selected:)` for lists · `.dsCard(selected:live:)` · `Chip` · `Hairline` · `ResizeGap` · `DS.display(size)` headings · `DS.digits(size)` clocks and counters.
 
-From `Sources/Render/Controls`, never written again in a module: `NumberField` (a number with its unit, its range and its step; also one that may stay empty) · `ValueField` (a time, a port, anything that is typed and read) · `Choice` (a menu that shows what is chosen; looks `.field`, `.pill`, `.smallPill`) · `Tick` (a menu item that can be on) · `IconMenu` · `Switch` (without a label of its own) · `TransitionFields` (kind and length) · `ColorDot`, `Swatch` · `FontPicker` · `SlideBoxes` and `BoxCanvas` (boxes that are moved over a picture) · `Store[id:]`, `Store.binding`, `Store.move`.
+Never written again in a module, from `Sources/Render`:
+- Fields: `NumberField` (a number with its unit, its range and its step; also one that may stay empty) · `ValueField` (a time, a port, anything that is typed and read) · `NameField` (a name in place; give it `.id(item.id)`) · `NamePrompt` (asks for a name in a popover) · `SearchField` (with `ListCursor` for ↑ ↓ and Return while typing). What is typed counts when typing ends, however it ends; Escape brings the old value back.
+- Choices: `Choice` (a menu that shows what is chosen; looks `.field`, `.pill`, `.smallPill`) · `Tick` (a menu item that can be on) · `IconMenu` · `Switch` (without a label of its own) · `TransitionFields` (kind and length) · `FontPicker` · `ColorDot`, `Swatch`.
+- Lists: `ListKeys` with `.listKeys` (arrows, Return, Delete, ⌘A, Escape) · `.reorderable` (drag to another place, with the line that shows where) · `.takesDragged` (into a group or a folder) · `.dropPlace` for lists that take other things too. A drag of our own is registered with `NSItemProvider.carry`, or macOS offers it to nobody.
+- On a picture: `BoxCanvas` and `SlideBoxes` (boxes that are moved), `Snapping` for the places they stick to and the lines that show it. `SlideThumbnail` for a slide; `context.mediaFinder` finds the file behind media, `ImageCache` keeps its picture.
+- Menus and windows: `ActionItem` (says what it would do now, grey when that is nothing), `NSWindow.keepPlace` (comes back where it was, never off screen).
+- Lists in files, from `Sources/Core`: `Store[id:]`, `Store.binding`, `Store.move`, and `EditedList` for a window that edits a list by name.
+
+`context.postUndoable` says what was just deleted or changed, with a button that takes it back. The same thing has the same name everywhere: such words stand in `Sources/Core/Words.swift`.
 
 `DS.guide`, a light blue, belongs to alignment lines alone: they must be seen on any slide and last only as long as the drag.
 
