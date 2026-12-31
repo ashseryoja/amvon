@@ -27,6 +27,7 @@ final class EntryField: NSTextField, NSTextFieldDelegate {
     var owner: Entry? { didSet { dress() } }
     /// The text typing began with, for Escape.
     private var before: String?
+    private var fontSize = 0.0
     private var outside: Any?
 
     init() {
@@ -37,7 +38,7 @@ final class EntryField: NSTextField, NSTextFieldDelegate {
     required init?(coder: NSCoder) { fatalError("not used") }
     private func dress() {
         guard let o = owner else { return }
-        if font.map({ Double($0.pointSize) }) != o.fontSize { font = DSFonts.digits(o.fontSize) }
+        if fontSize != o.fontSize { fontSize = o.fontSize; font = DSFonts.digits(o.fontSize) } // a new field already has a font of this size, but not ours
         textColor = NSColor(DS.ink); alignment = o.alignment
         if placeholderAttributedString?.string != o.prompt { let p = NSMutableParagraphStyle(); p.alignment = o.alignment; placeholderAttributedString = NSAttributedString(string: o.prompt, attributes: [.font: DSFonts.digits(o.fontSize), .foregroundColor: NSColor(DS.ink4), .paragraphStyle: p]) }
         setAccessibilityLabel(o.label)
