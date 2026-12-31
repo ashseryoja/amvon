@@ -98,11 +98,12 @@ QList<PresentationDocument *> AppContext::saveAll()
     ws->flush();
     return lost;
 }
-void AppContext::postUndoable(const QString &text)
+void AppContext::postUndoable(const QString &text, UndoHub *by)
 {
+    if (!by) by = hub;
     auto *notices = registry->notices();
-    const int id = notices->post(text, false, QStringLiteral("Undo"), [this] { hub->undoLists(); });
-    connect(hub, &UndoHub::changed, notices, [notices, id] { notices->dismiss(id); }, Qt::SingleShotConnection);
+    const int id = notices->post(text, false, QStringLiteral("Undo"), [by = QPointer(by)] { if (by) by->undoLists(); });
+    connect(by, &UndoHub::changed, notices, [notices, id] { notices->dismiss(id); }, Qt::SingleShotConnection);
 }
 std::optional<QString> AppContext::take(const QString &file, bool passing)
 {

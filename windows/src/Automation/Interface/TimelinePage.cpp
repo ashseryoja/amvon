@@ -1,4 +1,5 @@
 #include "TimelinePage.h"
+#include "Core/Words.h"
 #include <QFileInfo>
 #include <QPainter>
 #include <algorithm>
@@ -66,10 +67,11 @@ QVariantList TimelinePage::presentations(const QString &search) const
     for (const auto &t : player().library.store.items()) used.insert(t.path);
     const auto *ws = model->context->workspace();
     const auto open = line() ? player().library.file(*line()) : QString();
+    const SearchText wanted(search);
     QVariantList l;
     for (const auto &lib : ws->libraries()) for (const auto &p : ws->presentations(lib)) {
         const auto n = TimelineLibrary::nameOf(p);
-        if (search.isEmpty() || n.contains(search, Qt::CaseInsensitive)) l.append(QVariantMap{{u"path"_s, p}, {u"title"_s, n}, {u"library"_s, lib.name}, {u"hasTimeline"_s, used.contains(player().library.key(p))}, {u"isOpen"_s, files::same(p, open)}});
+        if (wanted.matches(n)) l.append(QVariantMap{{u"path"_s, p}, {u"title"_s, n}, {u"library"_s, lib.name}, {u"hasTimeline"_s, used.contains(player().library.key(p))}, {u"isOpen"_s, files::same(p, open)}});
     }
     return l;
 }

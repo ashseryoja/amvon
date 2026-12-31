@@ -1,5 +1,5 @@
 #include "Options.h"
-#include <QLocale>
+#include "Core/Words.h"
 
 namespace amvon {
 
@@ -19,14 +19,6 @@ bool ShowOptions::fromJson(const QJsonValue &j)
     if (slideSize.width < 1 || slideSize.height < 1) slideSize = {};
     return true;
 }
-QString number(double v, int decimals)
-{
-    QLocale l;
-    l.setNumberOptions(QLocale::OmitGroupSeparator);
-    QString s = l.toString(v, 'f', decimals);
-    if (decimals > 0) { while (s.endsWith(u'0')) s.chop(1); if (s.endsWith(l.decimalPoint())) s.chop(l.decimalPoint().size()); }
-    return s;
-}
-QString text(const Transition &t) { return t.kind == Transition::Kind::Cut ? title(t.kind) : title(t.kind) + QStringLiteral(", ") + number(t.duration) + QStringLiteral(" s"); }
+QString text(const Transition &t) { return t.kind == Transition::Kind::Cut ? title(t.kind) : title(t.kind) + QStringLiteral(", ") + numbers::text(t.duration) + QStringLiteral(" s"); }
 
 } // namespace amvon

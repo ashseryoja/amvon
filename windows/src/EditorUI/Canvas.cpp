@@ -1,4 +1,5 @@
 #include "Canvas.h"
+#include "Core/Words.h"
 #include "Commands.h"
 #include "Design/Fonts.h"
 #include <QCursor>
@@ -514,7 +515,7 @@ void CanvasItem::drags(const Move &d, const QPointF &, const QPointF &p, Qt::Key
     for (auto &one : list) if (ids.contains(one.id())) { auto f = one.frame(); f.x += x; f.y += y; one.setFrame(f); }
     s.setElements(list);
     e->preview(QStringLiteral("Move"), s);
-    readout = QStringLiteral("X %1   Y %2").arg(number(d.box.left() + x), number(d.box.top() + y));
+    readout = QStringLiteral("X %1   Y %2").arg(numbers::text(d.box.left() + x, 1), numbers::text(d.box.top() + y, 1));
 }
 void CanvasItem::drags(const Resize &d, const QPointF &, const QPointF &p, Qt::KeyboardModifiers m, bool isFree, double within)
 {
@@ -540,7 +541,7 @@ void CanvasItem::drags(const Resize &d, const QPointF &, const QPointF &p, Qt::K
     for (auto &x : all) if (ids.contains(x.id())) { const QRectF to = one ? f : geometry::rescale(rectOf(x), d.box, f); place(x, {to.x(), to.y(), to.width(), to.height()}); }
     s.setElements(all);
     e->preview(QStringLiteral("Resize"), s);
-    readout = QStringLiteral("%1 × %2").arg(number(f.width()), number(f.height()));
+    readout = QStringLiteral("%1 × %2").arg(numbers::text(f.width(), 1), numbers::text(f.height(), 1));
 }
 void CanvasItem::drags(const Rotate &d, const QPointF &, const QPointF &p, Qt::KeyboardModifiers m, bool isFree, double)
 {
@@ -554,7 +555,7 @@ void CanvasItem::drags(const Rotate &d, const QPointF &, const QPointF &p, Qt::K
     ProSlide s = d.was;
     if (!list.isEmpty()) editElement(s, list.first().id(), [a](ProElement &x) { x.setRotation(a); });
     e->preview(QStringLiteral("Rotate"), s);
-    readout = number(a) + QStringLiteral("°");
+    readout = numbers::text(a, 1) + QStringLiteral("°");
 }
 void CanvasItem::drags(const End &d, const QPointF &, const QPointF &p, Qt::KeyboardModifiers m, bool isFree, double within)
 {
@@ -576,7 +577,7 @@ void CanvasItem::drags(const End &d, const QPointF &, const QPointF &p, Qt::Keyb
     ProSlide s = d.was;
     editElement(s, old->id(), [&](ProElement &x) { if (d.index == 0) setLine(x, q, fixed); else setLine(x, fixed, q); });
     e->preview(QStringLiteral("Move line end"), s);
-    readout = number(distance(q, fixed));
+    readout = numbers::text(distance(q, fixed), 1);
 }
 void CanvasItem::drags(const Guide &d, const QPointF &, const QPointF &p, Qt::KeyboardModifiers, bool isFree, double within)
 {
@@ -593,7 +594,7 @@ void CanvasItem::drags(const Guide &d, const QPointF &, const QPointF &p, Qt::Ke
             (g.isVertical ? snapX : snapY) = h.lines;
         }
         g.position = std::round(at);
-        readout = number(g.position);
+        readout = numbers::text(g.position, 1);
         setGuides(s, list);
         e->preview(QStringLiteral("Move guide"), s);
         return;

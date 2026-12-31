@@ -15,8 +15,6 @@ struct Handle {
 QPointF turned(const QPointF &p, double degrees);
 double distance(const QPointF &a, const QPointF &b);
 double rounded(double v);
-/// "12" or "12.5".
-QString number(double v);
 
 namespace geometry {
 /// The box after pulling a handle to `p`. The opposite side stays where it is, also when the box is turned.

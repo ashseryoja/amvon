@@ -1,4 +1,5 @@
 #include "ActionList.h"
+#include "Core/Words.h"
 #include <QFileInfo>
 #include <QRegularExpression>
 
@@ -29,7 +30,7 @@ void ActionList::update()
 {
     QList<RowList::Row> next;
     deeds.clear();
-    const auto fits = [&](const QString &s) { return search.isEmpty() || s.contains(search, Qt::CaseInsensitive); };
+    const auto fits = [wanted = SearchText(search)](const QString &s) { return wanted.matches(s); };
     const auto add = [&](const QString &key, const QString &title, const QString &detail, const QString &symbol, const QVariant &slide, const std::variant<Command, QString> &deed) {
         next.append({key, {title, detail, symbol, slide, std::holds_alternative<QString>(deed)}});
         deeds.append(deed);

@@ -1,13 +1,31 @@
 #include "Undo.h"
 #include "Documents.h"
 #include <QDateTime>
+#include <utility>
 
 namespace amvon {
 
 quint64 UndoHub::turns = 0;
 
+void UndoHub::begin() { if (depth++ == 0) { group.clear(); running.clear(); } }
+void UndoHub::end()
+{
+    if (--depth > 0) return;
+    const auto all = std::exchange(group, {});
+    if (!all.isEmpty()) add(all.size() == 1 ? all.first() : joined(all));
+    running.clear();
+}
+UndoHub::Step UndoHub::joined(const QList<Step> &steps)
+{
+    return {steps.first().name, [steps] {
+        QList<Step> back;
+        for (auto i = steps.crbegin(); i != steps.crend(); ++i) back.append(i->run());
+        return joined(back);
+    }};
+}
 void UndoHub::add(Step back)
 {
+    if (depth > 0) { group.append(std::move(back)); return; }
     back.turn = turn();
     done.append(std::move(back));
     if (done.size() > 200) done.removeFirst();
@@ -17,12 +35,13 @@ void UndoHub::add(Step back)
 }
 bool UndoHub::goesOn(const QString &key)
 {
+    if (depth > 0) return false;
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     if (running != key || done.isEmpty() || done.last().turn != turns || now - since > 1000) return false;
     since = now;
     return true;
 }
-void UndoHub::began(const QString &key) { running = key; since = QDateTime::currentMSecsSinceEpoch(); }
+void UndoHub::began(const QString &key) { if (depth > 0) return; running = key; since = QDateTime::currentMSecsSinceEpoch(); }
 bool UndoHub::move(QList<Step> &from, QList<Step> &to)
 {
     if (from.isEmpty()) return false;

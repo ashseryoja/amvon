@@ -39,7 +39,6 @@ QString symbol(DJRules::Ending e);
 /// What such a playlist is for, when adding one, and what it does.
 QString use(DJRules::Ending e);
 QString explanation(DJRules::Ending e);
-QString layerTitle(OutputLayer l);
 /// "3 tracks", "1 track".
 inline QString counted(qsizetype n, const QString &one, const QString &many) { return QString::number(n) + u' ' + (n == 1 ? one : many); }
 /// How long it plays between its in and out points.

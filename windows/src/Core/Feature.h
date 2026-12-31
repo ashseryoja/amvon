@@ -130,6 +130,7 @@ class AppContext : public QObject {
     Q_PROPERTY(amvon::LiveState *live READ live CONSTANT)
     Q_PROPERTY(amvon::CommandCenter *commands READ commands CONSTANT)
     Q_PROPERTY(amvon::UIRegistry *ui READ ui CONSTANT)
+    Q_PROPERTY(amvon::UndoHub *undo READ undo CONSTANT)
 public:
     explicit AppContext(Workspace *workspace, QObject *parent = nullptr);
     ~AppContext() override;
@@ -147,7 +148,8 @@ public:
     /// Writes every presentation and every list. Answers with the presentations that could not be saved.
     QList<PresentationDocument *> saveAll();
     /// Says what was just taken out of a list or changed there. Its button does what Ctrl+Z does, so the message goes as soon as something else is changed.
-    void postUndoable(const QString &text);
+    /// `by`: the undo of a window of its own.
+    void postUndoable(const QString &text, UndoHub *by = nullptr);
     /// The place to link a file from that was just added; see `Workspace::home`. Says so when it cannot be used.
     std::optional<QString> take(const QString &file, bool passing = false);
     /// Asks for files of these kinds in the dialog of the system: `App.choose({ title: "Choose a picture", kinds: ["image"], many: false }, urls => …)`.

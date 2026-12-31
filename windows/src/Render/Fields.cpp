@@ -1,4 +1,5 @@
 #include "Fields.h"
+#include "Core/Words.h"
 #include "Core/SlideActions.h"
 #include "RichText.h"
 #include <QSettings>
@@ -39,9 +40,10 @@ void FontList::remember(const QString &family)
 }
 QVariantList FontList::find(const QString &words, const QStringList &fitting)
 {
+    const SearchText wanted(words);
     QVariantList out;
-    const auto add = [&](const QString &f, const QString &section) { if (f.contains(words, Qt::CaseInsensitive)) out.append(QVariantMap{{QStringLiteral("title"), f}, {QStringLiteral("font"), f}, {QStringLiteral("section"), section}}); };
-    const auto last = words.isEmpty() ? recent() : QStringList();
+    const auto add = [&](const QString &f, const QString &section) { if (wanted.matches(f)) out.append(QVariantMap{{QStringLiteral("title"), f}, {QStringLiteral("font"), f}, {QStringLiteral("section"), section}}); };
+    const auto last = wanted.isEmpty() ? recent() : QStringList();
     for (const auto &f : last) add(f, QStringLiteral("Recent"));
     if (!fitting.isEmpty()) for (const auto &f : fitting) add(f, QStringLiteral("With the letters of this text"));
     for (const auto &f : fontbook::families()) if (!fitting.contains(f)) add(f, !fitting.isEmpty() ? QStringLiteral("Without these letters") : last.isEmpty() ? QString() : QStringLiteral("All"));

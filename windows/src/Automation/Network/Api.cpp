@@ -1,4 +1,5 @@
 #include "Api.h"
+#include "Core/Words.h"
 #include "Render/LiveValues.h"
 #include "Render/RichText.h"
 #include "Render/SlideRenderer.h"
@@ -179,9 +180,9 @@ HttpResponse RemoteApi::answer(const HttpRequest &r, const PairedDevice &device)
     if (is("libraries", 4)) {
         const auto *l = catalog.library(s[3]);
         if (!l) throw ActionError{404, QStringLiteral("There is no such library")};
-        const QString q = r.query.value(QStringLiteral("search")).trimmed();
+        const SearchText wanted(r.query.value(QStringLiteral("search")));
         QJsonArray a;
-        for (const auto &p : catalog.presentations(*l)) if (const QString n = nameOf(p); q.isEmpty() || n.contains(q, Qt::CaseInsensitive)) a.append(QJsonObject{{QStringLiteral("id"), Catalog::id(p)}, {QStringLiteral("name"), n}});
+        for (const auto &p : catalog.presentations(*l)) if (const QString n = nameOf(p); wanted.matches(n)) a.append(QJsonObject{{QStringLiteral("id"), Catalog::id(p)}, {QStringLiteral("name"), n}});
         return HttpResponse::json({{QStringLiteral("id"), s[3]}, {QStringLiteral("name"), l->name}, {QStringLiteral("presentations"), a}});
     }
     if (is("playlists", 3)) {

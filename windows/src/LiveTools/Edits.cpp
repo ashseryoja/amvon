@@ -1,4 +1,5 @@
 #include "Edits.h"
+#include "Core/Words.h"
 #include "Core/MediaFiles.h"
 #include "Render/ElementStyle.h"
 #include <QFileInfo>
@@ -452,10 +453,10 @@ QVariantList MacroEdit::presentations(const QString &search) const
     QVariantList r;
     if (!tools) return r;
     const auto &ws = *tools->context->workspace();
-    const QString wanted = search.trimmed();
+    const SearchText wanted(search);
     for (const auto &l : ws.libraries()) for (const auto &p : ws.presentations(l)) {
         const QString name = QFileInfo(p).completeBaseName();
-        if (wanted.isEmpty() || name.contains(wanted, Qt::CaseInsensitive)) r.append(QVariantMap{{"path", p}, {"title", name}, {"library", l.name}});
+        if (wanted.matches(name)) r.append(QVariantMap{{"path", p}, {"title", name}, {"library", l.name}});
         if (r.size() >= 200) return r;
     }
     return r;

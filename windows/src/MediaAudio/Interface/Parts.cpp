@@ -16,20 +16,6 @@ QString title(DJRules::Ending e) { return e == DJRules::Ending::Next ? QStringLi
 QString symbol(DJRules::Ending e) { return e == DJRules::Ending::Next ? QStringLiteral("infinity") : e == DJRules::Ending::Back ? QStringLiteral("arrow.uturn.backward") : QStringLiteral("arrow.right.to.line"); }
 QString use(DJRules::Ending e) { return e == DJRules::Ending::Next ? QStringLiteral("Background") : e == DJRules::Ending::Back ? QStringLiteral("Entrance") : QStringLiteral("Single tracks"); }
 QString explanation(DJRules::Ending e) { return e == DJRules::Ending::Next ? QStringLiteral("Plays on by itself, track after track") : e == DJRules::Ending::Back ? QStringLiteral("One track, then back to the music") : QStringLiteral("One track, then silence"); }
-QString layerTitle(OutputLayer l)
-{
-    switch (l) {
-    case OutputLayer::Mask: return QStringLiteral("Mask");
-    case OutputLayer::Timers: return QStringLiteral("Timers");
-    case OutputLayer::Props: return QStringLiteral("Props");
-    case OutputLayer::Announcements: return QStringLiteral("Announcements");
-    case OutputLayer::Slide: return QStringLiteral("Slide");
-    case OutputLayer::Media: return QStringLiteral("Media");
-    case OutputLayer::VideoInput: return QStringLiteral("Video input");
-    case OutputLayer::Audio: return QStringLiteral("Audio");
-    }
-    return {};
-}
 QStringList foldersOf(const QList<MediaPlaylist> &l)
 {
     QStringList r;
@@ -60,7 +46,7 @@ MenuRows commandChoices(AppContext *c, const std::function<void(const std::optio
     const auto one = [&](const QString &t, const Command &x) { return MenuRow(t, [choose, x] { choose(x); }); };
     MenuRows l{MenuRow(QStringLiteral("Do nothing"), [choose] { choose(std::nullopt); }), MenuRow::line(), one(QStringLiteral("Next slide"), Command::nextSlide()), one(QStringLiteral("Previous slide"), Command::previousSlide())};
     MenuRows clear{one(QStringLiteral("Everything"), Command::clearAll())};
-    for (const auto &[layer, n] : json::Names<OutputLayer>::list()) if (layer != OutputLayer::Mask) clear << one(layerTitle(layer), Command::clear(layer));
+    for (const auto &[layer, n] : json::Names<OutputLayer>::list()) if (layer != OutputLayer::Mask) clear << one(title(layer), Command::clear(layer));
     l << MenuRow::menu(QStringLiteral("Clear"), clear);
     const auto add = [&](const QString &t, const MenuRows &all) { if (!all.isEmpty()) l << MenuRow::menu(t, all); };
     MenuRows macros, looks, showTimer, hideTimer, start, stop, showProp, hideProp, play;
@@ -92,7 +78,7 @@ QString title(AppContext *c, const Command *x)
     case K::NextSlide: return QStringLiteral("Next slide");
     case K::PreviousSlide: return QStringLiteral("Previous slide");
     case K::ClearAll: return QStringLiteral("Clear everything");
-    case K::Clear: return QStringLiteral("Clear ") + layerTitle(x->layer).toLower();
+    case K::Clear: return QStringLiteral("Clear ") + title(x->layer).toLower();
     case K::Macro: return QStringLiteral("Macro: ") + x->name;
     case K::Look: return QStringLiteral("Look: ") + named(w->looks.find(x->id), QStringLiteral("missing"));
     case K::Timer: return (x->timerCommand == Command::TimerCommand::Start ? QStringLiteral("Start ") : x->timerCommand == Command::TimerCommand::Stop ? QStringLiteral("Stop ") : QStringLiteral("Reset ")) + named(w->timers.find(x->id), QStringLiteral("missing timer"));

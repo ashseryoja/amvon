@@ -18,6 +18,8 @@ public:
     static quint64 turn() { return ++turns; }
 
     void add(Step back);
+    /// Everything changed in `f` is one step, and nothing that follows belongs to it.
+    template<class F> void step(F f) { begin(); f(); end(); }
     /// The same `key` again within a second, and nothing else in between: still the same change, for example of something dragged or typed, so there is nothing new to remember.
     bool goesOn(const QString &key);
     /// After `add`: the change may still go on.
@@ -47,9 +49,14 @@ signals:
     void changed();
 private:
     template<class T> static Step back(const QString &name, const T &from, const T &to, const std::function<void(const T &)> &put) { return {name, [=] { put(from); return back(name, to, from, put); }}; }
+    void begin();
+    void end();
+    /// Several steps as one; taken back from the last to the first.
+    static Step joined(const QList<Step> &steps);
     static bool move(QList<Step> &from, QList<Step> &to);
     static quint64 turns;
-    QList<Step> done, undone;
+    QList<Step> done, undone, group;
+    int depth = 0;
     QString running;
     qint64 since = 0;
 };

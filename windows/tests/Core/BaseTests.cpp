@@ -1,3 +1,4 @@
+#include "Core/EditedList.h"
 #include "Core/Feature.h"
 #include "Core/MediaFiles.h"
 #include <QFile>
@@ -129,6 +130,32 @@ private slots:
         QVERIFY(!u.canUndo());
         QVERIFY(u.redo());
         QCOMPARE(names(w.timers), QStringList{"Abcd"});
+    }
+    void whatBelongsTogetherIsOneStep()
+    {
+        QTemporaryDir dir;
+        Workspace w(dir.path());
+        UndoHub u;
+        EditedList<TimerSpec> l(w.timers, "timer", u, true);
+        const auto a = l.add(timer("A"));
+        l.add(timer("A"));
+        QCOMPARE(names(w.timers), QStringList({"A", "A 2"}));
+        const auto c = l.duplicate(a);
+        QVERIFY(c);
+        QCOMPARE(names(w.timers), QStringList({"A", "A copy", "A 2"}));
+        l.moveBefore(*c, std::nullopt);
+        QCOMPARE(names(w.timers), QStringList({"A", "A 2", "A copy"}));
+        l.move(*c, -1); l.rename(*c, "  B "); l.rename(*c, " ");
+        QCOMPARE(names(w.timers), QStringList({"A", "B", "A 2"}));
+        // Two at once.
+        u.step([&] { l.rename(a, "One"); l.remove(*c); });
+        QCOMPARE(names(w.timers), QStringList({"One", "A 2"}));
+        QVERIFY(u.undo()); QCOMPARE(names(w.timers), QStringList({"A", "B", "A 2"}));
+        QVERIFY(u.redo()); QCOMPARE(names(w.timers), QStringList({"One", "A 2"}));
+        for (int i = 0; i < 6; ++i) QVERIFY(u.undo());
+        QCOMPARE(names(w.timers), QStringList{"A"});
+        l.remove(a);
+        QCOMPARE(names(w.timers), QStringList{"A"}); // the last one stays
     }
     void theLastChangeGoesFirstWhereverItWasMade()
     {

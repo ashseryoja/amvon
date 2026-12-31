@@ -1,4 +1,5 @@
 #include "ShowModel.h"
+#include "Core/Words.h"
 #include "Core/Desktop.h"
 #include "ShowKeys.h"
 #include "Desk.h"
@@ -58,7 +59,7 @@ static QVariantList signsOf(const SlideInfo &i, const std::optional<SlideFacts> 
     if (i.transition) out.append(sign(QStringLiteral("square.on.square.dashed"), QStringLiteral("Own transition: ") + text(*i.transition), "ink3"));
     if (i.advance) {
         const bool first = i.advance->target == ProAdvance::Target::First;
-        out.append(sign(first ? QStringLiteral("repeat") : QStringLiteral("forward.end"), (first ? QStringLiteral("Starts again after %1 s") : QStringLiteral("Next slide after %1 s")).arg(number(i.advance->seconds, 3)), "ink3", number(i.advance->seconds, 1)));
+        out.append(sign(first ? QStringLiteral("repeat") : QStringLiteral("forward.end"), (first ? QStringLiteral("Starts again after %1 s") : QStringLiteral("Next slide after %1 s")).arg(numbers::text(i.advance->seconds, 3)), "ink3", numbers::text(i.advance->seconds, 1)));
     }
     return out;
 }
@@ -738,7 +739,7 @@ QString ShowModel::advanceSummary() const
     QSet<double> all;
     for (const auto &e : entries()) all.insert(e.info->advance ? e.info->advance->seconds : 0);
     if (all.isEmpty() || (all.size() == 1 && all.contains(0))) return QStringLiteral("Manual");
-    return all.size() == 1 ? QStringLiteral("Every %1 s").arg(number(*all.constBegin(), 1)) : QStringLiteral("Some slides");
+    return all.size() == 1 ? QStringLiteral("Every %1 s").arg(numbers::text(*all.constBegin(), 1)) : QStringLiteral("Some slides");
 }
 QVariantMap ShowModel::advanceStart() const
 {

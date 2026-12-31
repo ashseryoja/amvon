@@ -1,5 +1,6 @@
 #include "Sample.h"
 #include "Core/SlideActions.h"
+#include "Core/Words.h"
 #include "Render/LiveValues.h"
 #include "Render/SlideRenderer.h"
 #include "ShowUI/ClearList.h"
@@ -726,7 +727,7 @@ private slots:
         QTRY_COMPARE(at(), 1);
         QTRY_COMPARE(at(), 2);
         QTRY_COMPARE(at(), 0);
-        QCOMPARE(m->advanceSummary(), QStringLiteral("Every %1 s").arg(number(0.1)));
+        QCOMPARE(m->advanceSummary(), QStringLiteral("Every %1 s").arg(numbers::text(0.1)));
         place->live.clear(OutputLayer::Slide);
         settle();
         QVERIFY(!advance->run(false));

@@ -23,8 +23,6 @@ struct SearchHit {
 class SearchIndex {
 public:
     using Stop = std::shared_ptr<std::atomic_bool>;
-    /// Case, accents and punctuation do not matter when searching; neither does ё.
-    static QString fold(const QString &s);
     /// The words of an RTF text, read apart from the text cache the slides on the screen use.
     static QString words(const QByteArray &rtf);
     /// Which of these files belong to the announcements. Quick: it opens a file without reading its slides, and only when it changed.

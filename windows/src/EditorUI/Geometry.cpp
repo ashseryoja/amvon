@@ -14,11 +14,6 @@ QPointF turned(const QPointF &p, double degrees) { return QTransform().rotate(de
 double distance(const QPointF &a, const QPointF &b) { return std::hypot(a.x() - b.x(), a.y() - b.y()); }
 /// Halves away from zero, as `rounded()` does on the Mac.
 double rounded(double v) { return std::round(v); }
-QString number(double v)
-{
-    const double r = rounded(v * 10) / 10;
-    return r == rounded(r) ? QString::number(qint64(r)) : QString::number(r, 'f', 1);
-}
 
 namespace geometry {
 QRectF resize(const QRectF &f, double rotation, const Handle &h, const QPointF &p, bool keepsRatio, bool fromCenter)

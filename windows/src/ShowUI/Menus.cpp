@@ -1,4 +1,5 @@
 #include "Menus.h"
+#include "Core/Words.h"
 #include "Core/Desktop.h"
 #include "Desk.h"
 #include "Render/SlideRenderer.h"
@@ -116,7 +117,7 @@ MenuRows Menus::transition(const std::optional<Transition> &current, const QStri
         l.append(MenuRow(title(k), [f, k, was] { f(Transition{k, k == Transition::Kind::Cut ? 0 : was}); }).on(current && current->kind == k));
     }
     for (const double s : {0.2, 0.3, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0})
-        times.append(MenuRow(number(s) + QStringLiteral(" s"), [f, s, current] { f(Transition{current && current->kind != Transition::Kind::Cut ? current->kind : Transition::Kind::Dissolve, s}); }).on(current && current->duration == s));
+        times.append(MenuRow(numbers::text(s) + QStringLiteral(" s"), [f, s, current] { f(Transition{current && current->kind != Transition::Kind::Cut ? current->kind : Transition::Kind::Dissolve, s}); }).on(current && current->duration == s));
     return l << MenuRow::line() << MenuRow::menu(QStringLiteral("Duration"), times);
 }
 MenuRows Menus::media(const MediaItem &m, bool inList, const std::function<void(const std::function<void(MediaItem &)> &)> &change)

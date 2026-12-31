@@ -1,4 +1,5 @@
 #include "LibraryModel.h"
+#include "Core/Words.h"
 #include "Core/MediaFiles.h"
 #include "Core/Desktop.h"
 #include "ShowModel.h"
@@ -183,16 +184,15 @@ void LibraryModel::takeFiles(const QStringList &paths)
     QHash<QString, File> known;
     for (const auto &f : std::as_const(list)) known.insert(f.path, f);
     list.clear();
-    for (const auto &p : paths) { auto f = known.value(p); if (f.path.isEmpty()) { const QString n = baseName(p); f = {p, n, SearchIndex::fold(n), key(p)}; } list.append(f); }
+    for (const auto &p : paths) { auto f = known.value(p); if (f.path.isEmpty()) { const QString n = baseName(p); f = {p, n, SearchText::fold(n), key(p)}; } list.append(f); }
     narrow();
     emit contentChanged();
 }
-static bool matches(const QString &folded, const QStringList &words) { return std::all_of(words.begin(), words.end(), [&](const QString &w) { return folded.contains(w); }); }
 void LibraryModel::narrow()
 {
-    const auto words = SearchIndex::fold(part).split(u' ', Qt::SkipEmptyParts);
+    const SearchText wanted(part);
     seen = list;
-    if (!words.isEmpty()) seen.removeIf([&](const File &f) { return !matches(f.folded, words); });
+    if (!wanted.isEmpty()) seen.removeIf([&](const File &f) { return !wanted.matchesFolded(f.folded); });
     // What is out of sight must not be moved or deleted together with what is seen.
     if (library() && !chosen.isEmpty()) { QSet<QString> left; for (const auto &f : std::as_const(seen)) if (chosen.contains(f.path)) left.insert(f.path); chosen = left; }
     buildRows();
@@ -200,8 +200,8 @@ void LibraryModel::narrow()
 /// New files show up even when their names do not fit the filter.
 void LibraryModel::makeRoom(const QStringList &paths)
 {
-    const auto words = SearchIndex::fold(part).split(u' ', Qt::SkipEmptyParts);
-    if (!words.isEmpty() && !std::all_of(paths.begin(), paths.end(), [&](const QString &p) { return matches(SearchIndex::fold(baseName(p)), words); })) setFilter({});
+    const SearchText wanted(part);
+    if (!std::all_of(paths.begin(), paths.end(), [&](const QString &p) { return wanted.matches(baseName(p)); })) setFilter({});
 }
 void LibraryModel::setFilter(const QString &f)
 {

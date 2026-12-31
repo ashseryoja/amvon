@@ -1,4 +1,5 @@
 #include "Tools.h"
+#include "Core/Words.h"
 #include "Render/RichText.h"
 #include <QFile>
 #include <QFileInfo>
@@ -106,9 +107,10 @@ void LiveTools::fillProps()
 }
 void LiveTools::fillMacros()
 {
+    const SearchText wanted(macroSearched);
     QList<RowList::Row> rows;
     for (const auto &m : ws()->macros.items()) {
-        if ((!macroFilter.isEmpty() && m.collection != macroFilter) || (!macroSearched.isEmpty() && !m.name.contains(macroSearched, Qt::CaseInsensitive))) continue;
+        if ((!macroFilter.isEmpty() && m.collection != macroFilter) || !wanted.matches(m.name)) continue;
         rows.append({m.id, {m.name, symbol(m.symbol), color(m.color), settings->config().macroShortcuts.value(m.id).title()}});
     }
     macroList.setRows(rows);

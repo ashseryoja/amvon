@@ -29,8 +29,6 @@ struct ShowOptions {
 };
 /// "Dissolve, 0.3 s"
 QString text(const Transition &t);
-/// A number as people write it here: "0,3" or "0.3", without needless noughts.
-QString number(double v, int decimals = 2);
 
 } // namespace amvon
 

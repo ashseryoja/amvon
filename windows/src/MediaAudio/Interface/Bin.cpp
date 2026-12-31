@@ -1,4 +1,5 @@
 #include "Bin.h"
+#include "Core/Words.h"
 #include "Core/MediaFiles.h"
 #include <QClipboard>
 #include <QDrag>
@@ -64,7 +65,7 @@ QList<MediaItem> Bin::shown() const
     else if (const auto *p = current()) all = p->items;
     else if (kind == Kind::Media) for (const auto &p : lists()) all += p.items;
     const QString q = words.trimmed();
-    if (!q.isEmpty()) all.removeIf([&](const MediaItem &i) { return !i.name.contains(q, Qt::CaseInsensitive); });
+    if (const SearchText wanted(q); !wanted.isEmpty()) all.removeIf([&](const MediaItem &i) { return !wanted.matches(i.name); });
     return all;
 }
 void Bin::reload()

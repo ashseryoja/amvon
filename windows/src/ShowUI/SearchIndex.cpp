@@ -1,4 +1,5 @@
 #include "SearchIndex.h"
+#include "Core/Words.h"
 #include "Core/Workspace.h"
 #include "ProFormat/Pro.h"
 #include <QFile>
@@ -6,21 +7,6 @@
 #include <algorithm>
 
 namespace amvon {
-
-QString SearchIndex::fold(const QString &s)
-{
-    QString out;
-    out.reserve(s.size());
-    bool gap = false;
-    // Decomposed, an accent is a letter of its own that can be left out. ß and the like become what they are typed as.
-    const QString d = s.normalized(QString::NormalizationForm_KD).toCaseFolded();
-    for (const QChar c : d) {
-        if (c.isMark()) continue;
-        if (c.isLetterOrNumber() || c.isSurrogate()) { if (gap && !out.isEmpty()) out += u' '; gap = false; out += c; }
-        else if (c != u'\'' && c != u'’' && c != u'ʼ') gap = true;
-    }
-    return out;
-}
 
 /// Letters of the old one-byte code pages that songs may come in.
 static QChar letter(uchar c, int page)
@@ -119,17 +105,17 @@ bool SearchIndex::update(const QStringList &paths, const Stop &stop)
                 if (const auto s = step.cue.slide()) for (const auto &e : s->elements()) if (const auto rtf = e.rtf()) if (const QString t = SearchIndex::words(*rtf); !t.isEmpty()) words.append(t);
                 if (words.isEmpty()) continue;
                 const QString all = words.join(u'\n');
-                slides->append({step.cue.id(), all, fold(all)});
+                slides->append({step.cue.id(), all, SearchText::fold(all)});
             }
         QMutexLocker l(&lock);
-        entries.insert(path, {stamp, size, name, fold(name), slides});
+        entries.insert(path, {stamp, size, name, SearchText::fold(name), slides});
     }
     complete = true;
     return true;
 }
 QList<SearchHit> SearchIndex::search(const QString &query, int limit) const
 {
-    const QString q = fold(query);
+    const QString q = SearchText::fold(query);
     const QStringList words = q.split(u' ', Qt::SkipEmptyParts);
     if (words.isEmpty()) return {};
     QHash<QString, Entry> all;
@@ -169,7 +155,7 @@ QString SearchIndex::line(const QString &text, const QStringList &words, bool st
     for (const auto &raw : text.split(u'\n')) {
         const QString l = raw.trimmed();
         if (l.isEmpty()) continue;
-        const QString f = fold(l);
+        const QString f = SearchText::fold(l);
         const int n = int(std::count_if(words.begin(), words.end(), [&](const QString &w) { return f.contains(w); }));
         if (n > most) { most = n; best = l; }
     }
