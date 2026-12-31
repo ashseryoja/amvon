@@ -18,6 +18,7 @@ RowLayout {
         for (const m of [page.audience, page.stage]) for (let i = 0; i < m.count; ++i) all.push(m.at(i))
         const now = all.findIndex(r => r.selected), next = all[Math.max(0, Math.min(all.length - 1, now + by))]
         if (next) page.choose(next.id)
+        audience.take(); stage.take()
     }
     ColumnLayout {
         Layout.preferredWidth: 240; Layout.minimumWidth: 240; Layout.maximumWidth: 240; Layout.fillHeight: true
@@ -25,8 +26,8 @@ RowLayout {
         ScrollColumn {
             Layout.fillWidth: true; Layout.fillHeight: true
             inset: DS.space.m; spacing: DS.space.l
-            ScreenGroup { title: "Audience"; model: root.page.audience; on: App.live.audienceEnabled; onToggled: v => App.live.audienceEnabled = v; onStep: by => root.step(by) }
-            ScreenGroup { title: "Stage"; isStage: true; model: root.page.stage; on: App.live.stageEnabled; onToggled: v => App.live.stageEnabled = v; onStep: by => root.step(by) }
+            ScreenGroup { id: audience; title: "Audience"; model: root.page.audience; on: App.live.audienceEnabled; onToggled: v => App.live.audienceEnabled = v; onStep: by => root.step(by) }
+            ScreenGroup { id: stage; title: "Stage"; isStage: true; model: root.page.stage; on: App.live.stageEnabled; onToggled: v => App.live.stageEnabled = v; onStep: by => root.step(by) }
         }
         Hairline {}
         ColumnLayout {
@@ -96,10 +97,5 @@ RowLayout {
                 }
             }
         }
-    }
-    Ask { id: ask }
-    Connections {
-        target: root.page
-        function onAskDelete(id, name) { ask.ask("Delete “" + name + "”?", "Looks lose their settings for this screen. This cannot be undone.", "Delete", () => root.page.remove(id)) }
     }
 }

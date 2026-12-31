@@ -1,4 +1,5 @@
 #pragma once
+#include "Core/EditedList.h"
 #include "Core/Feature.h"
 #include "Menus.h"
 #include "Screens/Looks/LookController.h"
@@ -9,6 +10,7 @@
 #include "Screens/Stage/StagePage.h"
 #include "ScreensPage.h"
 #include <qqmlregistration.h>
+#include <utility>
 
 namespace amvon::setup {
 
@@ -23,6 +25,8 @@ class ScreensModel : public QObject {
     Q_PROPERTY(amvon::setup::LooksPage *looks READ looks CONSTANT)
     Q_PROPERTY(amvon::setup::StagePage *stage READ stage CONSTANT)
     Q_PROPERTY(amvon::setup::MasksPage *masks READ masks CONSTANT)
+    /// Takes back what was changed in the window, never anything of the open song.
+    Q_PROPERTY(amvon::UndoHub *undo READ undo CONSTANT)
     Q_PROPERTY(bool identifying READ isIdentifying WRITE setIdentifying NOTIFY identifyingChanged)
     // Settings
     Q_PROPERTY(bool turnsOnAudience READ turnsOnAudience WRITE setTurnsOnAudience NOTIFY settingsChanged)
@@ -40,6 +44,9 @@ public:
     OutputController *const outputs;
     LookController *const lookController;
     Store<ScreensPreferences> *const preferences;
+    EditedList<ScreenSpec> screenList;
+    EditedList<StageLayoutSpec> layoutList;
+    EditedList<MaskSpec> maskList;
     Menus menus;
     /// Chosen in the lists; without a choice the first one is.
     QUuid screen, layout, mask;
@@ -50,6 +57,7 @@ public:
     void setSection(const QString &s) { if (s == where) return; where = s; emit sectionChanged(); }
     /// Opens the window on one of its pages.
     Q_INVOKABLE void open(const QString &section);
+    UndoHub *undo() const { return &lookController->undo; }
     ScreensPage *screens() const { return screensPage.get(); }
     LooksPage *looks() const { return looksPage.get(); }
     StagePage *stage() const { return stagePage.get(); }
@@ -59,8 +67,16 @@ public:
     /// Menus of the window, see `Menus`.
     Q_INVOKABLE QVariantList menu(const QString &name, const QString &argument = {}) { return menus.open(name, argument); }
     Q_INVOKABLE void pick(int id) { menus.pick(id); }
-    /// Colour, position and size are numbers people type; this is the one spelling of them.
-    static QString free(const QString &base, const QStringList &used);
+    /// In front of another entry of its list, or to the end. `list`: the name of its menu: screen, look, layout, mask.
+    Q_INVOKABLE void move(const QString &list, const QString &id, const QString &before);
+
+    // Deleting
+    /// At once, with a message that offers to take it back. What somebody sees right now is asked about first, see `asking`.
+    Q_INVOKABLE void remove(const QString &list, const QString &id);
+    /// The answer to `asking` was yes.
+    Q_INVOKABLE void confirm() { if (const auto run = std::exchange(deletion, {})) run(); }
+    /// Says what is gone, with the way back.
+    void say(const QString &text) { context->postUndoable(text, undo()); }
 
     ScreensPreferences settings() const { return preferences->items().isEmpty() ? ScreensPreferences() : preferences->items().first(); }
     template<class F> void editSettings(F change) { auto s = settings(); change(s); preferences->set({s}); }
@@ -75,12 +91,10 @@ public:
     Q_INVOKABLE void measureSpeed() { emit speedChanged(); }
 
     // Screens
-    QUuid addScreen(bool isStage);
-    QUuid addScreen(bool isStage, const Destination &to, const ScreenSpec::Arrangement &arrangement = {}, const std::optional<ProSize> &size = std::nullopt);
+    QUuid addScreen(bool isStage, const Destination &to = Destination::nowhere(), const ScreenSpec::Arrangement &arrangement = {}, const std::optional<ProSize> &size = std::nullopt);
     /// The copy looks the same but has no output yet: two screens cannot fill one display.
     std::optional<QUuid> duplicateScreen(const QUuid &id);
     void deleteScreen(const QUuid &id);
-    void moveScreen(const QUuid &id, int by);
     /// Signals are told apart by their names alone, so each gets one of its own.
     QString freeSignalName() const;
 signals:
@@ -88,8 +102,11 @@ signals:
     void identifyingChanged();
     void settingsChanged();
     void speedChanged();
+    /// `why`: what people would notice.
+    void asking(const QString &name, const QString &why);
 private:
-    QStringList screenNames() const;
+    void ask(const QString &name, const QString &why, std::function<void()> run);
+    std::function<void()> deletion;
     QString where = QStringLiteral("screens");
     std::unique_ptr<ScreensPage> screensPage;
     std::unique_ptr<LooksPage> looksPage;
@@ -97,16 +114,14 @@ private:
     std::unique_ptr<MasksPage> masksPage;
 };
 
-/// Reads "Move up", "Move down" and changes a list in the store.
-template<class T> void moveItem(Store<T> &store, const QUuid &id, int by, const std::function<bool(const T &)> &among = {})
+/// What can be done with an entry of a list, for its row and for the menu beside its name. `among`: which entries are shown together.
+template<class T> MenuRows itemMenu(ScreensModel *model, EditedList<T> &list, const QString &kind, const QUuid &id, const std::function<void()> &duplicate, const std::function<bool(const T &)> &among = {})
 {
-    const auto &l = store.items();
-    const auto from = store.indexOf(id);
-    if (from < 0) return;
-    QList<qsizetype> peers;
-    for (qsizetype i = 0; i < l.size(); ++i) if (!among || among(l[i])) peers.append(i);
-    const auto p = peers.indexOf(from), to = p + by;
-    if (p >= 0 && to >= 0 && to < peers.size()) store.edit([&](QList<T> &x) { x.swapItemsAt(from, peers[to]); });
+    QList<QUuid> peers;
+    for (const auto &x : list.items()) if (!among || among(x)) peers.append(x.id);
+    if (!peers.contains(id)) return {};
+    return {MenuRow(QStringLiteral("Move up"), [&list, id, among] { list.move(id, -1, among); }, peers.first() != id), MenuRow(QStringLiteral("Move down"), [&list, id, among] { list.move(id, 1, among); }, peers.last() != id), MenuRow::line(),
+            MenuRow(QStringLiteral("Duplicate"), duplicate), MenuRow(QStringLiteral("Delete"), [model, kind, id] { model->remove(kind, text(id)); }, list.canDelete()).asDanger()};
 }
 
 } // namespace amvon::setup

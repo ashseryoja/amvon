@@ -4,7 +4,7 @@ import QtQuick.Layouts
 import Amvon.Design
 import Amvon.Screens
 
-/// Audience or stage: the switch, the button that adds a screen, and the screens. Arrows choose, Delete asks to delete.
+/// Audience or stage: the switch, the button that adds a screen, and the screens. Arrows choose, Delete removes, rows are dragged into another order.
 ColumnLayout {
     id: root
     property string title
@@ -12,7 +12,10 @@ ColumnLayout {
     property bool on: false
     property var model
     signal toggled(bool on)
+    /// To the screen that many places on, in the other group too; 0 gives the keys to the chosen one.
     signal step(int by)
+    function remove(id) { Setup.remove("screen", id); step(0) }
+    function take() { for (let i = 0; i < rows.count; ++i) { const r = rows.itemAt(i); if (r && r.selected) r.forceActiveFocus() } }
     spacing: 2
     Layout.fillWidth: true
     RowLayout {
@@ -34,13 +37,13 @@ ColumnLayout {
             selected: row.selected
             Accessible.role: Accessible.ListItem; Accessible.name: row.name; Accessible.selected: selected
             onClicked: { forceActiveFocus(); Setup.screens.choose(row.id) }
-            onSelectedChanged: if (selected && root.activeFocus) forceActiveFocus()
             activeFocusOnTab: row.selected || activeFocus
             Keys.onUpPressed: root.step(-1)
             Keys.onDownPressed: root.step(1)
-            Keys.onDeletePressed: Setup.screens.askDelete(row.id, row.name)
+            Keys.onDeletePressed: root.remove(row.id)
             Keys.onMenuPressed: menu.at(row.id)
             TapHandler { acceptedButtons: Qt.RightButton; onTapped: menu.at(line.row.id) }
+            Reorder { parent: line; kind: "screen-" + root.isStage; key: line.row.id; rows: root.model; onDropped: (id, before) => Setup.move("screen", id, before) }
             ColumnLayout {
                 Layout.fillWidth: true; spacing: 1
                 Text { Layout.fillWidth: true; text: line.row.name; font: DS.body; color: line.inkColor; elide: Text.ElideRight }

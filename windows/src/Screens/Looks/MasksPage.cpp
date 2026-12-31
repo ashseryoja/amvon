@@ -25,7 +25,6 @@ std::optional<MaskSpec> MasksPage::selected() const
     return l.items().isEmpty() ? std::nullopt : std::optional(l.items().first());
 }
 ProSize MasksPage::canvas() const { for (const auto &s : model->context->workspace()->screens.items()) if (!s.isStage) return s.size; return {}; }
-QStringList MasksPage::names() const { QStringList l; for (const auto &m : model->context->workspace()->masks.items()) l.append(m.name); return l; }
 QString MasksPage::lookName() const { return model->lookController->current().name; }
 bool MasksPage::canEditSlide() const { return bool(model->context->editSlide); }
 QVariantList MasksPage::shapes() const { QVariantList l; for (const auto s : maskart::allShapes) l.append(QVariantMap{{"value", int(s)}, {"title", maskart::title(s)}, {"symbol", maskart::symbol(s)}}); return l; }
@@ -53,7 +52,7 @@ void MasksPage::refresh()
             const auto &e = elements[i];
             const auto f = e.frame();
             const QString id = e.id();
-            boxes.append({id, {{"id", id}, {"name", e.name()}, {"x", f.x}, {"y", f.y}, {"width", f.width}, {"height", f.height}, {"note", QString()}}});
+            boxes.append({id, {{"id", id}, {"name", e.name()}, {"x", f.x}, {"y", f.y}, {"width", f.width}, {"height", f.height}, {"rotation", e.rotation()}, {"note", QString()}}});
             parts.prepend({id, {{"id", id}, {"name", e.name()}}});
             if (id != chosenPart) continue;
             const auto hole = maskart::openingShape(e);
@@ -76,29 +75,18 @@ void MasksPage::refresh()
 // MARK: Masks
 
 void MasksPage::choose(const QString &id) { model->mask = QUuid(id); chosenPart.clear(); refresh(); }
-void MasksPage::rename(const QString &name) { const QString n = name.trimmed(); const auto m = selected(); if (m && !n.isEmpty()) model->context->workspace()->masks.editItem(m->id, [&](MaskSpec &x) { x.name = n; }); }
-void MasksPage::remove(const QString &id) { chosenPart.clear(); const QUuid u(id); model->context->workspace()->masks.edit([&](QList<MaskSpec> &l) { l.removeIf([&](const MaskSpec &m) { return m.id == u; }); }); }
-void MasksPage::duplicate(const QString &id)
-{
-    const auto *m = model->context->workspace()->masks.find(QUuid(id));
-    if (!m) return;
-    auto c = *m;
-    c.id = QUuid::createUuid();
-    c.name = ScreensModel::free(c.name + QStringLiteral(" copy"), names());
-    chosenPart.clear();
-    model->mask = c.id;
-    model->context->workspace()->masks.edit([&](QList<MaskSpec> &l) { l.append(c); });
-}
+void MasksPage::rename(const QString &name) { if (const auto m = selected()) model->maskList.rename(m->id, name); }
+void MasksPage::duplicate(const QString &id) { if (const auto n = model->maskList.duplicate(QUuid(id))) choose(text(*n)); }
 void MasksPage::add(const QString &name, const QList<ProElement> &parts)
 {
     auto s = maskart::empty(canvas());
     s.setElements(parts);
     MaskSpec m;
-    m.name = ScreensModel::free(name, names());
+    m.name = name;
     m.slide = s.raw.encoded();
     chosenPart.clear();
     model->mask = m.id;
-    model->context->workspace()->masks.edit([&](QList<MaskSpec> &l) { l.append(m); });
+    model->maskList.add(m);
 }
 void MasksPage::addRound() { const auto s = maskart::starters(canvas()).first(); add(s.name, s.parts); }
 void MasksPage::addEmpty() { add(QStringLiteral("Mask"), {}); }
@@ -112,18 +100,25 @@ void MasksPage::use(const QString &screen, bool on)
 
 // MARK: Parts
 
-void MasksPage::editSlide(const std::function<void(ProSlide &)> &change)
+void MasksPage::editSlide(const std::function<void(ProSlide &)> &change, const QString &what)
 {
-    if (const auto m = selected()) model->context->workspace()->masks.editItem(m->id, [&](MaskSpec &x) { auto s = maskart::slide(x); change(s); x.slide = s.raw.encoded(); });
+    if (const auto m = selected()) model->maskList.change(m->id, [&](MaskSpec &x) { auto s = maskart::slide(x); change(s); x.slide = s.raw.encoded(); }, what);
 }
-void MasksPage::editPart(const QString &id, const std::function<void(ProElement &)> &change)
+void MasksPage::editPart(const QString &id, const std::function<void(ProElement &)> &change, const QString &what)
 {
-    editSlide([&](ProSlide &s) { auto l = s.elements(); for (auto &e : l) if (e.id() == id) { change(e); s.setElements(l); return; } });
+    editSlide([&](ProSlide &s) { auto l = s.elements(); for (auto &e : l) if (e.id() == id) { change(e); s.setElements(l); return; } }, what.isEmpty() ? what : id + what);
 }
 void MasksPage::insert(const ProElement &e) { chosenPart = e.id(); editSlide([&](ProSlide &s) { auto l = s.elements(); l.append(e); s.setElements(l); }); }
 void MasksPage::choosePart(const QString &id) { if (id == chosenPart) return; chosenPart = id; refresh(); }
-void MasksPage::movePart(const QString &id, const QRectF &f) { const auto m = selected(); if (!m) return; const auto size = maskart::slide(*m).size(); editPart(id, [&](ProElement &e) { maskart::resize(e, ProRect::from(f), size); }); }
-void MasksPage::removePart(const QString &id) { if (id == chosenPart) chosenPart.clear(); editSlide([&](ProSlide &s) { auto l = s.elements(); l.removeIf([&](const ProElement &e) { return e.id() == id; }); s.setElements(l); }); }
+void MasksPage::movePart(const QString &id, const QRectF &f) { const auto m = selected(); if (!m) return; const auto size = maskart::slide(*m).size(); editPart(id, [&](ProElement &e) { maskart::resize(e, ProRect::from(f), size); }, QStringLiteral("place")); }
+void MasksPage::removePart(const QString &id)
+{
+    const QString name = partRows.value(id, QStringLiteral("row")).toMap().value(QStringLiteral("name")).toString();
+    if (partRows.indexOf(id) < 0) return;
+    if (id == chosenPart) chosenPart.clear();
+    editSlide([&](ProSlide &s) { auto l = s.elements(); l.removeIf([&](const ProElement &e) { return e.id() == id; }); s.setElements(l); });
+    model->say(QStringLiteral("Removed “%1”.").arg(name));
+}
 void MasksPage::put(const QString &f, const QVariant &v)
 {
     const double d = v.toDouble();
@@ -144,7 +139,7 @@ void MasksPage::put(const QString &f, const QVariant &v)
         else if (f == u"height") r.height = qMax(1.0, d);
         else qWarning("Amvon: a part of a mask has no value named %s", qPrintable(f));
         if (r != before) maskart::resize(e, r, size);
-    });
+    }, f);
 }
 void MasksPage::coverAll() { const auto m = selected(); if (!m) return; const auto s = maskart::slide(*m).size(); editPart(chosenPart, [&](ProElement &e) { maskart::resize(e, {0, 0, s.width, s.height}, s); }); }
 void MasksPage::shift(int by)
@@ -168,12 +163,12 @@ void MasksPage::openInEditor()
 {
     const auto m = selected();
     if (!m || !model->context->editSlide) return;
-    QPointer<Workspace> ws(model->context->workspace());
-    model->context->editSlide(m->name, maskart::slide(*m), [ws, id = m->id](const ProSlide &s) { if (ws) ws->masks.editItem(id, [&](MaskSpec &x) { x.slide = s.raw.encoded(); }); });
+    model->context->editSlide(m->name, maskart::slide(*m), [me = QPointer(model), id = m->id](const ProSlide &s) { if (me) me->maskList.change(id, [&](MaskSpec &x) { x.slide = s.raw.encoded(); }, QStringLiteral("slide")); });
 }
 
 // MARK: Menus
 
+MenuRows MasksPage::maskMenu(const QUuid &id) const { return itemMenu(model, model->maskList, QStringLiteral("mask"), id, [m = model, id] { m->masks()->duplicate(text(id)); }); }
 void MasksPage::addMenus()
 {
     using E = MenuRow;
@@ -183,11 +178,8 @@ void MasksPage::addMenus()
         for (const auto &s : maskart::starters(canvas())) l.append(E(s.name, [this, s] { add(s.name, s.parts); }));
         return l;
     });
-    m.add(QStringLiteral("mask"), [this](const QString &id) {
-        const auto *x = model->context->workspace()->masks.find(QUuid(id));
-        if (!x) return MenuRows();
-        return MenuRows{E(QStringLiteral("Duplicate"), [this, id] { duplicate(id); }), E::line(), E(QStringLiteral("Delete…"), [this, id, name = x->name] { emit askDelete(id, name); }).asDanger()};
-    });
+    m.add(QStringLiteral("mask"), [this](const QString &id) { return maskMenu(QUuid(id)); });
+    m.add(QStringLiteral("maskMore"), [this](const QString &) { const auto x = selected(); return x ? maskMenu(x->id) : MenuRows(); });
     m.add(QStringLiteral("newPart"), [this](const QString &) {
         const auto now = selected();
         const auto s = now ? maskart::slide(*now).size() : ProSize();

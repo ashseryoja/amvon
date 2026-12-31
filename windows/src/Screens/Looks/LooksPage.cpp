@@ -62,12 +62,12 @@ void LooksPage::refresh()
 
 // MARK: Changing
 
-void LooksPage::edit(const std::function<void(LookSpec &)> &change) { if (isLive()) model->lookController->editLive(change); else model->lookController->edit(saved, change); }
+void LooksPage::edit(const std::function<void(LookSpec &)> &change, const QString &what) { if (isLive()) model->lookController->editLive(change, what); else model->lookController->edit(saved, change, what); }
 void LooksPage::editScreen(const QString &screen, const std::function<void(LookSpec::Screen &)> &change) { const QUuid id(screen); edit([&](LookSpec &l) { auto x = l.screen(id); change(x); l.screens.insert(id, x); }); }
 void LooksPage::choose(const QString &id) { saved = QUuid(id); refresh(); }
 void LooksPage::rename(const QString &name) { model->lookController->rename(chosen().id, name); }
 void LooksPage::create() { saved = model->lookController->create(); refresh(); }
-void LooksPage::remove(const QString &id) { model->lookController->remove(QUuid(id)); saved = {}; refresh(); }
+void LooksPage::leave(const QUuid &id) { if (saved == id) { saved = neighbour(model->lookController->presets(), id).value_or(QUuid()); refresh(); } }
 void LooksPage::makeLive() { const auto id = chosen().id; saved = {}; model->lookController->use(id); refresh(); }
 void LooksPage::save() { model->lookController->saveLive(); }
 void LooksPage::saveAs(const QString &name) { model->lookController->saveLiveAs(name); saved = {}; refresh(); }
@@ -77,7 +77,7 @@ void LooksPage::toggle(const QString &screen, const QString &layer)
     for (const auto &[name, l] : layerNames)
         if (layer == QLatin1String(name)) editScreen(screen, [l = l](LookSpec::Screen &x) { if (x.layers.contains(l)) x.layers.remove(l); else x.layers.insert(l); });
 }
-void LooksPage::setTransition(const QVariantMap &m) { edit([&](LookSpec &l) { l.transition = transitions::read(m, l.transition); }); }
+void LooksPage::setTransition(const QVariantMap &m) { edit([&](LookSpec &l) { l.transition = transitions::read(m, l.transition); }, QStringLiteral("transition")); }
 
 // MARK: Themes
 
@@ -189,6 +189,11 @@ void LooksPage::shrink(const QString &screen)
 
 // MARK: Menus
 
+MenuRows LooksPage::lookMenu(const QUuid &id) const
+{
+    auto *looks = model->lookController;
+    return itemMenu(model, looks->list, QStringLiteral("look"), id, [m = model, looks, id] { if (const auto n = looks->duplicate(id)) m->looks()->choose(text(*n)); });
+}
 void LooksPage::addMenus()
 {
     using E = MenuRow;
@@ -196,18 +201,12 @@ void LooksPage::addMenus()
     auto *looks = model->lookController;
     m.add(QStringLiteral("look"), [this, looks](const QString &id) {
         const QUuid look(id);
-        const auto &l = looks->presets();
-        const auto i = model->context->workspace()->looks.indexOf(look);
-        if (i < 0) return MenuRows();
-        return MenuRows{E(QStringLiteral("Make live"), [looks, look] { looks->use(look); }), E(QStringLiteral("Duplicate"), [this, looks, look] { if (const auto n = looks->duplicate(look)) choose(text(*n)); }),
-                        E(QStringLiteral("Move up"), [looks, look] { looks->move(look, -1); }, i > 0), E(QStringLiteral("Move down"), [looks, look] { looks->move(look, 1); }, i + 1 < l.size()), E::line(),
-                        E(QStringLiteral("Delete…"), [this, id, name = l[i].name] { emit askDelete(id, name); }, l.size() > 1).asDanger()};
+        const auto rest = lookMenu(look);
+        return rest.isEmpty() ? rest : MenuRows{E(QStringLiteral("Make live"), [looks, look] { looks->use(look); }), E::line()} + rest;
     });
     m.add(QStringLiteral("lookMore"), [this, looks](const QString &) {
         if (isLive()) return MenuRows{E(QStringLiteral("Save as a new Look…"), [this, looks] { emit askName(looks->current().name + QStringLiteral(" 2")); })};
-        const auto l = chosen();
-        return MenuRows{E(QStringLiteral("Duplicate"), [this, looks, id = l.id] { if (const auto n = looks->duplicate(id)) choose(text(*n)); }), E::line(),
-                        E(QStringLiteral("Delete…"), [this, l] { emit askDelete(text(l.id), l.name); }, looks->presets().size() > 1).asDanger()};
+        return lookMenu(chosen().id);
     });
     m.add(QStringLiteral("lookMask"), [this](const QString &screen) {
         const auto now = chosen().screen(QUuid(screen)).mask;

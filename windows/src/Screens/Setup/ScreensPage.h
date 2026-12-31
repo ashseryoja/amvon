@@ -47,9 +47,7 @@ public:
     Q_INVOKABLE void resetCorners();
     /// Drags a corner to a place in the box, as fractions of it. Each corner stays in its own quarter, so the picture can never fold over.
     Q_INVOKABLE void moveCorner(int corner, double x, double y);
-    Q_INVOKABLE void move(const QString &screen, int by);
     Q_INVOKABLE void duplicate(const QString &screen);
-    Q_INVOKABLE void remove(const QString &screen);
     Q_INVOKABLE void editLayout();
     Q_INVOKABLE void solve(const QString &action);
     /// Boxes for the outputs in this much room: copies side by side, parts of one picture where they belong in it.
@@ -58,8 +56,6 @@ public:
 signals:
     void changed();
     void tabChanged();
-    /// The user wants this screen deleted: ask first.
-    void askDelete(const QString &screen, const QString &name);
 private:
     void refresh();
     void addMenus();
@@ -80,6 +76,8 @@ private:
     QVariantList problemList;
     QString openTab = QStringLiteral("hardware");
     int chosenOutput = 0;
+    /// The value that is being typed or dragged, see `EditedList::change`.
+    QString changing;
 };
 
 } // namespace amvon::setup

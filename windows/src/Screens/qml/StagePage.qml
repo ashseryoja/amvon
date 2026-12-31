@@ -17,10 +17,9 @@ RowLayout {
     Component.onDestruction: page.active = false
     SideList {
         Layout.preferredWidth: 226; Layout.minimumWidth: 226; Layout.maximumWidth: 226; Layout.fillHeight: true
-        title: "Layouts"; model: root.page.layouts; rowMenu: "layout"
+        title: "Layouts"; model: root.page.layouts; list: "layout"
         IconMenu { symbol: "plus"; label: "Add a layout"; name: "newLayout" }
         onPicked: id => root.page.choose(id)
-        onRemoved: (id, name) => root.remove(id, name)
         trailing: Symbol { visible: parent.row.shownOn !== ""; name: "display"; size: 14; color: DS.ink3; HoverHandler { id: over } Tip { text: "Shown on " + parent.parent.row.shownOn; shown: over.hovered } }
     }
     Hairline { vertical: true }
@@ -110,7 +109,4 @@ RowLayout {
             PlaceFields { frame: root.box; onPut: (f, v) => root.page.putBox(f, v) }
         }
     }
-    function remove(id, name) { ask.ask("Delete “" + name + "”?", "Stage screens that use it show the first layout instead. This cannot be undone.", "Delete", () => root.page.remove(id)) }
-    Ask { id: ask }
-    Connections { target: root.page; function onAskDelete(id, name) { root.remove(id, name) } }
 }

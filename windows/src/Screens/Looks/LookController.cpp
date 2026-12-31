@@ -6,7 +6,7 @@ namespace amvon {
 static QPointer<LookController> theOne;
 LookController *LookController::instance() { return theOne; }
 
-LookController::LookController(AppContext *c, Store<ScreensPreferences> *p, QObject *parent) : QObject(parent), context(c), preferences(p)
+LookController::LookController(AppContext *c, Store<ScreensPreferences> *p, QObject *parent) : QObject(parent), list(c->workspace()->looks, QStringLiteral("Look"), undo, true), context(c), preferences(p)
 {
     theOne = this;
     // Come back the way the last show ended.
@@ -30,7 +30,6 @@ LookController::LookController(AppContext *c, Store<ScreensPreferences> *p, QObj
 }
 LookController::~LookController() = default;
 
-const QList<LookSpec> &LookController::presets() const { return context->workspace()->looks.items(); }
 std::optional<LookSpec> LookController::preset() const { const auto *l = context->workspace()->looks.find(context->live()->look()); return l ? std::optional(*l) : std::nullopt; }
 bool LookController::isEdited() const { const auto &e = context->live()->editedLook(); return e && e->id == context->live()->look() && e != preset(); }
 void LookController::remember()
@@ -50,91 +49,94 @@ bool LookController::apply(const QUuid &id)
     context->live()->setLook(id);
     return true;
 }
-void LookController::editLive(const Change &change)
+/// A change of what is on air. Once another Look went on air, taking the change back must not bring the old one back to the screens.
+void LookController::put(const OnAir &next, const QString &name, const QString &what)
+{
+    const auto old = onAir();
+    QPointer<LookController> me(this);
+    undo.change<OnAir>(name, what, old, next, [me, old, next](const OnAir &v) {
+        if (!me || (me->onAir().id != old.id && me->onAir().id != next.id)) return;
+        auto *live = me->context->live();
+        live->setLook(v.id);
+        live->setEditedLook(v.edited);
+    });
+}
+void LookController::editLive(const Change &change, const QString &what)
 {
     auto l = current();
-    context->live()->setLook(l.id);
     change(l);
-    context->live()->setEditedLook(l == preset() ? std::nullopt : std::optional(l));
+    const auto *saved = list.find(l.id);
+    const OnAir next{l.id, saved && l == *saved ? std::nullopt : std::optional(l)};
+    const auto run = [&] { put(next, QStringLiteral("Change Look"), what); };
+    if (what.isEmpty()) undo.step(run); else run();
 }
-void LookController::revert() { context->live()->setEditedLook(std::nullopt); }
+void LookController::revert() { undo.step([&] { put({context->live()->look(), std::nullopt}, QStringLiteral("Go back to the saved Look")); }); }
 void LookController::saveLive()
 {
     const auto l = current();
-    context->workspace()->looks.edit([&](QList<LookSpec> &all) { for (auto &x : all) if (x.id == l.id) { x = l; return; } all.append(l); });
-    revert();
+    undo.step([&] {
+        list.store.edit(QStringLiteral("Save Look"), undo, [&](QList<LookSpec> &all) { for (auto &x : all) if (x.id == l.id) { x = l; return; } all.append(l); });
+        put({context->live()->look(), std::nullopt}, QStringLiteral("Save Look"));
+    });
 }
 QUuid LookController::saveLiveAs(const QString &name)
 {
     auto l = current();
-    l.id = QUuid::createUuid(); l.name = free(name.trimmed());
-    context->workspace()->looks.edit([&](QList<LookSpec> &all) { all.append(l); });
-    apply(l.id);
+    l.id = QUuid::createUuid();
+    l.name = name.trimmed().isEmpty() ? QStringLiteral("New Look") : name.trimmed();
+    undo.step([&] { list.add(l); put({l.id, std::nullopt}, QStringLiteral("Save Look")); });
     return l.id;
 }
 
-void LookController::edit(const QUuid &id, const Change &change)
+void LookController::edit(const QUuid &id, const Change &change, const QString &what)
 {
-    const auto *old = context->workspace()->looks.find(id);
+    const auto *old = list.find(id);
     if (!old) return;
     auto l = *old;
     change(l);
     if (l == *old) return;
-    keepLive(id);
-    context->workspace()->looks.editItem(id, [&](LookSpec &x) { x = l; });
+    const auto run = [&] { list.change(id, [&](LookSpec &x) { x = l; }, what); };
+    if (needsKeeping(id)) undo.step([&] { keepLive(id); run(); }); else run();
 }
 void LookController::rename(const QUuid &id, const QString &name)
 {
-    const QString n = name.trimmed();
-    if (n.isEmpty() || !context->workspace()->looks.find(id)) return;
-    if (auto e = context->live()->editedLook(); e && e->id == id) { e->name = n; context->live()->setEditedLook(e); }
-    context->workspace()->looks.editItem(id, [&](LookSpec &x) { x.name = n; });
+    undo.step([&] {
+        list.rename(id, name);
+        const auto *l = list.find(id);
+        if (auto now = onAir(); l && now.edited && now.edited->id == id) { now.edited->name = l->name; put(now, QStringLiteral("Rename Look")); }
+    });
 }
 QUuid LookController::create()
 {
     LookSpec l;
-    l.name = free(QStringLiteral("New Look"));
-    context->workspace()->looks.edit([&](QList<LookSpec> &all) { all.append(l); });
-    return l.id;
+    l.name = QStringLiteral("New Look");
+    return list.add(l);
 }
-std::optional<QUuid> LookController::duplicate(const QUuid &id)
-{
-    const auto i = context->workspace()->looks.indexOf(id);
-    if (i < 0) return std::nullopt;
-    auto l = presets()[i];
-    l.id = QUuid::createUuid(); l.name = free(l.name + QStringLiteral(" copy"));
-    context->workspace()->looks.edit([&](QList<LookSpec> &all) { all.insert(i + 1, l); });
-    return l.id;
-}
+std::optional<QUuid> LookController::duplicate(const QUuid &id) { return list.duplicate(id); }
 void LookController::remove(const QUuid &id)
 {
-    if (presets().size() < 2) return;
-    keepLive(id);
-    context->workspace()->looks.edit([&](QList<LookSpec> &all) { all.removeIf([&](const LookSpec &l) { return l.id == id; }); });
+    if (list.canDelete()) undo.step([&] { keepLive(id); list.remove(id); });
 }
-void LookController::move(const QUuid &id, int by)
+void LookController::changeAll(const QString &name, const Change &change)
 {
-    const auto i = context->workspace()->looks.indexOf(id);
-    if (i >= 0 && i + by >= 0 && i + by < presets().size()) context->workspace()->looks.edit([&](QList<LookSpec> &all) { all.swapItemsAt(i, i + by); });
+    undo.step([&] {
+        list.store.edit(name, undo, [&](QList<LookSpec> &all) { for (auto &l : all) change(l); });
+        if (auto now = onAir(); now.edited) { change(*now.edited); put(now, name); }
+    });
 }
 void LookController::use(const QUuid &id) { context->commands()->run(Command::look(id)); }
 
+bool LookController::needsKeeping(const QUuid &id) const
+{
+    const auto now = onAir();
+    return (now.id == id || (now.id.isNull() && current().id == id)) && !(now.edited && now.edited->id == id);
+}
 /// Before a saved Look changes under the screens, they keep a copy of how it was.
 void LookController::keepLive(const QUuid &id)
 {
-    auto *live = context->live();
-    const bool shown = live->look() == id || (live->look().isNull() && current().id == id);
-    if (!shown || (live->editedLook() && live->editedLook()->id == id)) return;
+    if (!needsKeeping(id)) return;
     const auto l = current();
-    live->setLook(l.id);
-    live->setEditedLook(l);
-}
-QString LookController::free(const QString &name) const
-{
-    const QString base = name.isEmpty() ? QStringLiteral("New Look") : name;
-    QString n = base;
-    for (int i = 2; std::any_of(presets().begin(), presets().end(), [&](const LookSpec &l) { return l.name == n; }); ++i) n = QStringLiteral("%1 %2").arg(base).arg(i);
-    return n;
+    put({l.id, l}, QStringLiteral("Change Look"));
 }
 
 } // namespace amvon

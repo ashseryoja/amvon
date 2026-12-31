@@ -277,7 +277,9 @@ private slots:
         pause(0.5);
         QVERIFY(p->position() > 0.2);
         b.engine->endPreview(p);
-        QVERIFY(begin(ear.left()) == size_t(ear.frames()));
+        const auto heard = ear.left();
+        QVERIFY(!heard.empty());
+        QCOMPARE(begin(heard), heard.size());
     }
 };
 AMVON_TEST(LiveTests)

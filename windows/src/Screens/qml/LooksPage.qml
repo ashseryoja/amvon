@@ -32,10 +32,9 @@ RowLayout {
         SideList {
             id: presets
             Layout.fillWidth: true; Layout.fillHeight: true
-            title: "Presets"; model: root.page.presets; rowMenu: "look"
+            title: "Presets"; model: root.page.presets; list: "look"
             IconButton { symbol: "plus"; label: "New Look"; onClicked: root.page.create() }
             onPicked: id => root.page.choose(id)
-            onRemoved: (id, name) => root.remove(id, name)
             onPassedTop: { root.page.choose(""); live.forceActiveFocus() }
             trailing: Symbol { visible: !!parent.row.live; name: "checkmark"; size: 13; color: DS.ink3; HoverHandler { id: overTick } Tip { text: "Live"; shown: overTick.hovered } }
         }
@@ -80,12 +79,9 @@ RowLayout {
             Item { Layout.fillWidth: true }
         }
     }
-    function remove(id, name) { if (look.canDelete) ask.ask("Delete “" + name + "”?", "The screens keep what they show now. Slides and macros that use this Look will do nothing. This cannot be undone.", "Delete", () => root.page.remove(id)) }
-    Ask { id: ask }
     NameAsk { id: naming }
     Connections {
         target: root.page
-        function onAskDelete(id, name) { root.remove(id, name) }
         function onAskName(suggestion) { naming.ask("Save as a new Look", suggestion, "Save", n => root.page.saveAs(n)) }
     }
 }

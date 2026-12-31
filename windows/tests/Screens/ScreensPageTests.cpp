@@ -77,23 +77,66 @@ private slots:
         QCOMPARE(copy.outputs[0].kind.type, Kind::None);
         QCOMPARE(r.ws.looks.items()[0].screen(copy.id).theme, ref);
         QCOMPARE(r.model.screens()->screen()["id"].toString(), text(copy.id));
-        r.model.screens()->remove(text(copy.id));
+        r.model.remove("screen", text(copy.id));
         QVERIFY(!r.ws.screens.find(copy.id));
         for (const auto &l : r.ws.looks.items()) QVERIFY(!l.screens.contains(copy.id));
     }
-    void deletingAsksFirst()
+    void whatNobodySeesGoesAtOnceAndComesBack()
     {
         Room r;
-        QSignalSpy asked(r.model.screens(), &setup::ScreensPage::askDelete);
-        const auto n = r.ws.screens.items().size();
-        QVERIFY(r.pick("screen", "Delete…", text(r.screen(0).id)));
+        const auto ref = theme(r.ws);
+        const auto old = r.screen(0);
+        r.ws.looks.edit([&](auto &l) { LookSpec::Screen x; x.theme = ref; l[0].screens.insert(old.id, x); });
+        QSignalSpy asked(&r.model, &setup::ScreensModel::asking);
+        QVERIFY(r.pick("screen", "Delete", text(old.id)));
+        QCOMPARE(asked.size(), 0);
+        QVERIFY(!r.ws.screens.find(old.id));
+        auto *notices = r.context.ui()->notices();
+        QCOMPARE(notices->current()["text"].toString(), "Deleted “" + old.name + "”.");
+        notices->act();
+        QCOMPARE(r.screen(0), old);
+        QCOMPARE(r.ws.looks.items()[0].screen(old.id).theme, ref); // and what the Looks say about it
+        QVERIFY(notices->current().isEmpty());
+        QVERIFY(r.model.undo()->redo());
+        QVERIFY(!r.ws.screens.find(old.id));
+        QVERIFY(!r.context.undo()->canUndo()); // the main window knows nothing of it
+    }
+    void whatIsOnAirIsAskedAbout()
+    {
+        Room r;
+        const auto id = r.screen(0).id;
+        r.ws.screens.edit([](auto &l) { assign(l[0].outputs[0], projector()); });
+        r.context.live()->setAudienceEnabled(true);
+        r.outputs.apply();
+        QSignalSpy asked(&r.model, &setup::ScreensModel::asking);
+        r.model.remove("screen", text(id));
         QCOMPARE(asked.size(), 1);
-        QCOMPARE(r.ws.screens.items().size(), n);
+        QVERIFY(r.ws.screens.find(id));
+        r.model.confirm();
+        QVERIFY(!r.ws.screens.find(id));
+        r.model.confirm(); // once
+        QVERIFY(r.model.undo()->undo());
+        QVERIFY(r.ws.screens.find(id));
+        QVERIFY(!r.model.undo()->canUndo());
+    }
+    void whatIsTypedOrDraggedIsOneStepBack()
+    {
+        Room r;
+        auto *p = r.model.screens();
+        const auto old = r.screen(0);
+        p->put("cornersEnabled", true);
+        for (const double x : {0.05, 0.1, 0.15}) p->moveCorner(0, x, x);
+        p->put("red", 0.2); p->put("red", 0.3);
+        auto *u = r.model.undo();
+        QVERIFY(u->undo()); QCOMPARE(r.screen(0).outputs[0].red, 0.0);
+        QVERIFY(u->undo()); QCOMPARE(r.screen(0).outputs[0].corners, OutputTarget().corners);
+        QVERIFY(u->undo()); QCOMPARE(r.screen(0), old);
+        QVERIFY(!u->canUndo());
     }
     void theLastScreenCanGoToo()
     {
         Room r;
-        while (!r.ws.screens.items().isEmpty()) r.model.screens()->remove(text(r.screen(0).id));
+        while (!r.ws.screens.items().isEmpty()) r.model.remove("screen", text(r.screen(0).id));
         QVERIFY(r.model.screens()->screen().isEmpty());
         r.model.screens()->put("name", "x"); // nothing to change, nothing breaks
         r.model.screens()->moveCorner(0, 0.1, 0.1);
@@ -206,7 +249,7 @@ private slots:
         QVERIFY(r.pick("pattern", title(allPatterns[0])));
         QVERIFY(r.outputs.pattern(id));
         QCOMPARE(r.model.screens()->screen()["pattern"].toString(), title(allPatterns[0]));
-        r.model.screens()->remove(text(id));
+        r.model.remove("screen", text(id));
         QVERIFY(!r.outputs.pattern(id));
     }
     void stageScreensLeadToTheirLayout()
@@ -223,6 +266,7 @@ private slots:
     {
         Room r;
         r.model.addScreen(false);
+        r.model.screens()->choose(text(r.screen(0).id));
         auto *rows = r.model.screens()->audience();
         QSignalSpy data(rows, &QAbstractItemModel::dataChanged), reset(rows, &QAbstractItemModel::modelReset), gone(rows, &QAbstractItemModel::rowsRemoved);
         r.model.screens()->put("name", "Other");

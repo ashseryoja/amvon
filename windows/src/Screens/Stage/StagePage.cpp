@@ -120,42 +120,47 @@ void StagePage::refresh()
 // MARK: Layouts
 
 void StagePage::choose(const QString &id) { model->layout = QUuid(id); chosenBox = {}; refresh(); }
-void StagePage::remove(const QString &id) { const QUuid u(id); chosenBox = {}; model->context->workspace()->stageLayouts.edit([&](QList<StageLayoutSpec> &l) { l.removeIf([&](const StageLayoutSpec &x) { return x.id == u; }); }); }
-void StagePage::addBuiltIn() { model->context->workspace()->stageLayouts.set(StageValues::builtIn()); }
+void StagePage::addBuiltIn() { model->layoutList.store.edit(QStringLiteral("Add layouts"), *model->undo(), [](QList<StageLayoutSpec> &l) { l.append(StageValues::builtIn()); }); }
 void StagePage::add(StageLayoutSpec l)
 {
-    auto *ws = model->context->workspace();
-    QStringList names;
-    for (const auto &x : ws->stageLayouts.items()) names.append(x.name);
     l.id = QUuid::createUuid();
-    l.name = ScreensModel::free(l.name, names);
     for (auto &b : l.boxes) b.id = QUuid::createUuid();
-    if (l.boxes.isEmpty()) for (const auto &s : ws->screens.items()) if (s.isStage) { l.size = s.size; break; }
+    if (l.boxes.isEmpty()) for (const auto &s : model->screenList.items()) if (s.isStage) { l.size = s.size; break; }
     chosenBox = {};
     model->layout = l.id;
-    ws->stageLayouts.edit([&](QList<StageLayoutSpec> &all) { all.append(l); });
+    model->layoutList.add(l);
 }
-void StagePage::duplicate(const QUuid &id) { if (const auto *l = model->context->workspace()->stageLayouts.find(id)) { auto c = *l; c.name += QStringLiteral(" copy"); add(c); } }
-void StagePage::editLayout(const std::function<void(StageLayoutSpec &)> &change) { if (const auto l = selected()) model->context->workspace()->stageLayouts.editItem(l->id, change); }
+void StagePage::editLayout(const std::function<void(StageLayoutSpec &)> &change, const QString &what) { if (const auto l = selected()) model->layoutList.change(l->id, change, what); }
 void StagePage::put(const QString &f, const QVariant &v)
 {
-    const QString words = v.toString().trimmed();
+    const auto now = selected();
+    if (!now) return;
+    if (f == u"name") { model->layoutList.rename(now->id, v.toString()); return; }
     editLayout([&](StageLayoutSpec &l) {
-        if (f == u"name") { if (!words.isEmpty()) l.name = words; }
-        else if (f == u"width") l.size.width = qBound(16.0, v.toDouble(), 16384.0);
+        if (f == u"width") l.size.width = qBound(16.0, v.toDouble(), 16384.0);
         else if (f == u"height") l.size.height = qBound(16.0, v.toDouble(), 16384.0);
         else if (f == u"background") l.background = ProColor(v.value<QColor>());
         else qWarning("Amvon: a stage layout has no value named %s", qPrintable(f));
-    });
+    }, f);
 }
 void StagePage::assign(const QString &screen) { if (const auto l = selected()) model->context->commands()->run(Command::stageLayout(QUuid(screen), l->id)); }
 
 // MARK: Boxes
 
-void StagePage::editBox(const QUuid &id, const std::function<void(Box &)> &change) { editLayout([&](StageLayoutSpec &l) { for (auto &b : l.boxes) if (b.id == id) change(b); }); }
+void StagePage::editBox(const QUuid &id, const std::function<void(Box &)> &change, const QString &what) { editLayout([&](StageLayoutSpec &l) { for (auto &b : l.boxes) if (b.id == id) change(b); }, what.isEmpty() ? what : text(id) + what); }
 void StagePage::chooseBox(const QString &id) { const QUuid u(id); if (u == chosenBox) return; chosenBox = u; refresh(); }
-void StagePage::moveBox(const QString &id, const QRectF &f) { editBox(QUuid(id), [&](Box &b) { b.frame = ProRect::from(f); }); }
-void StagePage::removeBox(const QString &id) { const QUuid u(id); if (u == chosenBox) chosenBox = {}; editLayout([&](StageLayoutSpec &l) { l.boxes.removeIf([&](const Box &b) { return b.id == u; }); }); }
+void StagePage::moveBox(const QString &id, const QRectF &f) { editBox(QUuid(id), [&](Box &b) { b.frame = ProRect::from(f); }, QStringLiteral("place")); }
+void StagePage::removeBox(const QString &id)
+{
+    const QUuid u(id);
+    const auto l = selected();
+    QString name;
+    if (l) for (const auto &b : l->boxes) if (b.id == u) name = contentTitle(b.content, *model->context->workspace());
+    if (name.isEmpty()) return;
+    if (u == chosenBox) chosenBox = {};
+    editLayout([&](StageLayoutSpec &x) { x.boxes.removeIf([&](const Box &b) { return b.id == u; }); });
+    model->say(QStringLiteral("Removed “%1”.").arg(name));
+}
 void StagePage::duplicateBox()
 {
     const auto old = chosenBox;
@@ -178,7 +183,7 @@ void StagePage::insert(const Content &c)
         l.boxes.append(b);
     });
 }
-void StagePage::setFit(const QVariantMap &change) { editBox(chosenBox, [&](Box &b) { auto f = fitOf(b); textfit::take(f, change); putFit(b, f); }); }
+void StagePage::setFit(const QVariantMap &change) { editBox(chosenBox, [&](Box &b) { auto f = fitOf(b); textfit::take(f, change); putFit(b, f); }, QStringLiteral("fit")); }
 void StagePage::putBox(const QString &f, const QVariant &v)
 {
     const double d = v.toDouble();
@@ -193,7 +198,7 @@ void StagePage::putBox(const QString &f, const QVariant &v)
         else if (f == u"width") b.frame.width = qMax(1.0, d);
         else if (f == u"height") b.frame.height = qMax(1.0, d);
         else qWarning("Amvon: a box has no value named %s", qPrintable(f));
-    });
+    }, f);
 }
 
 // MARK: Menus
@@ -220,6 +225,10 @@ MenuRows StagePage::contentMenu(const std::optional<Content> &now, const std::fu
     else l.append(E(QStringLiteral("Typed text"), [pick] { auto c = content(Type::Text); c.text = QStringLiteral("Text"); pick(c); }));
     return l;
 }
+MenuRows StagePage::layoutMenu(const QUuid &id) const
+{
+    return itemMenu(model, model->layoutList, QStringLiteral("layout"), id, [m = model, id] { if (const auto n = m->layoutList.duplicate(id, [](StageLayoutSpec &l) { for (auto &b : l.boxes) b.id = QUuid::createUuid(); })) m->stage()->choose(text(*n)); });
+}
 void StagePage::addMenus()
 {
     using E = MenuRow;
@@ -231,20 +240,8 @@ void StagePage::addMenus()
         for (const auto &x : StageValues::builtIn()) l.append(E(x.name, [this, x] { add(x); }));
         return l;
     });
-    m.add(QStringLiteral("layout"), [this](const QString &id) {
-        const QUuid u(id);
-        const auto &all = model->context->workspace()->stageLayouts;
-        const auto i = all.indexOf(u);
-        if (i < 0) return MenuRows();
-        const auto move = [this, u](int by) { moveItem<StageLayoutSpec>(model->context->workspace()->stageLayouts, u, by); };
-        return MenuRows{E(QStringLiteral("Duplicate"), [this, u] { duplicate(u); }), E(QStringLiteral("Move up"), [move] { move(-1); }, i > 0), E(QStringLiteral("Move down"), [move] { move(1); }, i + 1 < all.items().size()), E::line(),
-                        E(QStringLiteral("Delete…"), [this, id, name = all.items()[i].name] { emit askDelete(id, name); }).asDanger()};
-    });
-    m.add(QStringLiteral("layoutMore"), [this](const QString &) {
-        const auto l = selected();
-        if (!l) return MenuRows();
-        return MenuRows{E(QStringLiteral("Duplicate layout"), [this, id = l->id] { duplicate(id); }), E::line(), E(QStringLiteral("Delete layout…"), [this, l] { emit askDelete(text(l->id), l->name); }).asDanger()};
-    });
+    m.add(QStringLiteral("layout"), [this](const QString &id) { return layoutMenu(QUuid(id)); });
+    m.add(QStringLiteral("layoutMore"), [this](const QString &) { const auto l = selected(); return l ? layoutMenu(l->id) : MenuRows(); });
     m.add(QStringLiteral("newBox"), [this](const QString &) { return contentMenu(std::nullopt, [this](const Content &c) { insert(c); }); });
     m.add(QStringLiteral("boxContent"), [this](const QString &) {
         const auto l = selected();

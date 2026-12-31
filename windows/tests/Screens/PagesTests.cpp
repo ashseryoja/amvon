@@ -1,4 +1,7 @@
 #include "Desk.h"
+#include "Core/WindowUndo.h"
+#include <QGuiApplication>
+#include <QScopeGuard>
 #include "Render/LiveValues.h"
 #include <cmath>
 
@@ -93,7 +96,7 @@ private slots:
         d.key(Qt::Key_Escape);
         QCOMPARE(d.r.screen(0).name, "Balcony");
     }
-    void listsFollowTheKeyboardAndDeletingAsks()
+    void listsFollowTheKeyboardAndWhatIsDeletedComesBack()
     {
         Desk d("screens", [](Room &r) { r.model.addScreen(false); r.model.addScreen(false); r.model.screens()->choose(text(r.screen(0).id)); });
         const auto names = column(d.r.model.screens()->audience(), "name");
@@ -104,13 +107,49 @@ private slots:
         d.key(Qt::Key_Down); // on to the stage screens
         QVERIFY(d.r.model.screens()->screen()["isStage"].toBool());
         d.key(Qt::Key_Up);
+        d.key(Qt::Key_Delete);
+        QCOMPARE(column(d.r.model.screens()->audience(), "name"), names.mid(0, 2));
+        QCOMPARE(d.r.model.screens()->screen()["name"].toString(), names[1]); // the neighbour, not the first one
+        WindowUndo::front = [&] { return &d.window; };
+        const auto done = qScopeGuard([] { WindowUndo::front = [] { return QGuiApplication::focusWindow(); }; });
+        auto *ui = d.r.context.ui();
+        QVERIFY(ui->trigger("Ctrl+Z", false));
+        QCOMPARE(column(d.r.model.screens()->audience(), "name"), names);
+        QVERIFY(ui->trigger("Ctrl+Y", false));
+        QCOMPARE(d.r.model.screens()->audience()->count(), 2);
+        QVERIFY(ui->trigger("Ctrl+Z", false) && ui->trigger("Ctrl+Z", false)); // the rest was made by hand; still nothing of the open song
+        QCOMPARE(d.warnings, QStringList());
+    }
+    void whatIsOnAirIsAskedAbout()
+    {
+        Desk d("masks", [](Room &r) {
+            r.ws.screens.edit([](auto &l) { assign(l[0].outputs[0], projector()); });
+            r.model.masks()->addRound();
+            r.model.masks()->use(text(r.screen(0).id), true);
+            r.context.live()->setAudienceEnabled(true);
+            r.outputs.apply();
+        });
+        const QString name = d.r.ws.masks.items()[0].name;
+        QVERIFY(d.click(name));
         d.key(Qt::Key_Delete); d.fade();
         QVERIFY(d.click("Cancel")); d.fade();
-        QCOMPARE(d.r.model.screens()->audience()->count(), 3);
-        QVERIFY(d.click(names[2]));
+        QCOMPARE(d.r.ws.masks.items().size(), 1);
         d.key(Qt::Key_Delete); d.fade();
         QVERIFY(d.click("Delete")); d.fade();
-        QCOMPARE(column(d.r.model.screens()->audience(), "name"), names.mid(0, 2));
+        QVERIFY(d.r.ws.masks.items().isEmpty());
+        QCOMPARE(d.warnings, QStringList());
+    }
+    void rowsAreDraggedIntoAnotherOrder()
+    {
+        Desk d("masks", [](Room &r) { for (int i = 0; i < 3; ++i) r.model.masks()->addEmpty(); });
+        const auto now = [&] { return column(d.r.model.masks()->masks(), "name"); };
+        const auto names = now();
+        auto *first = d.find(names[0]), *last = d.find(names[2]);
+        QVERIFY(first && last);
+        d.drag(d.centre(first), d.centre(last) - d.centre(first) + QPointF(0, 8));
+        QCOMPARE(now(), QStringList({names[1], names[2], names[0]}));
+        d.drag(d.centre(d.find(names[0])), d.centre(d.find(names[1])) - d.centre(d.find(names[0])) - QPointF(0, 8));
+        QCOMPARE(now(), names);
         QCOMPARE(d.warnings, QStringList());
     }
     void switchesTurnTheScreensOn()
@@ -127,6 +166,8 @@ private slots:
         Desk d("screens", [](Room &r) { r.model.screens()->setTab("corners"); r.model.screens()->put("cornersEnabled", true); });
         auto *corner = d.find("Top left corner");
         QVERIFY(corner);
+        d.click(d.centre(corner) + QPointF(5, 5)); // a click bends nothing, wherever it lands on the handle
+        QCOMPARE(d.r.screen(0).outputs[0].corners, OutputTarget().corners);
         d.drag(d.centre(corner), {30, 20});
         const auto c = d.r.screen(0).outputs[0].corners;
         QVERIFY(c[0].width > 0.05 && c[0].width < 0.2 && c[0].height > 0.05 && c[0].height < 0.25);

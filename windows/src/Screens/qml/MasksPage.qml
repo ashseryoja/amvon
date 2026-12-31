@@ -16,11 +16,10 @@ RowLayout {
     spacing: 0
     SideList {
         Layout.preferredWidth: 226; Layout.minimumWidth: 226; Layout.maximumWidth: 226; Layout.fillHeight: true
-        title: "Masks"; model: root.page.masks; rowMenu: "mask"
+        title: "Masks"; model: root.page.masks; list: "mask"
         IconMenu { symbol: "plus"; label: "Add a mask"; name: "newMask" }
         trailing: Symbol { visible: !!parent.row.used; name: "square.3.layers.3d"; size: 14; color: DS.ink3; HoverHandler { id: over } Tip { text: "Used in a Look"; shown: over.hovered } }
         onPicked: id => root.page.choose(id)
-        onRemoved: (id, name) => root.remove(id, name)
     }
     Hairline { vertical: true }
     EmptyState {
@@ -39,6 +38,7 @@ RowLayout {
             Item { Layout.fillWidth: true }
             IconMenu { symbol: "plus"; label: "Add to this mask"; name: "newPart" }
             DSButton { visible: root.page.canEditSlide; kind: "outline"; text: "Open in slide editor"; onClicked: root.page.openInEditor() }
+            IconMenu { symbol: "ellipsis"; label: "More"; name: "maskMore" }
         }
         CanvasRoom {
             Layout.fillWidth: true; Layout.fillHeight: true
@@ -93,8 +93,6 @@ RowLayout {
             }
         }
     }
-    function remove(id, name) { ask.ask("Delete “" + name + "”?", "Screens that use it are no longer covered. This cannot be undone.", "Delete", () => root.page.remove(id)) }
-    Ask { id: ask }
     Modal {
         id: failure
         property string detail
@@ -104,7 +102,6 @@ RowLayout {
     }
     Connections {
         target: root.page
-        function onAskDelete(id, name) { root.remove(id, name) }
         function onAskPicture() { App.choose({ title: "Choose a picture with transparent parts, for example a PNG.", kinds: ["image"] }, urls => root.page.addPicture(urls[0])) }
         function onFailed(title, text) { failure.title = title; failure.detail = text; failure.open() }
     }

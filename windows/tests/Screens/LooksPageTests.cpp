@@ -65,6 +65,28 @@ private slots:
         QCOMPARE(l.presets().size(), 1); // the last one stays
         QCOMPARE(l.presets()[0].id, first);
     }
+    void changesOfLooksAreTakenBack()
+    {
+        Room r;
+        auto &l = r.looks;
+        const auto first = l.presets()[0];
+        const auto id = r.screen(0).id;
+        const auto hide = [&](LookSpec &x) { auto s = x.screen(id); s.layers.remove(OutputLayer::Slide); x.screens.insert(id, s); };
+        l.editLive(hide);
+        QVERIFY(l.isEdited());
+        l.saveLive();
+        QVERIFY(!l.isEdited() && !(l.presets()[0] == first));
+        QVERIFY(l.undo.undo()); QVERIFY(l.isEdited()); QCOMPARE(l.presets()[0], first);
+        QVERIFY(l.undo.undo()); QVERIFY(!l.isEdited());
+        // Another Look went on air since: what was changed there stays away from the screens.
+        const auto other = l.create();
+        l.use(first.id);
+        l.editLive(hide);
+        l.use(other);
+        QVERIFY(l.undo.undo());
+        QCOMPARE(r.context.live()->look(), other);
+        QVERIFY(!l.isEdited());
+    }
     void theLastLookComesBack()
     {
         QTemporaryDir folder;

@@ -17,7 +17,9 @@ AbstractButton {
         id: line
         anchors { fill: parent; leftMargin: root.inset; rightMargin: root.inset }
         spacing: DS.space.m
-        Text { visible: root.text !== ""; text: root.text; font: root.font; color: root.inkColor; elide: Text.ElideRight; Layout.fillWidth: true }
+        Text { id: words; visible: root.text !== ""; text: root.text; font: root.font; color: root.inkColor; elide: Text.ElideRight; Layout.fillWidth: true }
     }
+    /// The whole name where the row has no room for it.
+    Tip { text: words.text; shown: root.hovered && words.truncated }
     background: Rectangle { radius: DS.radius.s; color: root.selected ? DS.selected : root.hovered ? DS.hover : "transparent"; Behavior on color { ColorAnimation { duration: DS.quick } } }
 }

@@ -38,8 +38,17 @@ Item {
             MouseArea {
                 anchors { fill: parent; margins: -8 }
                 preventStealing: true; cursorShape: Qt.CrossCursor
-                onPressed: knob.forceActiveFocus()
-                onPositionChanged: m => { const p = mapToItem(root, m.x, m.y); Setup.screens.moveCorner(knob.index, p.x / Math.max(root.width, 1), p.y / Math.max(root.height, 1)) }
+                /// Where the handle was taken hold of, seen from its corner. A press alone bends nothing.
+                property point hold
+                property point start
+                property bool isDragging: false
+                onPressed: m => { knob.forceActiveFocus(); start = mapToItem(root, m.x, m.y); hold = Qt.point(start.x - knob.place.x, start.y - knob.place.y); isDragging = false }
+                onPositionChanged: m => {
+                    const p = mapToItem(root, m.x, m.y)
+                    if (!isDragging && Math.hypot(p.x - start.x, p.y - start.y) < 3) return
+                    isDragging = true
+                    Setup.screens.moveCorner(knob.index, (p.x - hold.x) / Math.max(root.width, 1), (p.y - hold.y) / Math.max(root.height, 1))
+                }
             }
         }
     }

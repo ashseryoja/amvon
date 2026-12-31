@@ -1,4 +1,5 @@
 #pragma once
+#include "Core/Menu.h"
 #include "Render/OutputView.h"
 #include "Screens/Setup/Rows.h"
 #include "ThemeFit.h"
@@ -42,7 +43,8 @@ public:
     Q_INVOKABLE void choose(const QString &id);
     Q_INVOKABLE void rename(const QString &name);
     Q_INVOKABLE void create();
-    Q_INVOKABLE void remove(const QString &id);
+    /// The Look with this identifier goes away: another one is chosen in its place.
+    void leave(const QUuid &id);
     Q_INVOKABLE void makeLive();
     Q_INVOKABLE void save();
     Q_INVOKABLE void saveAs(const QString &name);
@@ -64,7 +66,6 @@ signals:
     void changed();
     void checked();
     void activeChanged();
-    void askDelete(const QString &id, const QString &name);
     void askName(const QString &suggestion);
     void failed(const QString &title, const QString &text);
 private:
@@ -72,7 +73,8 @@ private:
     struct Theme { QString name; QList<std::pair<QString, QString>> slides; };
     void refresh();
     void addMenus();
-    void edit(const std::function<void(LookSpec &)> &change);
+    MenuRows lookMenu(const QUuid &id) const;
+    void edit(const std::function<void(LookSpec &)> &change, const QString &what = {});
     void editScreen(const QString &screen, const std::function<void(LookSpec::Screen &)> &change);
     QString themeTitle(const std::optional<ThemeReference> &t) const;
     void checkSoon(int wait);

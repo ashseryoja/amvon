@@ -32,7 +32,7 @@ private slots:
         QCOMPARE(r.ws.masks.items()[2].name, "Frame");
         p->duplicate(p->mask()["id"].toString());
         QCOMPARE(p->mask()["name"].toString(), "Frame copy");
-        p->remove(p->mask()["id"].toString());
+        r.model.remove("mask", p->mask()["id"].toString());
         QCOMPARE(r.ws.masks.items().size(), 3);
         QVERIFY(!p->mask().isEmpty()); // another one is open
         QVERIFY(r.titles("newMask").size() > 2);

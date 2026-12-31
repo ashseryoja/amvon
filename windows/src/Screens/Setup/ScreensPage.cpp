@@ -2,6 +2,7 @@
 #include "Render/LiveValues.h"
 #include "ScreensModel.h"
 #include <QDesktopServices>
+#include <QScopeGuard>
 #include <cmath>
 
 namespace amvon::setup {
@@ -162,7 +163,7 @@ QVariantList ScreensPage::frames(double w, double h) const { QVariantList l; if 
 
 // MARK: Changing
 
-void ScreensPage::editScreen(const std::function<void(ScreenSpec &)> &change) { if (const auto s = selected()) model->context->workspace()->screens.editItem(s->id, change); }
+void ScreensPage::editScreen(const std::function<void(ScreenSpec &)> &change) { if (const auto s = selected()) model->screenList.change(s->id, change, changing); }
 void ScreensPage::editTarget(const std::function<void(OutputTarget &)> &change) { const int n = output(); editScreen([&](ScreenSpec &s) { if (n < s.outputs.size()) change(s.outputs[n]); }); }
 void ScreensPage::sendTo(const Destination &d) { const int n = output(); editScreen([&](ScreenSpec &s) { send(s, n, d); }); }
 QString ScreensPage::signalName(const OutputTarget &t) const { return isNDI(t) ? t.kind.name : model->freeSignalName(); }
@@ -200,7 +201,9 @@ void ScreensPage::put(const QString &f, const QVariant &v)
     const auto signal = [&](const std::function<void(NDISignal &)> &change) { editTarget([&](OutputTarget &t) { auto n = t.ndi.value_or(NDISignal()); change(n); t.ndi = n; }); };
     const auto now = selected();
     if (!now) return;
-    if (f == u"name") { const QString n = v.toString().trimmed(); if (!n.isEmpty()) editScreen([&](ScreenSpec &s) { s.name = n; }); }
+    changing = f + QString::number(output());
+    const auto done = qScopeGuard([this] { changing.clear(); });
+    if (f == u"name") model->screenList.rename(now->id, v.toString());
     else if (f == u"background") editScreen([&](ScreenSpec &s) { s.background = ProColor(v.value<QColor>()); });
     else if (f == u"count") resize(qBound(now->arrangement.type == Arrangement::Type::EdgeBlend ? 2 : 1, v.toInt(), now->arrangement.type == Arrangement::Type::EdgeBlend ? 8 : 12));
     else if (f == u"rows") regrid(v.toInt(), now->arrangement.columns);
@@ -249,11 +252,11 @@ void ScreensPage::moveCorner(int n, double x, double y)
     if (n < 0 || n > 3) return;
     const bool right = n == 1 || n == 2, low = n > 1;
     const ProSize c{right ? qBound(-0.45, x - 1, 0.0) : qBound(0.0, x, 0.45), low ? qBound(-0.45, y - 1, 0.0) : qBound(0.0, y, 0.45)};
+    changing = QStringLiteral("corner%1 %2").arg(n).arg(output());
     editTarget([&](OutputTarget &t) { if (t.corners.size() != 4) t.corners = OutputTarget().corners; t.corners[n] = c; });
+    changing.clear();
 }
-void ScreensPage::move(const QString &id, int by) { model->moveScreen(QUuid(id), by); }
 void ScreensPage::duplicate(const QString &id) { if (const auto n = model->duplicateScreen(QUuid(id))) choose(text(*n)); }
-void ScreensPage::remove(const QString &id) { chosenOutput = 0; model->deleteScreen(QUuid(id)); }
 void ScreensPage::editLayout() { if (const auto s = selected()) model->layout = StageValues::layout(s->id, *model->context->workspace()).id; model->setSection(QStringLiteral("stage")); }
 void ScreensPage::solve(const QString &action)
 {
@@ -292,10 +295,8 @@ void ScreensPage::addMenus()
     m.add(QStringLiteral("screen"), [this](const QString &id) {
         const auto *s = model->context->workspace()->screens.find(QUuid(id));
         if (!s) return MenuRows();
-        const auto &rows = (s->isStage ? stageRows : audienceRows).rows();
-        const QString name = s->name;
-        return MenuRows{E(QStringLiteral("Move up"), [=, this] { move(id, -1); }, !rows.isEmpty() && rows.first().key != text(s->id)), E(QStringLiteral("Move down"), [=, this] { move(id, 1); }, !rows.isEmpty() && rows.last().key != text(s->id)),
-                        E(QStringLiteral("Duplicate"), [=, this] { duplicate(id); }), E::line(), E(QStringLiteral("Delete…"), [=, this] { emit askDelete(id, name); }).asDanger()};
+        const bool stage = s->isStage;
+        return itemMenu<ScreenSpec>(model, model->screenList, QStringLiteral("screen"), s->id, [this, id] { duplicate(id); }, [stage](const ScreenSpec &x) { return x.isStage == stage; });
     });
     m.add(QStringLiteral("arrangement"), [this](const QString &) {
         MenuRows l;

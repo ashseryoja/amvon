@@ -1,4 +1,5 @@
 #pragma once
+#include "Core/Menu.h"
 #include "MaskArt.h"
 #include "Screens/Setup/Rows.h"
 #include <qqmlregistration.h>
@@ -13,7 +14,7 @@ class MasksPage : public QObject {
     QML_ANONYMOUS
     /// {id, name, selected, used}
     Q_PROPERTY(amvon::setup::Rows *masks READ masks CONSTANT)
-    /// Parts of the chosen mask from back to front, for the canvas: {id, name, x, y, width, height, note}
+    /// Parts of the chosen mask from back to front, for the canvas: {id, name, x, y, width, height, rotation, note}
     Q_PROPERTY(amvon::setup::Rows *boxes READ boxes CONSTANT)
     /// The same from front to back, for the list: {id, name}
     Q_PROPERTY(amvon::setup::Rows *parts READ parts CONSTANT)
@@ -46,7 +47,6 @@ public:
     std::optional<MaskSpec> selected() const;
     Q_INVOKABLE void choose(const QString &id);
     Q_INVOKABLE void rename(const QString &name);
-    Q_INVOKABLE void remove(const QString &id);
     Q_INVOKABLE void duplicate(const QString &id);
     /// The first ready-made mask, for the empty page.
     Q_INVOKABLE void addRound();
@@ -65,7 +65,6 @@ public:
     Q_INVOKABLE void openInEditor();
 signals:
     void changed();
-    void askDelete(const QString &id, const QString &name);
     void askPicture();
     void failed(const QString &title, const QString &text);
 private:
@@ -73,10 +72,11 @@ private:
     void addMenus();
     void add(const QString &name, const QList<ProElement> &parts);
     void insert(const ProElement &e);
-    void editSlide(const std::function<void(ProSlide &)> &change);
-    void editPart(const QString &id, const std::function<void(ProElement &)> &change);
+    /// `what`: see `EditedList::change`.
+    void editSlide(const std::function<void(ProSlide &)> &change, const QString &what = {});
+    void editPart(const QString &id, const std::function<void(ProElement &)> &change, const QString &what = {});
     ProSize canvas() const;
-    QStringList names() const;
+    MenuRows maskMenu(const QUuid &id) const;
     ScreensModel *model;
     Rows maskRows, boxRows, partRows, screenRows;
     QVariantMap maskMap, partMap;

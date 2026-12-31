@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
+import Amvon.Core
 import Amvon.Design
 import Amvon.Screens
 
@@ -25,6 +26,10 @@ FocusScope {
             source: ({ screens: "ScreensPage.qml", looks: "LooksPage.qml", stage: "StagePage.qml", masks: "MasksPage.qml" })[Setup.section] || ""
         }
     }
+    WindowUndo { undo: Setup.undo }
+    // Only what somebody sees right now is asked about.
+    Ask { id: ask }
+    Connections { target: Setup; function onAsking(name, why) { ask.ask("Delete “" + name + "”?", why, "Delete", () => Setup.confirm()) } }
     // Ctrl+Tab goes on to the next page.
     function turn(by) { const i = sections.findIndex(s => s.value === Setup.section); Setup.section = sections[(i + by + sections.length) % sections.length].value }
     Shortcut { sequences: ["Ctrl+Tab"]; onActivated: root.turn(1) }

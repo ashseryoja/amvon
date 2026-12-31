@@ -1,4 +1,5 @@
 #include "Feature.h"
+#include "WindowUndo.h"
 #include "Desktop.h"
 #include "MediaFiles.h"
 #include <QFileInfo>
@@ -39,6 +40,9 @@ bool UIRegistry::trigger(const KeyShortcut &s, bool typing)
 {
     if (KeyShortcut::isRecording || (typing && !s.worksWhileTyping())) return false;
     if (keysFirst && keysFirst(s, typing)) return true;
+    static const KeyShortcut back("Ctrl+Z"), again("Ctrl+Y"), alsoAgain("Ctrl+Shift+Z");
+    if (const bool isBack = back.matches(s); !typing && (isBack || again.matches(s) || alsoAgain.matches(s)))
+        if (auto *own = WindowUndo::inFront()) { if (isBack) own->undo(); else own->redo(); return true; }
     for (const auto &i : std::as_const(items))
         if (i.action && i.key.matches(s) && (!i.isEnabled || i.isEnabled())) { const auto run = i.action; run(); return true; }
     return false;

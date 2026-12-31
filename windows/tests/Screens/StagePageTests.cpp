@@ -38,8 +38,8 @@ private slots:
         QVERIFY(r.pick("layout", "Duplicate", id));
         QCOMPARE(p->layout()["name"].toString(), "Speaker 2 copy");
         const auto all = r.ws.stageLayouts.items();
-        for (const auto &a : all[3].boxes) for (const auto &b : all.last().boxes) QVERIFY(a.id != b.id);
-        for (const auto &l : all) p->remove(text(l.id));
+        for (const auto &a : all[3].boxes) for (const auto &b : all[4].boxes) QVERIFY(a.id != b.id); // the copy stands behind it
+        for (const auto &l : all) r.model.remove("layout", text(l.id));
         QVERIFY(p->layout().isEmpty());
         p->addBuiltIn();
         QCOMPARE(p->layouts()->count(), 3);

@@ -46,7 +46,6 @@ public:
 
     std::optional<StageLayoutSpec> selected() const;
     Q_INVOKABLE void choose(const QString &id);
-    Q_INVOKABLE void remove(const QString &id);
     Q_INVOKABLE void addBuiltIn();
     /// Changes the layout: name, width, height, background.
     Q_INVOKABLE void put(const QString &field, const QVariant &value);
@@ -64,15 +63,15 @@ public:
 signals:
     void changed();
     void activeChanged();
-    void askDelete(const QString &id, const QString &name);
 private:
     void refresh();
     void addMenus();
     void add(StageLayoutSpec l);
-    void duplicate(const QUuid &id);
     void insert(const StageLayoutSpec::Content &c);
-    void editLayout(const std::function<void(StageLayoutSpec &)> &change);
-    void editBox(const QUuid &id, const std::function<void(StageLayoutSpec::Box &)> &change);
+    /// `what`: see `EditedList::change`.
+    void editLayout(const std::function<void(StageLayoutSpec &)> &change, const QString &what = {});
+    void editBox(const QUuid &id, const std::function<void(StageLayoutSpec::Box &)> &change, const QString &what = {});
+    MenuRows layoutMenu(const QUuid &id) const;
     MenuRows contentMenu(const std::optional<StageLayoutSpec::Content> &now, const std::function<void(const StageLayoutSpec::Content &)> &pick) const;
     ScreensModel *model;
     Rows layoutRows, boxRows, screenRows;

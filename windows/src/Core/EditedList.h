@@ -76,8 +76,12 @@ public:
         const QString n = name.trimmed();
         if (!n.isEmpty()) step(QStringLiteral("Rename"), [&](QList<T> &l) { if (const auto i = indexOf(l, id); i >= 0) l[i].name = n; });
     }
-    /// What is dragged or typed in an editor: what follows at once is one step of undo. `what`: tells changes of different things apart.
-    void change(const ID &id, const std::function<void(T &)> &f, const QString &what = QStringLiteral("change")) { store.editItem(id, QStringLiteral("Change ") + noun, undo, f, what); }
+    /// `what`: the thing that is dragged or typed, whose changes are one step of undo while they follow each other at once. Without it the change is a step by itself.
+    void change(const ID &id, const std::function<void(T &)> &f, const QString &what = {})
+    {
+        const auto run = [&] { store.editItem(id, QStringLiteral("Change ") + noun, undo, f, what); };
+        if (what.isEmpty()) undo.step(run); else run();
+    }
 private:
     static qsizetype indexOf(const QList<T> &l, const ID &id) { for (qsizetype i = 0; i < l.size(); ++i) if (l[i].id == id) return i; return -1; }
     template<class F> void step(const QString &verb, F f) { undo.step([&] { store.edit(verb + u' ' + noun, undo, f); }); }
