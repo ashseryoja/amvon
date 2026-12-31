@@ -1,4 +1,5 @@
 #include "ShowKeys.h"
+#include "LibraryModel.h"
 #include "ShowModel.h"
 #include <QKeyEvent>
 #include <QQuickItem>
@@ -10,15 +11,14 @@ namespace pos { enum { A = 0, Z = 6, X = 7, C = 8, V = 9, Space = 49, Right = 12
 
 bool ShowKeys::eventFilter(QObject *o, QEvent *e) { return e->type() == QEvent::KeyPress && o == model->window && take(static_cast<QKeyEvent *>(e)); }
 
-/// The keys belong to an open menu, list or sheet.
-static bool isInPopup(const QQuickItem *i) { for (; i; i = i->parentItem()) if (i->inherits("QQuickOverlay") || i->inherits("QQuickPopupItem")) return true; return false; }
+/// The keys belong to an open menu or sheet, or to a list or a button reached with Tab. In a list the row itself has the focus.
+static bool belongsElsewhere(const QQuickItem *i) { for (; i; i = i->parentItem()) if (i->property("takesKeys").toBool() || i->inherits("QQuickOverlay") || i->inherits("QQuickPopupItem")) return true; return false; }
 
 bool ShowKeys::take(QKeyEvent *e)
 {
     if (model->context->ui()->mode() != u"show" || KeyShortcut::isRecording || model->sheet().kind != Sheet::Kind::None || !model->hasFocus()) return false;
     const auto *item = model->window->activeFocusItem();
-    // A list or a button reached with Tab has the keyboard for itself.
-    if (isInPopup(item) || (item && item->property("takesKeys").toBool())) return false;
+    if (belongsElsewhere(item)) return false;
     const KeyShortcut s(*e);
     if (!s.isValid()) return false;
     if (s.modifiers & ~quint32(KeyShortcut::Shift)) {
@@ -64,6 +64,7 @@ bool ShowKeys::press(int code, bool shift)
         return true;
     case Backspace: case Delete:
         if (!model->typed().isEmpty()) model->untype();
+        else if (model->side == ShowModel::Side::Sidebar) model->library()->removeChosen();
         else if (model->selection().isEmpty()) return false;
         else model->remove(model->targets());
         return true;

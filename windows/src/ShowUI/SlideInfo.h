@@ -75,6 +75,8 @@ struct SlideFacts {
 namespace slidework {
 /// Finds the file behind a media reference. Works on any thread.
 using Finder = std::function<std::optional<QString>(const ProMedia &)>;
+/// Names of files a slide needs that are not there.
+QStringList missing(const SlideInfo &info, const Finder &find);
 SlideFacts facts(const SlideInfo &info, const std::optional<ThemeLook> &theme, bool backdrop, const Finder &find);
 /// True when the thumbnail has to wait for `SlideFacts::picture`.
 bool needsPicture(const SlideInfo &info, const std::optional<ThemeLook> &theme, bool backdrop);

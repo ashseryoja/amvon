@@ -47,7 +47,7 @@ void ShowModel::dragRow(int row, QQuickItem *from)
     const QString id = idAt(row);
     if (id.isEmpty()) return;
     const auto &e = *entry(id);
-    dragged = picked.contains(id) ? picked : Cues{id};
+    dragged = rows.ids.contains(id) ? rows.ids : Cues{id};
     auto data = dragData(targets(id));
     const qreal ratio = ratioOf(from);
     const auto f = facts(e);
@@ -120,7 +120,7 @@ void LibraryModel::dragRow(int row, QQuickItem *from)
         for (const auto &i : itemsOf(row)) ids.append(text(i).toLatin1());
         auto d = std::make_unique<QMimeData>();
         d->setData(QLatin1String(Cargo::entriesType), ids.join('\n'));
-        amvon::drag(from, std::move(d), label(ids.size() > 1 ? QStringLiteral("%1 entries").arg(ids.size()) : r.name, ratioOf(from)), Qt::MoveAction);
+        amvon::drag(from, std::move(d), label(ids.size() > 1 ? QStringLiteral("%1 entries").arg(ids.size()) : r.name, ratioOf(from)), Qt::MoveAction | Qt::CopyAction);
         return;
     }
     const auto paths = pathsOf(row);
@@ -135,31 +135,43 @@ void LibraryModel::dragSource(int row, QQuickItem *from)
     d->setData(QLatin1String(Cargo::playlistType), r.key.mid(9).toLatin1());
     amvon::drag(from, std::move(d), label(r.name, ratioOf(from)), Qt::MoveAction);
 }
-bool LibraryModel::takes(int row, const QString &kind) const
+int LibraryModel::takes(int row, const QString &kind) const
 {
-    if (row < 0 || row >= sources->list().size()) return false;
-    const QString to = sources->list()[row].kind;
-    return kind == u"things" ? to == u"playlist" || (to == u"library" && !DropZone::cargo().files.isEmpty()) : kind == u"playlist" && (to == u"playlist" || to == u"folder");
+    if (row < 0 || row >= sources->list().size()) return 0;
+    const SideRow &r = sources->list()[row];
+    const Cargo &c = DropZone::cargo();
+    if (r.kind == u"library") return kind == u"things" && !c.files.isEmpty();
+    if (r.kind == u"folder") return kind == u"playlist";
+    if (r.kind != u"playlist") return 0;
+    const auto id = QUuid::fromString(r.key.mid(9));
+    if (kind == u"playlist") return id == c.playlist ? 0 : 2;
+    return kind == u"things" || (kind == u"entries" && shown.kind == Source::Kind::Playlist && shown.list != id);
 }
-void LibraryModel::dropOnSource(int row)
+void LibraryModel::dropOnSource(int row, bool after, bool copying)
 {
     const Cargo c = DropZone::cargo();
     if (!takes(row, c.kind)) return;
     const SideRow r = sources->list()[row];
     if (r.kind == u"library") { for (const auto &l : libraries()) if (files::same(l.path, r.key.mid(8))) { bring(dropped(c.files), Library(l)); return; } return; }
-    if (r.kind == u"folder") { movePlaylist(c.playlist, {}, r.name); return; }
+    if (r.kind == u"folder") { movePlaylist(c.playlist, std::optional(r.name)); return; }
     const auto id = QUuid::fromString(r.key.mid(9));
-    if (c.kind == u"playlist") { if (const auto *p = playlist(id)) movePlaylist(c.playlist, id, std::optional(p->folder)); return; }
-    insert(dropped(c.files) + Cargo{{}, {}, c.media, {}, {}, {}}.paths(), id);
+    if (c.kind == u"playlist") movePlaylist(c.playlist, id, after);
+    else if (c.kind == u"entries") moveItems(c.entries, shown.list, id, copying);
+    else insert(dropped(c.files) + Cargo{{}, {}, c.media, {}, {}, {}}.paths(), id);
 }
-void LibraryModel::dropOnRow(int row)
+bool LibraryModel::fills(int row, const QString &kind) const
+{
+    const auto *i = itemAt(row);
+    return i && kind == u"things" && i->content.kind == PlaylistItem::Content::Kind::Placeholder && DropZone::cargo().paths().size() == 1;
+}
+void LibraryModel::dropOnRow(int row, bool into)
 {
     const Cargo c = DropZone::cargo();
     if (const auto *p = currentPlaylist()) {
         const auto *i = itemAt(row);
         const QUuid before = i ? i->id : QUuid(), list = p->id;
         if (c.kind == u"entries") moveItems(c.entries, list, before);
-        else insert(dropped(c.files) + Cargo{{}, {}, c.media, {}, {}, {}}.paths(), list, before, true);
+        else insert(dropped(c.files) + Cargo{{}, {}, c.media, {}, {}, {}}.paths(), list, before, into);
     } else if (const auto *l = library()) bring(c.files, Library(*l));
 }
 

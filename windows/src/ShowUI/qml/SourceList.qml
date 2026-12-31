@@ -6,13 +6,17 @@ import Amvon.ShowUI
 /// Libraries and playlists.
 Item {
     id: root
+    /// What is held goes into this row, or it lands beside that one.
     property int aim: -1
+    property int beside: -1
+    property bool after: false
     SideListView {
         id: list
         anchors.fill: parent
         model: Show.library.sources
         onOpened: row => Show.library.clickSource(row)
         onMenuWanted: row => menu.of("source", row)
+        onRemoveWanted: row => Show.library.removeSource(row)
         Accessible.name: "Libraries and playlists"
         delegate: Item {
             id: row
@@ -37,23 +41,26 @@ Item {
                 visible: !row.isHead && !row.isHint
                 anchors.fill: parent; anchors.leftMargin: row.inset ? DS.space.l : 0
                 selected: row.picked; aimed: root.aim === row.index; canDrag: row.kind === "playlist"
+                view: list; current: row.ListView.isCurrentItem; words: title
                 Accessible.name: row.name
                 onClicked: Show.library.clickSource(row.index)
                 onMenuWanted: menu.of("source", row.index)
                 onDragged: from => Show.library.dragSource(row.index, from)
                 Symbol { id: sign; anchors.verticalCenter: parent.verticalCenter; x: row.kind === "folder" ? 1 : 0; name: row.symbol; size: row.kind === "folder" ? 12 : 16; color: row.kind === "folder" ? DS.ink2 : DS.ink3 }
-                Text { x: row.kind === "folder" ? 14 + DS.space.s : 16 + DS.space.m; width: Math.max(0, count.x - x - DS.space.s); anchors.verticalCenter: parent.verticalCenter; text: row.name; font: DS.body; color: row.picked ? DS.ink : DS.ink2; elide: Text.ElideRight }
+                Text { id: title; x: row.kind === "folder" ? 14 + DS.space.s : 16 + DS.space.m; width: Math.max(0, count.x - x - DS.space.s); anchors.verticalCenter: parent.verticalCenter; text: row.name; font: DS.body; color: row.picked ? DS.ink : DS.ink2; elide: Text.ElideRight }
                 Text { id: count; anchors { right: parent.right; verticalCenter: parent.verticalCenter } text: row.detail; font: DS.caption; color: DS.ink3 }
             }
+            Rectangle { visible: root.beside === row.index; x: row.inset ? DS.space.l : 0; y: root.after ? row.height : -2; width: row.width - x; height: 2; radius: 1; color: DS.ink }
         }
     }
     DropZone {
         anchors.fill: parent
-        takes: ["things", "playlist"]
+        takes: ["things", "playlist", "entries"]
         scrolls: list
-        onHeld: (x, y, kind) => { const r = list.rowAt(x, y); root.aim = Show.library.takes(r, kind) ? r : -1 }
-        onLeaving: root.aim = -1
-        onDropped: (x, y) => Show.library.dropOnSource(list.rowAt(x, y))
+        function isBehind(r, y) { const i = list.itemAtIndex(r); return !!i && y + list.contentY > i.y + i.height / 2 }
+        onHeld: (x, y, kind) => { const r = list.rowAt(x, y), how = Show.library.takes(r, kind); root.after = isBehind(r, y); root.aim = how === 1 ? r : -1; root.beside = how === 2 ? r : -1 }
+        onLeaving: { root.aim = -1; root.beside = -1 }
+        onDropped: (x, y, kind, copying) => { const r = list.rowAt(x, y); Show.library.dropOnSource(r, isBehind(r, y), copying) }
     }
     MenuTree { id: menu }
 }

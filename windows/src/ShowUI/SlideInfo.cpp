@@ -70,10 +70,16 @@ static ProSlide dressed(const SlideInfo &i, const ProSlide &s, const std::option
 }
 bool needsPicture(const SlideInfo &i, const std::optional<ThemeLook> &t, bool backdrop) { return i.slide && (t || i.fits || (backdrop && i.backdrop && !i.slide->drawsBackground())); }
 
+QStringList missing(const SlideInfo &i, const Finder &find)
+{
+    QStringList names;
+    for (const auto &m : i.media) if (!find(m)) { const auto u = m.url(); names.append(u ? QFileInfo(u->path()).fileName() : QStringLiteral("?")); }
+    return names;
+}
 SlideFacts facts(const SlideInfo &i, const std::optional<ThemeLook> &theme, bool backdrop, const Finder &find)
 {
     SlideFacts f;
-    for (const auto &m : i.media) if (!find(m)) { const auto u = m.url(); f.missing.append(u ? QFileInfo(u->path()).fileName() : QStringLiteral("?")); }
+    f.missing = missing(i, find);
     if (!i.slide) return f;
     ProSlide shown = theme || i.fits ? dressed(i, *i.slide, theme) : *i.slide;
     const auto canvas = shown.size();

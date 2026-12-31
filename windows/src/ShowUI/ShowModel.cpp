@@ -5,6 +5,7 @@
 #include "Desk.h"
 #include "LibraryModel.h"
 #include "Render/ElementStyle.h"
+#include "Render/EmptySlide.h"
 #include <QFileInfo>
 #include <QFontMetricsF>
 #include <QGuiApplication>
@@ -128,6 +129,8 @@ ShowModel::ShowModel(AppContext *c, QObject *parent) : QObject(parent), context(
     versesSoon.setInterval(200);
     auto soon = [this] { themeSoon.start(); };
     connect(c->documents(), &DocumentStore::currentChanged, this, [this] { open(context->documents()->current()); });
+    connect(c->documents(), &DocumentStore::selectedCuesChanged, this, &ShowModel::takeSelection);
+    if (qGuiApp) connect(qGuiApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState s) { if (s == Qt::ApplicationActive) lookAtFiles(); });
     connect(l, &LiveState::slideChanged, this, &ShowModel::followLive);
     connect(l, &LiveState::announcementChanged, this, &ShowModel::followLive);
     connect(l, &LiveState::lookChanged, this, soon);
@@ -159,9 +162,13 @@ ShowModel *ShowModel::create(QQmlEngine *, QJSEngine *) { if (theOne) QQmlEngine
 
 void ShowModel::putOptions(ShowOptions o)
 {
-    const auto old = options();
+    auto old = options();
     if (o == old) return;
     store.set({o});
+    // What the sidebar remembers concerns nobody else.
+    old.source = o.source;
+    old.closedFolders = o.closedFolders;
+    if (o == old) return;
     if (o.transition != old.transition) context->live()->setSlideTransition(o.transition);
     emit optionsChanged();
     if (o.previewScreen != old.previewScreen) emit screensChanged();
@@ -176,10 +183,10 @@ void ShowModel::open(PresentationDocument *d)
     for (const auto &c : std::as_const(docLinks)) disconnect(c);
     docLinks.clear();
     doc = d;
-    infos.clear(); known.clear(); anchor.clear(); target = {};
+    infos.clear(); known.clear(); target = {};
     list->setEntries({});
     setTyped({});
-    setSelection({});
+    setRows({});
     trouble = d ? d->error() : QString();
     if (d) {
         docLinks << connect(d, &PresentationDocument::contentChanged, this, &ShowModel::rebuild) << connect(d, &PresentationDocument::arrangementChanged, this, &ShowModel::rebuild)
@@ -189,7 +196,7 @@ void ShowModel::open(PresentationDocument *d)
     emit documentChanged();
     emit problemChanged();
     // The place where the operator will most likely go on.
-    if (const QString id = currentID(); d && !id.isEmpty()) { setSelection({id}); anchor = id; emit reveal(list->rowOf(id), true); }
+    if (const QString id = currentID(); d && !id.isEmpty()) { RowSelection r; r.select(id); setRows(r); emit reveal(list->rowOf(id), true); }
     else if (d && count()) emit reveal(0, true);
 }
 QHash<QString, QString> ShowModel::groupKeys() const
@@ -233,10 +240,10 @@ void ShowModel::rebuild()
     tallest = 0;
     for (const auto &e : next) if (e.info->slide) { const auto s = e.info->slide->size(); const double a = s.width / qMax(1.0, s.height); tallest = tallest > 0 ? qMin(tallest, a) : a; }
     if (tallest <= 0) tallest = 16.0 / 9;
-    Cues left;
-    for (const auto &id : std::as_const(picked)) if (list->rowOf(id) >= 0) left.insert(id);
-    if (left != picked) setSelection(left); else publishSelection();
-    if (list->rowOf(anchor) < 0) anchor.clear();
+    auto left = rows;
+    left.keep([this](const QString &id) { return list->rowOf(id) >= 0; });
+    setRows(left);
+    publishSelection();
     lib->follow(doc);
     followLive();
     collectFacts();
@@ -277,6 +284,23 @@ void ShowModel::collectFacts()
             const bool last = from + 40 >= todo.size();
             QMetaObject::invokeMethod(this, [this, done, n, last] { take(done, n); if (last && n == turn) running = false; }, Qt::QueuedConnection);
         }
+    });
+}
+void ShowModel::lookAtFiles()
+{
+    struct Work { QString key; size_t hash; std::shared_ptr<const SlideInfo> info; QStringList missing; };
+    QList<Work> all;
+    for (auto i = infos.constBegin(); i != infos.constEnd(); ++i) if (!(*i)->media.isEmpty()) if (const auto k = known.constFind(i.key()); k != known.constEnd()) all.append({i.key(), k->key, *i, k->facts.missing});
+    if (all.isEmpty()) return;
+    pool.start([this, all, c = context] {
+        const slidework::Finder find = [c](const ProMedia &m) { return c->resolve(m); };
+        QList<std::pair<QString, size_t>> other;
+        for (const auto &w : all) if (slidework::missing(*w.info, find) != w.missing) other.append({w.key, w.hash});
+        if (other.isEmpty()) return;
+        QMetaObject::invokeMethod(this, [this, other] {
+            for (const auto &[key, hash] : other) if (const auto k = known.find(key); k != known.end() && k->key == hash) k->key = 0;
+            collectFacts();
+        }, Qt::QueuedConnection);
     });
 }
 void ShowModel::take(const QList<std::pair<QString, Known>> &done, quint64 n)
@@ -336,11 +360,16 @@ void ShowModel::followLive()
     static const QList<int> onAir{SlideList::LiveRole, SlideList::AnnouncedRole, SlideList::SpokenRole};
     const QString a = place(l->slide()), b = place(l->announcement()), other = l->slide() && !l->slide()->document.isEmpty() && l->slide()->document != file ? l->slide()->document : QString();
     const QString there = l->announcement() ? l->announcement()->document : QString();
+    const QString before = currentID();
     bool changed = false;
     if (a != live) { const QString was = live; live = a; list->touchID(was, onAir); list->touchID(a, onAir); changed = true; if (!a.isEmpty()) show(list->rowOf(a)); }
     if (b != announced) { const QString was = announced; announced = b; list->touchID(was, onAir); list->touchID(b, onAir); changed = true; if (announces() && !b.isEmpty()) show(list->rowOf(b)); }
     if (other != elsewhere) { elsewhere = other; emit liveElsewhereChanged(); }
     if (there != announcedFile) { announcedFile = there; emit announcedPathChanged(); }
+    // Who sees the shown slide chosen goes on from there: with Shift, with Enter, in the editor. Any other choice of the operator's stays.
+    auto next = rows;
+    next.follow(before, currentID());
+    setRows(next);
     if (changed) emit liveChanged();
     watch();
 }
@@ -399,7 +428,7 @@ bool ShowModel::show(const SlideEntry &e, std::optional<bool> asAnnouncement)
 }
 void ShowModel::showSelected(std::optional<bool> asAnnouncement)
 {
-    for (const auto &e : entries()) if (picked.contains(e.id)) { show(e, asAnnouncement); return; }
+    for (const auto &e : entries()) if (rows.ids.contains(e.id)) { show(e, asAnnouncement); return; }
     for (const auto &e : entries()) if (e.info->isEnabled) { show(e, asAnnouncement); return; }
 }
 void ShowModel::liveStep(int d) { context->commands()->run(d > 0 ? Command::nextSlide() : Command::previousSlide()); }
@@ -412,7 +441,7 @@ void ShowModel::step(int d)
     else if (s && s->document == doc->path()) { liveStep(d); return; }
     if (d <= 0) return;
     int start = 0;
-    if (picked.size() == 1) start = qMax(0, list->rowOf(*picked.constBegin()));
+    if (rows.ids.size() == 1) start = qMax(0, list->rowOf(*rows.ids.constBegin()));
     for (int i = start; i < count(); ++i) if (entries()[i].info->isEnabled) { const auto e = entries()[i]; select(e.id); show(e); return; }
     liveStep(d);
 }
@@ -462,53 +491,55 @@ void ShowModel::setTyped(const QString &t)
 }
 
 // MARK: Selecting
-void ShowModel::setSelection(const Cues &ids)
+void ShowModel::setRows(const RowSelection &r)
 {
-    if (ids == picked) return;
-    const auto old = picked;
-    picked = ids;
-    for (const auto &id : old) if (!ids.contains(id)) list->touchID(id, {SlideList::SelectedRole});
-    for (const auto &id : ids) if (!old.contains(id)) list->touchID(id, {SlideList::SelectedRole});
+    const auto old = std::exchange(rows, r).ids;
+    if (rows.ids == old) return;
+    for (const auto &id : old) if (!rows.ids.contains(id)) list->touchID(id, {SlideList::SelectedRole});
+    for (const auto &id : std::as_const(rows.ids)) if (!old.contains(id)) list->touchID(id, {SlideList::SelectedRole});
     publishSelection();
     emit selectionChanged();
 }
 void ShowModel::publishSelection() { context->documents()->setSelectedCues(targets()); }
-void ShowModel::select(const QString &id) { setSelection({id}); anchor = id; show(list->rowOf(id)); }
+void ShowModel::takeSelection()
+{
+    const auto ids = context->documents()->selectedCues();
+    if (ids == targets()) return;
+    const QStringList all(ids.begin(), ids.end());
+    const auto keys = keysOf(all);
+    if (std::any_of(entries().begin(), entries().end(), [&](const SlideEntry &e) { return keys.contains(e.info->key); })) selectCues(all);
+}
+void ShowModel::select(const QString &id) { auto r = rows; r.select(id); setRows(r); show(list->rowOf(id)); }
 void ShowModel::click(const QString &id, Qt::KeyboardModifiers m, int count)
 {
     takeKeys();
     setTyped({});
+    side = Side::Slides;
     const auto *e = entry(id);
     if (!e) return;
-    if (m & Qt::ControlModifier) { auto s = picked; if (!s.remove(id)) s.insert(id); setSelection(s); anchor = id; }
-    else if (const auto *a = m & Qt::ShiftModifier ? entry(anchor) : nullptr) {
-        Cues s;
-        for (int i = qMin(a->position, e->position); i <= qMax(a->position, e->position); ++i) s.insert(entries()[i].id);
-        setSelection(s);
-    } else {
-        const auto copy = *e;
-        if (count == 1) { setSelection({id}); anchor = id; }
-        if (count == (clickShows() ? 1 : 2)) show(copy);
-    }
+    const auto copy = *e;
+    auto next = rows;
+    const bool isPlain = next.click(id, m, [this](const QString &x) { return list->rowOf(x); }, [this](int row) { return idAt(row); });
+    if (!isPlain || count == 1) setRows(next);
+    if (isPlain && count == (clickShows() ? 1 : 2)) show(copy);
 }
-void ShowModel::selectGroup(const SlideEntry &e) { Cues s; for (const auto &x : entries()) if (x.group.occurrence == e.group.occurrence) s.insert(x.id); anchor = s.size() == 1 ? *s.constBegin() : e.id; setSelection(s); }
+void ShowModel::selectGroup(const SlideEntry &e) { RowSelection r; for (const auto &x : entries()) if (x.group.occurrence == e.group.occurrence) r.ids.insert(x.id); r.anchor = e.id; setRows(r); }
 void ShowModel::selectAll() { Cues s; for (const auto &e : entries()) s.insert(e.id); setSelection(s); }
 Cues ShowModel::targets(const QString &id) const
 {
     Cues r;
-    if (!id.isEmpty() && !picked.contains(id)) { if (const auto *e = entry(id)) r.insert(e->cueID()); return r; }
-    for (const auto &x : picked) if (const auto *e = entry(x)) r.insert(e->cueID());
+    if (!id.isEmpty() && !rows.ids.contains(id)) { if (const auto *e = entry(id)) r.insert(e->cueID()); return r; }
+    for (const auto &x : rows.ids) if (const auto *e = entry(x)) r.insert(e->cueID());
     return r;
 }
 void ShowModel::selectCues(const QStringList &ids)
 {
     const auto keys = keysOf(ids);
-    Cues s, seen;
-    QString first;
-    for (const auto &e : entries()) if (keys.contains(e.info->key) && !seen.contains(e.info->key)) { seen.insert(e.info->key); s.insert(e.id); if (first.isEmpty()) first = e.id; }
-    setSelection(s);
-    anchor = first;
-    if (!first.isEmpty()) show(list->rowOf(first));
+    Cues seen;
+    RowSelection r;
+    for (const auto &e : entries()) if (keys.contains(e.info->key) && !seen.contains(e.info->key)) { seen.insert(e.info->key); r.ids.insert(e.id); if (r.anchor.isEmpty()) r.anchor = e.id; }
+    setRows(r);
+    if (!r.anchor.isEmpty()) show(list->rowOf(r.anchor));
 }
 bool ShowModel::hasFocus() const
 {
@@ -526,15 +557,23 @@ void ShowModel::clickRow(int row, int modifiers, int count)
     isCalm = false;
 }
 void ShowModel::showRow(int row) { if (const QString id = idAt(row); !id.isEmpty()) { select(id); show(*entry(id)); } }
-void ShowModel::clearSelection() { setSelection({}); takeKeys(); }
-void ShowModel::frame(const QList<int> &rows, bool adding) { Cues s = adding ? beforeFrame : Cues(); for (const int r : rows) if (const QString id = idAt(r); !id.isEmpty()) s.insert(id); setSelection(s); if (rows.size()) anchor = idAt(rows.first()); }
+void ShowModel::clearSelection() { side = Side::Slides; setRows({}); takeKeys(); }
+void ShowModel::frame(const QList<int> &touched, bool adding)
+{
+    side = Side::Slides;
+    auto next = rows;
+    next.ids = adding ? beforeFrame : Cues();
+    for (const int r : touched) if (const QString id = idAt(r); !id.isEmpty()) next.ids.insert(id);
+    if (!touched.isEmpty()) next.anchor = idAt(touched.first());
+    setRows(next);
+}
 void ShowModel::frame(const QRectF &r, int columns, const QSizeF &pitch, const QSizeF &cell, bool adding)
 {
-    QList<int> rows;
+    QList<int> touched;
     const auto box = r.normalized();
     for (int line = qMax(0, int(box.top() / pitch.height())); line <= int(box.bottom() / pitch.height()); ++line)
-        for (int c = 0; c < columns; ++c) if (const int i = line * columns + c; i < count() && box.intersects(QRectF(QPointF(c * pitch.width(), line * pitch.height()), cell))) rows.append(i);
-    frame(rows, adding);
+        for (int c = 0; c < columns; ++c) if (const int i = line * columns + c; i < count() && box.intersects(QRectF(QPointF(c * pitch.width(), line * pitch.height()), cell))) touched.append(i);
+    frame(touched, adding);
 }
 QString ShowModel::keyName(int key, quint32 scanCode, int modifiers) const
 {
@@ -548,7 +587,7 @@ int ShowModel::currentRow() const
 {
     if (const QString id = currentID(); !id.isEmpty()) return list->rowOf(id);
     int r = -1;
-    for (const auto &id : picked) if (const int x = list->rowOf(id); x >= 0 && (r < 0 || x < r)) r = x;
+    for (const auto &id : rows.ids) if (const int x = list->rowOf(id); x >= 0 && (r < 0 || x < r)) r = x;
     return r;
 }
 int ShowModel::mostLines(qreal width, const QFont &font) const
@@ -577,7 +616,7 @@ bool ShowModel::canQuickEdit(const SlideEntry &e) const { return context->quickE
 void ShowModel::quickEdit(const QString &id)
 {
     const SlideEntry *e = id.isEmpty() ? nullptr : entry(id);
-    if (!e) for (const auto &x : entries()) if (picked.contains(x.id)) { e = &x; break; }
+    if (!e) for (const auto &x : entries()) if (rows.ids.contains(x.id)) { e = &x; break; }
     if (!e) e = entry(currentID());
     if (context->ui()->mode() != u"show" || !e || !canQuickEdit(*e)) { desktop::beep(); return; }
     const QString found = e->id;
@@ -587,7 +626,7 @@ void ShowModel::quickEdit(const QString &id)
 void ShowModel::openQuickEdit(int row, const QRectF &place, const QRectF &room) { if (doc && window && row >= 0 && row < count() && context->quickEdit) context->quickEdit(entries()[row].cueID(), doc, place, room, window); }
 
 // MARK: Changing the running order
-QString ShowModel::lastSelected() const { for (qsizetype i = entries().size() - 1; i >= 0; --i) if (picked.contains(entries()[i].id)) return entries()[i].cueID(); return {}; }
+QString ShowModel::lastSelected() const { for (qsizetype i = entries().size() - 1; i >= 0; --i) if (rows.ids.contains(entries()[i].id)) return entries()[i].cueID(); return {}; }
 void ShowModel::addSlide(const QString &after)
 {
     if (!doc) return;
@@ -597,8 +636,9 @@ void ShowModel::addSlide(const QString &after)
     if (near.isEmpty()) if (const auto *e = entry(currentID())) near = e->cueID();
     if (near.isEmpty() && count()) near = entries().last().cueID();
     const auto *beside = near.isEmpty() ? nullptr : doc->content().cue(near);
-    const auto slide = beside ? beside->slide() : std::nullopt;
-    const auto cue = ProCue::blank(slide ? slide->size() : options().slideSize);
+    auto cue = ProCue::blank(options().slideSize);
+    cue.setSlide(emptySlide(beside ? beside->slide() : std::nullopt, options().slideSize));
+    cue = copyOf(cue);
     edit(QStringLiteral("Add slide"), [&](ProPresentation &p) { const auto s = order::spotAfter(p, near); order::insertSlides(p, {cue}, s); });
     selectCues({cue.id()});
 }
@@ -778,28 +818,47 @@ QList<MediaItem> ShowModel::media(const Cues &ids) const
     }
     return out;
 }
+static UndoHub::Step nothing(const QString &name) { return {name, [name] { return nothing(name); }}; }
+/// Takes the last change of a presentation back, or makes it again, along with a change of the lists. Not when it was taken back already, for example in the editor.
+static UndoHub::Step along(const QString &name, PresentationDocument *d, bool isBack)
+{
+    const auto turnOf = [](const PresentationDocument *x, bool back) { return back ? x->undoTurn() : x->redoTurn(); };
+    return {name, [name, isBack, turnOf, turn = turnOf(d, isBack), doc = QPointer(d)]() -> UndoHub::Step {
+        if (!doc) return nothing(name);
+        if (turnOf(doc, isBack) == turn) { if (isBack) doc->undo(); else doc->redo(); }
+        return along(name, doc, !isBack);
+    }};
+}
 void ShowModel::changeMedia(MediaItem::Kind kind, const Cues &ids, const std::function<void(MediaItem &)> &f)
 {
+    if (!doc) return;
+    const auto before = doc->undoTurn();
+    const QString name = QStringLiteral("Change media");
     QSet<QString> paths;
-    edit(QStringLiteral("Change media"), [&](ProPresentation &p) {
+    edit(name, [&](ProPresentation &p) {
         order::change(p, ids, [&](ProCue &c) {
             auto l = c.actions();
             for (auto &a : l) if (auto i = actions::mediaItem(a); i && i->kind == kind) { paths.insert(i->path); f(*i); actions::writeMediaChoices(a, *i); }
             c.setActions(l);
         });
     });
-    changeBin(paths, f);
+    context->undo()->step([&] { if (changeBin(paths, f) && doc->undoTurn() != before) context->undo()->add(along(name, doc, true)); });
 }
-void ShowModel::changeBin(const QSet<QString> &paths, const std::function<void(MediaItem &)> &f)
+bool ShowModel::changeBin(const QSet<QString> &paths, const std::function<void(MediaItem &)> &f)
 {
     QSet<QString> all;
     for (const auto &p : paths) { all.insert(files::standard(p).toLower()); all.insert(files::standard(here(p)).toLower()); }
     auto has = [&](const MediaItem &i) { return all.contains(files::standard(i.path).toLower()); };
-    context->workspace()->media.edit([&](QList<MediaPlaylist> &lists) { for (auto &l : lists) if (!l.dj) for (auto &i : l.items) if (has(i)) f(i); });
+    QStringList names(paths.begin(), paths.end());
+    names.sort();
+    auto &bin = context->workspace()->media;
+    const auto was = bin.items();
+    bin.edit(QStringLiteral("Change media"), *context->undo(), [&](QList<MediaPlaylist> &lists) { for (auto &l : lists) if (!l.dj) for (auto &i : l.items) if (has(i)) f(i); }, names.join(u'|'));
     auto *l = context->live();
     if (auto m = l->media(); m && has(m->item)) { f(m->item); l->setMedia(m); }
     if (auto m = l->announcementMedia(); m && has(m->item)) { f(m->item); l->setAnnouncementMedia(m); }
     if (auto m = l->audio(); m && has(m->item)) { f(m->item); l->setAudio(m); }
+    return bin.items() != was;
 }
 bool ShowModel::attach(const QList<MediaItem> &items, const QString &id)
 {

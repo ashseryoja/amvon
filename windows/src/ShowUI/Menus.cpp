@@ -2,6 +2,7 @@
 #include "Core/Words.h"
 #include "Core/Desktop.h"
 #include "Desk.h"
+#include "Render/Fields.h"
 #include "Render/SlideRenderer.h"
 #include <QFileInfo>
 #include <QGuiApplication>
@@ -123,16 +124,13 @@ MenuRows Menus::transition(const std::optional<Transition> &current, const QStri
 MenuRows Menus::media(const MediaItem &m, bool inList, const std::function<void(const std::function<void(MediaItem &)> &)> &change)
 {
     MenuRows l;
-    if (m.kind != MediaItem::Kind::Audio) {
-        l.append(MenuRow::heading(QStringLiteral("Size on screen")));
-        for (const auto x : {MediaScaling::Fill, MediaScaling::Fit, MediaScaling::Stretch, MediaScaling::FitWithBlur}) l.append(MenuRow(title(x), [change, x] { change([x](MediaItem &i) { i.scaling = x; }); }).on(m.scaling == x));
+    for (const auto &v : MediaChoices::rows(m, inList)) {
+        const auto r = v.toMap();
+        const QString title = r.value(QStringLiteral("title")).toString(), choice = r.value(QStringLiteral("choice")).toString();
+        if (r.value(QStringLiteral("isHeader")).toBool()) { l.append(MenuRow::heading(title)); continue; }
+        // One that only tells how it is, such as the number of loops, cannot be chosen.
+        l.append(MenuRow(title, choice.isEmpty() ? std::function<void()>() : [change, choice, inList] { change([choice, inList](MediaItem &i) { MediaChoices::apply(choice, i, inList); }); }).on(r.value(QStringLiteral("checked")).toBool()));
     }
-    const auto ends = mediaEndChoices(m.kind, inList);
-    if (ends.isEmpty()) return l;
-    const auto times = m.kind != MediaItem::Kind::Image && m.playback == PlaybackMode::Loop ? m.settings().loopCount : std::nullopt;
-    l.append(MenuRow::heading(m.kind == MediaItem::Kind::Image ? QStringLiteral("Time on screen") : QStringLiteral("Playback")));
-    for (const auto e : ends) l.append(MenuRow(title(e, m), [change, e, inList] { change([e, inList](MediaItem &i) { if (mediaEndChoices(i.kind, inList).contains(e)) apply(e, i); }); }).on(!times && mediaEnd(m) == e));
-    if (times) l.append(MenuRow(QStringLiteral("Loop %1 times").arg(*times), nullptr).on(true));
     return l;
 }
 /// Every kind of action a slide can carry, filled from the workspace's own lists.
@@ -233,7 +231,7 @@ MenuRows Menus::layer(const QStringList &paths)
 }
 MenuRows Menus::addToPlaylist(const QUuid &list, const QUuid &before)
 {
-    return {{QStringLiteral("Presentations…"), [this, list, before] { show->present(Sheet::pick(list, before)); }}, {QStringLiteral("Media…"), [this, list] { lib->addMedia(list); }}, {QStringLiteral("Heading…"), [this, list, before] { lib->addHeader(list, before); }},
+    return {{QStringLiteral("Presentations…"), [this, list, before] { show->present(Sheet::pick(list, before)); }}, {QStringLiteral("Media…"), [this, list, before] { lib->addMedia(list, before); }}, {QStringLiteral("Heading…"), [this, list, before] { lib->addHeader(list, before); }},
             {QStringLiteral("Placeholder…"), [this, list, before] { lib->addPlaceholder(list, before); }}};
 }
 static bool canPasteSlides() { return SlideClip::isIn(desk::copied()); }
@@ -264,13 +262,13 @@ MenuRows Menus::source(const SideRow &r)
             return l << MenuRow::line() << MenuRow(x.isExternal ? QStringLiteral("Remove from list…") : QStringLiteral("Move to Recycle Bin…"), [this, x] { lib->remove(x); }).asDanger();
         }
     }
-    if (r.kind == u"folder") return {{QStringLiteral("New playlist here…"), [this, f = r.name] { lib->newPlaylist(f); }}, {QStringLiteral("Rename folder…"), [this, f = r.name] { lib->renameFolder(f); }}, {QStringLiteral("Remove folder, keep playlists"), [this, f = r.name] { lib->dissolveFolder(f); }}};
+    if (r.kind == u"folder") return {{QStringLiteral("New playlist here…"), [this, f = r.name] { lib->newPlaylist(f); }}, {QStringLiteral("Rename folder…"), [this, f = r.name] { lib->renameFolder(f); }}, {QStringLiteral("Remove folder, keep playlists"), [this, f = r.name] { lib->renameFolder(f, std::nullopt); }}};
     const auto *found = r.kind == u"playlist" ? lib->playlist(QUuid::fromString(r.key.mid(9))) : nullptr;
     if (!found) return {};
     const Playlist p = *found;
     MenuRows to;
-    if (p.folder) to.append({QStringLiteral("No folder"), [this, id = p.id] { lib->update(id, [](Playlist &x) { x.folder.reset(); }); }});
-    for (const auto &f : lib->folders()) if (p.folder != f) to.append({f, [this, id = p.id, f] { lib->update(id, [&](Playlist &x) { x.folder = f; }); }});
+    if (p.folder) to.append({QStringLiteral("No folder"), [this, id = p.id] { lib->movePlaylist(id, std::nullopt); }});
+    for (const auto &f : lib->folders()) if (p.folder != f) to.append({f, [this, id = p.id, f] { lib->movePlaylist(id, std::optional(f)); }});
     to << MenuRow::line() << MenuRow(QStringLiteral("New folder…"), [this, p] { lib->newFolder(p); });
     return {{QStringLiteral("Rename…"), [this, p] { lib->renamePlaylist(p); }}, {QStringLiteral("Duplicate"), [this, p] { lib->duplicatePlaylist(p); }}, MenuRow::menu(QStringLiteral("Move to folder"), to), MenuRow::line(), MenuRow(QStringLiteral("Delete…"), [this, p] { lib->deletePlaylist(p); }).asDanger()};
 }
@@ -285,9 +283,10 @@ MenuRows Menus::entry(int row)
     MenuRows l{{QStringLiteral("Rename…"), [this, i, list] { lib->renameItem(i, list); }}};
     if (i.content.kind == K::Presentation) {
         QStringList paths;
-        for (const auto &x : lib->currentPlaylist()->items) if (ids.contains(x.id) && x.content.kind == K::Presentation && QFileInfo::exists(x.content.path)) paths.append(x.content.path);
-        l << MenuRow(QStringLiteral("Paste slides at the end"), [this, i, list] { lib->open(i, list); if (show->document() && files::same(show->document()->path(), i.content.path)) show->pasteAtEnd(); }).when(canPasteSlides())
-          << MenuRow(desktop::revealTitle(), [p = i.content.path] { desktop::reveal({p}); });
+        for (const auto &x : lib->currentPlaylist()->items) if (ids.contains(x.id) && x.content.kind == K::Presentation) if (const QString p = lib->fileOf(x); !p.isEmpty()) paths.append(p);
+        const QString file = lib->fileOf(i);
+        l << MenuRow(QStringLiteral("Paste slides at the end"), [this, i, list, file] { lib->open(i, list); if (show->document() && files::same(show->document()->path(), file)) show->pasteAtEnd(); }).when(canPasteSlides() && !file.isEmpty())
+          << MenuRow(desktop::revealTitle(), [file] { desktop::reveal({file}); }).when(!file.isEmpty());
         if (!paths.isEmpty()) l << layer(paths);
         l << MenuRow::line();
     }
@@ -295,7 +294,7 @@ MenuRows Menus::entry(int row)
     if (i.content.kind == K::Header) {
         MenuRows colors;
         for (const auto &g : show->context->workspace()->groupColors.items())
-            colors.append(MenuRow(g.name, [this, i, list, g] { lib->update(list, [&](Playlist &p) { for (auto &x : p.items) if (x.id == i.id) x.content = PlaylistItem::Content::header(g.color); }); }).with(g.color.color()).on(g.color == i.content.color));
+            colors.append(MenuRow(g.name, [this, i, list, g] { lib->setColor(g.color, i.id, list); }).with(g.color.color()).on(g.color == i.content.color));
         l.append(MenuRow::menu(QStringLiteral("Colour"), colors));
     }
     return l << MenuRow::menu(QStringLiteral("Insert before"), addToPlaylist(list, i.id)) << MenuRow::line()

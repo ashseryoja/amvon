@@ -5,6 +5,7 @@
 #include "Render/SlideRenderer.h"
 #include "ShowUI/ClearList.h"
 #include <QMimeData>
+#include <QSignalSpy>
 
 using namespace amvon;
 using namespace amvon::tests;
@@ -327,11 +328,88 @@ private slots:
         bin.name = "Bin";
         bin.items = {item()};
         place->ws.media.set({bin});
+        const auto before = d->content().encoded();
         m->changeMedia(MediaItem::Kind::Image, {id("a")}, [](MediaItem &i) { i.scaling = MediaScaling::Fit; });
         m->rebuild();
         QVERIFY(place->ws.media.items()[0].items[0].scaling == MediaScaling::Fit);
         QVERIFY(m->binItem(file)->scaling == MediaScaling::Fit);
         QVERIFY(m->media({id("b")})[0].scaling == MediaScaling::Fit);
+        // Both came with one choice, so both go with one step.
+        auto *undo = place->context.undo();
+        const auto both2 = [&] { m->rebuild(); return m->media({id("a")})[0].scaling == MediaScaling::Fit && place->ws.media.items()[0].items[0].scaling == MediaScaling::Fit; };
+        QVERIFY(both2());
+        undo->undo(d);
+        m->rebuild();
+        QVERIFY(place->ws.media.items()[0].items[0].scaling == MediaScaling::Fill);
+        QCOMPARE(d->content().encoded(), before);
+        QVERIFY(undo->canRedo(d));
+        undo->redo(d);
+        QVERIFY(both2());
+    }
+    /// With nothing but the slide on air chosen, the choice goes along. Anything else the operator chose stays.
+    void theChoiceFollowsTheShow()
+    {
+        m->click(m->idAt(0), {});
+        settle();
+        const auto next = [&] { place->context.commands()->run(Command::nextSlide()); settle(); };
+        next();
+        QCOMPARE(m->selection(), Cues{m->idAt(1)});
+        // From there a click with Shift reaches.
+        m->click(m->idAt(3), Qt::ShiftModifier);
+        QCOMPARE(m->selectionCount(), 3);
+        next();
+        QCOMPARE(m->selectionCount(), 3);
+        m->setClickShows(false);
+        m->click(m->idAt(4), {});
+        next();
+        QCOMPARE(place->onAir(), QStringLiteral("d"));
+        QCOMPARE(m->selection(), Cues{m->idAt(4)});
+        m->setSelection({});
+        next();
+        QVERIFY(m->selection().isEmpty());
+    }
+    /// The slide worked on in the editor is the chosen one when the operator comes back.
+    void theSlideOfTheEditorIsChosen()
+    {
+        m->click(m->idAt(0), {});
+        settle();
+        QSignalSpy seen(m, &ShowModel::reveal);
+        place->context.documents()->setSelectedCues({id("d")});
+        QCOMPARE(m->selection(), Cues{m->idAt(3)});
+        QVERIFY(!seen.isEmpty());
+        // What is not in this presentation changes nothing.
+        place->context.documents()->setSelectedCues({QStringLiteral("somewhere else")});
+        QCOMPARE(m->selection(), Cues{m->idAt(3)});
+    }
+    void aNewSlideHasAnEmptyBox()
+    {
+        m->select(place->at("c").id);
+        m->addSlide();
+        m->rebuild();
+        const auto now = *d->content().cue(*m->targets().constBegin());
+        const auto beside = *d->content().cue(id("c"));
+        const auto a = now.slide()->elements(), b = beside.slide()->elements();
+        QCOMPARE(a.size(), 1);
+        QCOMPARE(RichText::plain(a[0]), QString());
+        QCOMPARE(a[0].frame(), b[0].frame());
+        QVERIFY(a[0].id() != b[0].id());
+        QVERIFY(now.slide()->id() != beside.slide()->id());
+        // One can type there at once: the words get the look of the slide beside it.
+        QVERIFY(m->entries()[3].info->slide.has_value());
+    }
+    void filesThatCameBackAreNoLongerMissing()
+    {
+        const QString file = place->folder.path() + QStringLiteral("/later.png");
+        m->attach({MediaItem("later", file, MediaItem::Kind::Image)}, place->at("a").id);
+        m->rebuild();
+        const auto lost = [&] { const auto e = place->at("a"); const auto f = m->facts(e); return f ? int(f->missing.size()) : -1; };
+        QTRY_COMPARE(lost(), 1);
+        picture(file);
+        m->lookAtFiles();
+        QTRY_COMPARE(lost(), 0);
+        QVERIFY(QFile::remove(file));
+        m->lookAtFiles();
+        QTRY_COMPARE(lost(), 1);
     }
     void repeatedGroupsAreSeparatePlaces()
     {

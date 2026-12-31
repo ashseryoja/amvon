@@ -26,6 +26,7 @@ Item {
             width: ListView.view.width - 2 * DS.space.s; height: detail ? 43 : DS.height.row
             selected: open
             Accessible.name: [name, symbol, detail].filter(s => s).join(", ")
+            words: line.truncated ? line : title
             onClicked: Show.library.clickFound(index)
             onMenuWanted: menu.of("hit", index)
             onDragged: from => Show.library.dragFound(index, from)
@@ -36,7 +37,7 @@ Item {
                     Text { id: title; width: place.x - DS.space.s; text: row.name; font: DS.body; color: DS.ink; elide: Text.ElideRight }
                     Text { id: place; anchors { right: parent.right; baseline: title.baseline } text: row.symbol; font: DS.caption; color: DS.ink3 }
                 }
-                Text { visible: row.detail !== ""; width: parent.width; text: row.detail; font: DS.small; color: DS.ink3; elide: Text.ElideRight; textFormat: Text.PlainText }
+                Text { id: line; visible: row.detail !== ""; width: parent.width; text: row.detail; font: DS.small; color: DS.ink3; elide: Text.ElideRight; textFormat: Text.PlainText }
             }
         }
     }

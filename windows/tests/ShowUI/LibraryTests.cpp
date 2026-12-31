@@ -1,6 +1,10 @@
 #include "Sample.h"
 #include "Core/SlideActions.h"
+#include "ShowUI/Drops.h"
 #include "ShowUI/Menus.h"
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QSignalSpy>
 
 using namespace amvon;
@@ -407,18 +411,180 @@ private slots:
         const auto b = lib->addPlaylist("B"), x = lib->addPlaylist("X", QStringLiteral("F"));
         const auto order = [&] { QStringList l; for (const auto &p : lib->playlists()) l.append(p.name + (p.folder ? u'/' + *p.folder : QString())); return l; };
         QCOMPARE(lib->folders(), QStringList{"F"});
-        lib->movePlaylist(b, x, QStringLiteral("F"));
+        lib->movePlaylist(b, x, false);
         QCOMPARE(order(), (QStringList{"Plan", "B/F", "X/F"}));
-        lib->movePlaylist(x, list, std::nullopt);
+        lib->movePlaylist(b, x, true);
+        QCOMPARE(order(), (QStringList{"Plan", "X/F", "B/F"}));
+        lib->movePlaylist(x, list, false);
         QCOMPARE(order(), (QStringList{"X", "Plan", "B/F"}));
+        lib->movePlaylist(x, std::optional(QStringLiteral("F")));
+        QCOMPARE(order(), (QStringList{"Plan", "B/F", "X/F"}));
+        lib->movePlaylist(x, std::nullopt);
+        QCOMPARE(order(), (QStringList{"Plan", "B/F", "X"}));
+        lib->movePlaylist(x, list, false);
         settle();
         const auto rows = [&] { QStringList l; for (const auto &r : lib->sources->list()) if (r.kind == u"playlist" || r.kind == u"folder") l.append(r.kind.left(1) + r.name); return l; };
         QCOMPARE(rows(), (QStringList{"pX", "pPlan", "fF", "pB"}));
         lib->toggleFolder("F");
         settle();
         QCOMPARE(rows(), (QStringList{"pX", "pPlan", "fF"}));
-        lib->dissolveFolder("F");
+        lib->renameFolder("F", std::nullopt);
         QVERIFY(lib->folders().isEmpty());
+    }
+    /// Above or below another one, into a folder, and entries into another playlist.
+    void whatIsDroppedOnTheLists()
+    {
+        const auto b = lib->addPlaylist("B"), x = lib->addPlaylist("X", QStringLiteral("F"));
+        const auto order = [&] { QStringList l; for (const auto &p : lib->playlists()) l.append(p.name + (p.folder ? u'/' + *p.folder : QString())); return l; };
+        const auto at = [&](const QString &name) { for (int i = 0; i < lib->sources->list().size(); ++i) if (lib->sources->list()[i].name == name) return i; return -1; };
+        lib->setSource(Source::playlist(list));
+        settle();
+        Cargo c;
+        c.kind = QStringLiteral("playlist");
+        c.playlist = b;
+        DropZone::setCargo(c);
+        QCOMPARE(lib->takes(at("Plan"), c.kind), 2);
+        QCOMPARE(lib->takes(at("B"), c.kind), 0);
+        QCOMPARE(lib->takes(at("F"), c.kind), 1);
+        lib->dropOnSource(at("Plan"), false, false);
+        QCOMPARE(order(), (QStringList{"B", "Plan", "X/F"}));
+        settle();
+        lib->dropOnSource(at("Plan"), true, false);
+        QCOMPARE(order(), (QStringList{"Plan", "B", "X/F"}));
+        settle();
+        lib->dropOnSource(at("F"), false, false);
+        QCOMPARE(order(), (QStringList{"Plan", "X/F", "B/F"}));
+        settle();
+        c = {};
+        c.kind = QStringLiteral("entries");
+        c.entries = {items()[1].id};
+        DropZone::setCargo(c);
+        QCOMPARE(lib->takes(at("Plan"), c.kind), 0);
+        QCOMPARE(lib->takes(at("X"), c.kind), 1);
+        lib->dropOnSource(at("X"), false, true);
+        QCOMPARE(items().size(), 5);
+        QCOMPARE(lib->playlist(x)->items.size(), 1);
+        QVERIFY(lib->playlist(x)->items[0].id != items()[1].id);
+        lib->dropOnSource(at("X"), false, false);
+        QCOMPARE(items().size(), 4);
+        QCOMPARE(lib->playlist(x)->items.size(), 2);
+        // A song held over a placeholder fills it; two songs, or a place between the rows, add to the plan.
+        c = {};
+        c.kind = QStringLiteral("things");
+        c.files = {two->path()};
+        DropZone::setCargo(c);
+        QCOMPARE(items()[1].name, QStringLiteral("Later"));
+        QVERIFY(lib->fills(1, c.kind) && !lib->fills(2, c.kind));
+        lib->dropOnRow(1, false);
+        QCOMPARE(items().size(), 5);
+        QCOMPARE(items()[2].name, QStringLiteral("Later"));
+        settle();
+        lib->dropOnRow(2, true);
+        QCOMPARE(items().size(), 5);
+        QCOMPARE(items()[2].name, QStringLiteral("Two"));
+        c.files.append(one->path());
+        DropZone::setCargo(c);
+        QVERIFY(!lib->fills(2, c.kind));
+        DropZone::setCargo({});
+    }
+    /// Ctrl+Z takes back what was changed last: in the plans, or in the open presentation.
+    void changesOfPlansAreTakenBack()
+    {
+        auto *undo = place->context.undo();
+        const auto names = [&] { QStringList l; for (const auto &i : items()) l.append(i.name); return l; };
+        const QStringList all = names();
+        open(1);
+        const auto id = [&](int i) { return items()[i].id; };
+        lib->removeItems({id(0), id(3)}, list);
+        QCOMPARE(names(), (QStringList{"One", "Later", "Two"}));
+        QCOMPARE(place->context.ui()->notices()->current().value("text").toString(), QStringLiteral("2 entries removed."));
+        one->edit("Disable", [](ProPresentation &p) { p.cues[0].setEnabled(false); });
+        undo->undo(one);
+        QVERIFY(one->content().cues[0].isEnabled());
+        QCOMPARE(names().size(), 3);
+        undo->undo(one);
+        QCOMPARE(names(), all);
+        undo->redo(one);
+        QCOMPARE(names().size(), 3);
+        undo->undo(one);
+        lib->moveItems({id(0)}, list, id(2));
+        lib->renameFolder("nowhere", std::nullopt);
+        lib->setColor(ProColor(1, 0, 0), id(1), list);
+        QCOMPARE(names(), (QStringList{"One", "Start", "Later", "Two", "Two"}));
+        undo->undo(one);
+        QVERIFY(items()[1].content.color == ProColor::white());
+        undo->undo(one);
+        QCOMPARE(names(), all);
+        // A playlist that was deleted comes back with everything in it.
+        lib->deletePlaylist(*lib->playlist(list));
+        m->answer();
+        QVERIFY(!lib->playlist(list));
+        undo->undo(one);
+        QCOMPARE(names(), all);
+        // And the order of the slides follows when the choice of it is taken back.
+        const QString back = two->content().arrangements[0].id();
+        open(4);
+        m->useArrangement(back);
+        QCOMPARE(running(two->content(), two->arrangement()), QStringLiteral("d,c"));
+        undo->undo(two);
+        settle();
+        QCOMPARE(items()[4].content.arrangement, std::optional<QString>());
+        QCOMPARE(running(two->content(), two->arrangement()), QStringLiteral("c,d"));
+    }
+    /// The list never points at a song whose slides are not here.
+    void theChosenRowIsWhatIsOpen()
+    {
+        const auto chosen = [&] { settle(); QStringList l; for (const auto &r : lib->rows->list()) if (r.picked) l.append(r.name); return l; };
+        lib->setSource(Source::library(place->main()));
+        settle();
+        lib->refresh();
+        QTRY_COMPARE(lib->rows->rowCount(), 2);
+        lib->clickRow(0, 0);
+        QCOMPARE(chosen(), QStringList{"One"});
+        // Opened from elsewhere, for example with the button that goes to what is on air.
+        place->context.documents()->setCurrent(two);
+        QCOMPARE(chosen(), QStringList{"Two"});
+        lib->setSource(Source::playlist(list));
+        QCOMPARE(chosen(), QStringList());
+        lib->clickRow(3, 0);
+        QCOMPARE(chosen(), QStringList{"Two"});
+        lib->open(one->path());
+        QCOMPARE(chosen(), QStringList());
+        // Next song of the plan: the row goes along.
+        open(1);
+        m->step(1); m->step(1); m->step(1);
+        QCOMPARE(air(), QStringLiteral("d"));
+        QCOMPARE(chosen(), QStringList{"Two"});
+        QCOMPARE(lib->picked().size(), 1);
+        // Looking into a library and back.
+        lib->setSource(Source::library(place->main()));
+        lib->setSource(Source::playlist(list));
+        QCOMPARE(chosen(), QStringList{"Two"});
+    }
+    /// The library or playlist looked at last, and folders that are folded, in the words of the Mac app.
+    void whereOneWasIsRemembered()
+    {
+        lib->addPlaylist("X", QStringLiteral("F"));
+        lib->toggleFolder("F");
+        lib->setSource(Source::playlist(list));
+        place->ws.flush();
+        m->finish();
+        const auto file = [&] { QFile f(place->folder.path() + "/Settings/show.json"); return f.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(f.readAll())[0].toObject() : QJsonObject(); };
+        QCOMPARE(file()["source"].toObject()["playlist"].toObject()["_0"].toString(), list.toString(QUuid::WithoutBraces).toUpper());
+        QCOMPARE(file()["closedFolders"].toArray(), QJsonArray{"F"});
+        Workspace again(place->folder.path());
+        AppContext c(&again);
+        ShowModel fresh(&c);
+        QCOMPARE(fresh.library()->currentPlaylist() ? fresh.library()->currentPlaylist()->name : QString(), QStringLiteral("Plan"));
+        for (const auto &r : fresh.library()->sources->list()) QVERIFY(r.name != u"X");
+        QTRY_COMPARE(fresh.library()->rows->rowCount(), 5);
+        // A playlist that is gone: the first library, as ever.
+        again.playlists.set({});
+        QVERIFY(fresh.library()->library());
+        ListSource s;
+        QVERIFY(s.fromJson(QJsonObject{{"library", QJsonObject{{"_0", "file:///Users/me/Songs%20and%20more/"}}}}));
+        QVERIFY(s.kind == ListSource::Kind::Library && s.path.endsWith(QStringLiteral("/Songs and more")));
+        QVERIFY(!s.fromJson(QJsonObject{{"library", 3}}));
     }
     void savedWithTheWorkspace()
     {
@@ -641,6 +807,14 @@ private slots:
         settle();
         QCOMPARE(lib.rows->list()[0].name, QStringLiteral("Start"));
         QVERIFY(row(menus->build("row", 0), "Colour"));
+        // Files that are added before a row land there.
+        desktop::answer = [this](const desktop::Choice &) { return QStringList{picture(place->folder.path() + "/dawn.png")}; };
+        QVERIFY(choose(menus->build("row", 1), "Insert before/Media…"));
+        settle();
+        QCOMPARE(lib.rows->list()[1].name, QStringLiteral("dawn"));
+        desktop::answer = {};
+        lib.removeRow(1);
+        settle();
         QVERIFY(choose(menus->build("row", 2), "Remove from playlist"));
         settle();
         QCOMPARE(lib.rows->rowCount(), 2);

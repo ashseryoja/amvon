@@ -82,13 +82,30 @@ LibraryModel::LibraryModel(ShowModel *s) : QObject(s), show(s), context(s->conte
     // What the folders do not tell, for example a drive of the network, is looked up when the operator comes back.
     if (qGuiApp) connect(qGuiApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState st) { if (st == Qt::ApplicationActive) refresh(); });
     for (const auto signal : {&ShowModel::liveChanged, &ShowModel::liveElsewhereChanged, &ShowModel::announcedPathChanged}) connect(show, signal, this, &LibraryModel::buildRows);
-    connect(show, &ShowModel::documentChanged, this, [this] { watchFolders(); buildRows(); buildFound(); });
+    connect(show, &ShowModel::documentChanged, this, [this] {
+        // Opened from elsewhere, for example from the screen or by a file: the list follows.
+        if (const auto *d = show->document(); d && !openEntry()) mark(d->path(), std::nullopt);
+        watchFolders();
+        buildRows();
+        buildFound();
+    });
     connect(context->live(), &LiveState::slideChanged, this, [this] { if (shown.kind == Source::Kind::Playlist) buildRows(); });
-    if (!libraries().isEmpty()) shown = Source::library(libraries().first().path);
+    if (const auto last = known(show->options().source)) shown = *last;
+    else if (!libraries().isEmpty()) shown = Source::library(libraries().first().path);
     watchFolders();
     buildSources();
     refreshFiles();
+    if (shown.kind == Source::Kind::Playlist) { buildRows(); lookForMissing(); }
     reindex();
+}
+std::optional<LibraryModel::Source> LibraryModel::known(const std::optional<Source> &s) const
+{
+    if (!s) return std::nullopt;
+    if (s->kind == Source::Kind::Playlist) return playlist(s->list) ? s : std::nullopt;
+    for (const auto &l : libraries()) if (files::same(l.path, s->path)) return Source::library(l.path);
+    // The workspace came from another computer: the library of the same name.
+    for (const auto &l : libraries()) if (!l.name.compare(QFileInfo(s->path).fileName(), Qt::CaseInsensitive)) return Source::library(l.path);
+    return std::nullopt;
 }
 LibraryModel::~LibraryModel()
 {
@@ -153,9 +170,11 @@ void LibraryModel::setSource(const Source &s)
 {
     if (s == shown) return;
     shown = s;
-    chosen.clear();
-    anchor.clear();
+    show->setOptions([&](ShowOptions &o) { o.source = s; });
+    chosen = {};
     list.clear(); seen.clear();
+    // The entry whose slides are open is the chosen one again.
+    if (openEntry() && s == Source::playlist(opened->playlist)) chosen.select(text(opened->item));
     if (!part.isEmpty()) { part.clear(); emit filterChanged(); }
     refreshFiles();
     buildSources();
@@ -194,7 +213,7 @@ void LibraryModel::narrow()
     seen = list;
     if (!wanted.isEmpty()) seen.removeIf([&](const File &f) { return !wanted.matchesFolded(f.folded); });
     // What is out of sight must not be moved or deleted together with what is seen.
-    if (library() && !chosen.isEmpty()) { QSet<QString> left; for (const auto &f : std::as_const(seen)) if (chosen.contains(f.path)) left.insert(f.path); chosen = left; }
+    if (library() && !chosen.ids.isEmpty()) { QSet<QString> there; for (const auto &f : std::as_const(seen)) there.insert(f.path); chosen.keep([&](const QString &id) { return there.contains(id); }); }
     buildRows();
 }
 /// New files show up even when their names do not fit the filter.
@@ -211,14 +230,29 @@ void LibraryModel::setFilter(const QString &f)
     emit filterChanged();
     emit contentChanged();
     // The song found with the filter stays in sight when the whole list comes back.
-    if (f.isEmpty() && chosen.size() == 1) if (const int r = rows->rowOf(*chosen.constBegin()); r >= 0) emit reveal(r, true);
+    if (f.isEmpty() && chosen.ids.size() == 1) if (const int r = rows->rowOf(*chosen.ids.constBegin()); r >= 0) emit reveal(r, true);
 }
-void LibraryModel::setPicked(const QSet<QString> &p)
+void LibraryModel::setChosen(const RowSelection &r)
 {
-    if (p == chosen) return;
-    chosen = p;
+    const bool isSame = r.ids == chosen.ids;
+    chosen = r;
+    if (isSame) return;
     buildRows();
-    if (p.size() == 1) if (const int r = rows->rowOf(*p.constBegin()); r >= 0) emit reveal(r, false);
+    if (r.ids.size() == 1) if (const int row = rows->rowOf(*r.ids.constBegin()); row >= 0) emit reveal(row, false);
+}
+void LibraryModel::mark(const QString &path, const std::optional<Place> &at)
+{
+    RowSelection r;
+    if (const auto *p = currentPlaylist()) r.select(at && at->playlist == p->id ? text(at->item) : QString());
+    else for (const auto &f : std::as_const(seen)) if (f.key == key(path)) { r.select(f.path); break; }
+    setChosen(r);
+}
+const PlaylistItem *LibraryModel::openEntry() const
+{
+    const auto *d = show->document();
+    const auto *p = d && opened ? playlist(opened->playlist) : nullptr;
+    if (p) for (const auto &i : p->items) if (i.id == opened->item) return files::same(fileOf(i), d->path()) ? &i : nullptr;
+    return nullptr;
 }
 void LibraryModel::buildSources()
 {
@@ -231,7 +265,7 @@ void LibraryModel::buildSources()
     if (playlists().isEmpty()) add(QStringLiteral("hint"), "hint", QStringLiteral("Plan a service: songs, clips and headings in order."), "");
     for (const auto &p : playlists()) if (!p.folder) one(p);
     for (const auto &f : folders()) {
-        const bool isClosed = closed.contains(f);
+        const bool isClosed = show->options().closedFolders.contains(f);
         add(QStringLiteral("folder ") + f, "folder", f, isClosed ? "chevron.right" : "chevron.down");
         if (!isClosed) for (const auto &p : playlists()) if (p.folder == f) one(p).inset = true;
     }
@@ -252,19 +286,21 @@ void LibraryModel::buildRows()
     if (const auto *p = currentPlaylist()) {
         using K = PlaylistItem::Content::Kind;
         const bool onAir = context->live()->slide().has_value() || between;
+        const auto *here = opened && opened->playlist == p->id ? openEntry() : nullptr;
         for (const auto &i : p->items) {
             SideRow s;
             s.key = text(i.id);
             s.name = i.name;
             s.kind = i.content.kind == K::Header ? QStringLiteral("header") : i.content.kind == K::Placeholder ? QStringLiteral("placeholder") : i.content.kind == K::Presentation ? QStringLiteral("presentation") : QStringLiteral("media");
             s.color = i.content.kind == K::Header ? i.content.color.color() : QColor(Qt::transparent);
-            s.missing = !i.content.path.isEmpty() && missing.contains(i.content.path);
+            const auto home = homes.constFind(i.content.path);
+            s.missing = !i.content.path.isEmpty() && home != homes.constEnd() && home->isEmpty();
             s.symbol = symbolOf(i, s.missing);
-            s.picked = chosen.contains(s.key);
-            s.open = opened && opened->item == i.id && opened->playlist == p->id;
+            s.picked = chosen.ids.contains(s.key);
+            s.open = &i == here;
             s.live = played && played->item == i.id && onAir;
             s.announced = playedOver && playedOver->item == i.id && !show->announcedPath().isEmpty();
-            s.announces = i.content.kind == K::Presentation && isAnnouncement(i.content.path);
+            s.announces = i.content.kind == K::Presentation && isAnnouncement(home != homes.constEnd() && !home->isEmpty() ? *home : i.content.path);
             r.append(s);
         }
     } else {
@@ -278,7 +314,7 @@ void LibraryModel::buildRows()
             s.kind = QStringLiteral("presentation");
             s.name = f.name;
             s.open = f.key == open;
-            s.picked = chosen.contains(f.path) || (chosen.isEmpty() && s.open);
+            s.picked = chosen.ids.contains(f.path) || (chosen.ids.isEmpty() && s.open);
             s.live = f.key == onAir;
             s.announced = f.key == over;
             s.announces = announcing.contains(f.key);
@@ -287,20 +323,26 @@ void LibraryModel::buildRows()
     }
     rows->setRows(r);
 }
+/// On any thread. Empty: it was not found.
+static QString whereIs(const PlaylistItem &i, const QList<Library> &all, const AppContext *c)
+{
+    if (i.content.path.isEmpty()) return {};
+    if (i.content.kind == PlaylistItem::Content::Kind::Media) return c->resolve(QUrl::fromLocalFile(i.content.path)).value_or(QString());
+    const QString p = Workspace::locate(i.content.path, all);
+    return QFileInfo::exists(p) ? p : QString();
+}
 /// Looking for the files of a plan may take a while when they lie on another computer.
 void LibraryModel::lookForMissing()
 {
     const auto *p = currentPlaylist();
     if (!p) return;
-    QList<PlaylistItem> items = p->items;
-    lister.start([this, items] {
-        QSet<QString> gone;
-        for (const auto &i : items) if (!i.content.path.isEmpty() && !isOnDisk(i)) gone.insert(i.content.path);
-        QMetaObject::invokeMethod(this, [this, gone] { noteMissing(gone); }, Qt::QueuedConnection);
+    lister.start([this, items = p->items, all = libraries(), c = context] {
+        QHash<QString, QString> found;
+        for (const auto &i : items) if (!i.content.path.isEmpty()) found.insert(i.content.path, whereIs(i, all, c));
+        QMetaObject::invokeMethod(this, [this, found] { if (found == homes) return; homes = found; buildRows(); }, Qt::QueuedConnection);
     });
 }
-void LibraryModel::noteMissing(const QSet<QString> &gone) { if (gone == missing) return; missing = gone; buildRows(); }
-bool LibraryModel::isOnDisk(const PlaylistItem &i) const { return i.content.kind == PlaylistItem::Content::Kind::Media ? context->resolve(QUrl::fromLocalFile(i.content.path)).has_value() : QFileInfo::exists(i.content.path); }
+QString LibraryModel::fileOf(const PlaylistItem &i) const { return whereIs(i, libraries(), context); }
 
 // MARK: Search
 void LibraryModel::reindex()
@@ -313,7 +355,8 @@ void LibraryModel::reindex()
     reader.start([this, stop = stopReading, planned, all = libraries(), ws = context->workspace()] {
         QStringList paths;
         for (const auto &l : all) { if (stop->load()) return; paths += ws->presentations(l); }
-        QStringList both = paths + planned;
+        QStringList both = paths;
+        for (const auto &p : planned) both.append(Workspace::locate(p, all));
         both.removeDuplicates();
         const auto announced = index.announcements(both, stop);
         if (stop->load()) return;
@@ -412,6 +455,7 @@ bool LibraryModel::open(const QString &path, const std::optional<Place> &at, con
     if (!d) { show->report(error); return false; }
     between = false;
     opened = at;
+    mark(path, at);
     d->setArrangement(at ? arrangement : std::nullopt);
     if (context->ui()->mode() == u"browser") context->ui()->setMode(QStringLiteral("show")); // the slides stand where the page was
     context->documents()->setCurrent(d);
@@ -424,13 +468,15 @@ void LibraryModel::open(const PlaylistItem &item, const QUuid &list)
 {
     const Place at{list, item.id};
     const PlaylistItem i = item;
-    if (i.content.kind == PlaylistItem::Content::Kind::Presentation) { if (QFileInfo::exists(i.content.path)) open(i.content.path, at, i.content.arrangement); }
-    else if (i.content.kind == PlaylistItem::Content::Kind::Media) play(i, at);
+    using K = PlaylistItem::Content::Kind;
+    if (i.content.kind != K::Presentation && i.content.kind != K::Media) return;
+    const QString file = fileOf(i);
+    if (file.isEmpty()) { context->ui()->notices()->post(QStringLiteral("“%1” was not found. Put its file back, or drop it on the playlist again.").arg(i.name)); return; }
+    if (i.content.kind == K::Presentation) open(file, at, i.content.arrangement); else play(i, at);
 }
 void LibraryModel::play(const PlaylistItem &item, const Place &at)
 {
-    const auto path = context->resolve(QUrl::fromLocalFile(item.content.path));
-    auto m = path ? mediafiles::item(*path) : std::nullopt;
+    auto m = mediafiles::item(fileOf(item));
     if (!m) { desktop::beep(); return; }
     played = at;
     between = true;
@@ -477,9 +523,10 @@ bool LibraryModel::goOn(int d, const std::optional<Place> &from)
     for (i += d; i >= 0 && i < plan.items.size(); i += d) {
         const auto &item = plan.items[i];
         const Place at{plan.id, item.id};
-        if (item.content.kind == PlaylistItem::Content::Kind::Media && isOnDisk(item)) { play(item, at); return true; }
-        if (item.content.kind != PlaylistItem::Content::Kind::Presentation || !QFileInfo::exists(item.content.path)) continue;
-        if (!open(item.content.path, at, item.content.arrangement) || !show->document()) continue;
+        const QString file = fileOf(item);
+        if (file.isEmpty()) continue;
+        if (item.content.kind == PlaylistItem::Content::Kind::Media) { play(item, at); return true; }
+        if (!open(file, at, item.content.arrangement) || !show->document()) continue;
         auto *doc = show->document();
         const auto seq = doc->sequence();
         int to = -1;
@@ -501,7 +548,7 @@ void LibraryModel::attempt(const std::function<bool(QString *)> &f)
 {
     QString error;
     if (!f(&error)) show->report(error);
-    if (library()) { const auto fresh = chosen; makeRoom(QStringList(fresh.begin(), fresh.end())); chosen = fresh; }
+    if (library()) { const auto fresh = chosen; makeRoom(QStringList(fresh.ids.begin(), fresh.ids.end())); chosen = fresh; }
     refresh();
     buildRows();
 }
@@ -520,7 +567,7 @@ void LibraryModel::create(const QString &name, const QString &library, const QSi
         setSource(Source::library(l.path));
         opened.reset();
         context->documents()->setCurrent(d);
-        chosen = {d->path()};
+        chosen.select(d->path());
         return true;
     });
     if (show->count()) show->select(show->entries().first().id);
@@ -529,24 +576,22 @@ void LibraryModel::create(const QString &name, const QString &library, const QSi
 void LibraryModel::rename(const QString &path)
 {
     show->present(Sheet::ask(QStringLiteral("Rename presentation"), baseName(path), QStringLiteral("Rename"), [this, path](const QString &n) {
-        attempt([&](QString *error) { const auto to = files.rename(path, n, error); if (to) chosen = {*to}; return to.has_value(); });
+        attempt([&](QString *error) { const auto to = files.rename(path, n, error); if (to) chosen.select(*to); return to.has_value(); });
     }));
 }
 void LibraryModel::duplicate(const QStringList &paths)
 {
-    attempt([&](QString *error) {
-        QSet<QString> made;
-        for (const auto &p : paths) { const auto to = files.duplicate(p, {}, error); if (!to) return false; made.insert(*to); }
-        chosen = made;
-        return true;
-    });
+    // The copies lie right behind their originals, which stay chosen and open.
+    QStringList made;
+    attempt([&](QString *error) { return std::all_of(paths.begin(), paths.end(), [&](const QString &p) { const auto to = files.duplicate(p, {}, error); if (to) made.append(*to); return to.has_value(); }); });
+    if (library()) makeRoom(made);
 }
 void LibraryModel::move(const QStringList &paths, const Library &l) { attempt([&](QString *error) { return std::all_of(paths.begin(), paths.end(), [&](const QString &p) { return files.move(p, l, error).has_value(); }); }); }
 QStringList LibraryModel::dropped(const QStringList &paths) const
 {
-    if (!library() || chosen.size() < 2 || paths.size() != 1 || !chosen.contains(files::standard(paths.first()))) return paths;
+    if (!library() || chosen.ids.size() < 2 || paths.size() != 1 || !chosen.ids.contains(files::standard(paths.first()))) return paths;
     QStringList all;
-    for (const auto &f : seen) if (chosen.contains(f.path)) all.append(f.path);
+    for (const auto &f : seen) if (chosen.ids.contains(f.path)) all.append(f.path);
     return all;
 }
 void LibraryModel::bring(const QStringList &paths, const Library &l)
@@ -603,7 +648,11 @@ void LibraryModel::remove(const Library &l)
 QStringList LibraryModel::folders() const { QStringList r; for (const auto &p : playlists()) if (p.folder && !r.contains(*p.folder)) r.append(*p.folder); return r; }
 void LibraryModel::playlistsChanged()
 {
+    // The arrangement of the open entry may have come back with an undo.
+    if (const auto *i = openEntry(); i && show->document()->arrangement() != i->content.arrangement) show->document()->setArrangement(i->content.arrangement);
     if (shown.kind == Source::Kind::Playlist && !playlist(shown.list)) { setSource(libraries().isEmpty() ? Source() : Source::library(libraries().first().path)); return; }
+    // Entries that came or went with an undo.
+    if (const auto *p = currentPlaylist()) { QSet<QString> there; for (const auto &i : p->items) there.insert(text(i.id)); chosen.keep([&](const QString &id) { return there.contains(id); }); }
     buildSources();
     buildRows();
     lookForMissing();
@@ -614,7 +663,7 @@ QUuid LibraryModel::addPlaylist(const QString &name, const std::optional<QString
     Playlist p;
     p.name = name;
     p.folder = folder;
-    context->workspace()->playlists.edit([&](QList<Playlist> &l) { l.append(p); });
+    change(QStringLiteral("Add playlist"), [&](QList<Playlist> &l) { l.append(p); });
     setSource(Source::playlist(p.id));
     return p.id;
 }
@@ -623,45 +672,60 @@ void LibraryModel::newPlaylist(const std::optional<QString> &folder)
     const QString today = QLocale().toString(QDate::currentDate(), QLocale::LongFormat);
     show->present(Sheet::ask(QStringLiteral("New playlist"), today, QStringLiteral("Create"), [this, folder](const QString &n) { addPlaylist(n, folder); }));
 }
-void LibraryModel::renamePlaylist(const Playlist &p) { show->present(Sheet::ask(QStringLiteral("Rename playlist"), p.name, QStringLiteral("Rename"), [this, id = p.id](const QString &n) { update(id, [&](Playlist &x) { x.name = n; }); })); }
+void LibraryModel::renamePlaylist(const Playlist &p) { show->present(Sheet::ask(QStringLiteral("Rename playlist"), p.name, QStringLiteral("Rename"), [this, id = p.id](const QString &n) { change(QStringLiteral("Rename playlist"), id, [&](Playlist &x) { x.name = n; }); })); }
 void LibraryModel::duplicatePlaylist(const Playlist &p)
 {
     Playlist c = p;
     c.id = QUuid::createUuid();
     c.name += QStringLiteral(" copy");
     for (auto &i : c.items) i.id = QUuid::createUuid();
-    context->workspace()->playlists.edit([&](QList<Playlist> &l) { qsizetype at = l.size(); for (qsizetype i = 0; i < l.size(); ++i) if (l[i].id == p.id) { at = i + 1; break; } l.insert(at, c); });
+    change(QStringLiteral("Duplicate playlist"), [&](QList<Playlist> &l) { qsizetype at = l.size(); for (qsizetype i = 0; i < l.size(); ++i) if (l[i].id == p.id) { at = i + 1; break; } l.insert(at, c); });
     setSource(Source::playlist(c.id));
 }
 void LibraryModel::deletePlaylist(const Playlist &p)
 {
     show->present(Sheet::sure(QStringLiteral("Delete playlist “%1”?").arg(p.name), QStringLiteral("Only the plan is deleted. The presentations stay in their libraries."), QStringLiteral("Delete"),
-                              [this, id = p.id] { context->workspace()->playlists.edit([&](QList<Playlist> &l) { l.removeIf([&](const Playlist &x) { return x.id == id; }); }); }));
+                              [this, id = p.id, name = p.name] {
+                                  change(QStringLiteral("Delete playlist"), [&](QList<Playlist> &l) { l.removeIf([&](const Playlist &x) { return x.id == id; }); });
+                                  context->postUndoable(QStringLiteral("“%1” deleted.").arg(name));
+                              }));
 }
 void LibraryModel::newFolder(const Playlist &p)
 {
-    show->present(Sheet::ask(QStringLiteral("New playlist folder"), {}, QStringLiteral("Create"), [this, id = p.id](const QString &n) { update(id, [&](Playlist &x) { x.folder = n; }); }, QStringLiteral("“%1” moves into it.").arg(p.name)));
+    show->present(Sheet::ask(QStringLiteral("New playlist folder"), {}, QStringLiteral("Create"), [this, id = p.id](const QString &n) { movePlaylist(id, std::optional(n)); }, QStringLiteral("“%1” moves into it.").arg(p.name)));
 }
 void LibraryModel::renameFolder(const QString &f)
 {
-    show->present(Sheet::ask(QStringLiteral("Rename folder"), f, QStringLiteral("Rename"), [this, f](const QString &n) {
-        if (closed.remove(f)) closed.insert(n);
-        context->workspace()->playlists.edit([&](QList<Playlist> &l) { for (auto &p : l) if (p.folder == f) p.folder = n; });
-    }));
+    show->present(Sheet::ask(QStringLiteral("Rename folder"), f, QStringLiteral("Rename"), [this, f](const QString &n) { renameFolder(f, std::optional(n)); }));
 }
-void LibraryModel::dissolveFolder(const QString &f) { context->workspace()->playlists.edit([&](QList<Playlist> &l) { for (auto &p : l) if (p.folder == f) p.folder.reset(); }); }
-void LibraryModel::toggleFolder(const QString &f) { if (!closed.remove(f)) closed.insert(f); buildSources(); }
-void LibraryModel::movePlaylist(const QUuid &id, const QUuid &before, const std::optional<QString> &folder)
+void LibraryModel::renameFolder(const QString &f, const std::optional<QString> &name)
 {
-    if (id == before || !playlist(id)) return;
-    context->workspace()->playlists.edit([&](QList<Playlist> &l) {
-        qsizetype from = 0;
-        while (l[from].id != id) ++from;
-        Playlist p = l.takeAt(from);
+    show->setOptions([&](ShowOptions &o) { if (o.closedFolders.removeAll(f) && name && !o.closedFolders.contains(*name)) o.closedFolders.append(*name); });
+    change(name ? QStringLiteral("Rename folder") : QStringLiteral("Remove folder"), [&](QList<Playlist> &l) { for (auto &p : l) if (p.folder == f) p.folder = name; });
+}
+void LibraryModel::toggleFolder(const QString &f) { show->setOptions([&](ShowOptions &o) { if (!o.closedFolders.removeAll(f)) { o.closedFolders.append(f); o.closedFolders.sort(); } }); buildSources(); }
+void LibraryModel::movePlaylist(const QUuid &id, const std::optional<QString> &folder)
+{
+    change(QStringLiteral("Move playlist"), [&](QList<Playlist> &l) {
+        for (qsizetype i = 0; i < l.size(); ++i) {
+            if (l[i].id != id || l[i].folder == folder) continue;
+            // Into a folder it comes as the last one.
+            Playlist p = l.takeAt(i);
+            p.folder = folder;
+            l.insert(folder ? l.size() : i, p);
+            return;
+        }
+    });
+}
+void LibraryModel::movePlaylist(const QUuid &id, const QUuid &beside, bool after)
+{
+    const auto *other = playlist(beside);
+    if (id == beside || !other || !playlist(id)) return;
+    change(QStringLiteral("Move playlist"), [&, folder = other->folder](QList<Playlist> &l) {
+        const auto placeOf = [&](const QUuid &x) { qsizetype i = 0; while (l[i].id != x) ++i; return i; };
+        Playlist p = l.takeAt(placeOf(id));
         p.folder = folder;
-        qsizetype to = l.size();
-        for (qsizetype i = 0; i < l.size(); ++i) if (l[i].id == before) { to = i; break; }
-        l.insert(to, p);
+        l.insert(placeOf(beside) + (after ? 1 : 0), p);
     });
 }
 
@@ -682,7 +746,7 @@ bool LibraryModel::insert(const QStringList &paths, const QUuid &list, const QUu
     if (fresh.isEmpty()) return false;
     const auto *p = playlist(list);
     const bool fills = filling && fresh.size() == 1 && p && std::any_of(p->items.begin(), p->items.end(), [&](const PlaylistItem &i) { return i.id == before && i.content.kind == PlaylistItem::Content::Kind::Placeholder; });
-    if (fills) update(list, [&](Playlist &x) { for (auto &i : x.items) if (i.id == before) { i.content = fresh.first().content; i.name = fresh.first().name; } });
+    if (fills) change(QStringLiteral("Fill placeholder"), before, list, [&](PlaylistItem &i) { i.content = fresh.first().content; i.name = fresh.first().name; });
     else insert(fresh, list, before);
     reindex(); // it may be an announcement
     return true;
@@ -690,17 +754,44 @@ bool LibraryModel::insert(const QStringList &paths, const QUuid &list, const QUu
 static qsizetype placeOf(const Playlist &p, const QUuid &item) { for (qsizetype i = 0; i < p.items.size(); ++i) if (p.items[i].id == item) return i; return p.items.size(); }
 void LibraryModel::insert(const QList<PlaylistItem> &items, const QUuid &list, const QUuid &before)
 {
-    update(list, [&](Playlist &p) { p.items = p.items.mid(0, placeOf(p, before)) + items + p.items.mid(placeOf(p, before)); });
+    change(items.size() == 1 ? QStringLiteral("Add entry") : QStringLiteral("Add entries"), list, [&](Playlist &p) { p.items = p.items.mid(0, placeOf(p, before)) + items + p.items.mid(placeOf(p, before)); });
     if (shown != Source::playlist(list)) return;
     QSet<QString> fresh;
     for (const auto &i : items) fresh.insert(text(i.id));
-    setPicked(fresh);
+    RowSelection r;
+    r.select(fresh, items.isEmpty() ? QString() : text(items.last().id));
+    setChosen(r);
 }
 void LibraryModel::moveItems(const QSet<QUuid> &ids, const QUuid &list, const QUuid &before)
 {
-    update(list, [&](Playlist &p) { QList<int> from; for (int i = 0; i < p.items.size(); ++i) if (ids.contains(p.items[i].id)) from.append(i); order::move(p.items, from, int(placeOf(p, before))); });
+    change(ids.size() == 1 ? QStringLiteral("Move entry") : QStringLiteral("Move entries"), list, [&](Playlist &p) { QList<int> from; for (int i = 0; i < p.items.size(); ++i) if (ids.contains(p.items[i].id)) from.append(i); order::move(p.items, from, int(placeOf(p, before))); });
 }
-void LibraryModel::removeItems(const QSet<QUuid> &ids, const QUuid &list) { for (const auto &i : ids) chosen.remove(text(i)); update(list, [&](Playlist &p) { p.items.removeIf([&](const PlaylistItem &i) { return ids.contains(i.id); }); }); }
+void LibraryModel::moveItems(const QSet<QUuid> &ids, const QUuid &from, const QUuid &to, bool copying)
+{
+    const auto *p = playlist(from);
+    if (!p || !playlist(to) || (from == to && !copying)) return;
+    QList<PlaylistItem> moved;
+    for (const auto &i : p->items) if (ids.contains(i.id)) { moved.append(i); if (copying) moved.last().id = QUuid::createUuid(); }
+    if (moved.isEmpty()) return;
+    const QString what = moved.size() == 1 ? QStringLiteral(" entry") : QStringLiteral(" entries");
+    change((copying ? QStringLiteral("Copy") : QStringLiteral("Move")) + what, [&](QList<Playlist> &l) {
+        for (auto &x : l) {
+            if (!copying && x.id == from) x.items.removeIf([&](const PlaylistItem &i) { return ids.contains(i.id); });
+            if (x.id == to) x.items += moved;
+        }
+    });
+}
+void LibraryModel::removeItems(const QSet<QUuid> &ids, const QUuid &list)
+{
+    const auto *p = playlist(list);
+    if (!p) return;
+    QString one;
+    int n = 0;
+    for (const auto &i : p->items) if (ids.contains(i.id)) { one = i.name; ++n; }
+    if (!n) return;
+    change(n == 1 ? QStringLiteral("Remove entry") : QStringLiteral("Remove entries"), list, [&](Playlist &x) { x.items.removeIf([&](const PlaylistItem &i) { return ids.contains(i.id); }); });
+    context->postUndoable(n == 1 ? QStringLiteral("“%1” removed.").arg(one) : QStringLiteral("%1 entries removed.").arg(n));
+}
 void LibraryModel::addHeader(const QUuid &list, const QUuid &before)
 {
     show->present(Sheet::ask(QStringLiteral("New heading"), {}, QStringLiteral("Add"), [this, list, before](const QString &n) { PlaylistItem i; i.name = n; i.content = PlaylistItem::Content::header(ProColor{0.47, 0.36, 0.72}); insert(QList<PlaylistItem>{i}, list, before); }));
@@ -709,28 +800,51 @@ void LibraryModel::addPlaceholder(const QUuid &list, const QUuid &before)
 {
     show->present(Sheet::ask(QStringLiteral("New placeholder"), {}, QStringLiteral("Add"), [this, list, before](const QString &n) { PlaylistItem i; i.name = n; insert(QList<PlaylistItem>{i}, list, before); }, QStringLiteral("Holds a place in the plan until you drop a presentation on it.")));
 }
-void LibraryModel::addMedia(const QUuid &list) { desktop::choose(mediafiles::choice(QStringLiteral("Add to the playlist"), QStringLiteral("Add"), mediafiles::all, true), [self = QPointer(this), list](const QStringList &paths) { if (self) self->insert(paths, list); }); }
+void LibraryModel::addMedia(const QUuid &list, const QUuid &before) { desktop::choose(mediafiles::choice(QStringLiteral("Add to the playlist"), QStringLiteral("Add"), mediafiles::all, true), [self = QPointer(this), list, before](const QStringList &paths) { if (self) self->insert(paths, list, before); }); }
+void LibraryModel::setColor(const ProColor &c, const QUuid &item, const QUuid &list) { change(QStringLiteral("Change colour"), item, list, [&](PlaylistItem &i) { i.content = PlaylistItem::Content::header(c); }); }
 void LibraryModel::renameItem(const PlaylistItem &i, const QUuid &list)
 {
-    show->present(Sheet::ask(QStringLiteral("Rename entry"), i.name, QStringLiteral("Rename"), [this, id = i.id, list](const QString &n) { update(list, [&](Playlist &p) { for (auto &x : p.items) if (x.id == id) x.name = n; }); }));
+    show->present(Sheet::ask(QStringLiteral("Rename entry"), i.name, QStringLiteral("Rename"), [this, id = i.id, list](const QString &n) { change(QStringLiteral("Rename entry"), id, list, [&](PlaylistItem &x) { x.name = n; }); }));
 }
 bool LibraryModel::setArrangement(const std::optional<QString> &id, PresentationDocument *d)
 {
-    const auto *p = opened ? playlist(opened->playlist) : nullptr;
-    if (!p || std::none_of(p->items.begin(), p->items.end(), [&](const PlaylistItem &i) { return i.id == opened->item; })) return false;
+    if (d != show->document() || !openEntry()) return false;
     const auto at = *opened;
-    update(at.playlist, [&](Playlist &x) { for (auto &i : x.items) if (i.id == at.item) i.content = PlaylistItem::Content::presentation(d->path(), id.value_or(QString())); });
+    change(QStringLiteral("Choose arrangement"), at.item, at.playlist, [&](PlaylistItem &i) { i.content = PlaylistItem::Content::presentation(d->path(), id.value_or(QString())); });
     return true;
 }
 
 // MARK: Selecting rows
 bool LibraryModel::pick(const QString &id, Qt::KeyboardModifiers m)
 {
-    if (m & Qt::ControlModifier) { auto p = chosen; if (!p.remove(id)) p.insert(id); anchor = id; setPicked(p); return false; }
-    if (const int a = rows->rowOf(anchor), b = rows->rowOf(id); m & Qt::ShiftModifier && a >= 0 && b >= 0) { QSet<QString> p; for (int i = qMin(a, b); i <= qMax(a, b); ++i) p.insert(rows->list()[i].key); setPicked(p); return false; }
-    setPicked({id});
-    anchor = id;
-    return true;
+    show->side = ShowModel::Side::Sidebar;
+    clicked = Clicked::Row;
+    auto next = chosen;
+    const bool isPlain = next.click(id, m, [this](const QString &x) { return rows->rowOf(x); }, [this](int row) { return rows->list()[row].key; });
+    setChosen(next);
+    return isPlain;
+}
+void LibraryModel::removeChosen()
+{
+    const auto *p = currentPlaylist();
+    if (clicked != Clicked::Row) { if (p && clicked == Clicked::Source) deletePlaylist(Playlist(*p)); else desktop::beep(); return; }
+    QSet<QUuid> ids;
+    QStringList paths;
+    if (p) for (const auto &i : p->items) if (chosen.ids.contains(text(i.id))) ids.insert(i.id);
+    if (library()) for (const auto &f : std::as_const(seen)) if (chosen.ids.contains(f.path)) paths.append(f.path);
+    if (!ids.isEmpty()) removeItems(ids, p->id); else if (!paths.isEmpty()) trash(paths); else desktop::beep();
+}
+void LibraryModel::removeRow(int row)
+{
+    if (row < 0 || row >= rows->list().size()) return;
+    if (!chosen.ids.contains(rows->list()[row].key)) setPicked({rows->list()[row].key});
+    clicked = Clicked::Row;
+    removeChosen();
+}
+void LibraryModel::removeSource(int row)
+{
+    const auto *p = row >= 0 && row < sources->list().size() && sources->list()[row].kind == u"playlist" ? playlist(QUuid::fromString(sources->list()[row].key.mid(9))) : nullptr;
+    if (p) deletePlaylist(Playlist(*p)); else desktop::beep();
 }
 const PlaylistItem *LibraryModel::itemAt(int row) const { const auto *p = currentPlaylist(); return p && row >= 0 && row < p->items.size() ? &p->items[row] : nullptr; }
 QStringList LibraryModel::pathsOf(int row) const
@@ -738,24 +852,26 @@ QStringList LibraryModel::pathsOf(int row) const
     if (row < 0 || row >= rows->list().size()) return {};
     const QString k = rows->list()[row].key;
     if (!library()) { const auto *i = itemAt(row); return i && i->content.kind == PlaylistItem::Content::Kind::Presentation ? QStringList{i->content.path} : QStringList(); }
-    if (!chosen.contains(k)) return {k};
+    if (!chosen.ids.contains(k)) return {k};
     QStringList r;
-    for (const auto &f : seen) if (chosen.contains(f.path)) r.append(f.path);
+    for (const auto &f : seen) if (chosen.ids.contains(f.path)) r.append(f.path);
     return r;
 }
 QSet<QUuid> LibraryModel::itemsOf(int row) const
 {
     const auto *i = itemAt(row);
     if (!i) return {};
-    if (!chosen.contains(text(i->id))) return {i->id};
+    if (!chosen.ids.contains(text(i->id))) return {i->id};
     QSet<QUuid> r;
-    for (const auto &c : chosen) r.insert(QUuid::fromString(c));
+    for (const auto &c : chosen.ids) r.insert(QUuid::fromString(c));
     return r;
 }
 void LibraryModel::clickSource(int row)
 {
     if (row < 0 || row >= sources->list().size()) return;
     const SideRow r = sources->list()[row];
+    show->side = ShowModel::Side::Sidebar;
+    clicked = r.kind == u"folder" ? Clicked::Folder : Clicked::Source;
     if (r.kind == u"library") setSource(Source::library(r.key.mid(8)));
     else if (r.kind == u"playlist") setSource(Source::playlist(QUuid::fromString(r.key.mid(9))));
     else if (r.kind == u"folder") toggleFolder(r.name);
@@ -768,7 +884,7 @@ void LibraryModel::clickRow(int row, int modifiers)
     if (const auto *i = itemAt(row)) open(PlaylistItem(*i), shown.list); else open(k);
 }
 void LibraryModel::clickFound(int row) { if (row >= 0 && row < results.size()) open(SearchHit(results[row])); }
-bool LibraryModel::openFirst() { if (seen.isEmpty()) return false; const QString p = seen.first().path; setPicked({p}); return open(p); }
+bool LibraryModel::openFirst() { return !seen.isEmpty() && open(QString(seen.first().path)); }
 bool LibraryModel::openFirstFound() { if (results.isEmpty()) return false; open(SearchHit(results.first())); setQuery({}); return true; }
 void LibraryModel::searchEverywhere() { const QString words = part; setFilter({}); setQuery(words); emit focusSearch(); }
 void LibraryModel::addPresentations() { if (const auto *p = currentPlaylist()) show->present(Sheet::pick(p->id)); }

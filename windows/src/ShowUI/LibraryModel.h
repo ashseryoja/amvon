@@ -1,6 +1,8 @@
 #pragma once
 #include "FolderWatcher.h"
 #include "LibraryFiles.h"
+#include "Options.h"
+#include "RowSelection.h"
 #include "Rows.h"
 #include "SearchIndex.h"
 #include <QColor>
@@ -55,15 +57,7 @@ class LibraryModel : public QObject {
     /// Where new presentations go: the open library, or the first of the workspace's own.
     Q_PROPERTY(QString targetPath READ targetPath NOTIFY contentChanged)
 public:
-    struct Source {
-        enum class Kind { None, Library, Playlist };
-        Kind kind = Kind::None;
-        QString path;
-        QUuid list;
-        static Source library(const QString &path) { return {Kind::Library, files::standard(path), {}}; }
-        static Source playlist(const QUuid &id) { return {Kind::Playlist, {}, id}; }
-        bool operator==(const Source &o) const { return kind == o.kind && list == o.list && files::same(path, o.path); }
-    };
+    using Source = ListSource;
     struct Place { QUuid playlist, item; bool operator==(const Place &) const = default; };
     struct File { QString path, name, folded, key; bool operator==(const File &o) const { return path == o.path; } };
 
@@ -101,8 +95,8 @@ public:
     const QList<SearchHit> &hits() const { return results; }
     bool isIndexing() const { return reading; }
     /// Rows selected in the list: file paths in a library, item identifiers in a playlist.
-    const QSet<QString> &picked() const { return chosen; }
-    void setPicked(const QSet<QString> &p);
+    const QSet<QString> &picked() const { return chosen.ids; }
+    void setPicked(const QSet<QString> &p) { RowSelection r; r.select(p, p.size() == 1 ? *p.constBegin() : QString()); setChosen(r); }
     /// Something changed on disk: lists, open presentations, themes and the index follow.
     void refresh();
     /// True while files are read in the background: for tests.
@@ -152,7 +146,10 @@ public:
     const QList<Playlist> &playlists() const { return context->workspace()->playlists.items(); }
     const Playlist *playlist(const QUuid &id) const { return context->workspace()->playlists.find(id); }
     QStringList folders() const;
-    void update(const QUuid &id, const std::function<void(Playlist &)> &f) { context->workspace()->playlists.editItem(id, f); }
+    /// Every change of the plans goes through these, so Ctrl+Z takes it back.
+    void change(const QString &name, const std::function<void(QList<Playlist> &)> &f) { context->workspace()->playlists.edit(name, *context->undo(), f); }
+    void change(const QString &name, const QUuid &list, const std::function<void(Playlist &)> &f) { context->workspace()->playlists.editItem(list, name, *context->undo(), f); }
+    void change(const QString &name, const QUuid &item, const QUuid &list, const std::function<void(PlaylistItem &)> &f) { change(name, list, [&](Playlist &p) { for (auto &i : p.items) if (i.id == item) f(i); }); }
     QUuid addPlaylist(const QString &name, const std::optional<QString> &folder = {});
     void newPlaylist(const std::optional<QString> &folder = {});
     void renamePlaylist(const Playlist &p);
@@ -160,10 +157,13 @@ public:
     void deletePlaylist(const Playlist &p);
     void newFolder(const Playlist &p);
     void renameFolder(const QString &f);
-    void dissolveFolder(const QString &f);
+    /// Without a name the folder goes and its playlists stay.
+    void renameFolder(const QString &f, const std::optional<QString> &name);
     void toggleFolder(const QString &f);
-    /// Puts a playlist before another one and into the same folder, or at the end of a folder.
-    void movePlaylist(const QUuid &id, const QUuid &before, const std::optional<QString> &folder);
+    /// Into a folder, or out of the one it is in. It keeps its place in the list.
+    void movePlaylist(const QUuid &id, const std::optional<QString> &folder);
+    /// Beside another playlist, before or after it, and into the same folder.
+    void movePlaylist(const QUuid &id, const QUuid &beside, bool after);
 
     // Playlist entries
     static std::optional<PlaylistItem> item(const QString &path);
@@ -171,21 +171,32 @@ public:
     bool insert(const QStringList &paths, const QUuid &list, const QUuid &before = {}, bool filling = false);
     void insert(const QList<PlaylistItem> &items, const QUuid &list, const QUuid &before = {});
     void moveItems(const QSet<QUuid> &ids, const QUuid &list, const QUuid &before);
+    /// To the end of another playlist, or a copy there.
+    void moveItems(const QSet<QUuid> &ids, const QUuid &from, const QUuid &to, bool copying);
     void removeItems(const QSet<QUuid> &ids, const QUuid &list);
     void addHeader(const QUuid &list, const QUuid &before = {});
     void addPlaceholder(const QUuid &list, const QUuid &before = {});
-    void addMedia(const QUuid &list);
+    void addMedia(const QUuid &list, const QUuid &before = {});
+    void setColor(const ProColor &c, const QUuid &item, const QUuid &list);
     void renameItem(const PlaylistItem &i, const QUuid &list);
     /// Remembers the arrangement for the playlist entry the document was opened from. False when it was opened by itself.
     bool setArrangement(const std::optional<QString> &id, PresentationDocument *d);
 
+    /// Where the file of an entry is now, also when the workspace came from another computer. Empty: it was not found.
+    QString fileOf(const PlaylistItem &i) const;
+
     // Rows
     /// Plain click selects one row, Ctrl toggles, Shift extends. True for a plain click, which also opens.
     bool pick(const QString &id, Qt::KeyboardModifiers m);
+    /// Delete in the sidebar, for what was clicked last: entries leave their playlist; presentations and whole playlists go once that was confirmed. Libraries only through their menu.
+    void removeChosen();
     /// The clicked row, or all selected ones when it is one of them.
     QStringList pathsOf(int row) const;
     QSet<QUuid> itemsOf(int row) const;
     const PlaylistItem *itemAt(int row) const;
+    /// The same for a row reached with the keyboard.
+    Q_INVOKABLE void removeRow(int row);
+    Q_INVOKABLE void removeSource(int row);
     Q_INVOKABLE void clickSource(int row);
     Q_INVOKABLE void clickRow(int row, int modifiers);
     Q_INVOKABLE void clickFound(int row);
@@ -202,11 +213,14 @@ public:
     Q_INVOKABLE void dragRow(int row, QQuickItem *from);
     Q_INVOKABLE void dragSource(int row, QQuickItem *from);
     Q_INVOKABLE void dragFound(int row, QQuickItem *from);
-    /// Whether what is held can be dropped on this library, playlist or folder.
-    Q_INVOKABLE bool takes(int source, const QString &kind) const;
-    Q_INVOKABLE void dropOnSource(int row);
-    /// Before this row, or at the end with −1.
-    Q_INVOKABLE void dropOnRow(int row);
+    /// What is held over this library, playlist or folder: 0 it cannot be dropped, 1 it goes into it, 2 it lands beside it.
+    Q_INVOKABLE int takes(int source, const QString &kind) const;
+    /// `after`: behind it, for what lands beside it.
+    Q_INVOKABLE void dropOnSource(int row, bool after, bool copying);
+    /// A file held over a placeholder fills it.
+    Q_INVOKABLE bool fills(int row, const QString &kind) const;
+    /// Before this row, or at the end with −1. `into`: a placeholder is filled.
+    Q_INVOKABLE void dropOnRow(int row, bool into);
     static QString key(const QString &path) { return files::standard(path).toLower(); }
 signals:
     void contentChanged();
@@ -219,6 +233,13 @@ signals:
     void reveal(int row, bool center);
     void picksFound(const QVariantList &rows);
 private:
+    /// The same library or playlist as it is now, if it is still there.
+    std::optional<Source> known(const std::optional<Source> &s) const;
+    void setChosen(const RowSelection &r);
+    /// The row of what is open is the chosen one, and no other: the list never points at a song whose slides are not here.
+    void mark(const QString &path, const std::optional<Place> &at);
+    /// The entry the open presentation was opened from; nothing when it was opened by itself.
+    const PlaylistItem *openEntry() const;
     void takeLibraries();
     void watchFolders();
     void refreshFiles();
@@ -237,8 +258,6 @@ private:
     void reachedEnd(int d);
     bool goOn(int d, const std::optional<Place> &from);
     PresentationDocument *detoured() const;
-    bool isOnDisk(const PlaylistItem &i) const;
-    void noteMissing(const QSet<QString> &gone);
 
     FolderWatcher watcher;
     QThreadPool reader, seeker, lister;
@@ -246,8 +265,13 @@ private:
     Source shown;
     QList<File> list, seen;
     QHash<QString, QStringList> listed; ///< of folders outside, as they were last seen
-    QString part, asked, anchor;
-    QSet<QString> chosen, closed, announcing, missing;
+    QHash<QString, QString> homes;       ///< where the files of the plan are, by what is written there; empty: nowhere
+    QString part, asked;
+    RowSelection chosen;
+    /// What was clicked last: something in the list, the library or playlist itself, or a folder of playlists.
+    enum class Clicked { Row, Source, Folder };
+    Clicked clicked = Clicked::Row;
+    QSet<QString> announcing;
     QList<SearchHit> results;
     std::optional<Place> opened, played, playedOver;
     /// Set while the playlist has gone on from the main slides into an announcement. "Next" then goes through that first, although the main slides are still there below it.

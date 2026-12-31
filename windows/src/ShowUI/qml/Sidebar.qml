@@ -11,21 +11,19 @@ Item {
         spacing: 0
         Item {
             Layout.fillWidth: true; implicitHeight: 44
-            Symbol { x: DS.space.l; anchors.verticalCenter: parent.verticalCenter; name: "magnifyingglass"; size: 15; color: DS.ink3 }
-            TextBox {
+            SearchBox {
                 id: search
-                anchors { fill: parent; leftMargin: DS.space.l + 15; rightMargin: clear.visible ? 38 : DS.space.s }
-                background: null
+                anchors { fill: parent; rightMargin: DS.space.s }
+                leftPadding: DS.space.l + 15 + DS.space.m
+                background: Item { Symbol { x: DS.space.l; anchors.verticalCenter: parent.verticalCenter; name: "magnifyingglass"; size: 15; color: DS.ink3 } }
                 placeholderText: "Search songs and words"
-                Accessible.name: placeholderText
                 text: Show.library.query
                 onTextEdited: Show.library.query = text
-                onAccepted: if (Show.library.openFirstFound()) leave()
-                function leave() { Show.library.query = ""; Show.wantsKeys() }
-                Keys.onEscapePressed: leave()
+                onAccepted: if (Show.library.openFirstFound()) Show.wantsKeys()
+                // It is empty then, and the slides have the keys again.
+                Keys.onEscapePressed: Show.wantsKeys()
                 Keys.onDownPressed: if (results.item) results.item.takeKeys()
             }
-            IconButton { id: clear; visible: Show.library.query !== ""; anchors { right: parent.right; rightMargin: DS.space.s; verticalCenter: parent.verticalCenter } size: 28; symbol: "xmark"; label: "Clear search"; onClicked: { Show.library.query = ""; search.forceActiveFocus() } }
         }
         Hairline {}
         SourceList { visible: Show.library.query === ""; Layout.fillWidth: true; Layout.preferredHeight: Math.min(Show.sourcesHeight, root.height - 200) }

@@ -1,8 +1,21 @@
 #pragma once
 #include "Core/Models.h"
+#include "Core/Workspace.h"
 
 namespace amvon {
 
+/// A library or a playlist of the sidebar, stored as the Mac app does.
+struct ListSource {
+    enum class Kind { None, Library, Playlist };
+    Kind kind = Kind::None;
+    QString path;
+    QUuid list;
+    static ListSource library(const QString &path) { return {Kind::Library, files::standard(path), {}}; }
+    static ListSource playlist(const QUuid &id) { return {Kind::Playlist, {}, id}; }
+    bool operator==(const ListSource &o) const { return kind == o.kind && list == o.list && files::same(path, o.path); }
+    QJsonValue toJson() const;
+    bool fromJson(const QJsonValue &j);
+};
 /// How this workspace shows and drives slides. Saved with the workspace, so another one can differ: Settings/show.json, the same file as on the Mac.
 struct ShowOptions {
     enum class Style { Grid, List, Text };
@@ -22,6 +35,9 @@ struct ShowOptions {
     Transition transition;
     std::optional<QUuid> previewScreen;
     double sourcesHeight = 270;
+    /// The library or playlist looked at last, and the playlist folders that are folded.
+    std::optional<ListSource> source;
+    QStringList closedFolders;
     QJsonValue toJson() const;
     /// Whatever cannot be read keeps its default, so one odd value never loses the others.
     bool fromJson(const QJsonValue &j);

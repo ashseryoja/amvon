@@ -29,7 +29,7 @@ class PageTests : public QObject {
     double place() const { return grid()->property("contentY").toDouble(); }
     static ProPresentation many(int n) { QStringList l; for (int i = 0; i < n; ++i) l.append(QStringLiteral("w%1").arg(i)); return song("Long", {{"Verse", l}}); }
     /// Opens a sidebar row by its name.
-    bool row(const QString &name) const { return d->click(name); }
+    bool row(const QString &name) const { for (auto *i : d->visible()) if (i->property("canDrag").isValid() && Desk::nameOf(i) == name) { d->click(Desk::centre(i)); return true; } return false; }
 private slots:
     void cleanup() { if (d) { const auto l = d->warnings; d.reset(); QCOMPARE(l, QStringList()); } }
 
@@ -287,6 +287,139 @@ private slots:
         ready();
         QCOMPARE(m->title(), "B");
         QCOMPARE(onAir(), "x");
+    }
+    /// Delete is meant for what was clicked last: a slide, an entry, a song, a playlist.
+    void deleteTakesWhatWasClickedLast()
+    {
+        open(brief("A", "Verse:a,b"));
+        QVERIFY(save(brief("B", "Verse:x,y"), d->p.main() + "/B.pro"));
+        d->p.ws.reloadLibraries();
+        auto *lib = m->library();
+        const auto list = lib->addPlaylist("Plan");
+        lib->insert(QStringList{d->p.main() + "/A.pro", d->p.main() + "/B.pro"}, list);
+        lib->setSource(LibraryModel::Source::playlist(list));
+        ready();
+        const auto entries = [&] { const auto *p = lib->playlist(list); return p ? int(p->items.size()) : -1; };
+        QVERIFY(row("B"));
+        ready();
+        QCOMPARE(shown(), "x,y");
+        d->click(d->slide(0));
+        d->key(Qt::Key_Delete);
+        ready();
+        QCOMPARE(shown(), "y");
+        QCOMPARE(entries(), 2);
+        QVERIFY(row("B, on air"));
+        ready();
+        d->key(Qt::Key_Delete);
+        ready();
+        QCOMPARE(entries(), 1);
+        QCOMPARE(shown(), "y");
+        d->key(Qt::Key_Z, Qt::ControlModifier);
+        ready();
+        if (entries() == 1) d->p.context.ui()->trigger("Ctrl+Z", false); // the keys of the menus belong to the app around these pages
+        ready();
+        QCOMPARE(entries(), 2);
+        // The playlist itself is asked about.
+        QVERIFY(row("Plan"));
+        ready();
+        d->key(Qt::Key_Delete);
+        QVERIFY(m->sheet().kind != Sheet::Kind::None);
+        QVERIFY(m->sheet().title.contains("Plan"));
+        m->dismiss();
+        d->fade();
+        QCOMPARE(entries(), 2);
+        // A song in a library.
+        lib->setSource(LibraryModel::Source::library(d->p.main()));
+        ready();
+        QVERIFY(row("A"));
+        ready();
+        d->key(Qt::Key_Delete);
+        QVERIFY(m->sheet().title.contains(QStringLiteral("“A”")));
+        m->dismiss();
+        d->fade();
+        QCOMPARE(shown(), "a,b");
+        // And with the keyboard, in the list itself.
+        lib->setSource(LibraryModel::Source::playlist(list));
+        ready();
+        auto *rows = d->find("Plan");
+        for (auto *i : d->visible()) if (i->property("takesKeys").isValid() && i->property("count").toInt() == 2) rows = i;
+        rows->setProperty("currentIndex", 1);
+        rows->forceActiveFocus(Qt::TabFocusReason);
+        d->key(Qt::Key_Up);
+        QCOMPARE(rows->property("currentIndex").toInt(), 0);
+        QCOMPARE(onAir(), "x");
+        d->key(Qt::Key_Delete);
+        ready();
+        QCOMPARE(entries(), 1);
+        QCOMPARE(lib->playlist(list)->items[0].name, "B");
+    }
+    /// The cross empties a field and leaves the caret in it; Esc puts it away.
+    void fieldsAreEmptied()
+    {
+        open(brief("Alpha", "Verse:a,river"));
+        d->p.ws.reloadLibraries();
+        ready();
+        emit m->library()->focusSearch();
+        d->settle();
+        d->type("river");
+        ready();
+        QVERIFY(d->click("Clear search"));
+        ready();
+        QCOMPARE(m->library()->query(), "");
+        d->type("x");
+        QCOMPARE(m->library()->query(), "x");
+        d->key(Qt::Key_Escape);
+        ready();
+        emit m->library()->focusFilter();
+        d->settle();
+        d->type("z");
+        QCOMPARE(m->library()->filter(), "z");
+        d->key(Qt::Key_Escape);
+        QCOMPARE(m->library()->filter(), "");
+        d->key(Qt::Key_Space);
+        QCOMPARE(onAir(), "a");
+    }
+    /// A name that does not fit is told in full.
+    void longNamesAreToldInFull()
+    {
+        const QString name = "A very long name of a song that will never fit into the narrow sidebar of this window";
+        open(brief(name, "Verse:a"));
+        m->library()->refresh();
+        ready();
+        auto *r = d->find(name);
+        QVERIFY(r);
+        d->mouse(QEvent::MouseMove, Desk::centre(r), Qt::NoButton);
+        QTest::qWait(700);
+        d->settle();
+        const auto told = [&] { for (auto *i : d->visible()) if (i->property("text").toString() == name && !i->property("truncated").toBool()) return true; return false; };
+        QVERIFY(told());
+        d->mouse(QEvent::MouseMove, {900, 700}, Qt::NoButton);
+        d->fade();
+        QVERIFY(!told());
+    }
+    /// What cannot do anything now is grey.
+    void menuItemsThatCannotDoAnythingAreGrey()
+    {
+        d.reset();
+        d = std::make_unique<Desk>(Desk::whole(), QSize(1440, 860));
+        m = d->m;
+        const auto grey = [&] {
+            QStringList l;
+            for (const auto &x : d->p.context.ui()->menuItems()) if (x.isEnabled && !x.isEnabled()) l.append(x.title);
+            return l;
+        };
+        for (const auto &t : {"Rename presentation…", "Save a copy", "Add slide", "Delete slides", "Show selected slide", "Edit arrangements", "Quick edit", "Undo", "Pause or resume auto-advance"}) QVERIFY2(grey().contains(QString::fromUtf8(t)), t);
+        d->p.open(brief("A", "Verse:a,b"));
+        ready();
+        m->setSelection({});
+        for (const auto &t : {"Rename presentation…", "Save a copy", "Add slide", "Show selected slide", "Edit arrangements"}) QVERIFY2(!grey().contains(QString::fromUtf8(t)), t);
+        QVERIFY(grey().contains("Delete slides"));
+        d->click(d->slide(0));
+        QVERIFY(!grey().contains("Delete slides"));
+        m->library()->setSource(LibraryModel::Source::library(d->p.main()));
+        QVERIFY(!grey().contains("Filter library by name"));
+        m->library()->addPlaylist("Plan");
+        QVERIFY(grey().contains("Filter library by name"));
     }
     void theFilterOfALibrary()
     {

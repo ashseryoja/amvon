@@ -1,5 +1,6 @@
 #pragma once
 #include "Options.h"
+#include "RowSelection.h"
 #include "Rows.h"
 #include "Sheet.h"
 #include "SlideInfo.h"
@@ -166,9 +167,9 @@ public:
     void setTyped(const QString &t);
 
     // Selecting
-    const Cues &selection() const { return picked; }
-    void setSelection(const Cues &ids);
-    int selectionCount() const { return int(picked.size()); }
+    const Cues &selection() const { return rows.ids; }
+    void setSelection(const Cues &ids) { auto r = rows; r.ids = ids; setRows(r); }
+    int selectionCount() const { return int(rows.ids.size()); }
     void select(const QString &id);
     void click(const QString &id, Qt::KeyboardModifiers m, int count = 1);
     void selectGroup(const SlideEntry &e);
@@ -177,6 +178,9 @@ public:
     Cues targets(const QString &id = {}) const;
     /// Selects slides by cue, after a change that made or moved them.
     void selectCues(const QStringList &ids);
+    /// Where the operator clicked last: Delete is meant for what is chosen there.
+    enum class Side { Slides, Sidebar };
+    Side side = Side::Slides;
     /// Gives the keyboard back to the slides, for example after a search.
     void takeKeys() { emit wantsKeys(); }
     /// False while text is being typed or another mode is in front.
@@ -191,7 +195,7 @@ public:
     void frame(const QList<int> &rows, bool adding);
     /// The slides stand in `columns`, one every `pitch`, each as big as `cell`.
     Q_INVOKABLE void frame(const QRectF &r, int columns, const QSizeF &pitch, const QSizeF &cell, bool adding);
-    Q_INVOKABLE void beginFrame() { beforeFrame = picked; }
+    Q_INVOKABLE void beginFrame() { beforeFrame = rows.ids; }
     // Dragging, see Dragging.cpp
     Q_INVOKABLE void dragRow(int row, QQuickItem *from);
     /// Shows where a drop would land. `row` −1: nowhere.
@@ -261,10 +265,11 @@ public:
     void toggleAction(const QString &id, const QString &cue);
     /// The first picture, video or sound of each kind that these slides bring along, with the settings that count: those of the bin, if the file is in it.
     QList<MediaItem> media(const Cues &ids) const;
-    /// Size and end of the media of one kind on these slides. The bin has the last word on its files, so it changes with them; and so does what is on air.
+    /// Size and end of the media of one kind on these slides. The bin has the last word on its files, so it changes with them, as one step of undo; and so does what is on air.
     void changeMedia(MediaItem::Kind kind, const Cues &ids, const std::function<void(MediaItem &)> &f);
     std::optional<MediaItem> binItem(const QString &path) const;
-    void changeBin(const QSet<QString> &paths, const std::function<void(MediaItem &)> &f);
+    /// True when something in the bin changed.
+    bool changeBin(const QSet<QString> &paths, const std::function<void(MediaItem &)> &f);
     /// Pictures, videos and sounds. Several files go to the following slides, one each.
     bool attach(const QList<MediaItem> &items, const QString &id);
     void chooseMedia(const Cues &ids);
@@ -307,6 +312,8 @@ public:
 
     /// Called by the library when names or files on disk changed.
     void refreshTheme();
+    /// While another program was in front, files of slides may have been moved away or brought back.
+    void lookAtFiles();
     void rebuild();
     void reconcile(PresentationDocument *d);
     /// True while facts are being worked out: for tests and measurements.
@@ -342,6 +349,9 @@ private:
     void reconcile(PresentationDocument *d, bool announcement);
     QHash<QString, QString> groupKeys() const;
     void publishSelection();
+    /// Another place, such as the editor, says which slide is being worked on.
+    void takeSelection();
+    void setRows(const RowSelection &r);
     QString lastSelected() const;
     QString here(const QString &path) const;
     void liveStep(int d);
@@ -356,8 +366,9 @@ private:
     QHash<QString, std::shared_ptr<const SlideInfo>> infos;
     QHash<QString, Known> known;
     std::optional<ThemeLook> style_, verses;
-    QString live, announced, elsewhere, announcedFile, trouble, digits, anchor;
-    Cues picked, beforeFrame;
+    QString live, announced, elsewhere, announcedFile, trouble, digits;
+    RowSelection rows;
+    Cues beforeFrame;
     Mark target;
     Sheet question;
     double tallest = 16.0 / 9;

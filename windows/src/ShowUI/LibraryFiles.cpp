@@ -1,4 +1,5 @@
 #include "LibraryFiles.h"
+#include "Render/EmptySlide.h"
 #include "RunningOrder.h"
 #include <QDir>
 #include <QFile>
@@ -27,6 +28,7 @@ PresentationDocument *LibraryFiles::create(const QString &name, const Library &l
     if (!n) return nullptr;
     const QString path = files::freePath(library.path, *n, QStringLiteral(".pro"));
     ProPresentation p(baseName(path), size);
+    if (!p.cues.isEmpty()) p.cues[0].setSlide(emptySlide(std::nullopt, size));
     if (const auto &g = context->workspace()->groupColors.items(); !g.isEmpty() && !p.groups.isEmpty()) order::restyle(p.groups[0], g.first());
     return files::write(path, p.encoded(), error) ? context->documents()->document(path, error) : nullptr;
 }
