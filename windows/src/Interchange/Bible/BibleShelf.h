@@ -50,7 +50,7 @@ using BibleText = std::shared_ptr<const LoadedBible>;
 class BibleShelf : public QObject {
     Q_OBJECT
 public:
-    explicit BibleShelf(const QString &root, QObject *parent = nullptr);
+    explicit BibleShelf(Workspace &ws, QObject *parent = nullptr);
     Store<BibleInfo> list;
     /// Puts a file into the Recycle Bin. Tests replace it, so that nothing of theirs ends up there.
     std::function<void(const QString &)> discard;

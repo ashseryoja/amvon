@@ -1,5 +1,6 @@
 #include "LibraryModel.h"
-#include "Desk.h"
+#include "Core/MediaFiles.h"
+#include "Core/Desktop.h"
 #include "ShowModel.h"
 #include "Render/LiveValues.h"
 #include <QDate>
@@ -430,7 +431,7 @@ void LibraryModel::play(const PlaylistItem &item, const Place &at)
 {
     const auto path = context->resolve(QUrl::fromLocalFile(item.content.path));
     auto m = path ? mediafiles::item(*path) : std::nullopt;
-    if (!m) { desk::beep(); return; }
+    if (!m) { desktop::beep(); return; }
     played = at;
     between = true;
     detour.reset();
@@ -577,9 +578,11 @@ void LibraryModel::newLibrary()
 }
 void LibraryModel::addFolder()
 {
-    show->askFiles({QStringLiteral("Choose a folder with .pro presentations. It stays where it is."), QStringLiteral("Add"), {}, true, false, [this](const QStringList &paths) {
-        attempt([&](QString *) { files.addExternal(paths.first()); setSource(Source::library(paths.first())); return true; });
-    }});
+    desktop::Choice c;
+    c.title = QStringLiteral("Choose a folder with .pro presentations. It stays where it is."); c.button = QStringLiteral("Add"); c.folder = true;
+    desktop::choose(c, [self = QPointer(this)](const QStringList &paths) {
+        if (self) self->attempt([&](QString *) { self->files.addExternal(paths.first()); self->setSource(Source::library(paths.first())); return true; });
+    });
 }
 void LibraryModel::rename(const Library &l)
 {
@@ -706,7 +709,7 @@ void LibraryModel::addPlaceholder(const QUuid &list, const QUuid &before)
 {
     show->present(Sheet::ask(QStringLiteral("New placeholder"), {}, QStringLiteral("Add"), [this, list, before](const QString &n) { PlaylistItem i; i.name = n; insert(QList<PlaylistItem>{i}, list, before); }, QStringLiteral("Holds a place in the plan until you drop a presentation on it.")));
 }
-void LibraryModel::addMedia(const QUuid &list) { show->askFiles({QStringLiteral("Add to the playlist"), QStringLiteral("Add"), mediafiles::filters(), false, true, [this, list](const QStringList &paths) { insert(paths, list); }}); }
+void LibraryModel::addMedia(const QUuid &list) { desktop::choose(mediafiles::choice(QStringLiteral("Add to the playlist"), QStringLiteral("Add"), mediafiles::all, true), [self = QPointer(this), list](const QStringList &paths) { if (self) self->insert(paths, list); }); }
 void LibraryModel::renameItem(const PlaylistItem &i, const QUuid &list)
 {
     show->present(Sheet::ask(QStringLiteral("Rename entry"), i.name, QStringLiteral("Rename"), [this, id = i.id, list](const QString &n) { update(list, [&](Playlist &p) { for (auto &x : p.items) if (x.id == id) x.name = n; }); }));

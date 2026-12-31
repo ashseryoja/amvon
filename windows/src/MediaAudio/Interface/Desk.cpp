@@ -16,7 +16,6 @@ MediaDesk::MediaDesk(MediaEngine *e) : engine(e), bin(e, Bin::Kind::Media), trac
     connect(&e->settings, &SettingsBox::changed, this, [this] { settings.refresh(); emit outputsChanged(); emit codecsChanged(); });
     connect(&e->context->workspace()->mediaRules, &StoreBase::changed, this, [this] { settings.refresh(); });
     connect(e->context->live(), &LiveState::transitionsChanged, this, [this] { settings.refresh(); });
-    connect(e, &MediaEngine::noticeChanged, this, &MediaDesk::noticeChanged);
     connect(e, &MediaEngine::queueChanged, this, &MediaDesk::upNextChanged);
     connect(&e->context->workspace()->media, &StoreBase::changed, this, &MediaDesk::playlistsChanged);
     connect(&e->outputs, &SoundOutputs::changed, this, &MediaDesk::outputsChanged);
@@ -61,18 +60,6 @@ void MediaDesk::fields()
     put<WebSearch>(settings, QStringLiteral("webSearch"), [box] { return box->value().webSearch; }, [box](WebSearch x) { box->edit([&](auto &s) { s.webSearch = x; }); });
 }
 
-QVariantMap MediaDesk::notice() const
-{
-    const auto &n = engine->notice();
-    return n ? QVariantMap{{QStringLiteral("text"), n->text}, {QStringLiteral("isError"), n->isError}, {QStringLiteral("button"), n->button}} : QVariantMap();
-}
-void MediaDesk::useNotice()
-{
-    if (!engine->notice()) return;
-    const auto f = engine->notice()->action;
-    engine->dismiss();
-    if (f) f();
-}
 QVariantList MediaDesk::outputs() const
 {
     const auto entry = [](const QString &v, const QString &t) { return QVariantMap{{QStringLiteral("value"), v}, {QStringLiteral("title"), t}}; };
@@ -115,9 +102,9 @@ void MediaDesk::findCodecs()
 }
 void MediaDesk::chooseRecordFolder()
 {
-    pick::Choice c;
+    desktop::Choice c;
     c.title = QStringLiteral("Folder for recordings"); c.button = QStringLiteral("Choose"); c.folder = true; c.start = engine->settings.value().recording.folderPath();
-    pick::open(c, [self = QPointer(this)](const QStringList &l) { if (self) self->engine->settings.edit([&](MediaSettings &s) { s.recording.folder = l.first(); }); });
+    desktop::choose(c, [self = QPointer(this)](const QStringList &l) { if (self) self->engine->settings.edit([&](MediaSettings &s) { s.recording.folder = l.first(); }); });
 }
 void MediaDesk::editSelected()
 {
@@ -265,7 +252,7 @@ MenuLines MediaDesk::itemMenu(Bin &b, const QUuid &id)
         l << MenuLine::line();
         if (!sound) l << MenuLine(QStringLiteral("Foreground"), [lib, ids, on = !i.isForeground] { lib->change(ids, [on](MediaItem &x) { x.isForeground = on; }); }).on(i.isForeground) << MenuLine::line();
         l << MenuLine(engine->catalog.isMissing(i) ? QStringLiteral("Locate file…") : QStringLiteral("Replace file…"), [this, id] { engine->locate(id); });
-        if (const auto path = engine->catalog.path(i)) l << MenuLine(mediaui::revealTitle(), [path = *path] { pick::reveal(path); }).with(QStringLiteral("folder"));
+        if (const auto path = engine->catalog.path(i)) l << MenuLine(mediaui::revealTitle(), [path = *path] { desktop::reveal({path}); }).with(QStringLiteral("folder"));
         l << MenuLine(QStringLiteral("Duplicate"), [lib, ids] { lib->duplicate(ids); }).with(QStringLiteral("plus.square.on.square"));
         if (const auto all = b.lists(); all.size() > 1) { MenuLines to; for (const auto &x : all) to << MenuLine(x.name, [lib, ids, t = x.id] { lib->move(ids, t); }); l << MenuLine::menu(QStringLiteral("Move to"), to); }
     }

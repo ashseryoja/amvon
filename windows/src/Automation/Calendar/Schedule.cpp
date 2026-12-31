@@ -58,7 +58,7 @@ std::optional<double> ScheduledEvent::due(double now, double limit, const QTimeZ
     return latest(std::max({since.seconds, lastRun ? lastRun->seconds : WallTime::never().seconds, now - limit - 0.001}), now, zone);
 }
 
-Scheduler::Scheduler(const QString &file, double limit, QObject *parent) : QObject(parent), store(file), late(limit)
+Scheduler::Scheduler(Workspace &ws, double limit, QObject *parent) : QObject(parent), store(ws, QStringLiteral("schedule")), late(limit)
 {
     timer.setSingleShot(true);
     timer.setTimerType(Qt::PreciseTimer);

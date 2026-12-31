@@ -26,12 +26,5 @@ struct Sheet {
     static Sheet newPresentation() { Sheet s; s.kind = Kind::NewPresentation; return s; }
     static Sheet pick(const QUuid &list, const QUuid &before = {}) { Sheet s; s.kind = Kind::Pick; s.playlist = list; s.before = before; return s; }
 };
-/// Files to choose in the dialog of the system.
-struct FileWish {
-    QString title, button;
-    QStringList filters;
-    bool isFolder = false, several = false;
-    std::function<void(const QStringList &)> then;
-};
 
 } // namespace amvon

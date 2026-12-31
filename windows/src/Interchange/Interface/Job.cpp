@@ -1,5 +1,5 @@
 #include "Job.h"
-#include "Interchange/Shell.h"
+#include "Core/Desktop.h"
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QPointer>
@@ -47,6 +47,6 @@ QVariantList Job::lines() const
     return l;
 }
 void Job::copyReport() const { if (report_) QGuiApplication::clipboard()->setText(report_->text()); }
-void Job::reveal() const { shell::reveal(location()); }
+void Job::reveal() const { desktop::reveal({location()}); }
 
 } // namespace amvon

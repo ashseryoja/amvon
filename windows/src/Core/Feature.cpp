@@ -1,4 +1,6 @@
 #include "Feature.h"
+#include "Desktop.h"
+#include "MediaFiles.h"
 #include <QFileInfo>
 #include <QJSEngine>
 #include <QQmlEngine>
@@ -72,12 +74,54 @@ AppContext::AppContext(Workspace *workspace, QObject *parent) : QObject(parent),
     state = new LiveState(this);
     center = new CommandCenter(this);
     registry = new UIRegistry(this);
+    hub = new UndoHub(this);
+    auto *notices = registry->notices();
+    ws->onTrouble([notices = QPointer(notices)](const QString &text, const QString &file) {
+        if (notices) notices->post(text, true, file.isEmpty() ? QString() : desktop::revealTitle(), [file] { desktop::reveal({file}); });
+    });
+    connect(docs, &DocumentStore::failed, this, [this](PresentationDocument *d, const QString &why) {
+        // The page with the slides says it itself about the one that is open there.
+        const bool isOpen = docs->current() == d;
+        registry->notices()->post(QStringLiteral("“%1” is not saved. %2").arg(d->name(), why), true, isOpen ? QString() : QStringLiteral("Open it"), [this, d = QPointer(d)] { if (d) { docs->setCurrent(d); registry->setMode(QStringLiteral("show")); } });
+    });
     if (!ws->looks.items().isEmpty()) state->setLook(ws->looks.items().first().id);
+    connect(&ws->looks, &StoreBase::replaced, this, [this] { if (!ws->looks.find(state->look()) && !ws->looks.items().isEmpty()) state->setLook(ws->looks.items().first().id); });
     theContext = this;
 }
 AppContext::~AppContext() { if (theContext == this) theContext = nullptr; }
 AppContext *AppContext::instance() { return theContext; }
 AppContext *AppContext::create(QQmlEngine *, QJSEngine *) { QJSEngine::setObjectOwnership(theContext, QJSEngine::CppOwnership); return theContext; }
+QList<PresentationDocument *> AppContext::saveAll()
+{
+    emit willSave();
+    const auto lost = docs->saveAll();
+    ws->flush();
+    return lost;
+}
+void AppContext::postUndoable(const QString &text)
+{
+    auto *notices = registry->notices();
+    const int id = notices->post(text, false, QStringLiteral("Undo"), [this] { hub->undoLists(); });
+    connect(hub, &UndoHub::changed, notices, [notices, id] { notices->dismiss(id); }, Qt::SingleShotConnection);
+}
+std::optional<QString> AppContext::take(const QString &file, bool passing)
+{
+    QString error;
+    const auto home = ws->home(file, passing, &error);
+    if (!home) registry->notices()->post(QStringLiteral("“%1” could not be added. %2").arg(QFileInfo(file).fileName(), error));
+    return home;
+}
+void AppContext::choose(const QVariantMap &wish, const QJSValue &then) const
+{
+    mediafiles::Kinds kinds;
+    for (const auto &n : wish["kinds"].toStringList()) if (const auto k = json::named<MediaItem::Kind>(n)) kinds.append(*k);
+    desktop::choose(mediafiles::choice(wish["title"].toString(), wish["button"].toString(), kinds, wish["many"].toBool()), [then](const QStringList &paths) {
+        QList<QUrl> urls;
+        for (const auto &p : paths) urls.append(QUrl::fromLocalFile(p));
+        const QJSValue r = then.call({qjsEngine(instance())->toScriptValue(urls)});
+        if (r.isError()) qWarning().noquote() << r.toString();
+    });
+}
 LookSpec AppContext::look() const
 {
     if (const auto &e = state->editedLook(); e && e->id == state->look()) return *e;

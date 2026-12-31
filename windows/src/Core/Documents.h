@@ -32,6 +32,9 @@ public:
     bool canRedo() const { return !redone.isEmpty(); }
     QString undoName() const { return undone.isEmpty() ? QString() : undone.last().name; }
     QString redoName() const { return redone.isEmpty() ? QString() : redone.last().name; }
+    /// When the change that undo or redo would take was made, compared with those of the lists: see `UndoHub::turn`.
+    quint64 undoTurn() const { return undone.isEmpty() ? 0 : undone.last().turn; }
+    quint64 redoTurn() const { return redone.isEmpty() ? 0 : redone.last().turn; }
 
     /// Arrangement to follow instead of the one saved in the file, for example the one a playlist item asks for. An empty string means group order.
     const std::optional<QString> &arrangement() const { return followed; }
@@ -55,7 +58,7 @@ signals:
     void undoChanged();
 private:
     PresentationDocument(const QString &path, const QString &backups, QObject *parent);
-    struct Version { ProPresentation content; QString name; };
+    struct Version { ProPresentation content; QString name; quint64 turn = 0; };
     void apply(const ProPresentation &next);
     void setError(const QString &e);
     QString trySave();
@@ -82,7 +85,8 @@ public:
     PresentationDocument *create(const QString &name, const Library &library, QString *error = nullptr);
     /// Forgets a presentation whose file was moved or deleted. Unsaved edits are dropped, so save first if they matter.
     void close(const QString &path);
-    void saveAll();
+    /// Answers with those that could not be saved.
+    QList<PresentationDocument *> saveAll();
     PresentationDocument *current() const { return shown; }
     void setCurrent(PresentationDocument *d);
     /// Identifiers of the slides (cues) selected in show mode. The quick style popover works on these, or on the whole presentation when empty.
@@ -93,6 +97,8 @@ signals:
     void selectedCuesChanged();
     /// A document appeared or went away.
     void openChanged();
+    /// A presentation could not be saved. Sent again only when the reason is another one.
+    void failed(amvon::PresentationDocument *document, const QString &why);
 private:
     static QString key(const QString &path) { return files::standard(path).toLower(); }
     Workspace *ws;

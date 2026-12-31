@@ -11,7 +11,7 @@ namespace qlab {
 struct Playlist { QString name; DJRules rules; bool shuffles = false, repeats = false; QList<MediaItem> items; };
 struct Result { QList<Playlist> playlists; QString error; };
 /// The files a dialog offers.
-inline QString patterns() { return QStringLiteral("*.qlab5 *.qlab4"); }
+inline QStringList endings() { return {QStringLiteral("qlab5"), QStringLiteral("qlab4")}; }
 Result read(const QString &path);
 }
 

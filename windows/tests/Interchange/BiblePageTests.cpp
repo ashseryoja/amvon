@@ -110,7 +110,7 @@ private slots:
     void typedBeforeTheTextIsThere()
     {
         Scratch s; Workspace ws(s(u"Workspace"_s));
-        { BibleShelf shelf(ws.root); shelf.add(gardenText(), u"x"_s); shelf.list.flush(); }
+        { BibleShelf shelf(ws); shelf.add(gardenText(), u"x"_s); shelf.list.flush(); }
         AppContext c(&ws); InterchangeModel m(&c); auto &b = *m.bible;
         b.type(u"ин 3 1"_s, Entry::Book); b.type(u"ин 3 16"_s, Entry::Book); QVERIFY(!b.first()); QCOMPARE(b.text(Entry::Book), u"ин 3 16"_s);
         bool there = false; b.start([&] { there = true; }); QTRY_VERIFY(there);

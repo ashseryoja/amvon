@@ -106,9 +106,9 @@ void DJDesk::remove(const QUuid &id)
 }
 void DJDesk::pickQLab()
 {
-    pick::Choice c;
-    c.title = QStringLiteral("Choose a QLab workspace. It is only read, and the music stays where it is."); c.button = QStringLiteral("Import"); c.patterns = qlab::patterns(); c.kinds = QStringLiteral("QLab workspaces");
-    pick::open(c, [self = QPointer(this)](const QStringList &l) { if (self) self->importQLab(l.first()); });
+    desktop::Choice c;
+    c.title = QStringLiteral("Choose a QLab workspace. It is only read, and the music stays where it is."); c.button = QStringLiteral("Import"); c.endings = qlab::endings(); c.kinds = QStringLiteral("QLab workspaces");
+    desktop::choose(c, [self = QPointer(this)](const QStringList &l) { if (self) self->importQLab(l.first()); });
 }
 /// Brings in the playlists of a QLab workspace. Each gets a key of its own when it had none.
 void DJDesk::importQLab(const QString &path)
@@ -158,7 +158,7 @@ MenuLines DJDesk::menu(const QString &name, const QUuid &id)
         const auto ids = bin.targets(id);
         MenuLines l{MenuLine(QStringLiteral("Play"), [this, id] { engine->dj.start(shown, id); }).with(QStringLiteral("play")), MenuLine(QStringLiteral("Edit…"), [this, id] { engine->inspect(id); }).with(QStringLiteral("slider.horizontal.3")), MenuLine::line(),
             MenuLine(engine->catalog.isMissing(*i) ? QStringLiteral("Locate file…") : QStringLiteral("Replace file…"), [this, id] { engine->locate(id); })};
-        if (const auto path = engine->catalog.path(*i)) l << MenuLine(revealTitle(), [p = *path] { pick::reveal(p); }).with(QStringLiteral("folder"));
+        if (const auto path = engine->catalog.path(*i)) l << MenuLine(revealTitle(), [p = *path] { desktop::reveal({p}); }).with(QStringLiteral("folder"));
         MenuLines to;
         for (const auto &p : lib->djPlaylists()) if (p.id != shown) to << MenuLine(p.name, [lib, ids, t = p.id] { lib->move(ids, t); });
         if (!to.isEmpty()) l << MenuLine::menu(QStringLiteral("Move to"), to);

@@ -2,7 +2,7 @@
 #include "BibleLook.h"
 #include "Interchange/Bible/BibleFiles.h"
 #include "Interchange/Bible/ReferenceParser.h"
-#include "Interchange/Shell.h"
+#include "Core/Desktop.h"
 #include "SiteModel.h"
 #include <QClipboard>
 #include <QGuiApplication>
@@ -214,9 +214,9 @@ void BibleModel::add(const QStringList &paths, std::function<void()> then)
 void BibleModel::drop(const QList<QUrl> &urls) { QStringList l; for (const auto &u : urls) if (u.isLocalFile()) l.append(files::standard(u.toLocalFile())); add(l); }
 void BibleModel::chooseFile()
 {
-    shell::choose({u"Choose a Bible: a ProPresenter module (bible.db3), USFM, OSIS, Zefania XML or SoftProjector"_s, u"Add"_s, biblefile::extensions(), u"Bibles"_s, false, true}, [this](const QStringList &l) { add(l); });
+    desktop::choose({u"Choose a Bible: a ProPresenter module (bible.db3), USFM, OSIS, Zefania XML or SoftProjector"_s, u"Add"_s, biblefile::extensions(), u"Bibles"_s, false, true}, [this](const QStringList &l) { add(l); });
 }
-void BibleModel::chooseFolder() { shell::choose({u"Choose a folder with one file for each book of a Bible"_s, u"Add"_s, {}, {}, true}, [this](const QStringList &l) { add(l); }); }
+void BibleModel::chooseFolder() { desktop::choose({u"Choose a folder with one file for each book of a Bible"_s, u"Add"_s, {}, {}, true}, [this](const QStringList &l) { add(l); }); }
 void BibleModel::removeText(const QString &id)
 {
     const QUuid u(id);
@@ -306,7 +306,7 @@ void BibleModel::refresh()
 }
 void BibleModel::refuse(Entry e)
 {
-    shell::beep();
+    desktop::beep();
     if (auto *f = fields[int(e)].data(); f && f->hasFocus()) QMetaObject::invokeMethod(f, "selectAll");
 }
 

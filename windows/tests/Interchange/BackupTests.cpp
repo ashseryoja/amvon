@@ -18,7 +18,7 @@ struct Kept : Place {
     Store<InterchangeSettings> st;
     BibleShelf shelf;
     BackupKeeper k;
-    explicit Kept(const QString &root) : Place(root), st(ws.settingsPath(u"interchange"_s), {InterchangeSettings()}), shelf(root), k(&c, &st, &shelf) { shelf.discard = [](const QString &p) { return QFile::remove(p); }; }
+    explicit Kept(const QString &root) : Place(root), st(ws, u"interchange"_s, {InterchangeSettings()}), shelf(ws), k(&c, &st) { k.discard = [](const QString &p) { QFile::remove(p); }; }
     QString add(const QString &name) { return addPresentation(ws, song(name), u"Songs"_s); }
     void sunday(const QString &path)
     {
@@ -137,12 +137,10 @@ private slots:
             QCOMPARE(d->content().name(), u"One"_s);
             QCOMPARE(w.ws.timers.items().value(0).name, u"Break"_s);
             QCOMPARE(content(other), "[1]"_ba);
-            QVERIFY(r.text().contains(u"Quit and open Amvon again"));
             // The state before the restore can be brought back as well.
             QCOMPARE(w.count(Kind::BeforeRestore), 1);
             for (const auto &f : w.k.files()) if (f.manifest.kind == Kind::BeforeRestore) QCOMPARE(ZipReader(f.path).data(u"Libraries/Songs/One.pro"_s), changed);
             QVERIFY(w.k.restore(b, {u"Libraries"_s}).text().contains(u"already the same"));
-            s.write(u"W/Settings/other-module.json"_s, "[3]"_ba); // that part of the program saves its old state at the end
         }
         QCOMPARE(content(other), "[1]"_ba);
     }

@@ -45,6 +45,20 @@ template<class T> struct IsOptional : std::false_type {};
 template<class T> struct IsOptional<std::optional<T>> : std::true_type {};
 template<class T> struct IsOptional<Boxed<T>> : std::true_type {};
 
+template<class T> concept WritesItself = requires(const T &t, T &m, const QJsonValue &j) { { t.toJson() } -> std::convertible_to<QJsonValue>; { m.fromJson(j) } -> std::same_as<bool>; };
+
+/// While one of these lives, a file is read piece by piece: what another version of Amvon wrote differently gets its usual value, and only what makes no sense at all is left out of its list. `lost` counts both.
+struct Careful {
+    explicit Careful(int &lost) : before(counter) { counter = &lost; }
+    ~Careful() { counter = before; }
+    Careful(const Careful &) = delete;
+    static bool forgives() { if (counter) ++*counter; return counter; }
+    static bool isOn() { return counter; }
+private:
+    int *before;
+    static inline thread_local int *counter = nullptr;
+};
+
 struct Writer {
     QJsonObject o;
     template<class T> void operator()(const char *key, const T &v)
@@ -60,13 +74,17 @@ struct Reader {
     {
         const auto i = o.constFind(QLatin1String(key));
         if (i == o.constEnd() || i->isNull()) return;
-        if (!json::read(*i, v)) ok = false;
+        if (!Careful::isOn()) { if (!json::read(*i, v)) ok = false; return; }
+        T t = v;
+        if (json::read(*i, t)) v = std::move(t);
+        // Something with a meaning of its own, such as a command, must not turn into another one.
+        else if (WritesItself<T>) ok = false;
+        else Careful::forgives();
     }
 };
 
 template<class T> concept HasFields = requires(Writer w, const T &t) { T::fields(w, t); };
 template<class T> concept HasNames = requires { Names<T>::list(); };
-template<class T> concept WritesItself = requires(const T &t, T &m, const QJsonValue &j) { { t.toJson() } -> std::convertible_to<QJsonValue>; { m.fromJson(j) } -> std::same_as<bool>; };
 
 template<class T> struct Codec {
     static QJsonValue write(const T &v)
@@ -105,7 +123,7 @@ template<class T> struct Codec<QList<T>> {
     {
         if (!j.isArray()) return false;
         QList<T> r;
-        for (const auto &x : j.toArray()) { T t{}; if (!json::read(QJsonValue(x), t)) return false; r.append(std::move(t)); }
+        for (const auto &x : j.toArray()) { T t{}; if (json::read(QJsonValue(x), t)) r.append(std::move(t)); else if (!Careful::forgives()) return false; }
         v = std::move(r);
         return true;
     }
@@ -118,7 +136,7 @@ template<class T> struct Codec<QMap<QString, T>> {
         if (!j.isObject()) return false;
         const auto o = j.toObject();
         QMap<QString, T> r;
-        for (auto i = o.begin(); i != o.end(); ++i) { T t{}; if (!json::read(QJsonValue(i.value()), t)) return false; r.insert(i.key(), std::move(t)); }
+        for (auto i = o.begin(); i != o.end(); ++i) { T t{}; if (json::read(QJsonValue(i.value()), t)) r.insert(i.key(), std::move(t)); else if (!Careful::forgives()) return false; }
         v = std::move(r);
         return true;
     }

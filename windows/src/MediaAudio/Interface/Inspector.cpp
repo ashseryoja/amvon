@@ -128,7 +128,7 @@ void Inspector::toggle() { if (!player) return; if (player->isPlaying()) player-
 void Inspector::seek(double t) { if (!now) return; if (player) player->seek(t); if (t != place) { place = t; emit positionChanged(); } }
 void Inspector::startHere() { change([this](MediaItem &x) { x.inPoint = std::min(place, std::max(0.0, x.outPoint.value_or(length()) - 0.1)); }); }
 void Inspector::endHere() { change([this](MediaItem &x) { x.outPoint = place >= length() - 0.05 ? std::nullopt : std::optional(std::max(place, x.inPoint + 0.1)); }); }
-void Inspector::reveal() const { if (now) if (const auto p = engine->catalog.path(*now)) pick::reveal(*p); }
+void Inspector::reveal() const { if (now) if (const auto p = engine->catalog.path(*now)) desktop::reveal({*p}); }
 
 // MARK: Markers
 

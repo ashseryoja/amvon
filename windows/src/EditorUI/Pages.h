@@ -105,14 +105,12 @@ class CanvasTools : public QObject {
     /// The guides can be put on the other slides of the presentation.
     Q_PROPERTY(bool hasOthers READ hasOthers NOTIFY changed)
     /// "Pictures and videos (*.png …)" for the dialog.
-    Q_PROPERTY(QStringList filters READ filters CONSTANT)
 public:
     explicit CanvasTools(QObject *parent = nullptr) : QObject(parent) {}
     SlideEditor *editor() const { return e; }
     void setEditor(SlideEditor *v);
     bool hasGuides() const { return e && !guides(e->slide()).isEmpty(); }
     bool hasOthers() const;
-    static QStringList filters();
     Q_INVOKABLE void addText() { if (e) e->insertText(); }
     /// By its title in the menu of shapes, or "Line".
     Q_INVOKABLE void addShape(const QString &title);

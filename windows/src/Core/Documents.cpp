@@ -27,13 +27,13 @@ void PresentationDocument::edit(const QString &name, const std::function<void(Pr
     ProPresentation next = current;
     change(next);
     if (next == current) return;
-    undone.append({current, name});
+    undone.append({current, name, UndoHub::turn()});
     if (undone.size() > 200) undone.removeFirst();
     redone.clear();
     apply(next);
 }
-void PresentationDocument::undo() { if (undone.isEmpty()) return; const auto v = undone.takeLast(); redone.append({current, v.name}); apply(v.content); }
-void PresentationDocument::redo() { if (redone.isEmpty()) return; const auto v = redone.takeLast(); undone.append({current, v.name}); apply(v.content); }
+void PresentationDocument::undo() { if (undone.isEmpty()) return; const auto v = undone.takeLast(); redone.append({current, v.name, UndoHub::turn()}); apply(v.content); }
+void PresentationDocument::redo() { if (redone.isEmpty()) return; const auto v = redone.takeLast(); undone.append({current, v.name, UndoHub::turn()}); apply(v.content); }
 void PresentationDocument::apply(const ProPresentation &next) { current = next; steps.reset(); pending.start(); emit contentChanged(); emit undoChanged(); }
 void PresentationDocument::setArrangement(const std::optional<QString> &a) { if (a == followed) return; followed = a; steps.reset(); emit arrangementChanged(); }
 const QList<ProPresentation::Step> &PresentationDocument::sequence() const { if (!steps) steps = current.sequence(followed); return *steps; }
@@ -83,7 +83,10 @@ PresentationDocument *DocumentStore::document(const QString &path, QString *erro
 {
     if (auto *d = opened(path)) return d;
     auto *d = PresentationDocument::open(files::standard(path), ws->backupsPath(), this, error);
-    if (d) { open.insert(key(path), d); emit openChanged(); }
+    if (!d) return nullptr;
+    open.insert(key(path), d);
+    connect(d, &PresentationDocument::errorChanged, this, [this, d] { if (!d->error().isEmpty()) emit failed(d, d->error()); });
+    emit openChanged();
     return d;
 }
 PresentationDocument *DocumentStore::create(const QString &name, const Library &library, QString *error)
@@ -101,7 +104,7 @@ void DocumentStore::close(const QString &path)
     d->deleteLater();
     emit openChanged();
 }
-void DocumentStore::saveAll() { for (auto *d : std::as_const(open)) d->save(); }
+QList<PresentationDocument *> DocumentStore::saveAll() { QList<PresentationDocument *> lost; for (auto *d : std::as_const(open)) if (!d->save()) lost.append(d); return lost; }
 void DocumentStore::setCurrent(PresentationDocument *d) { if (d == shown) return; shown = d; emit currentChanged(); }
 
 } // namespace amvon

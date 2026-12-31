@@ -48,7 +48,7 @@ class Scheduler : public QObject {
 public:
     struct Entry { double time; QString text; bool ok; };
     struct Coming { ScheduledEvent event; double time; };
-    Scheduler(const QString &file, double limit, QObject *parent = nullptr);
+    Scheduler(Workspace &ws, double limit, QObject *parent = nullptr);
     Store<ScheduledEvent> store;
     std::function<bool(const Command &)> run = [](const Command &) { return false; };
     std::function<QString(const Command &)> title = [](const Command &) { return QString(); };

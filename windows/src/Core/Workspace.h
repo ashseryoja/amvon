@@ -32,6 +32,12 @@ class Workspace : public QObject {
 public:
     explicit Workspace(const QString &root = defaultRoot(), QObject *parent = nullptr);
     const QString root;
+private:
+    // Before the lists themselves: each of them enters its name here.
+    QList<StoreBase *> all;
+    QList<std::pair<QString, QString>> untold;
+    std::function<void(const QString &, const QString &)> told;
+public:
     Store<Playlist> playlists;
     Store<MediaPlaylist> media;
     Store<TimerSpec> timers;
@@ -73,6 +79,13 @@ public:
     static bool isPassing(const QString &file);
     /// Copies a file next to the others of the folder, or finds the same file there.
     static std::optional<QString> copy(const QString &file, const QString &folder, QString *error = nullptr);
+    /// Every list of settings that is saved in the workspace, also those of the modules. Quitting and backups go through it.
+    const QList<StoreBase *> &lists() const { return all; }
+    StoreBase *list(const QString &name) const { for (auto *s : all) if (s->name() == name) return s; return nullptr; }
+    /// Called by a list when it is made with this workspace as its home.
+    void keep(StoreBase *list);
+    /// `f` hears when a list could not be read or written: what happened, and the file where the old contents are kept. What happened before is told at once.
+    void onTrouble(std::function<void(const QString &, const QString &)> f);
     /// Writes everything that waits.
     void flush();
     static QList<NamedColor> defaultGroups();

@@ -70,7 +70,7 @@ Chorus
         ws.playlists.set({p});
         ws.playlists.save();
         Store<InterchangeSettings> st(ws.settingsPath(u"interchange"_s), {InterchangeSettings()});
-        BibleShelf shelf(ws.root);
+        BibleShelf shelf(ws);
         BackupKeeper keeper(&c.c, &st, &shelf);
         keeper.make(BackupManifest::Kind::Automatic);
         const auto made = keeper.make(BackupManifest::Kind::Manual);
@@ -190,7 +190,7 @@ Chorus
             try {
                 if (f.suffix() == u"amvonbundle") throw bundles::read(f.filePath(), {}, ConflictPolicy::Skip, &c.c);
                 Store<InterchangeSettings> st(c.ws.settingsPath(u"interchange"_s), {InterchangeSettings()});
-                BibleShelf shelf(c.ws.root);
+                BibleShelf shelf(c.ws);
                 BackupKeeper keeper(&c.c, &st, &shelf);
                 const auto b = backups::open(f.filePath());
                 QSet<QString> parts;

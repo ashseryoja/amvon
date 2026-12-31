@@ -177,15 +177,15 @@ private slots:
         mediaui::MediaDesk desk(b.engine.get());
         const QString file = b.file("show.qlab5");
         put(file, workspace({group("Back", {track("a.wav"), track("b.wav")}), group("In", {fade(), track("c.wav"), fade()})}));
-        pick::answer = [&](const pick::Choice &) { return QStringList{file}; };
+        desktop::answer = [&](const desktop::Choice &) { return QStringList{file}; };
         desk.dj.pickQLab();
         QVERIFY(soon([&] { return b.library.djPlaylists().size() == 2; }));
         QCOMPARE(each(b.library.djPlaylists(), [](const auto &p) { return p.name; }), QStringList({"Back", "In"}));
         const auto keys = each(b.library.djPlaylists(), [](const auto &p) { return p.dj->shortcut.has_value(); });
         QCOMPARE(keys, QList<bool>({true, true}));
         QVERIFY(!(b.library.djPlaylists()[0].dj->shortcut == b.library.djPlaylists()[1].dj->shortcut));
-        QCOMPARE(desk.notice()["text"].toString(), "Added 2 playlists with 3 tracks from QLab.");
-        QCOMPARE(desk.notice()["isError"].toBool(), false);
+        QCOMPARE(desk.engine->notice()->text, "Added 2 playlists with 3 tracks from QLab.");
+        QCOMPARE(desk.engine->notice()->isError, false);
     }
     /// Two dictionaries, each the key of the other: read as empty and not round and round.
     void keysThatLeadInACircle()

@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import Amvon.Core
 import Amvon.Design
 import Amvon.Render
 
@@ -9,10 +10,9 @@ ColumnLayout {
     property var sheet
     readonly property var now: sheet.now
     readonly property var media: now.media || ({})
-    function choose() { files.open() }
+    function choose() { App.choose({ title: "Choose an image or video", kinds: ["image", "video"] }, urls => root.sheet.putFile(urls[0])) }
     Layout.fillWidth: true
     spacing: DS.space.m
-    PictureDialog { id: files; onChosen: urls => root.sheet.putFile(urls[0]) }
     RowLayout {
         spacing: DS.space.m
         SlideThumbnail { visible: root.media.missing === false; implicitWidth: 64; implicitHeight: 40; radius: DS.radius.s; slide: root.media.picture }

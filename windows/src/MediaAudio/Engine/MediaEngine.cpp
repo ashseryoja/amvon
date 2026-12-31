@@ -1,7 +1,8 @@
 #include "MediaEngine.h"
+#include "Core/MediaFiles.h"
 #include "Core/System.h"
 #include "MediaAudio/Browser/Browser.h"
-#include "MediaAudio/Pick.h"
+#include "Core/Desktop.h"
 #include <QGuiApplication>
 #include <QMediaDevices>
 #include <algorithm>
@@ -34,7 +35,7 @@ MediaEngine::MediaEngine(AppContext *c, bool silent, const QString &cacheFolder)
 {
     auto *live = c->live();
     recorder->onError = [this](const QString &t) { post(t); };
-    recorder->onSaved = [this](const QString &file) { post(QStringLiteral("Recording saved as “%1”.").arg(QFileInfo(file).fileName()), false, pick::revealTitle(), [file] { pick::reveal(file); }); };
+    recorder->onSaved = [this](const QString &file) { post(QStringLiteral("Recording saved as “%1”.").arg(QFileInfo(file).fileName()), false, desktop::revealTitle(), [file] { desktop::reveal({file}); }); };
     live->setMediaTransition(settings.value().transition);
     for (auto s : {&LiveState::mediaChanged, &LiveState::announcementMediaChanged, &LiveState::audioChanged, &LiveState::videoInputChanged}) connect(live, s, this, &MediaEngine::follow);
     connect(live, &LiveState::transitionsChanged, this, [this] { settings.edit([&](auto &s) { s.transition = context->live()->mediaTransition(); }); });
@@ -72,10 +73,7 @@ void MediaEngine::finish()
 }
 void MediaEngine::post(const QString &text, bool error, const QString &button, std::function<void()> action)
 {
-    const int id = ++notices;
-    shownNotice = Notice{id, text, error, button, std::move(action)};
-    emit noticeChanged();
-    QTimer::singleShot(error ? 12000 : 6000, this, [this, id] { if (shownNotice && shownNotice->id == id) dismiss(); });
+    context->ui()->notices()->post(text, error, button, std::move(action));
 }
 void MediaEngine::inspect(const QUuid &id) { looked = id; emit inspectedChanged(); context->ui()->openWindow(QStringLiteral("media-inspector")); }
 
@@ -563,16 +561,13 @@ void MediaEngine::locate(const QUuid &id)
 {
     const auto *i = library.item(id);
     if (!i) return;
-    pick::Choice c;
-    c.title = QStringLiteral("Choose the file for “%1”.").arg(i->name); c.button = QStringLiteral("Use this file");
-    c.patterns = MediaLibrary::patterns(i->kind); c.kinds = i->kind == MediaItem::Kind::Audio ? QStringLiteral("Sounds") : i->kind == MediaItem::Kind::Image ? QStringLiteral("Pictures") : QStringLiteral("Videos");
-    pick::open(c, [self = QPointer(this), id](const QStringList &l) { if (self) self->library.relink(id, l.first()); });
+    desktop::choose(mediafiles::choice(QStringLiteral("Choose the file for “%1”.").arg(i->name), QStringLiteral("Use this file"), {i->kind}), [self = QPointer(this), id](const QStringList &l) { if (self) self->library.relink(id, l.first()); });
 }
 void MediaEngine::locateAll()
 {
-    pick::Choice c;
+    desktop::Choice c;
     c.title = QStringLiteral("Choose a folder to search for missing files. Folders inside it are searched too."); c.button = QStringLiteral("Search"); c.folder = true;
-    pick::open(c, [self = QPointer(this)](const QStringList &l) {
+    desktop::choose(c, [self = QPointer(this)](const QStringList &l) {
         if (!self) return;
         const auto lost = self->library.missing().size();
         self->library.relinkMissing(l.first(), [self, lost](int n) { if (self) self->post(n == lost ? QStringLiteral("All %1 missing files were found.").arg(n) : QStringLiteral("Found %1 of %2 missing files.").arg(n).arg(lost), n == 0); });

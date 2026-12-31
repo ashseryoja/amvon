@@ -1,8 +1,6 @@
 #include "SlideInfo.h"
 #include "Render/ElementStyle.h"
 #include <QFileInfo>
-#include <QImageReader>
-#include <QMimeDatabase>
 #include <QSet>
 
 namespace amvon {
@@ -111,54 +109,4 @@ SlideFacts facts(const SlideInfo &i, const std::optional<ThemeLook> &theme, bool
 }
 } // namespace slidework
 
-namespace mediafiles {
-
-static const QStringList pictures{QStringLiteral("png"), QStringLiteral("jpg"), QStringLiteral("jpeg"), QStringLiteral("jpe"), QStringLiteral("jfif"), QStringLiteral("webp"), QStringLiteral("gif"), QStringLiteral("bmp"), QStringLiteral("tif"), QStringLiteral("tiff"), QStringLiteral("svg"), QStringLiteral("heic"), QStringLiteral("heif"), QStringLiteral("avif"), QStringLiteral("ico")};
-static const QStringList films{QStringLiteral("mp4"), QStringLiteral("m4v"), QStringLiteral("mov"), QStringLiteral("avi"), QStringLiteral("mkv"), QStringLiteral("webm"), QStringLiteral("wmv"), QStringLiteral("mpg"), QStringLiteral("mpeg"), QStringLiteral("m2ts"), QStringLiteral("mts"), QStringLiteral("ts"), QStringLiteral("3gp"), QStringLiteral("flv"), QStringLiteral("ogv")};
-static const QStringList sounds{QStringLiteral("mp3"), QStringLiteral("m4a"), QStringLiteral("wav"), QStringLiteral("aac"), QStringLiteral("aif"), QStringLiteral("aiff"), QStringLiteral("aifc"), QStringLiteral("flac"), QStringLiteral("wma"), QStringLiteral("ogg"), QStringLiteral("oga"), QStringLiteral("opus"), QStringLiteral("caf")};
-
-std::optional<MediaItem::Kind> kind(const QString &path)
-{
-    const QString end = QFileInfo(path).suffix().toLower();
-    if (pictures.contains(end)) return MediaItem::Kind::Image;
-    if (films.contains(end)) return MediaItem::Kind::Video;
-    if (sounds.contains(end)) return MediaItem::Kind::Audio;
-    if (end.isEmpty() || end == u"pro") return std::nullopt;
-    const QString type = QMimeDatabase().mimeTypeForFile(path, QMimeDatabase::MatchExtension).name();
-    if (type.startsWith(u"image/")) return MediaItem::Kind::Image;
-    if (type.startsWith(u"video/")) return MediaItem::Kind::Video;
-    if (type.startsWith(u"audio/")) return MediaItem::Kind::Audio;
-    return std::nullopt;
-}
-std::optional<MediaItem> item(const QString &path)
-{
-    const auto k = kind(path);
-    if (!k) return std::nullopt;
-    MediaItem m(QFileInfo(path).completeBaseName(), files::standard(path), *k);
-    if (*k == MediaItem::Kind::Audio) m.playback = PlaybackMode::Stop;
-    return m;
-}
-std::optional<ProSize> size(const MediaItem &m)
-{
-    if (m.kind == MediaItem::Kind::Image) {
-        QImageReader r(m.path);
-        r.setAutoTransform(true);
-        QSize s = r.size();
-        if (r.transformation() & QImageIOHandler::TransformationRotate90) s.transpose();
-        return s.isEmpty() ? std::nullopt : std::optional(ProSize{double(s.width()), double(s.height())});
-    }
-    if (m.kind == MediaItem::Kind::Video && ImageCache::shared().videoFrame) {
-        const QSize s = ImageCache::shared().videoFrame(m.path).size();
-        return s.isEmpty() ? std::nullopt : std::optional(ProSize{double(s.width()), double(s.height())});
-    }
-    return std::nullopt;
-}
-QStringList filters()
-{
-    QStringList all;
-    for (const auto &l : {pictures, films, sounds}) for (const auto &e : l) all.append(QStringLiteral("*.") + e);
-    return {QStringLiteral("Pictures, videos and sounds (") + all.join(u' ') + u')', QStringLiteral("All files (*)")};
-}
-
-} // namespace mediafiles
 } // namespace amvon

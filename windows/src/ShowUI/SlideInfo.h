@@ -1,5 +1,6 @@
 #pragma once
 #include "Core/Feature.h"
+#include "Core/MediaFiles.h"
 #include "Render/SlideRenderer.h"
 #include <memory>
 
@@ -77,16 +78,6 @@ using Finder = std::function<std::optional<QString>(const ProMedia &)>;
 SlideFacts facts(const SlideInfo &info, const std::optional<ThemeLook> &theme, bool backdrop, const Finder &find);
 /// True when the thumbnail has to wait for `SlideFacts::picture`.
 bool needsPicture(const SlideInfo &info, const std::optional<ThemeLook> &theme, bool backdrop);
-}
-
-/// Media files as slides and playlists take them.
-namespace mediafiles {
-std::optional<MediaItem::Kind> kind(const QString &path);
-std::optional<MediaItem> item(const QString &path);
-/// Pixels of a picture or of a video's first frame, turned the right way.
-std::optional<ProSize> size(const MediaItem &m);
-/// For file dialogs: "Pictures, videos and sounds (*.png …)".
-QStringList filters();
 }
 
 } // namespace amvon

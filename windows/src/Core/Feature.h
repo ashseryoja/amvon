@@ -1,5 +1,8 @@
 #pragma once
 #include "Live.h"
+#include "Notices.h"
+#include "Undo.h"
+#include <QJSValue>
 #include <QUrl>
 #include <memory>
 
@@ -57,6 +60,8 @@ class UIRegistry : public QObject {
     Q_PROPERTY(QString mode READ mode WRITE setMode NOTIFY modeChanged)
     Q_PROPERTY(QString tool READ tool WRITE setTool NOTIFY toolChanged)
     Q_PROPERTY(QVariantList menus READ menus NOTIFY menusChanged)
+    /// Messages for the operator.
+    Q_PROPERTY(amvon::Notices *notices READ notices CONSTANT)
     /// The icon beside the clock, with a small window for the slot `tray`. `hasTray`: this system has a place for it. Kept by the app.
     Q_PROPERTY(bool showsTray READ showsTray WRITE setShowsTray NOTIFY showsTrayChanged)
     Q_PROPERTY(bool hasTray READ hasTray NOTIFY showsTrayChanged)
@@ -65,6 +70,7 @@ public:
     struct MenuItem { QString id, menu, title; KeyShortcut key; std::function<void()> action; std::function<bool()> isEnabled; };
     struct Item { QString title; KeyShortcut key; std::function<void()> action; std::function<bool()> isEnabled = {}; };
     using QObject::QObject;
+    Notices *notices() { return &messages; }
 
     /// `view`: a QML file of the module, for example "qrc:/qt/qml/Amvon/ShowUI/ShowMode.qml".
     void add(const char *slot, const QString &id, const QString &title, const QString &symbol, const QUrl &view, int order = 100);
@@ -106,9 +112,8 @@ signals:
     void toolChanged();
     void showsTrayChanged();
     void windowRequested(const QString &id);
-    /// Something the user should read: shown for a moment at the foot of the main window. `isError` keeps it until it is closed.
-    void notice(const QString &text, bool isError);
 private:
+    Notices messages;
     QList<Entry> all;
     QList<MenuItem> items;
     QString m = QStringLiteral("show"), t;
@@ -137,6 +142,16 @@ public:
     LiveState *live() const { return state; }
     CommandCenter *commands() const { return center; }
     UIRegistry *ui() const { return registry; }
+    /// Undo of the main window. Playlists, media and other lists take part through it.
+    UndoHub *undo() const { return hub; }
+    /// Writes every presentation and every list. Answers with the presentations that could not be saved.
+    QList<PresentationDocument *> saveAll();
+    /// Says what was just taken out of a list or changed there. Its button does what Ctrl+Z does, so the message goes as soon as something else is changed.
+    void postUndoable(const QString &text);
+    /// The place to link a file from that was just added; see `Workspace::home`. Says so when it cannot be used.
+    std::optional<QString> take(const QString &file, bool passing = false);
+    /// Asks for files of these kinds in the dialog of the system: `App.choose({ title: "Choose a picture", kinds: ["image"], many: false }, urls => …)`.
+    Q_INVOKABLE void choose(const QVariantMap &wish, const QJSValue &then) const;
     MediaSurfaceProvider *mediaSurfaces = nullptr;
     PlaybackController *playback = nullptr;
     SoundSource *sound = nullptr;
@@ -156,12 +171,15 @@ signals:
     void didShow(amvon::PresentationDocument *document, const QString &cue);
     /// Sent when next/previous runs past a presentation; the value is the direction. Playlists use it to continue.
     void reachedEnd(int direction);
+    /// Sent right before everything is saved: what is still being typed goes to its place now.
+    void willSave();
 private:
     Workspace *ws;
     DocumentStore *docs;
     LiveState *state;
     CommandCenter *center;
     UIRegistry *registry;
+    UndoHub *hub;
 };
 
 /// One area of responsibility. `activate` registers command handlers, views and menu items.

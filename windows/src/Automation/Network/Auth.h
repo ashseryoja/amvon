@@ -68,6 +68,8 @@ public:
     AccessRecord snapshot() const;
     bool isReady() const;
     void set(const std::optional<StoredSecret> &s, Role role);
+    /// Takes over passwords and devices from a backup. Devices it does not know lose access.
+    void use(const AccessRecord &r);
     /// Slow on purpose. Do not call it on the main thread or on the server's thread.
     Login login(const QString &password, const QString &name, const QString &client);
     /// Makes a key for a device. The key is returned once and cannot be read later.

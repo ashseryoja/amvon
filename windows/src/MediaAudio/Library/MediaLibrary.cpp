@@ -1,4 +1,5 @@
 #include "MediaLibrary.h"
+#include "Core/MediaFiles.h"
 #include <QDirIterator>
 #include <QRandomGenerator>
 #include <algorithm>
@@ -7,9 +8,6 @@ namespace amvon {
 
 namespace {
 template<class T> void shuffle(QList<T> &l) { std::shuffle(l.begin(), l.end(), *QRandomGenerator::global()); }
-const QStringList pictures = {QStringLiteral("png"), QStringLiteral("jpg"), QStringLiteral("jpeg"), QStringLiteral("gif"), QStringLiteral("bmp"), QStringLiteral("webp"), QStringLiteral("tif"), QStringLiteral("tiff"), QStringLiteral("svg"), QStringLiteral("ico"), QStringLiteral("jfif")};
-const QStringList videos = {QStringLiteral("mp4"), QStringLiteral("m4v"), QStringLiteral("mov"), QStringLiteral("mkv"), QStringLiteral("webm"), QStringLiteral("avi"), QStringLiteral("wmv"), QStringLiteral("mpg"), QStringLiteral("mpeg"), QStringLiteral("m2ts"), QStringLiteral("mts"), QStringLiteral("ts"), QStringLiteral("flv"), QStringLiteral("3gp"), QStringLiteral("ogv"), QStringLiteral("vob"), QStringLiteral("asf"), QStringLiteral("mxf")};
-const QStringList sounds = {QStringLiteral("mp3"), QStringLiteral("m4a"), QStringLiteral("aac"), QStringLiteral("wav"), QStringLiteral("flac"), QStringLiteral("ogg"), QStringLiteral("oga"), QStringLiteral("opus"), QStringLiteral("wma"), QStringLiteral("aif"), QStringLiteral("aiff"), QStringLiteral("aifc"), QStringLiteral("caf"), QStringLiteral("mka"), QStringLiteral("ac3"), QStringLiteral("mp2"), QStringLiteral("m4b")};
 }
 
 QList<MediaPlaylist> MediaLibrary::playlists(bool audio) const { QList<MediaPlaylist> r; for (const auto &p : all()) if (p.isAudio == audio && !p.dj && p.id != MediaPlaylist::inputsID()) r.append(p); return r; }
@@ -156,22 +154,6 @@ std::optional<MediaItem> MediaLibrary::pick(const MediaPlaylist &p, const QUuid 
 
 // MARK: Import
 
-std::optional<MediaItem::Kind> MediaLibrary::kind(const QString &path)
-{
-    const QString e = QFileInfo(path).suffix().toLower();
-    if (pictures.contains(e)) return MediaItem::Kind::Image;
-    if (videos.contains(e)) return MediaItem::Kind::Video;
-    if (sounds.contains(e)) return MediaItem::Kind::Audio;
-    return std::nullopt;
-}
-QString MediaLibrary::patterns(std::optional<MediaItem::Kind> k)
-{
-    QStringList l;
-    if (!k || *k == MediaItem::Kind::Image) l += pictures;
-    if (!k || *k == MediaItem::Kind::Video) l += videos;
-    if (!k || *k == MediaItem::Kind::Audio) l += sounds;
-    return QStringLiteral("*.") + l.join(QStringLiteral(" *."));
-}
 QStringList MediaLibrary::files(const QStringList &paths)
 {
     QStringList r;
@@ -179,7 +161,7 @@ QStringList MediaLibrary::files(const QStringList &paths)
         if (!QFileInfo(p).isDir()) { r.append(p); continue; }
         QStringList in;
         QDirIterator d(p, QDir::Files, QDirIterator::Subdirectories);
-        while (d.hasNext()) { const QString f = d.next(); if (kind(f) && !QFileInfo(f).fileName().startsWith(u'.')) in.append(f); }
+        while (d.hasNext()) { const QString f = d.next(); if (mediafiles::kind(f) && !QFileInfo(f).fileName().startsWith(u'.')) in.append(f); }
         std::sort(in.begin(), in.end(), [](const QString &a, const QString &b) { return amvon::files::before(a, b); });
         r += in;
     }
@@ -194,7 +176,7 @@ void MediaLibrary::add(const QStringList &paths, const QUuid &playlist, const QU
         ImportResult r;
         QList<MediaItem> p, s;
         for (const auto &f : files(paths)) {
-            const auto k = kind(f);
+            const auto k = mediafiles::kind(f);
             const QString name = QFileInfo(f).fileName();
             if (!k) { r.skipped.append(name); continue; }
             const auto at = copies || Workspace::isPassing(f) ? Workspace::copy(f, folder) : std::optional(amvon::files::standard(f));
@@ -253,7 +235,7 @@ QHash<QString, QString> MediaLibrary::matches(const QList<MediaItem> &items, con
         const QFileInfo f(QString(i.path).replace(u'\\', u'/'));
         QString hit = exact.value(f.fileName().toLower());
         if (hit.isEmpty()) hit = loose.value(f.completeBaseName().toLower());
-        if (!hit.isEmpty() && kind(hit) == i.kind) out.insert(i.path, amvon::files::standard(hit));
+        if (!hit.isEmpty() && mediafiles::kind(hit) == i.kind) out.insert(i.path, amvon::files::standard(hit));
     }
     return out;
 }

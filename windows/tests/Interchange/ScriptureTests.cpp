@@ -135,7 +135,7 @@ private slots:
     {
         const Scratch s;
         const QString root = s(u"Workspace"_s), file = s.write(u"jhn.usfm"_s, u"\\id JHN - Garden Text\n\\h John\n\\c 3\n\\v 16 The river ran.");
-        BibleShelf shelf(root);
+        Workspace ws(root); BibleShelf shelf(ws);
         const auto a = shelf.add(file);
         QVERIFY(a.isNew);
         QCOMPARE(a.info.name, u"Garden Text"_s);
@@ -143,7 +143,7 @@ private slots:
         QVERIFY(!shelf.add(file).isNew);
         QCOMPARE(shelf.list.items().size(), 1);
         shelf.list.flush();
-        BibleShelf again(root);
+        BibleShelf again(ws);
         QCOMPARE(again.load(a.info.id)->bible.books[0].chapter(3)[0].text, u"The river ran."_s);
         QVERIFY(failure([&] { shelf.add(s.write(u"bad.txt"_s, u"nothing")); }));
         // A removed text goes to the Recycle Bin, not away.

@@ -73,7 +73,6 @@ Item {
                 anchors.fill: parent
                 sourceComponent: root.page.isMissing ? missing : root.page.problem !== "" ? broken : !root.page.isOpen ? start : root.page.isOnStage ? onAir : under
             }
-            NoticeBar { anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: implicitHeight; Rectangle { z: -1; anchors.fill: parent; color: DS.popup; Hairline { width: parent.width } } }
         }
         Component { id: missing; EmptyState { symbol: "globe"; title: "The browser needs WebView2"; hint: "Pages are shown with a free part of Windows from Microsoft, the WebView2 Runtime, and this computer does not have it. Install it, then try again."; DSButton { text: "Get it from Microsoft"; kind: "primary"; onClicked: root.page.getEngine() } DSButton { text: "Try again"; kind: "outline"; onClicked: root.page.address !== "" ? root.page.reload() : root.page.openHome(Media.settings.webSearch) } } }
         Component { id: broken; EmptyState { symbol: "wifi.exclamationmark"; title: "The page did not open"; hint: root.page.problem; DSButton { text: "Try again"; kind: "primary"; onClicked: root.page.reload() } DSButton { text: "Start page"; kind: "outline"; onClicked: root.page.close() } } }

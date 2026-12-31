@@ -26,8 +26,6 @@ class MediaDesk : public QObject {
     Q_PROPERTY(amvon::Browser *browser READ browser CONSTANT)
     /// Its place among the video inputs.
     Q_PROPERTY(QString browserInput READ browserInput CONSTANT)
-    /// The message at the top of the bins: {text, isError, button}, or nothing.
-    Q_PROPERTY(QVariantMap notice READ notice NOTIFY noticeChanged)
     /// There is music to start.
     Q_PROPERTY(bool hasPlaylists READ hasPlaylists NOTIFY playlistsChanged)
     /// Tracks chosen to play after the current one.
@@ -67,7 +65,6 @@ public:
     TransportLane *webLane() { return &engine->web; }
     Browser *browser() { return engine->browser.get(); }
     static QString browserInput() { return text(MediaEngine::browserID); }
-    QVariantMap notice() const;
     bool hasPlaylists() const { return !startMenu().isEmpty(); }
     QStringList upNext() const { QStringList r; for (const auto &i : engine->upNext()) r.append(text(i)); return r; }
     QVariantList outputs() const;
@@ -87,9 +84,6 @@ public:
     /// How long a recording fits on the disk with the settings of now: {text, isLow}.
     Q_INVOKABLE QVariantMap recordSpace() const;
 
-    /// Does what the message offers, and closes it.
-    Q_INVOKABLE void useNotice();
-    Q_INVOKABLE void dismiss() { engine->dismiss(); }
     Q_INVOKABLE void locateAll() { engine->locateAll(); }
     Q_INVOKABLE void inspect(const QString &id) { engine->inspect(QUuid(id)); }
     Q_INVOKABLE bool isKept(const QString &id) const { return engine->library.item(QUuid(id)) != nullptr; }
@@ -129,7 +123,6 @@ public:
     /// Not a number: the words are no time.
     Q_INVOKABLE static double read(const QString &typed) { return times::read(typed).value_or(std::nan("")); }
 signals:
-    void noticeChanged();
     void playlistsChanged();
     void upNextChanged();
     void outputsChanged();

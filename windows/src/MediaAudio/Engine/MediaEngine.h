@@ -9,15 +9,6 @@ namespace amvon {
 
 class Browser;
 
-/// A message for the operator. It never appears on an output.
-struct Notice {
-    int id = 0;
-    QString text;
-    bool isError = true;
-    QString button;
-    std::function<void()> action;
-};
-
 /// Sound cards that can play. The list follows plugging and unplugging.
 class SoundOutputs : public QObject {
     Q_OBJECT
@@ -73,8 +64,8 @@ public:
 
     bool isSilent() const { return mixer.isSilent(); }
     void post(const QString &text, bool error = true, const QString &button = {}, std::function<void()> action = {});
-    const std::optional<Notice> &notice() const { return shownNotice; }
-    void dismiss() { if (shownNotice) { shownNotice.reset(); emit noticeChanged(); } }
+    const std::optional<Notices::Notice> &notice() const { return context->ui()->notices()->now(); }
+    void dismiss() { context->ui()->notices()->dismiss(); }
     /// Tracks chosen to play right after the current one.
     const QList<QUuid> &upNext() const { return queue; }
     void playAfter(const QUuid &id) { queue.append(id); emit queueChanged(); }
@@ -123,7 +114,6 @@ public:
     /// The program ends: nothing plays on, nothing is lost.
     void finish();
 signals:
-    void noticeChanged();
     void queueChanged();
     void inspectedChanged();
     /// An input was started, stopped or changed its state.
@@ -171,8 +161,6 @@ private:
     QTimer clock, wants;
     std::shared_ptr<void> exact;
     double lastPublish = 0;
-    std::optional<Notice> shownNotice;
-    int notices = 0;
     QList<QUuid> queue;
     QUuid looked;
 };

@@ -13,8 +13,6 @@ Item {
         anchors.fill: parent
         spacing: 0
         Loader { Layout.fillWidth: true; Layout.fillHeight: true; sourceComponent: root.dj.open === "" ? pads : page }
-        Hairline { visible: Media.notice.text !== undefined }
-        NoticeBar {}
         Hairline {}
         MasterVolume { Layout.leftMargin: DS.space.l; Layout.rightMargin: DS.space.l; Layout.topMargin: DS.space.m; Layout.bottomMargin: DS.space.m }
     }

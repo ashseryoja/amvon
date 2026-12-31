@@ -24,7 +24,7 @@ Store<ScreensPreferences> *OutputController::preferences()
 {
     static QPointer<Store<ScreensPreferences>> store;
     auto *ws = AppContext::instance()->workspace();
-    if (!store || store->parent() != ws) store = new Store<ScreensPreferences>(ws->settingsPath(QStringLiteral("screens-preferences")), {ScreensPreferences()}, ws);
+    if (!store || store->parent() != ws) store = new Store<ScreensPreferences>(*ws, QStringLiteral("screens-preferences"), {ScreensPreferences()}, ws);
     return store;
 }
 static bool canSend()

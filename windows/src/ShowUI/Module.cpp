@@ -1,7 +1,7 @@
 #include "Module.h"
 #include "AutoAdvance.h"
 #include "Bench.h"
-#include "Desk.h"
+#include "Core/Desktop.h"
 #include "Menus.h"
 #include "ShowKeys.h"
 #include <QGuiApplication>
@@ -62,9 +62,9 @@ void ShowUI::addMenus(AppContext *context)
     auto *run = context->commands();
     const QString file = QStringLiteral("File"), edit = QStringLiteral("Edit"), slides = QStringLiteral("Presentation"), view = QStringLiteral("View"), actions = QStringLiteral("Actions");
     // Acts on the open presentation, or beeps when there is none.
-    auto open = [m](std::function<void(const QString &)> f) { return [m, f] { if (m->document()) f(m->document()->path()); else desk::beep(); }; };
+    auto open = [m](std::function<void(const QString &)> f) { return [m, f] { if (m->document()) f(m->document()->path()); else desktop::beep(); }; };
     // Acts on the selected slides, but only while the operator works with slides: not while typing and not in another mode.
-    auto chosen = [m](std::function<void(const Cues &)> f) { return [m, f] { const auto ids = m->targets(); if (ids.isEmpty() || !m->hasFocus()) desk::beep(); else f(ids); }; };
+    auto chosen = [m](std::function<void(const Cues &)> f) { return [m, f] { const auto ids = m->targets(); if (ids.isEmpty() || !m->hasFocus()) desktop::beep(); else f(ids); }; };
     auto isShow = [ui] { return ui->mode() == u"show"; };
 
     ui->addMenu(file, QStringLiteral("New presentation…"), "Ctrl+N", [lib] { lib->newPresentation(); });
@@ -75,13 +75,14 @@ void ShowUI::addMenus(AppContext *context)
     ui->addMenu(file, QStringLiteral("Rename presentation…"), {}, open([lib](const QString &p) { lib->rename(p); }));
     ui->addMenu(file, QStringLiteral("Duplicate presentation"), {}, open([lib](const QString &p) { lib->duplicate({p}); }));
     ui->addMenu(file, QStringLiteral("Save a copy"), "Ctrl+Shift+S", open([m](const QString &) { m->saveCopy(); }));
-    ui->addMenu(file, QStringLiteral("Show in File Explorer"), {}, open([](const QString &p) { desk::reveal({p}); }));
+    ui->addMenu(file, desktop::revealTitle(), {}, open([](const QString &p) { desktop::reveal({p}); }));
     ui->addMenu(file, QStringLiteral("Move presentation to Recycle Bin…"), {}, open([lib](const QString &p) { lib->trash({p}); }));
     ui->addMenu(file, QStringLiteral("-"), {}, {});
 
     auto *docs = context->documents();
-    ui->addMenu(edit, QStringLiteral("Undo"), "Ctrl+Z", [docs] { if (auto *d = docs->current()) d->undo(); }, [docs] { return docs->current() && docs->current()->canUndo() && !undoesItself(); });
-    ui->addMenu(edit, QStringLiteral("Redo"), "Ctrl+Y", [docs] { if (auto *d = docs->current()) d->redo(); }, [docs] { return docs->current() && docs->current()->canRedo() && !undoesItself(); });
+    auto *undo = context->undo();
+    ui->addMenu(edit, QStringLiteral("Undo"), "Ctrl+Z", [undo, docs] { undo->undo(docs->current()); }, [undo, docs] { return undo->canUndo(docs->current()) && !undoesItself(); });
+    ui->addMenu(edit, QStringLiteral("Redo"), "Ctrl+Y", [undo, docs] { undo->redo(docs->current()); }, [undo, docs] { return undo->canRedo(docs->current()) && !undoesItself(); });
     ui->addMenu(edit, QStringLiteral("-"), {}, {});
     // The keys of these four are taken by the slides themselves, by the field that is typed in, or by the canvas of the editor.
     ui->addMenu(edit, QStringLiteral("Cut slides"), {}, [m] { m->cut(m->targets()); }, [m, isShow] { return isShow() && m->selectionCount() > 0; });
@@ -95,7 +96,7 @@ void ShowUI::addMenus(AppContext *context)
         emit lib->focusSearch();
     });
     ui->addMenu(edit, QStringLiteral("Filter library by name"), "Ctrl+Shift+F", [ui, lib] {
-        if (!lib->library()) { desk::beep(); return; }
+        if (!lib->library()) { desktop::beep(); return; }
         ui->setMode(QStringLiteral("show"));
         lib->setQuery({});
         emit lib->focusFilter();
@@ -103,9 +104,9 @@ void ShowUI::addMenus(AppContext *context)
 
     ui->addMenu(slides, QStringLiteral("Next slide"), "Ctrl+Right", [ui, m, run] { if (ui->mode() == u"bible") run->run(Command::nextSlide()); else m->step(1); });
     ui->addMenu(slides, QStringLiteral("Previous slide"), "Ctrl+Left", [ui, m, run] { if (ui->mode() == u"bible") run->run(Command::previousSlide()); else m->step(-1); });
-    ui->addMenu(slides, QStringLiteral("Show selected slide"), "Ctrl+Return", [m] { if (m->hasFocus()) m->showSelected(); else desk::beep(); });
-    ui->addMenu(slides, QStringLiteral("Show selected slide as announcement"), "Ctrl+Shift+Return", [m] { if (m->hasFocus()) m->showSelected(true); else desk::beep(); });
-    ui->addMenu(slides, QStringLiteral("Switch between main slides and announcements"), "Ctrl+Shift+O", [m, lib] { if (auto *d = m->document()) lib->setAnnouncement(!m->announces(), {d->path()}); else desk::beep(); }, [ui] { return ui->mode() != u"bible"; });
+    ui->addMenu(slides, QStringLiteral("Show selected slide"), "Ctrl+Return", [m] { if (m->hasFocus()) m->showSelected(); else desktop::beep(); });
+    ui->addMenu(slides, QStringLiteral("Show selected slide as announcement"), "Ctrl+Shift+Return", [m] { if (m->hasFocus()) m->showSelected(true); else desktop::beep(); });
+    ui->addMenu(slides, QStringLiteral("Switch between main slides and announcements"), "Ctrl+Shift+O", [m, lib] { if (auto *d = m->document()) lib->setAnnouncement(!m->announces(), {d->path()}); else desktop::beep(); }, [ui] { return ui->mode() != u"bible"; });
     ui->addMenu(slides, QStringLiteral("-"), {}, {});
     ui->addMenu(slides, QStringLiteral("Quick edit"), "Ctrl+E", [m] { m->quickEdit(); });
     ui->addMenu(slides, QStringLiteral("Add slide"), "Ctrl+Shift+Insert", [m] { m->addSlide(); });

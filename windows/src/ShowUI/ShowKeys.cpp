@@ -23,7 +23,7 @@ bool ShowKeys::take(QKeyEvent *e)
     if (!s.isValid()) return false;
     if (s.modifiers & ~quint32(KeyShortcut::Shift)) {
         // Many people know Ctrl+Shift+Z for it.
-        if (s.modifiers == (KeyShortcut::Command | KeyShortcut::Shift) && s.keyCode == pos::Z && model->document() && model->context->ui()->use(s).isEmpty()) { model->document()->redo(); return true; }
+        if (s.modifiers == (KeyShortcut::Command | KeyShortcut::Shift) && s.keyCode == pos::Z && model->context->ui()->use(s).isEmpty()) { model->context->undo()->redo(model->document()); return true; }
         // Unless a shortcut of the user's is on that key.
         if (s.modifiers != KeyShortcut::Command || !model->context->ui()->use(s).isEmpty()) return false;
         return clip(s.keyCode);

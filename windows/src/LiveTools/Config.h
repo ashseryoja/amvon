@@ -46,7 +46,7 @@ struct LiveToolsConfig {
 class LiveToolsSettings : public QObject {
     Q_OBJECT
 public:
-    explicit LiveToolsSettings(const Workspace &ws, QObject *parent = nullptr);
+    explicit LiveToolsSettings(Workspace &ws, QObject *parent = nullptr);
     const LiveToolsConfig &config() const { return current; }
     template<class F> void edit(F change) { LiveToolsConfig c = current; change(c); set(c); }
     void set(const LiveToolsConfig &c);

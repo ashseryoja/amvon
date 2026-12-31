@@ -59,11 +59,23 @@ TimelinePlayer::TimelinePlayer(AppContext *c, ActionRecorder *r, QObject *parent
     timer.setInterval(16);
     connect(&timer, &QTimer::timeout, this, &TimelinePlayer::tick);
     r->recorded = [this](const ActionRecorder::Action &a) { record(a); };
+    connect(&library.store, &StoreBase::replaced, this, &TimelinePlayer::reload);
     connect(c->commands(), &CommandCenter::performed, this, [this](const Command &x) {
         if (!playing || recorder->isMuted) return;
         if (x.kind == K::ClearAll) pause();
         else if (x.kind == K::ClearGroup) { const auto *g = context->workspace()->clearGroups.find(x.id); if (g && g->stopsTimelines) pause(); }
     });
+}
+/// The list was brought back from a backup: what is open goes on with the timeline from there.
+void TimelinePlayer::reload()
+{
+    if (!line) return;
+    const auto file = library.file(*line);
+    pause();
+    line.reset();
+    open(file);
+    emit timelineChanged();
+    emit undoChanged();
 }
 PresentationDocument *TimelinePlayer::document() const { return line ? context->documents()->document(library.file(*line)) : nullptr; }
 void TimelinePlayer::open(const QString &file)

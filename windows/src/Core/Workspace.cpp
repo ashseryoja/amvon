@@ -64,18 +64,59 @@ StoreBase::StoreBase(const QString &path, QObject *parent) : QObject(parent), fi
     pending.setInterval(400);
     connect(&pending, &QTimer::timeout, this, &StoreBase::save);
 }
+StoreBase::StoreBase(Workspace &home, const QString &name, QObject *parent) : StoreBase(home.settingsPath(name), parent) { home.keep(this); }
+QString StoreBase::name() const { return QFileInfo(file).completeBaseName(); }
+QString StoreBase::title() const
+{
+    QString t = name();
+    t.replace(u'-', u' ');
+    if (!t.isEmpty()) t[0] = t[0].toUpper();
+    return t;
+}
+void StoreBase::tell(const QString &text, const QString &where) { qWarning("Amvon: %s", qPrintable(text)); emit trouble(text, where); }
+QString StoreBase::setAside(const QByteArray &data)
+{
+    const QString to = file + QStringLiteral(".unreadable-%1").arg(QDateTime::currentSecsSinceEpoch());
+    if (files::write(to, data)) return to;
+    locked = true;
+    return {};
+}
 void StoreBase::load()
 {
-    const auto data = files::read(file);
-    if (!data) return;
+    if (!QFileInfo::exists(file)) return;
+    // On Windows a virus scanner or the search index may hold the file for a moment.
+    std::optional<QByteArray> data;
+    for (int attempt = 0; attempt < 5 && !(data = files::read(file)); ++attempt) QThread::msleep(40);
+    if (!data) {
+        locked = true;
+        tell(QStringLiteral("“%1” cannot be read right now. Changes to it are not saved, so that nothing is lost.").arg(title()), file);
+        return;
+    }
     const auto doc = QJsonDocument::fromJson(*data);
-    if (!doc.isArray() || !decode(doc.array())) QFile::copy(file, file + QStringLiteral(".unreadable-%1").arg(QDateTime::currentSecsSinceEpoch()));
+    if (!doc.isArray()) { tell(QStringLiteral("“%1” could not be read and starts afresh. The file as it was is kept next to it.").arg(title()), setAside(*data)); return; }
+    int lost = 0;
+    decode(doc.array(), lost);
+    if (lost > 0) tell(QStringLiteral("%1 of “%2” could not be read. The file as it was is kept next to it.").arg(lost == 1 ? QStringLiteral("One entry") : QStringLiteral("%1 entries").arg(lost), title()), setAside(*data));
 }
 void StoreBase::save()
 {
     pending.stop();
+    if (locked) return;
     QString error;
-    if (!files::write(file, QJsonDocument(encode()).toJson(), &error)) qWarning("Amvon: could not save %s: %s", qPrintable(file), qPrintable(error));
+    if (files::write(file, QJsonDocument(encode()).toJson(), &error)) { failing = false; return; }
+    if (!failing) { failing = true; tell(QStringLiteral("“%1” could not be saved: %2").arg(title(), error), {}); }
+}
+bool StoreBase::replace(const QByteArray &data)
+{
+    const auto doc = QJsonDocument::fromJson(data);
+    if (!doc.isArray()) return false;
+    int lost = 0;
+    decode(doc.array(), lost);
+    locked = false;
+    save();
+    emit changed();
+    emit replaced();
+    return true;
 }
 
 QString Workspace::defaultRoot()
@@ -94,10 +135,10 @@ static QList<LookSpec> defaultLooks() { LookSpec l; l.name = QStringLiteral("Def
 
 Workspace::Workspace(const QString &r, QObject *parent)
     : QObject(parent), root(files::standard(r)),
-      playlists(settingsPath("playlists")), media(settingsPath("media")), timers(settingsPath("timers")), props(settingsPath("props")), macros(settingsPath("macros")),
-      clearGroups(settingsPath("clear-groups"), defaultClearGroups()), screens(settingsPath("screens"), defaultScreens()), looks(settingsPath("looks"), defaultLooks()),
-      masks(settingsPath("masks")), stageLayouts(settingsPath("stage-layouts")), groupColors(settingsPath("groups"), defaultGroups()), slideLabels(settingsPath("labels")),
-      externalLibraries(settingsPath("external-libraries")), mediaRules(settingsPath("media-rules"))
+      playlists(*this, QStringLiteral("playlists")), media(*this, QStringLiteral("media")), timers(*this, QStringLiteral("timers")), props(*this, QStringLiteral("props")), macros(*this, QStringLiteral("macros")),
+      clearGroups(*this, QStringLiteral("clear-groups"), defaultClearGroups()), screens(*this, QStringLiteral("screens"), defaultScreens()), looks(*this, QStringLiteral("looks"), defaultLooks()),
+      masks(*this, QStringLiteral("masks")), stageLayouts(*this, QStringLiteral("stage-layouts")), groupColors(*this, QStringLiteral("groups"), defaultGroups()), slideLabels(*this, QStringLiteral("labels")),
+      externalLibraries(*this, QStringLiteral("external-libraries")), mediaRules(*this, QStringLiteral("media-rules"))
 {
     for (const QString &p : {librariesPath() + QStringLiteral("/Default"), themesPath(), mediaPath(), backupsPath()}) QDir().mkpath(p);
     // Defaults get fresh identifiers; keep them once so references stay valid.
@@ -207,10 +248,18 @@ std::optional<QString> Workspace::copy(const QString &file, const QString &folde
     if (error) *error = f.errorString();
     return std::nullopt;
 }
-void Workspace::flush()
+void Workspace::keep(StoreBase *list)
 {
-    for (StoreBase *s : std::initializer_list<StoreBase *>{&playlists, &media, &timers, &props, &macros, &clearGroups, &screens, &looks, &masks, &stageLayouts, &groupColors, &slideLabels, &externalLibraries, &mediaRules}) s->flush();
+    all.append(list);
+    connect(list, &QObject::destroyed, this, [this, list] { all.removeOne(list); });
+    connect(list, &StoreBase::trouble, this, [this](const QString &text, const QString &file) { if (told) told(text, file); else untold.append({text, file}); });
 }
+void Workspace::onTrouble(std::function<void(const QString &, const QString &)> f)
+{
+    told = std::move(f);
+    if (told) for (const auto &[text, file] : std::exchange(untold, {})) told(text, file);
+}
+void Workspace::flush() { for (auto *s : std::as_const(all)) s->flush(); }
 QList<NamedColor> Workspace::defaultGroups()
 {
     return {{"Verse 1", {0.13, 0.55, 0.60}, "A"}, {"Verse 2", {0.11, 0.47, 0.52}, "S"}, {"Verse 3", {0.09, 0.39, 0.44}, "D"}, {"Chorus", {0.82, 0.42, 0.20}, "C"}, {"Chorus 2", {0.70, 0.34, 0.16}, "X"}, {"Bridge", {0.47, 0.36, 0.72}, "B"},

@@ -45,18 +45,18 @@ private slots:
     }
     void schedulerRunsMarksAndGoesOn()
     {
-        Stage c; Scheduler s(c.workspace->settingsPath("schedule"), 300); QList<Command> ran; s.run = [&](const Command &x) { ran.append(x); return true; }; s.title = [](const Command &) { return QStringLiteral("Something"); };
+        Stage c; Scheduler s(*c.workspace, 300); QList<Command> ran; s.run = [&](const Command &x) { ran.append(x); return true; }; s.title = [](const Command &) { return QStringLiteral("Something"); };
         const double now = wallSeconds(); auto late = event(W::at({now - 60}), now - 600), tooLate = event(W::at({now - 400}), now - 600); late.command = Command::clearAll(); tooLate.command = Command::record(true); const auto soon = event(W::at({now + 0.4}), now);
         s.store.set({late, tooLate, soon}); QVERIFY(until([&] { return ran.size() == 2; })); QCOMPARE(ran, (QList{Command::clearAll(), Command::nextSlide()})); QVERIFY2(std::abs(wallSeconds() - now - 0.4) < 0.1, qPrintable(QString::number(wallSeconds() - now)));
         s.check(); s.check(); QCOMPARE(ran.size(), 2); QCOMPARE(s.log().size(), 2); QCOMPARE(s.log()[1].text, "Something, late"); QCOMPARE(s.log()[0].text, "Something"); QVERIFY(!s.store.items()[0].isOn); QVERIFY(!s.next());
     }
     void sleepAndClockChangesAreMadeUpFor()
     {
-        Stage c; double now = date(2026, 6, 1, 9); Scheduler s(c.workspace->settingsPath("schedule"), 300); s.now = [&] { return now; }; s.zone = [this] { return zone; }; int ran = 0; bool works = true; s.run = [&](const Command &) { ++ran; return works; };
+        Stage c; double now = date(2026, 6, 1, 9); Scheduler s(*c.workspace, 300); s.now = [&] { return now; }; s.zone = [this] { return zone; }; int ran = 0; bool works = true; s.run = [&](const Command &) { ++ran; return works; };
         auto e = event(W::weekly(every(), 10, 0), now); e.name = "Welcome"; s.store.set({e}); s.check(); QCOMPARE(s.next().value(), date(2026, 6, 1, 10)); const auto up = s.upcoming(3, now); QCOMPARE(up.size(), 3); QCOMPARE(up[2].time, date(2026, 6, 3, 10));
         now = date(2026, 6, 1, 10, 3); s.check(); QCOMPARE(ran, 1); QCOMPARE(s.log()[0].text, "Welcome, late"); QCOMPARE(s.next().value(), date(2026, 6, 2, 10)); now = date(2026, 6, 1, 9); s.check(); now = date(2026, 6, 1, 10); s.check(); QCOMPARE(ran, 1); // the clock was set back: the same hour does not run twice
         now = date(2026, 6, 4, 23); s.check(); QCOMPARE(ran, 1); works = false; now = date(2026, 6, 5, 10); s.check(); QCOMPARE(s.log()[0].text, "Welcome: could not run"); QVERIFY(!s.log()[0].ok);
-        Scheduler again(c.workspace->settingsPath("schedule"), 300); QCOMPARE(again.store.items()[0].lastRun->seconds, now); // on disk before it ran
+        Scheduler again(*c.workspace, 300); QCOMPARE(again.store.items()[0].lastRun->seconds, now); // on disk before it ran
     }
 };
 AMVON_TEST(ScheduleTests)

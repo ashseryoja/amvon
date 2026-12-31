@@ -222,7 +222,7 @@ private slots:
         QCOMPARE(b.live.media()->stamp, s);
         QVERIFY(b.engine->notice() && b.engine->notice()->text.contains(QStringLiteral("lost")) && b.engine->notice()->button == QStringLiteral("Locate…"));
         const QString there = b.clip(QStringLiteral("elsewhere/lost.mp4"), 2);
-        pick::answer = [there](const pick::Choice &) { return QStringList{there}; };
+        desktop::answer = [there](const desktop::Choice &) { return QStringList{there}; };
         b.engine->notice()->action();
         QCOMPARE(b.library.item(lost.id)->path, there);
         const auto bad = b.item(b.file(QStringLiteral("bad.mp4")));

@@ -304,8 +304,6 @@ public:
     /// The button of the sheet: a name, a key, or nothing.
     Q_INVOKABLE void answer(const QVariant &value = {});
     Q_INVOKABLE void dismiss();
-    void askFiles(const FileWish &w);
-    Q_INVOKABLE void filesChosen(const QList<QUrl> &urls);
 
     /// Called by the library when names or files on disk changed.
     void refreshTheme();
@@ -333,8 +331,6 @@ signals:
     void reveal(int row, bool start);
     void wantsKeys();
     void quickWanted(int row);
-    /// {title, button, filters, folder, several}
-    void filesWanted(const QVariantMap &wish);
 private:
     struct Known { size_t key = 0; SlideFacts facts; };
     void putOptions(ShowOptions o);
@@ -364,7 +360,6 @@ private:
     Cues picked, beforeFrame;
     Mark target;
     Sheet question;
-    std::function<void(const QStringList &)> chosenFiles;
     double tallest = 16.0 / 9;
     bool arranging = false, running = false;
     /// A click is being carried out: the slide is under the pointer, so the page stays where it is.

@@ -1,8 +1,8 @@
 import QtQuick
 import QtQuick.Controls.Basic
-import QtQuick.Dialogs
 import QtQuick.Layouts
 import QtQuick.Window
+import Amvon.Core
 import Amvon.Design
 import Amvon.Automation
 
@@ -66,7 +66,7 @@ Item {
                         onObjectRemoved: (i, o) => sounds.removeMenu(o)
                     }
                     DSMenuSeparator {}
-                    DSMenuItem { text: "Choose a file…"; symbol: "folder"; onTriggered: choosing.open() }
+                    DSMenuItem { text: "Choose a file…"; symbol: "folder"; onTriggered: App.choose({ title: "Choose the sound for this timeline", kinds: ["audio"] }, urls => page.useFile(urls[0])) }
                     DSMenuItem { text: "Remove sound"; symbol: "trash"; enabled: page.audioName !== ""; onTriggered: page.removeSound() }
                 }
             }
@@ -205,7 +205,6 @@ Item {
         DSMenuItem { text: "Play from here"; symbol: "play"; onTriggered: page.playFrom(menu.key) }
         DSMenuItem { text: "Delete"; symbol: "trash"; danger: true; onTriggered: page.remove() }
     }
-    FileDialog { id: choosing; title: "Choose the sound for this timeline"; nameFilters: ["Sound (*.wav *.aif *.aiff *.mp3 *.m4a *.aac *.flac *.ogg *.wma)", "All files (*)"]; onAccepted: page.useFile(selectedFile) }
     Modal {
         id: trouble
         property string words

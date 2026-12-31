@@ -140,5 +140,15 @@ void Auth::revoke(const QSet<QUuid> &ids)
     if (changed) changed(r);
     if (revoked) revoked(ids);
 }
+void Auth::use(const AccessRecord &r)
+{
+    QSet<QUuid> gone;
+    {
+        const QMutexLocker l(&lock);
+        for (const auto &d : std::as_const(record.devices)) if (std::none_of(r.devices.begin(), r.devices.end(), [&](const auto &x) { return x.id == d.id; })) gone.insert(d.id);
+        record = r;
+    }
+    if (revoked && !gone.isEmpty()) revoked(gone);
+}
 
 } // namespace amvon

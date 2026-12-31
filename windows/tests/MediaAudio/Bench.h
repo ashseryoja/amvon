@@ -1,6 +1,6 @@
 #pragma once
 #include "MediaAudio/Engine/MediaEngine.h"
-#include "MediaAudio/Pick.h"
+#include "Core/Desktop.h"
 #include "Support.h"
 #include <QTemporaryDir>
 
@@ -21,7 +21,7 @@ struct Bench {
         live.setMediaTransition({Transition::Kind::Dissolve, 0.2});
         engine->settings.edit([](auto &s) { s.crossfade = 0.2; s.fadeOut = 0.2; });
     }
-    ~Bench() { engine->finish(); context->mediaSurfaces = nullptr; context->playback = nullptr; context->sound = nullptr; pick::answer = {}; engine.reset(); context.reset(); workspace.reset(); }
+    ~Bench() { engine->finish(); context->mediaSurfaces = nullptr; context->playback = nullptr; context->sound = nullptr; desktop::answer = {}; engine.reset(); context.reset(); workspace.reset(); }
     QString file(const QString &name) const { return files::standard(folder.filePath(QStringLiteral("Files/") + name)); }
     MediaItem item(const QString &path, MediaItem::Kind k = MediaItem::Kind::Video, const std::function<void(MediaItem &)> &change = {}) const { MediaItem i(QFileInfo(path).completeBaseName(), path, k); if (change) change(i); return i; }
     QUuid bin(const QList<MediaItem> &items, bool audio = false) { const auto id = library.addPlaylist(QStringLiteral("List"), audio); library.changePlaylist(id, [&](MediaPlaylist &p) { p.items = items; }); return id; }

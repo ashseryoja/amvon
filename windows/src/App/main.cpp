@@ -1,4 +1,5 @@
 #include "Design/Fonts.h"
+#include "Leaving.h"
 #include "Shortcuts.h"
 #include "System.h"
 #include "Tray.h"
@@ -41,7 +42,7 @@ static void openFile(AppContext &context, const QString &path, bool turnsTo = tr
 {
     QString error;
     auto *d = context.documents()->document(path, &error);
-    if (!d) { emit context.ui()->notice(QStringLiteral("“%1” could not be opened. %2").arg(QFileInfo(path).fileName(), error), true); return; }
+    if (!d) { context.ui()->notices()->post(QStringLiteral("“%1” could not be opened. %2").arg(QFileInfo(path).fileName(), error)); return; }
     context.documents()->setCurrent(d);
     if (turnsTo) context.ui()->setMode(QStringLiteral("show"));
 }
@@ -126,8 +127,9 @@ int main(int argc, char **argv)
         const QString id = e.toMap()["id"].toString(), title = e.toMap()["title"].toString();
         if (n <= 9) ui->addMenu(QStringLiteral("View"), title, KeyShortcut::parse(QStringLiteral("Ctrl+%1").arg(n++)), [ui, id] { ui->setMode(id); ui->openWindow(QStringLiteral("main")); });
     }
+    Leaving *leaving = nullptr;
     ui->addMenu(QStringLiteral("File"), QStringLiteral("Settings…"), "Ctrl+,", [ui] { ui->openWindow(QStringLiteral("settings")); });
-    ui->addMenu(QStringLiteral("File"), QStringLiteral("Quit"), "Ctrl+Q", [&windows] { if (auto *w = windows.window(QStringLiteral("main"))) w->close(); });
+    ui->addMenu(QStringLiteral("File"), QStringLiteral("Quit"), "Ctrl+Q", [&leaving] { if (leaving) leaving->leave(); });
     ui->addMenu(QStringLiteral("Window"), QStringLiteral("Close window"), "Ctrl+W", [] { if (auto *w = QGuiApplication::focusWindow()) w->close(); });
     Shortcuts shortcuts(&context);
     QObject::connect(&shortcuts, &Shortcuts::menuWanted, &app, [&windows] { if (auto *w = windows.window(QStringLiteral("main"))) { w->requestActivate(); QMetaObject::invokeMethod(w, "openMenu"); } });
@@ -143,6 +145,7 @@ int main(int argc, char **argv)
     QObject::connect(main, &QWindow::visibleChanged, &app, [&](bool visible) { if (!visible && !quiet) app.quit(); });
     std::unique_ptr<Tray> tray;
     if (!quiet) tray = std::make_unique<Tray>(&context, &windows);
+    leaving = new Leaving(&context, main);
     if (const QString id = option("--window"); id == u"tray" && tray) QTimer::singleShot(1000, tray.get(), &Tray::toggle); else if (!id.isEmpty()) windows.open(id);
     if (const QString p = option("--page"); !p.isEmpty()) if (auto *w = windows.window(QStringLiteral("settings"))) w->setProperty("selected", p); // QML does not see the property set above
 
@@ -187,10 +190,14 @@ int main(int argc, char **argv)
             QTimer::singleShot(400, w, [&app, w, path] { app.exit(w->grabWindow().save(path) ? 0 : 1); });
         });
 
-    const int result = app.exec();
-    tray.reset();
-    context.documents()->saveAll();
-    for (auto &m : modules) m->finish();
-    workspace.flush();
-    return result;
+    // Once: when the computer shuts down, this signal is the last thing the program hears.
+    const auto finish = [&, isDone = false]() mutable {
+        if (std::exchange(isDone, true)) return;
+        tray.reset();
+        context.saveAll();
+        for (auto &m : modules) m->finish();
+        workspace.flush();
+    };
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, &app, finish);
+    return app.exec();
 }

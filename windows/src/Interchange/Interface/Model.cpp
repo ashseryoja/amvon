@@ -14,10 +14,11 @@ namespace amvon {
 
 static InterchangeModel *one = nullptr;
 
-InterchangeModel::InterchangeModel(AppContext *c, QObject *parent) : QObject(parent), context(c), settings(c->workspace()->settingsPath(u"interchange"_s), {InterchangeSettings()}), shelf(c->workspace()->root)
+InterchangeModel::InterchangeModel(AppContext *c, QObject *parent) : QObject(parent), context(c), settings(*c->workspace(), u"interchange"_s, {InterchangeSettings()}), shelf(*c->workspace())
 {
     one = this;
     if (settings.items().isEmpty()) settings.set({InterchangeSettings()});
+    connect(&settings, &StoreBase::replaced, this, [this] { if (settings.items().isEmpty()) settings.set({InterchangeSettings()}); });
     connect(&settings, &StoreBase::changed, this, [this] { emit optionsChanged(); emit librariesChanged(); });
     connect(&ws(), &Workspace::librariesChanged, this, &InterchangeModel::librariesChanged);
     connect(&ws().screens, &StoreBase::changed, this, &InterchangeModel::screenChanged);
@@ -117,7 +118,7 @@ void InterchangeModel::openInShow(const QString &path)
 {
     QString error;
     auto *d = context->documents()->document(path, &error);
-    if (!d) { emit context->ui()->notice(error, true); return; }
+    if (!d) { context->ui()->notices()->post(error); return; }
     context->documents()->setCurrent(d);
     context->ui()->setMode(u"show"_s);
     context->ui()->openWindow(u"main"_s);

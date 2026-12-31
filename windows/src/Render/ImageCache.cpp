@@ -1,4 +1,5 @@
 #include "SlideRenderer.h"
+#include "Core/MediaFiles.h"
 #include "SystemPicture.h"
 #include <QCache>
 #include <QColorSpace>
@@ -23,11 +24,7 @@ struct ImageCache::Private {
 ImageCache::ImageCache() : d(std::make_unique<Private>()) {}
 ImageCache &ImageCache::shared() { static ImageCache c; return c; }
 
-static bool isVideo(const QString &path)
-{
-    static const QSet<QString> all{QStringLiteral("mp4"), QStringLiteral("mov"), QStringLiteral("m4v"), QStringLiteral("avi"), QStringLiteral("mkv"), QStringLiteral("webm"), QStringLiteral("wmv"), QStringLiteral("mpg"), QStringLiteral("mpeg"), QStringLiteral("mts"), QStringLiteral("m2ts"), QStringLiteral("ts"), QStringLiteral("mxf"), QStringLiteral("flv"), QStringLiteral("3gp"), QStringLiteral("ogv"), QStringLiteral("asf"), QStringLiteral("vob")};
-    return all.contains(QFileInfo(path).suffix().toLower());
-}
+static bool isVideo(const QString &path) { return mediafiles::kind(path) == MediaItem::Kind::Video; }
 static QImage read(const QString &path, const std::function<QImage(const QString &)> &videoFrame, const std::function<QImage(const QString &)> &documentPage)
 {
     constexpr int most = 3840;
@@ -75,6 +72,21 @@ QImage ImageCache::reduced(const QImage &image, double scale)
     QMutexLocker l(&d->smallLock);
     d->small.insert(key, new QImage(i), qMax<qsizetype>(1, i.sizeInBytes() >> 10));
     return i;
+}
+
+namespace mediafiles {
+std::optional<ProSize> size(const QString &path, MediaItem::Kind kind)
+{
+    QSize s;
+    if (kind == MediaItem::Kind::Image) {
+        QImageReader r(path);
+        s = r.size();
+        if (r.transformation() & QImageIOHandler::TransformationRotate90) s.transpose();
+    }
+    // Some kinds, such as HEIC, only the system can read.
+    if (s.isEmpty() && kind != MediaItem::Kind::Audio) s = ImageCache::shared().image(path).size();
+    return s.isEmpty() ? std::nullopt : std::optional(ProSize{double(s.width()), double(s.height())});
+}
 }
 
 } // namespace amvon

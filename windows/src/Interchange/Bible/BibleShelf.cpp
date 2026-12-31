@@ -20,7 +20,7 @@ QDateTime Moment::date() const { return QDateTime::fromMSecsSinceEpoch(qint64((s
 static QList<BibleBook::Name> namesOf(const Bible &b) { QList<BibleBook::Name> out; for (const auto &x : b.books) out.append({x.name, x.code}); return out; }
 LoadedBible::LoadedBible(const BibleInfo &i, const Bible &b) : info(i), bible(b), search(b), finder(b), names(namesOf(b)) {}
 
-BibleShelf::BibleShelf(const QString &root, QObject *parent) : QObject(parent), list(root + u"/Settings/bibles.json"_s, {}), discard([](const QString &f) { QFile::moveToTrash(f); }), folder(root + u"/Bibles"_s) {}
+BibleShelf::BibleShelf(Workspace &ws, QObject *parent) : QObject(parent), list(ws, u"bibles"_s), discard([](const QString &f) { QFile::moveToTrash(f); }), folder(ws.root + u"/Bibles"_s) {}
 
 BibleShelf::Packed BibleShelf::pack(const Bible &b)
 {

@@ -646,7 +646,7 @@ private slots:
         QCOMPARE(lib.rows->rowCount(), 2);
         int plan = -1, home = -1;
         for (int i = 0; i < lib.sources->list().size(); ++i) { if (lib.sources->list()[i].kind == u"playlist") plan = i; if (lib.sources->list()[i].kind == u"library") home = i; }
-        QCOMPARE(titles(menus->build("source", home)), (QStringList{"New presentation…", "Show in File Explorer", "Rename…", "-", "Move to Recycle Bin…"}));
+        QCOMPARE(titles(menus->build("source", home)), (QStringList{"New presentation…", desktop::revealTitle(), "Rename…", "-", "Move to Recycle Bin…"}));
         QVERIFY(choose(menus->build("source", plan), "Move to folder/New folder…"));
         m->sheet().name("Autumn");
         QCOMPARE(lib.folders(), QStringList{"Autumn"});

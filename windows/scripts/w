@@ -29,7 +29,7 @@ build() {
   fi
   local r=1
   while true; do
-    nice -n 15 cmake --build $out -j ${AMVON_JOBS:-3} >> $out/build.now 2>&1 & local job=$! short=
+    nice -n 15 cmake --build $out -j ${AMVON_JOBS:-3} -- -k 0 >> $out/build.now 2>&1 & local job=$! short=
     trap 'pkill -INT -P $job; kill -INT $job 2>/dev/null; exit 130' INT TERM HUP
     # The system says 4 when memory has run out: this build makes room and goes on later from where it was.
     while kill -0 $job 2>/dev/null; do [ "$(sysctl -n kern.memorystatus_vm_pressure_level)" = 4 ] && { short=1; pkill -INT -P $job; kill -INT $job 2>/dev/null; break; }; sleep 1; done

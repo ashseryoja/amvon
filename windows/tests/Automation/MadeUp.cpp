@@ -50,7 +50,7 @@ private slots:
         });
         player.library.store.flush();
 
-        Scheduler schedule(ws.settingsPath(QStringLiteral("schedule")), 300);
+        Scheduler schedule(ws, 300);
         const auto event = [&](const char *name, const ScheduledEvent::When &w, const std::optional<Command> &c) { ScheduledEvent e; e.name = QString::fromLatin1(name); e.when = w; e.command = c; return e; };
         const auto timer = ws.timers.items().value(0).id;
         schedule.store.set({event("Doors open", ScheduledEvent::When::weekly({1}, 9, 30), Command::macro(macros[0].id, macros[0].name)), event("", ScheduledEvent::When::weekly({2, 3, 4, 5, 6}, 18, 0, 30), Command::timer(timer, Command::TimerCommand::Start)), event("Rehearsal", ScheduledEvent::When::at({std::floor(wallSeconds() / 60) * 60 + 90000}), Command::slide(song, seq[0].cue.id())), event("", ScheduledEvent::When::at({std::floor(wallSeconds() / 3600) * 3600 + 200000}), {})});

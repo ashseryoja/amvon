@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
-import QtQuick.Dialogs
 import QtQuick.Layouts
+import Amvon.Core
 import Amvon.Design
 import Amvon.Screens
 
@@ -94,7 +94,6 @@ RowLayout {
     }
     function remove(id, name) { ask.ask("Delete “" + name + "”?", "Screens that use it are no longer covered. This cannot be undone.", "Delete", () => root.page.remove(id)) }
     Ask { id: ask }
-    FileDialog { id: file; title: "Choose a picture with transparent parts, for example a PNG."; nameFilters: ["Pictures (*.png *.jpg *.jpeg *.webp *.gif *.tif *.tiff *.bmp *.heic *.svg)"]; onAccepted: root.page.addPicture(selectedFile) }
     Modal {
         id: failure
         property string detail
@@ -105,7 +104,7 @@ RowLayout {
     Connections {
         target: root.page
         function onAskDelete(id, name) { root.remove(id, name) }
-        function onAskPicture() { file.open() }
+        function onAskPicture() { App.choose({ title: "Choose a picture with transparent parts, for example a PNG.", kinds: ["image"] }, urls => root.page.addPicture(urls[0])) }
         function onFailed(title, text) { failure.title = title; failure.detail = text; failure.open() }
     }
 }

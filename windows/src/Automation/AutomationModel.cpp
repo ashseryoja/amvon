@@ -13,7 +13,7 @@ QVariant commandValue(const std::optional<Command> &c) { return c ? QVariant::fr
 std::optional<Command> commandOf(const QVariant &v) { return v.metaType() == QMetaType::fromType<Command>() ? std::optional(v.value<Command>()) : std::nullopt; }
 
 AutomationModel::AutomationModel(AppContext *c, QObject *parent)
-    : QObject(parent), context(c), text(c), saved(c->workspace()->settingsPath(QStringLiteral("automation"))), now(saved.items().value(0)), api(c), auth(now.access), timecode(c->live()), recorder(c), player(c, &recorder), scheduler(c->workspace()->settingsPath(QStringLiteral("schedule")), now.scheduleLimit), server(std::make_unique<NetworkServer>(&auth))
+    : QObject(parent), context(c), text(c), saved(*c->workspace(), QStringLiteral("automation")), now(saved.items().value(0)), api(c), auth(now.access), timecode(c->live()), recorder(c), player(c, &recorder), scheduler(*c->workspace(), now.scheduleLimit), server(std::make_unique<NetworkServer>(&auth))
 {
     shared = this;
     known = findPlaces();
@@ -59,6 +59,14 @@ void AutomationModel::connectAll()
     scheduler.title = [this](const Command &c) { return text.title(c); };
     connect(&timecode, &TimecodeService::settingsChanged, this, [this] { change([&](auto &s) { s.timecode = timecode.settings(); }); });
     connect(&scheduler, &Scheduler::limitChanged, this, [this] { change([&](auto &s) { s.scheduleLimit = scheduler.limit(); }); });
+    connect(&saved, &StoreBase::replaced, this, [this] {
+        const auto old = std::exchange(now, saved.items().value(0));
+        if (now.access != old.access) { auth.use(now.access); emit accessChanged(); }
+        timecode.setSettings(now.timecode);
+        scheduler.setLimit(now.scheduleLimit);
+        apply(old);
+        emit settingsChanged();
+    });
     connect(&player, &TimelinePlayer::playingChanged, this, &AutomationModel::keepAwake);
     connect(&scheduler, &Scheduler::changed, this, &AutomationModel::keepAwake);
     connect(&timecode, &TimecodeService::stateChanged, this, &AutomationModel::keepAwake);

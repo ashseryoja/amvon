@@ -49,7 +49,6 @@ Item {
             IconButton { symbol: root.isList ? "square.grid.2x2" : "list.bullet"; label: root.isList ? "Show as grid" : "Show as list"; onClicked: root.set.showsList = !root.isList; Layout.rightMargin: -DS.space.s }
             IconButton { id: add; symbol: "plus"; label: root.bin.showsInputs ? "Add input" : "Add files"; onClicked: if (root.bin.showsInputs) menu.show("inputs", "", add); else root.bin.addFiles() }
         }
-        NoticeBar {}
         Item {
             Layout.fillWidth: true; Layout.fillHeight: true
             Loader { id: place; anchors.fill: parent; focus: true; active: root.bin.items.count > 0; sourceComponent: root.isList ? rows : grid }

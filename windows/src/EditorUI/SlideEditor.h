@@ -167,9 +167,5 @@ private:
     double scale = 0.5;
 };
 
-/// The kind of a file by its ending: a picture, a video, or nothing the canvas can take.
-std::optional<ProMedia::Content> pictureKind(const QString &path);
-QStringList pictureEndings();
-QStringList videoEndings();
 
 } // namespace amvon::editor

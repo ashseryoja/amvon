@@ -5,6 +5,7 @@
 #include "Interchange/Settings.h"
 #include "Interchange/Work.h"
 #include <QDateTime>
+#include <QFile>
 #include <QMutex>
 #include <QTimer>
 
@@ -82,7 +83,7 @@ BackupFile fromWorkspace(const QString &folder, const QString &temporary, const 
 class BackupKeeper : public QObject {
     Q_OBJECT
 public:
-    BackupKeeper(AppContext *context, Store<InterchangeSettings> *settings, BibleShelf *shelf, QObject *parent = nullptr);
+    BackupKeeper(AppContext *context, Store<InterchangeSettings> *settings, QObject *parent = nullptr);
     ~BackupKeeper() override;
     QList<BackupFile> files() const { return known; }
     QString folder() const;
@@ -99,21 +100,21 @@ public:
     Report restore(const BackupFile &b, const QSet<QString> &parts, const StopSign &sign = {}, const ProgressReport &progress = {});
     /// The file goes to the Recycle Bin.
     void remove(const QString &path);
+    /// Puts a file into the Recycle Bin. Tests replace it, so that nothing of theirs ends up there.
+    std::function<void(const QString &)> discard = [](const QString &path) { QFile::moveToTrash(path); };
 signals:
     void changed();
 private:
     void tick();
-    void saveEverything();
+    /// The list in memory is replaced too. False: nothing in this program holds it.
     bool adopt(const QString &id, const QByteArray &json);
     AppContext *context;
     Store<InterchangeSettings> *settings;
-    BibleShelf *shelf;
     QList<BackupFile> known;
     QString problem;
     QMutex working;
     QTimer timer;
     StopSign sign;
-    QHash<QString, QByteArray> later;
 };
 
 } // namespace amvon

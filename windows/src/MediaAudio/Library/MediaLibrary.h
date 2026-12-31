@@ -41,9 +41,7 @@ public:
     void markPlayed(const QUuid &id, const QUuid &playlist) { played[playlist].insert(id); }
 
     struct ImportResult { QList<QUuid> added; QStringList skipped, failed; int elsewhere = 0; };
-    static std::optional<MediaItem::Kind> kind(const QString &path);
     /// The endings a file dialog offers, as "*.mp4 *.mov".
-    static QString patterns(std::optional<MediaItem::Kind> k);
     /// Folders are opened; files that are not media stay in the list, so that they can be named.
     static QStringList files(const QStringList &paths);
     /// Adds files to a playlist. Sound goes to audio playlists and pictures to media playlists, wherever they were dropped.

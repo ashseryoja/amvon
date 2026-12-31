@@ -13,7 +13,7 @@ Item {
     function openMenu() { menuButton.clicked(); mainMenu.currentIndex = 0 }
     property var slots: read()
     function read() { const r = {}; for (const s of ["mode", "sidebar", "bottom", "preview", "transport", "tool", "window", "toolbar", "center"]) r[s] = App.ui.entries(s); return r }
-    Connections { target: App.ui; function onEntriesChanged() { root.slots = root.read() } function onNotice(text, isError) { notice.show(text, isError) } }
+    Connections { target: App.ui; function onEntriesChanged() { root.slots = root.read() } }
     /// With the library, the preview and the bins around.
     readonly property bool show: App.ui.mode === "show" || App.ui.mode === "browser"
     readonly property real smallestWidth: show ? settings.sidebar + settings.tools + 452 : 960
@@ -116,5 +116,5 @@ Item {
         }
     }
 
-    Notice { id: notice; anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 24 } }
+    Notice {}
 }

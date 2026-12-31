@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
+import Amvon.Core
 import Amvon.Design
 
 /// Adding objects on the left, help for the canvas on the right.
@@ -13,7 +14,6 @@ Item {
     implicitHeight: 44
     enabled: editor !== null
     CanvasTools { id: tools; editor: root.editor }
-    PictureDialog { id: files; many: true; onChosen: urls => tools.addFiles(urls) }
     RowLayout {
         anchors { fill: parent; leftMargin: DS.space.m; rightMargin: DS.space.m }
         spacing: 2
@@ -21,7 +21,7 @@ Item {
         IconButton { id: shapes; symbol: "square.on.circle"; label: "Add a shape"; onClicked: shapeMenu.show(tools.shapes(), shapes); CommandMenu { id: shapeMenu; onChosen: id => tools.addShape(id) } }
         IconButton { symbol: "point.topleft.down.to.point.bottomright.curvepath"; label: "Draw with points"; active: root.tool === "pen"; onClicked: root.use("pen") }
         IconButton { symbol: "scribble"; label: "Draw freehand"; active: root.tool === "freehand"; onClicked: root.use("freehand") }
-        IconButton { symbol: "photo.badge.plus"; label: "Add image or video"; onClicked: files.open() }
+        IconButton { symbol: "photo.badge.plus"; label: "Add image or video"; onClicked: App.choose({ title: "Add image or video", kinds: ["image", "video"], many: true }, urls => tools.addFiles(urls)) }
         Text { visible: root.tool === "pen"; Layout.leftMargin: DS.space.m; Layout.fillWidth: true; Layout.maximumWidth: Math.ceil(implicitWidth); text: "Click for corners, drag for curves. Return finishes."; font: DS.small; color: DS.ink3; elide: Text.ElideRight }
         Item { Layout.fillWidth: true; Layout.minimumWidth: DS.space.m }
         RowLayout { id: extras; Layout.rightMargin: children.length ? DS.space.s : 0; spacing: DS.space.s }

@@ -1,4 +1,5 @@
 #include "Menus.h"
+#include "Core/Desktop.h"
 #include "Desk.h"
 #include "Render/SlideRenderer.h"
 #include <QFileInfo>
@@ -261,7 +262,7 @@ MenuRows Menus::presentations(const QStringList &paths)
         if (!std::all_of(paths.begin(), paths.end(), [&](const QString &p) { return files::same(QFileInfo(p).absolutePath(), x.path); })) homes.append({x.name, [this, paths, x] { lib->move(paths, x); }});
     for (const auto &p : lib->playlists()) plans.append({p.name, [this, paths, id = p.id] { lib->insert(paths, id); }});
     if (plans.isEmpty()) plans.append(MenuRow::note(QStringLiteral("No playlists yet")));
-    return l << MenuRow::menu(QStringLiteral("Move to library"), homes) << MenuRow::menu(QStringLiteral("Add to playlist"), plans) << MenuRow(QStringLiteral("Show in File Explorer"), [paths] { desk::reveal(paths); }) << MenuRow::line()
+    return l << MenuRow::menu(QStringLiteral("Move to library"), homes) << MenuRow::menu(QStringLiteral("Add to playlist"), plans) << MenuRow(desktop::revealTitle(), [paths] { desktop::reveal(paths); }) << MenuRow::line()
              << MenuRow(QStringLiteral("Move to Recycle Bin…"), [this, paths] { lib->trash(paths); }).asDanger();
 }
 MenuRows Menus::source(const SideRow &r)
@@ -270,7 +271,7 @@ MenuRows Menus::source(const SideRow &r)
         const QString path = r.key.mid(8);
         for (const auto &x : lib->libraries()) {
             if (!files::same(x.path, path)) continue;
-            MenuRows l{{QStringLiteral("New presentation…"), [this, x] { lib->setSource(LibraryModel::Source::library(x.path)); lib->newPresentation(); }}, {QStringLiteral("Show in File Explorer"), [x] { desk::reveal({x.path}); }}};
+            MenuRows l{{QStringLiteral("New presentation…"), [this, x] { lib->setSource(LibraryModel::Source::library(x.path)); lib->newPresentation(); }}, {desktop::revealTitle(), [x] { desktop::reveal({x.path}); }}};
             if (!x.isExternal) l.append({QStringLiteral("Rename…"), [this, x] { lib->rename(x); }});
             return l << MenuRow::line() << MenuRow(x.isExternal ? QStringLiteral("Remove from list…") : QStringLiteral("Move to Recycle Bin…"), [this, x] { lib->remove(x); }).asDanger();
         }
@@ -298,7 +299,7 @@ MenuRows Menus::entry(int row)
         QStringList paths;
         for (const auto &x : lib->currentPlaylist()->items) if (ids.contains(x.id) && x.content.kind == K::Presentation && QFileInfo::exists(x.content.path)) paths.append(x.content.path);
         l << MenuRow(QStringLiteral("Paste slides at the end"), [this, i, list] { lib->open(i, list); if (show->document() && files::same(show->document()->path(), i.content.path)) show->pasteAtEnd(); }).when(canPasteSlides())
-          << MenuRow(QStringLiteral("Show in File Explorer"), [p = i.content.path] { desk::reveal({p}); });
+          << MenuRow(desktop::revealTitle(), [p = i.content.path] { desktop::reveal({p}); });
         if (!paths.isEmpty()) l << layer(paths);
         l << MenuRow::line();
     }

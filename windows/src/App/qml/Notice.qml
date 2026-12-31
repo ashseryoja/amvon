@@ -1,22 +1,29 @@
 import QtQuick
+import Amvon.Core
 import Amvon.Design
 
-/// One line for the user at the foot of the window. Errors stay until they are closed.
+/// The message for the operator at the foot of a window, with a way out where there is one. It lies over everything and moves nothing.
 Rectangle {
     id: root
-    property bool isError: false
-    function show(t, e) { words.text = t; isError = e; opacity = 1; hide.restart() }
-    opacity: 0; visible: opacity > 0
-    width: Math.min(row.implicitWidth + 32, parent.width - 80); height: Math.max(40, words.implicitHeight + 20); radius: 20
-    color: DS.popup; border.color: DS.line2; z: 100
+    readonly property var now: App.ui.notices.current
+    /// Stays while the strip fades.
+    property var shown: ({})
+    onNowChanged: if (now.text !== undefined) shown = now
+    Component.onCompleted: if (now.text !== undefined) shown = now
+    opacity: now.text !== undefined ? 1 : 0; visible: opacity > 0; z: 100
+    anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: DS.space.xxl }
+    width: row.implicitWidth + DS.space.l + DS.space.s; height: Math.max(40, row.implicitHeight + 2 * DS.space.s); radius: 20
+    color: DS.popup; border.color: DS.line2
+    Accessible.role: Accessible.AlertMessage; Accessible.name: shown.text || ""
     Behavior on opacity { NumberAnimation { duration: DS.base } }
-    Timer { id: hide; interval: 4000; onTriggered: if (!root.isError) root.opacity = 0 }
+    HoverHandler {}
     Row {
         id: row
-        anchors { left: parent.left; leftMargin: 16; verticalCenter: parent.verticalCenter }
+        x: DS.space.l; anchors.verticalCenter: parent.verticalCenter
         spacing: DS.space.m
-        Symbol { visible: root.isError; anchors.verticalCenter: parent.verticalCenter; name: "exclamationmark.triangle"; color: DS.warn; size: 16 }
-        Text { id: words; font: DS.body; color: DS.ink; wrapMode: Text.Wrap; width: Math.min(implicitWidth, 560) }
-        IconButton { visible: root.isError; anchors.verticalCenter: parent.verticalCenter; size: 22; symbol: "xmark"; label: "Close"; onClicked: root.opacity = 0 }
+        Symbol { visible: !!root.shown.isError; anchors.verticalCenter: parent.verticalCenter; name: "exclamationmark.triangle"; color: DS.warn; size: 16 }
+        Text { anchors.verticalCenter: parent.verticalCenter; text: root.shown.text || ""; font: DS.body; color: DS.ink; wrapMode: Text.Wrap; width: Math.min(implicitWidth, Math.max(120, root.parent.width - 80 - (offer.visible ? offer.width + DS.space.m : 0) - (root.shown.isError ? 28 : 0) - 60), 560) }
+        DSButton { id: offer; visible: !!root.shown.button; anchors.verticalCenter: parent.verticalCenter; text: root.shown.button || ""; kind: "outline"; onClicked: App.ui.notices.act() }
+        IconButton { anchors.verticalCenter: parent.verticalCenter; size: 24; symbol: "xmark"; label: "Close"; onClicked: App.ui.notices.dismiss() }
     }
 }

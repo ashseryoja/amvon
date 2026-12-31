@@ -263,17 +263,12 @@ BackupFile backups::fromWorkspace(const QString &folder, const QString &temporar
 
 // MARK: The keeper
 
-BackupKeeper::BackupKeeper(AppContext *c, Store<InterchangeSettings> *s, BibleShelf *b, QObject *parent) : QObject(parent), context(c), settings(s), shelf(b)
+BackupKeeper::BackupKeeper(AppContext *c, Store<InterchangeSettings> *s, QObject *parent) : QObject(parent), context(c), settings(s)
 {
     timer.setTimerType(Qt::VeryCoarseTimer);
     connect(&timer, &QTimer::timeout, this, &BackupKeeper::tick);
 }
-BackupKeeper::~BackupKeeper()
-{
-    sign.stop();
-    // Other parts of the program save their old settings once more before it ends, so the restored ones are written after them.
-    for (auto i = later.cbegin(); i != later.cend(); ++i) files::write(i.key(), i.value());
-}
+BackupKeeper::~BackupKeeper() { sign.stop(); }
 QString BackupKeeper::folder() const { const auto &o = settings->items().first(); return o.backupFolder ? *o.backupFolder : backups::folder(context->workspace()->root); }
 void BackupKeeper::start() { timer.start(60 * 1000); }
 void BackupKeeper::tick()
@@ -298,22 +293,15 @@ std::optional<BackupFile> BackupKeeper::runIfDue(const QDateTime &now, const Sto
     std::optional<BackupFile> last;
     for (const auto &b : work::onMain([&] { return known; })) if (!last && b.manifest.kind != Kind::BeforeRestore && files::same(b.manifest.root, root)) last = b;
     if (last && double(last->created().secsTo(now)) < every) return std::nullopt;
-    work::onMain([&] { saveEverything(); });
+    work::onMain([&] { context->saveAll(); });
     if (last && last->manifest.hasMedia == o.backupIncludesMedia && backups::fingerprint(backups::sources(root, o.backupIncludesMedia)) == last->manifest.fingerprint) return std::nullopt;
     try { return make(Kind::Automatic, stop); } catch (const Failure &) { return std::nullopt; }
-}
-void BackupKeeper::saveEverything()
-{
-    context->documents()->saveAll();
-    context->workspace()->flush();
-    shelf->list.flush();
-    settings->flush();
 }
 BackupFile BackupKeeper::make(Kind kind, const StopSign &stop, const ProgressReport &progress)
 {
     if (!working.tryLock()) throw Failure(Failure::Kind::Disk, u"Another backup is being made at this moment."_s);
     struct Unlock { QMutex &m; ~Unlock() { m.unlock(); } } unlock{working};
-    const auto [o, to] = work::onMain([&] { saveEverything(); return std::pair(settings->items().first(), folder()); });
+    const auto [o, to] = work::onMain([&] { context->saveAll(); return std::pair(settings->items().first(), folder()); });
     const QString root = context->workspace()->root;
     try {
         const auto b = backups::make(root, to, kind, kind != Kind::BeforeRestore && o.backupIncludesMedia, stop, progress);
@@ -325,7 +313,7 @@ BackupFile BackupKeeper::make(Kind kind, const StopSign &stop, const ProgressRep
 }
 void BackupKeeper::remove(const QString &path)
 {
-    if (shelf->discard) shelf->discard(path); else QFile::moveToTrash(path);
+    discard(path);
     known.removeIf([&](const BackupFile &b) { return files::same(b.path, path); });
     emit changed();
 }
@@ -343,7 +331,6 @@ Report BackupKeeper::restore(const BackupFile &b, const QSet<QString> &parts, co
     QHash<QString, backups::Source> here;
     for (const auto &s : backups::sources(ws.root, b.manifest.hasMedia)) here.insert(plainKey(s.path), s);
     QHash<QString, int> back;
-    QStringList restart;
     QList<ZipEntry> entries;
     for (const auto &e : zip->entries()) if (!e.isDirectory() && parts.contains(e.name.startsWith(u"Settings/") ? e.name : first(e.name))) entries.append(e);
     const QString root = files::standard(ws.root);
@@ -359,10 +346,8 @@ Report BackupKeeper::restore(const BackupFile &b, const QSet<QString> &parts, co
                     const auto d = backups::localised(zip->data(e), b.manifest.root, root);
                     const QString id = QFileInfo(e.name).completeBaseName();
                     if (!parsed(d)) throw Failure(Failure::Kind::ArchiveDamaged, QFileInfo(e.name).fileName());
-                    if (work::onMain([&] { return adopt(id, d); })) { ++back[u"list"_s]; continue; }
-                    writeFile(target, d);
-                    work::onMain([&] { later.insert(target, d); });
-                    restart.append(backups::settingsTitle(id).first);
+                    if (!work::onMain([&] { return adopt(id, d); })) writeFile(target, d);
+                    ++back[u"list"_s];
                     continue;
                 }
                 if (now != here.constEnd() && now->bytes == e.size && crcOf(now->file) == e.crc) continue;
@@ -375,44 +360,15 @@ Report BackupKeeper::restore(const BackupFile &b, const QSet<QString> &parts, co
     } catch (const Stopped &) { report.cancelled = true; }
     work::onMain([&] { ws.reloadLibraries(); });
     for (const auto &[k, word] : {std::pair(u"Libraries"_s, "presentation"), std::pair(u"Themes"_s, "theme file"), std::pair(u"Bibles"_s, "Bible"), std::pair(u"Media"_s, "media file"), std::pair(u"list"_s, "list")}) if (back.contains(k)) report.add(Level::Done, plural(back.value(k), word) + u" put back"_s);
-    restart.sort();
-    if (!restart.isEmpty()) report.add(Level::Note, u"Quit and open Amvon again to use the restored settings"_s, restart.join(u", "_s));
-    if (back.isEmpty() && restart.isEmpty() && report.count(Level::Failed) == 0 && !report.cancelled) report.add(Level::Done, u"Everything chosen was already the same"_s);
+    if (back.isEmpty() && report.count(Level::Failed) == 0 && !report.cancelled) report.add(Level::Done, u"Everything chosen was already the same"_s);
     return report;
 }
-/// Lists held in memory are replaced there too. False means another part of the program owns the file and reads it at the next start.
 bool BackupKeeper::adopt(const QString &id, const QByteArray &d)
 {
-    auto &ws = *context->workspace();
-    auto put = [&]<class T>(Store<T> &s) {
-        QList<T> l;
-        const auto v = parsed(d);
-        if (!v || !json::read(*v, l)) throw Failure(Failure::Kind::Unreadable, backups::settingsTitle(id).first);
-        s.set(l);
-        s.save();
-        return true;
-    };
-    if (id == u"playlists") return put(ws.playlists);
-    if (id == u"media") return put(ws.media);
-    if (id == u"timers") return put(ws.timers);
-    if (id == u"props") return put(ws.props);
-    if (id == u"macros") return put(ws.macros);
-    if (id == u"masks") return put(ws.masks);
-    if (id == u"external-libraries") return put(ws.externalLibraries);
-    if (id == u"clear-groups") return put(ws.clearGroups);
-    if (id == u"screens") return put(ws.screens);
-    if (id == u"stage-layouts") return put(ws.stageLayouts);
-    if (id == u"looks") {
-        put(ws.looks);
-        if (!ws.looks.find(context->live()->look()) && !ws.looks.items().isEmpty()) context->live()->setLook(ws.looks.items().first().id);
-        return true;
-    }
-    if (id == u"groups") return put(ws.groupColors);
-    if (id == u"labels") return put(ws.slideLabels);
-    if (id == u"bibles") return put(shelf->list);
-    if (id == u"interchange") { put(*settings); if (settings->items().isEmpty()) settings->set({InterchangeSettings()}); return true; }
-    if (id == u"media-rules") return put(ws.mediaRules);
-    return false;
+    auto *list = context->workspace()->list(id);
+    if (!list) return false;
+    if (!list->replace(d)) throw Failure(Failure::Kind::Unreadable, backups::settingsTitle(id).first);
+    return true;
 }
 
 } // namespace amvon

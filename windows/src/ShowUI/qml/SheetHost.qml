@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Controls.Basic
-import QtQuick.Dialogs
 import QtQuick.Layouts
 import Amvon.Design
 import Amvon.ShowUI
@@ -17,15 +16,7 @@ Item {
             host.sourceComponent = null
             if (kind) { host.sheet = s; host.sourceComponent = { name: namePart, confirm: confirmPart, advance: advancePart, hotKey: keyPart, new: newPart, pick: pickPart }[kind]; host.item.start() }
         }
-        function onFilesWanted(wish) {
-            const d = wish.folder ? folder : files
-            d.title = wish.title; d.acceptLabel = wish.button
-            if (!wish.folder) { files.nameFilters = wish.filters; files.fileMode = wish.several ? FileDialog.OpenFiles : FileDialog.OpenFile }
-            d.open()
-        }
     }
-    FileDialog { id: files; onAccepted: Show.filesChosen(selectedFiles) }
-    FolderDialog { id: folder; onAccepted: Show.filesChosen([selectedFolder]) }
     Loader { id: host; property var sheet: ({}) }
 
     component Sheet: Question {

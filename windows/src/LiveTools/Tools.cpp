@@ -343,9 +343,10 @@ void LiveTools::newShape(int shape)
 }
 void LiveTools::newPicture(const QUrl &file)
 {
-    const auto home = ws()->home(file.toLocalFile());
-    const auto s = home ? propArt::image(*home, propArt::canvas(*ws())) : std::nullopt;
-    if (!s) { context->ui()->notice(QStringLiteral("This picture could not be opened."), true); return; }
+    const auto home = context->take(file.toLocalFile());
+    if (!home) return;
+    const auto s = propArt::image(*home, propArt::canvas(*ws()));
+    if (!s) { context->ui()->notices()->post(QStringLiteral("This picture could not be opened.")); return; }
     edit(QStringLiteral("props"), text(addProp(QFileInfo(file.toLocalFile()).completeBaseName(), *s)));
 }
 QVariantList LiveTools::openSlides() const

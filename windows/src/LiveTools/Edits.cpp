@@ -1,7 +1,7 @@
 #include "Edits.h"
+#include "Core/MediaFiles.h"
 #include "Render/ElementStyle.h"
 #include <QFileInfo>
-#include <QMimeDatabase>
 #include <cmath>
 
 namespace amvon {
@@ -226,9 +226,10 @@ void SlideEdit::addText() { add(propArt::text(QStringLiteral("New text"), slide(
 void SlideEdit::addShape(int shape) { add(propArt::shape(propArt::allShapes[qBound(0, shape, 2)], slide().size()).elements().first()); }
 static std::optional<ProElement> picture(LiveTools *t, const QUrl &file, const ProSize &size)
 {
-    const auto home = t ? t->context->workspace()->home(file.toLocalFile()) : std::nullopt;
+    const auto home = t ? t->context->take(file.toLocalFile()) : std::nullopt;
     const auto s = home ? propArt::image(*home, size) : std::nullopt;
-    if (!s) { if (t) t->context->ui()->notice(QStringLiteral("This picture could not be opened."), true); return std::nullopt; }
+    if (!home) return std::nullopt;
+    if (!s) { t->context->ui()->notices()->post(QStringLiteral("This picture could not be opened.")); return std::nullopt; }
     return s->elements().first();
 }
 void SlideEdit::addPicture(const QUrl &file) { if (const auto e = picture(tools, file, slide().size())) add(*e); }
@@ -456,7 +457,7 @@ void MacroEdit::setMediaFile(const QString &step, const QUrl &file)
     const int i = indexOf(step);
     if (i < 0) return;
     const QString path = files::standard(file.toLocalFile());
-    const auto kind = steps[i].command.kind == Command::Kind::Audio ? MediaItem::Kind::Audio : QMimeDatabase().mimeTypeForFile(path, QMimeDatabase::MatchExtension).name().startsWith(u"image/") ? MediaItem::Kind::Image : MediaItem::Kind::Video;
+    const auto kind = steps[i].command.kind == Command::Kind::Audio ? MediaItem::Kind::Audio : mediafiles::kind(path).value_or(MediaItem::Kind::Video);
     steps[i].command.item = MediaItem(QFileInfo(path).completeBaseName(), path, kind);
     write();
 }

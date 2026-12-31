@@ -237,10 +237,10 @@ private slots:
         QVERIFY(c->drop(&m, c->toView({600, 500})));
         const auto x = d.slide().elements().last();
         QCOMPARE(x.name(), "picture"); QVERIFY(isAspectLocked(x)); NEAR(x.frame().width / x.frame().height, 2, 0.01); NEAR(x.frame().x + x.frame().width / 2, 600, 1); QCOMPARE(d.changes(), 1);
-        QSignalSpy notice(d.context.ui(), &UIRegistry::notice);
+        auto *notices = d.context.ui()->notices(); QVERIFY(!notices->now());
         QVERIFY(files::write(d.dir.filePath("words.txt"), "x"));
         m.setUrls({QUrl::fromLocalFile(d.dir.filePath("words.txt"))}); c->drop(&m, {500, 300});
-        QCOMPARE(d.changes(), 1); QCOMPARE(notice.size(), 1);
+        QCOMPARE(d.changes(), 1); QVERIFY(notices->now());
     }
     void slidesAreAddedCopiedAndDeleted()
     {

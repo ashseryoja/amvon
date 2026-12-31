@@ -7,6 +7,8 @@ Popup {
     id: root
     property string title
     property alias footer: buttons.data
+    /// The buttons take the whole width, with an `Item { Layout.fillWidth: true }` somewhere between them.
+    property bool spreads: false
     default property alias content: body.data
     parent: Overlay.overlay
     anchors.centerIn: parent
@@ -25,7 +27,7 @@ Popup {
             IconButton { symbol: "xmark"; label: "Close"; onClicked: root.close() }
         }
         Item { id: body; Layout.fillWidth: true; Layout.fillHeight: true; implicitHeight: childrenRect.height; implicitWidth: childrenRect.width }
-        RowLayout { id: buttons; visible: children.length > 0; Layout.fillWidth: true; Layout.margins: DS.space.xl; spacing: DS.space.m; layoutDirection: Qt.RightToLeft }
+        RowLayout { id: buttons; visible: children.length > 0; Layout.fillWidth: spreads; Layout.alignment: Qt.AlignRight; Layout.margins: DS.space.xl; Layout.leftMargin: DS.space.xxl; Layout.rightMargin: DS.space.xxl; spacing: DS.space.m; layoutDirection: Qt.RightToLeft }
     }
     enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: DS.quick } }
     exit: Transition { NumberAnimation { property: "opacity"; from: 1; to: 0; duration: DS.quick } }

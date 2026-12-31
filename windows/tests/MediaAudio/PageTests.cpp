@@ -37,7 +37,7 @@ private slots:
         QCOMPARE(onAir(), "Three");
         p->key(Qt::Key_Delete);
         QCOMPARE(names(items(list)), "One,Two");
-        QVERIFY(p->says(QStringLiteral("Undo")) || p->has(QStringLiteral("Undo")));
+        QVERIFY(p->desk->engine->notice() && p->desk->engine->notice()->button == u"Undo");
         p->shot("removed");
         p->click("Show as list");
         p->settle(20);

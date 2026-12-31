@@ -54,6 +54,12 @@ private:
     std::unique_ptr<Private> d;
 };
 
+namespace mediafiles {
+/// Pixels of a picture or of a video's first frame, turned the right way.
+std::optional<ProSize> size(const QString &path, MediaItem::Kind kind);
+inline std::optional<ProSize> size(const MediaItem &m) { return size(m.path, m.kind); }
+}
+
 /// The "common style": shows any slide in the look of a theme slide without touching the song file. Rules: SPEC.md 10b.
 namespace theming {
 ProSlide apply(const std::optional<ProSlide> &theme, const ProSlide &slide);

@@ -39,7 +39,7 @@ struct Timeline {
 /// Timelines of all presentations, kept in the workspace so `.pro` files stay as they are.
 class TimelineLibrary {
 public:
-    explicit TimelineLibrary(Workspace *ws) : store(ws->settingsPath(QStringLiteral("timelines"))), ws(ws) {}
+    explicit TimelineLibrary(Workspace *ws) : store(*ws, QStringLiteral("timelines")), ws(ws) {}
     Store<Timeline> store;
     QString key(const QString &file) const;
     QString file(const Timeline &t) const;
@@ -89,6 +89,7 @@ signals:
 private:
     struct Version { Timeline line; QString name; };
     void apply(const Timeline &t);
+    void reload();
     void record(const ActionRecorder::Action &a);
     void setPosition(double p);
     void begin();

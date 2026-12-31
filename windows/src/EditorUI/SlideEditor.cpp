@@ -1,8 +1,8 @@
 #include "SlideEditor.h"
+#include "Core/MediaFiles.h"
 #include <QClipboard>
 #include <QDateTime>
 #include <QGuiApplication>
-#include <QImageReader>
 #include <QUrl>
 #include <algorithm>
 
@@ -291,32 +291,17 @@ void SlideEditor::insertPath(const QList<ProPathPoint> &points, bool closed)
     setPath(e, unit, closed);
     insert({e}, QStringLiteral("Draw path"));
 }
-QStringList pictureEndings() { return {QStringLiteral("jpg"), QStringLiteral("jpeg"), QStringLiteral("png"), QStringLiteral("gif"), QStringLiteral("heic"), QStringLiteral("heif"), QStringLiteral("tif"), QStringLiteral("tiff"), QStringLiteral("bmp"), QStringLiteral("webp"), QStringLiteral("svg")}; }
-QStringList videoEndings() { return {QStringLiteral("mp4"), QStringLiteral("mov"), QStringLiteral("m4v"), QStringLiteral("avi"), QStringLiteral("mkv"), QStringLiteral("mpg"), QStringLiteral("mpeg"), QStringLiteral("wmv"), QStringLiteral("webm"), QStringLiteral("mts")}; }
-std::optional<ProMedia::Content> pictureKind(const QString &path)
-{
-    const QString e = QFileInfo(path).suffix().toLower();
-    if (pictureEndings().contains(e)) return ProMedia::Content::Image;
-    if (videoEndings().contains(e)) return ProMedia::Content::Video;
-    return std::nullopt;
-}
 std::optional<ProElement> SlideEditor::objectFor(const QString &path, AppContext *context, const ProSlide &slide, const QString &name, const std::optional<QPointF> &at, bool passing)
 {
-    const auto kind = pictureKind(path);
-    const auto home = kind ? context->workspace()->home(path, passing) : std::nullopt;
-    if (!home) return std::nullopt;
-    const QImage img = ImageCache::shared().image(*home);
-    if (img.isNull()) return std::nullopt;
-    QSizeF size = img.size();
-    if (*kind == ProMedia::Content::Image) {
-        QImageReader r(*home);
-        if (const auto s = r.size(); s.isValid()) size = r.transformation() & QImageIOHandler::TransformationRotate90 ? s.transposed() : s;
-    }
+    const auto kind = mediafiles::kind(path);
+    const auto home = kind && *kind != MediaItem::Kind::Audio ? context->workspace()->home(path, passing) : std::nullopt;
+    const auto size = home ? mediafiles::size(*home, *kind) : std::nullopt;
+    if (!size) return std::nullopt;
     const auto z = slide.size();
-    const double k = qMin(1.0, qMin(z.width * 0.8 / size.width(), z.height * 0.8 / size.height())), w = rounded(size.width() * k), h = rounded(size.height() * k);
+    const double k = qMin(1.0, qMin(z.width * 0.8 / size->width, z.height * 0.8 / size->height)), w = rounded(size->width * k), h = rounded(size->height * k);
     const QPointF c = at.value_or(QPointF(z.width / 2, z.height / 2));
     auto e = makeShape(name, {rounded(c.x() - w / 2), rounded(c.y() - h / 2), w, h});
-    fillWith(e, ProMedia(QUrl::fromLocalFile(*home), *kind, {size.width(), size.height()}));
+    fillWith(e, ProMedia(QUrl::fromLocalFile(*home), *kind == MediaItem::Kind::Image ? ProMedia::Content::Image : ProMedia::Content::Video, *size));
     setAspectLocked(e, true);
     return e;
 }
@@ -325,7 +310,7 @@ void SlideEditor::insertFiles(const QStringList &paths, const std::optional<QPoi
     QList<ProElement> made;
     for (const auto &p : paths) if (const auto e = objectFor(p, context, now, freeName(QFileInfo(p).completeBaseName()), at, passing)) made.append(*e);
     if (!made.isEmpty()) insert(made, made.size() == 1 ? QStringLiteral("Add media") : QStringLiteral("Add %1 media").arg(made.size()));
-    else if (!paths.isEmpty()) emit context->ui()->notice(paths.size() == 1 ? QStringLiteral("“%1” is not a picture or video that can be shown here.").arg(QFileInfo(paths.first()).fileName()) : QStringLiteral("None of these files is a picture or video that can be shown here."), false);
+    else if (!paths.isEmpty()) context->ui()->notices()->post(paths.size() == 1 ? QStringLiteral("“%1” is not a picture or video that can be shown here.").arg(QFileInfo(paths.first()).fileName()) : QStringLiteral("None of these files is a picture or video that can be shown here."), false);
 }
 QString SlideEditor::freeName(const QString &base) const
 {

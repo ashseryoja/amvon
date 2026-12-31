@@ -59,10 +59,12 @@ std::optional<QUrl> web::url(WebSearch s, const QString &typed)
     return results(s, t);
 }
 
-SettingsBox::SettingsBox(Workspace *w) : store(w->settingsPath(QStringLiteral("media-settings"))), presetStore(w->settingsPath(QStringLiteral("effect-presets"))), here(w->settingsPath(QStringLiteral("media-devices-windows")))
+SettingsBox::SettingsBox(Workspace *w) : store(*w, QStringLiteral("media-settings")), presetStore(*w, QStringLiteral("effect-presets")), here(*w, QStringLiteral("media-devices-windows"))
 {
     if (!store.items().isEmpty()) now = store.items().first();
     connect(&presetStore, &StoreBase::changed, this, &SettingsBox::presetsChanged);
+    connect(&store, &StoreBase::replaced, this, [this] { now = store.items().value(0); emit changed(); });
+    connect(&here, &StoreBase::replaced, this, &SettingsBox::changed);
 }
 
 } // namespace amvon

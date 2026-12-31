@@ -3,7 +3,7 @@
 #include "Interchange/DeckBuilder.h"
 #include "Interchange/Files/Documents.h"
 #include "Interchange/Files/Exporter.h"
-#include "Interchange/Shell.h"
+#include "Core/Desktop.h"
 #include <QDir>
 #include <QFileInfo>
 #include <QLocale>
@@ -40,13 +40,13 @@ void SourceModel::find()
 }
 void SourceModel::choose()
 {
-    shell::Choice c;
+    desktop::Choice c;
     c.title = u"Choose the workspace folder of ProPresenter: it holds Libraries and Configuration"_s;
     c.folder = true;
-    shell::choose(c, [this](const QStringList &l) {
+    desktop::choose(c, [this](const QStringList &l) {
         const auto s = Source::inside(l.value(0));
         problem = s ? QString() : Failure(Failure::Kind::NoProPresenter, QFileInfo(l.value(0)).fileName()).text();
-        if (!s) { emit changed(); if (inventory) emit pages->model.context->ui()->notice(problem, true); return; }
+        if (!s) { emit changed(); if (inventory) pages->model.context->ui()->notices()->post(problem); return; }
         if (!all.contains(*s)) all.append(*s);
         use(s->root);
     });
@@ -163,11 +163,11 @@ void DraftModel::update()
 void DraftModel::appear() { if (const QString q = launch::option("--query"); !q.isEmpty() && text.isEmpty()) try { text = textimport::text(q); emit changed(); } catch (const Failure &) {} }
 void DraftModel::load()
 {
-    shell::Choice c;
+    desktop::Choice c;
     c.title = u"Choose a text, RTF or Word file"_s;
     c.kinds = u"Texts"_s;
-    c.extensions = textimport::extensions();
-    shell::choose(c, [this](const QStringList &l) {
+    c.endings = textimport::extensions();
+    desktop::choose(c, [this](const QStringList &l) {
         const QString path = l.value(0);
         work::run(this, {}, [path] { return textimport::text(path); }, [this, path](const QString &t) {
             text = t;
@@ -200,19 +200,19 @@ void DraftModel::create()
 void FilesModel::appear() { if (const QString q = launch::option("--query"); !q.isEmpty() && count() == 0 && !pages->job(u"files"_s)->hasReport()) add({q}, [this] { if (launch::runs()) start(); }); }
 void FilesModel::choose()
 {
-    shell::Choice c;
+    desktop::Choice c;
     c.title = u"Choose texts, slides, PDFs, pictures, presentations or bundles"_s;
     c.kinds = u"Files Amvon can import"_s;
-    c.extensions = QStringList(textimport::extensions()) + QStringList{u"pptx"_s, u"ppsx"_s, u"pdf"_s, u"pro"_s, u"zip"_s, u"usfm"_s, u"sfm"_s, u"osis"_s, u"xml"_s, u"spb"_s, u"db3"_s} + bundles::extensions + pictureimport::extensions();
+    c.endings = QStringList(textimport::extensions()) + QStringList{u"pptx"_s, u"ppsx"_s, u"pdf"_s, u"pro"_s, u"zip"_s, u"usfm"_s, u"sfm"_s, u"osis"_s, u"xml"_s, u"spb"_s, u"db3"_s} + bundles::extensions + pictureimport::extensions();
     c.many = true;
-    shell::choose(c, [this](const QStringList &l) { add(l); });
+    desktop::choose(c, [this](const QStringList &l) { add(l); });
 }
 void FilesModel::chooseFolder()
 {
-    shell::Choice c;
+    desktop::Choice c;
     c.title = u"Choose a folder with files to import"_s;
     c.folder = true;
-    shell::choose(c, [this](const QStringList &l) { add(l); });
+    desktop::choose(c, [this](const QStringList &l) { add(l); });
 }
 void FilesModel::drop(const QList<QUrl> &urls) { QStringList l; for (const auto &u : urls) if (u.isLocalFile()) l.append(u.toLocalFile()); add(l); }
 void FilesModel::add(const QStringList &paths, std::function<void()> then)
@@ -344,10 +344,10 @@ void ExportModel::start()
     const auto run = [this, songs, playlist, o, theme = m.lookTheme(), c = m.context](const QString &target) {
         pages->job(u"export"_s)->run(u"Exporting"_s, [=](const ProgressReport &p, const StopSign &sign) -> std::optional<Report> { return exportrun::run(songs, playlist, o, theme, target, c, sign, p); });
     };
-    if (const auto e = exportrun::singleFile(o.format, songs.size(), playlist.has_value())) { shell::save(u"Export"_s, name, *e, run); return; }
-    shell::Choice c;
+    if (const auto e = exportrun::singleFile(o.format, songs.size(), playlist.has_value())) { desktop::save(u"Export"_s, name, *e, run); return; }
+    desktop::Choice c;
     c.title = u"Choose a folder for the exported files"_s; c.button = u"Export"_s; c.folder = true;
-    shell::choose(c, [run](const QStringList &l) { run(l.value(0)); });
+    desktop::choose(c, [run](const QStringList &l) { run(l.value(0)); });
 }
 
 // MARK: Missing media
@@ -372,10 +372,10 @@ void MediaModel::scanNow()
 }
 void MediaModel::search()
 {
-    shell::Choice c;
+    desktop::Choice c;
     c.title = u"Choose a folder to look through"_s; c.button = u"Search"_s; c.folder = true;
     c.start = pages->model.options().mediaFolders.value(0);
-    shell::choose(c, [this](const QStringList &l) { searchIn(l); });
+    desktop::choose(c, [this](const QStringList &l) { searchIn(l); });
 }
 void MediaModel::searchIn(const QStringList &folders)
 {
@@ -404,10 +404,10 @@ void MediaModel::searchIn(const QStringList &folders)
 void MediaModel::pick(const QString &id)
 {
     if (!scan) return;
-    shell::Choice c;
+    desktop::Choice c;
     for (const auto &i : std::as_const(scan->items)) if (i.id() == id) c.title = u"Choose the file for “"_s + i.name() + u"”"_s;
     c.start = pages->model.options().mediaFolders.value(0);
-    shell::choose(c, [this, id](const QStringList &l) { choose(id, l.value(0)); });
+    desktop::choose(c, [this, id](const QStringList &l) { choose(id, l.value(0)); });
 }
 void MediaModel::choose(const QString &id, const QString &path) { if (path.isEmpty()) map.remove(id); else map.insert(id, path); show(); }
 static QString nameOf(MediaSearch::Quality q)
@@ -536,18 +536,18 @@ void BackupModel::makeNow()
 void BackupModel::take(const BackupFile &b, bool folder) { other = b; isFolder = folder; path = b.path; show(); compare(); }
 void BackupModel::openFile()
 {
-    shell::Choice c;
-    c.title = u"Choose an Amvon backup"_s; c.kinds = u"Backups"_s; c.extensions = {backups::extension};
-    shell::choose(c, [this](const QStringList &l) {
+    desktop::Choice c;
+    c.title = u"Choose an Amvon backup"_s; c.kinds = u"Backups"_s; c.endings = {backups::extension};
+    desktop::choose(c, [this](const QStringList &l) {
         work::run(this, {}, [p = l.value(0)] { return backups::open(p); }, [this](const BackupFile &b) { take(b, false); },
                   [this, p = l.value(0)](const QString &why) { Report r(u"Backup"_s); r.add(Level::Failed, QFileInfo(p).fileName(), why); pages->job(u"backups"_s)->setReport(r); });
     });
 }
 void BackupModel::openFolder()
 {
-    shell::Choice c;
+    desktop::Choice c;
     c.title = u"Choose an Amvon folder copied from another computer: it holds Libraries and Settings"_s; c.folder = true;
-    shell::choose(c, [this](const QStringList &l) {
+    desktop::choose(c, [this](const QStringList &l) {
         packed = std::make_unique<QTemporaryDir>();
         pages->job(u"backups"_s)->run(u"Reading the folder"_s, [this, from = l.value(0), to = packed->path()](const ProgressReport &p, const StopSign &sign) -> std::optional<Report> {
             try {
@@ -566,14 +566,14 @@ void BackupModel::restore()
     pages->job(u"backups"_s)->run(u"Restoring"_s, [b = *b, parts = chosen, k = &pages->keeper](const ProgressReport &p, const StopSign &sign) -> std::optional<Report> { return k->restore(b, parts, sign, p); }, [this](const Report &) { compare(); });
 }
 void BackupModel::remove(const QString &p) { pages->keeper.remove(p); }
-void BackupModel::reveal(const QString &p) { shell::reveal(p.isEmpty() ? pages->keeper.folder() : p); }
+void BackupModel::reveal(const QString &p) { desktop::reveal({p.isEmpty() ? pages->keeper.folder() : p}); }
 
 // MARK: The window
 
 static PagesModel *onePages = nullptr;
 static const char *const ids[] = {"propresenter", "text", "files", "export", "media", "backups"};
 
-PagesModel::PagesModel(InterchangeModel *m) : model(*m), keeper(m->context, &m->settings, &m->shelf), source(this), draft(this), files(this), exports(this), media(this), backups(this)
+PagesModel::PagesModel(InterchangeModel *m) : model(*m), keeper(m->context, &m->settings), source(this), draft(this), files(this), exports(this), media(this), backups(this)
 {
     onePages = this;
     for (const char *i : ids) jobs.insert(QLatin1String(i), new Job(this));
@@ -621,9 +621,9 @@ QVariantList PagesModel::schedules() const
 QString PagesModel::folderTitle(const QString &path) const { return path.isEmpty() ? u"Inside the workspace"_s : shown(path); }
 void PagesModel::chooseBackupFolder()
 {
-    shell::Choice c;
+    desktop::Choice c;
     c.title = u"Choose a folder for backups, best on another disk"_s; c.folder = true;
-    shell::choose(c, [this](const QStringList &l) { model.change([&](InterchangeSettings &s) { s.backupFolder = l.value(0); }); });
+    desktop::choose(c, [this](const QStringList &l) { model.change([&](InterchangeSettings &s) { s.backupFolder = l.value(0); }); });
 }
 
 } // namespace amvon

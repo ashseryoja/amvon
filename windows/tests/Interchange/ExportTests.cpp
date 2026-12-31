@@ -311,7 +311,7 @@ private slots:
     {
         const Scratch s;
         Place c(s(u"W"_s));
-        BibleShelf shelf(c.ws.root);
+        BibleShelf shelf(c.ws);
         s.write(u"in/song.txt"_s, u"Title\n\nVerse 1\nA line\n\nChorus\nAnother");
         s.write(u"in/ready.pro"_s, song(u"Ready"_s).encoded());
         s.picture(u"in/a.png"_s);

@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Dialogs
 import QtQuick.Layouts
 import Amvon.Core
 import Amvon.Design
@@ -37,7 +36,7 @@ Item {
                     title: "Source"
                     Layout.preferredWidth: 1; Layout.alignment: Qt.AlignTop
                     Field { title: "Read from"; Choice { label: "Read from"; items: [{ value: "file", title: "Audio file" }, { value: "input", title: "Audio input" }, { value: "midi", title: "MIDI timecode" }]; value: page.source; onPicked: v => page.source = v } }
-                    Field { visible: page.source === "file"; title: "File"; DSButton { Layout.maximumWidth: 260; text: page.file.length > 32 ? page.file.slice(0, 15) + "…" + page.file.slice(-15) : page.file || "Choose…"; kind: "outline"; tip: "Choose a sound file with recorded timecode"; onClicked: choosing.open() } }
+                    Field { visible: page.source === "file"; title: "File"; DSButton { Layout.maximumWidth: 260; text: page.file.length > 32 ? page.file.slice(0, 15) + "…" + page.file.slice(-15) : page.file || "Choose…"; kind: "outline"; tip: "Choose a sound file with recorded timecode"; onClicked: App.choose({ title: "Choose a sound file with recorded timecode", kinds: ["audio"] }, urls => page.choose(urls[0])) } }
                     Field { visible: page.source === "input"; title: "Input"; Choice { label: "Input"; items: page.devices; value: page.device; onPicked: v => page.device = v } }
                     Field { visible: page.source !== "midi"; title: "Channel"; Choice { label: "Channel"; items: [{ value: 0, title: "Left (1)" }, { value: 1, title: "Right (2)" }].concat([3, 4, 5, 6, 7, 8].map(n => ({ value: n - 1, title: String(n) }))); value: page.channel; onPicked: v => page.channel = v } }
                     Hint { visible: page.source === "input"; text: Qt.platform.os === "osx" ? "macOS asks for permission when you start reading." : "If nothing arrives, allow desktop apps to use the microphone in the privacy settings of Windows." }
@@ -69,5 +68,4 @@ Item {
             }
         }
     }
-    FileDialog { id: choosing; title: "Choose a sound file with recorded timecode"; nameFilters: ["Sound (*.wav *.aif *.aiff *.mp3 *.m4a *.aac *.flac *.ogg *.wma)", "All files (*)"]; onAccepted: page.choose(selectedFile) }
 }

@@ -39,4 +39,5 @@ AppWindow {
             }
         }
     }
+    Notice {}
 }

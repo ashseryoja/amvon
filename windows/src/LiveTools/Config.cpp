@@ -11,7 +11,11 @@ bool TimerLook::fromJson(const QJsonValue &j)
     if (Transition t; j["transition"].isObject() && json::read(j["transition"], t)) transition = t;
     return true;
 }
-LiveToolsSettings::LiveToolsSettings(const Workspace &ws, QObject *parent) : QObject(parent), store(ws.settingsPath(QStringLiteral("live-tools")), {LiveToolsConfig()}) { if (!store.items().isEmpty()) current = store.items().first(); }
+LiveToolsSettings::LiveToolsSettings(Workspace &ws, QObject *parent) : QObject(parent), store(ws, QStringLiteral("live-tools"), {LiveToolsConfig()}) 
+{
+    current = store.items().value(0);
+    connect(&store, &StoreBase::replaced, this, [this] { current = store.items().value(0); emit changed(); });
+}
 void LiveToolsSettings::set(const LiveToolsConfig &c)
 {
     if (c == current) return;

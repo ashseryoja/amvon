@@ -1,7 +1,7 @@
 #pragma once
 #include "Desk.h"
 #include "Interchange/Interface/Pages.h"
-#include "Interchange/Shell.h"
+#include "Core/Desktop.h"
 #include "Songs.h"
 
 namespace amvon::tests {
@@ -19,8 +19,8 @@ struct Room {
     std::unique_ptr<QQmlEngine> engine;
     std::unique_ptr<QQuickWindow> w;
     std::unique_ptr<QObject> view;
-    Room() { shell::answer = [this](const shell::Choice &c) { asked.append(c.title + u'|' + c.start); return reply; }; }
-    ~Room() { pages->stop(); work::waitForAll(); view.reset(); w.reset(); engine.reset(); pages.reset(); m.settings.flush(); shell::answer = {}; }
+    Room() { desktop::answer = [this](const desktop::Choice &c) { asked.append(c.title + u'|' + c.start); return reply; }; }
+    ~Room() { pages->stop(); work::waitForAll(); view.reset(); w.reset(); engine.reset(); pages.reset(); m.settings.flush(); desktop::answer = {}; }
     void start()
     {
         engine = std::make_unique<QQmlEngine>();

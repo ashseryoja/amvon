@@ -1,4 +1,4 @@
-#include "Desk.h"
+#include "Core/Desktop.h"
 #include "Drops.h"
 #include "LibraryModel.h"
 #include "Render/SlideRenderer.h"
@@ -107,7 +107,7 @@ void ShowModel::dropThings(int row)
     QList<ProAction> all;
     for (const auto &x : c.commands) if (const auto a = actions::action(x, *context->workspace())) all.append(*a);
     add(all, {cue});
-    if (!took && all.isEmpty()) desk::beep();
+    if (!took && all.isEmpty()) desktop::beep();
 }
 
 // MARK: Sidebar

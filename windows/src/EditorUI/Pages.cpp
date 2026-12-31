@@ -156,11 +156,6 @@ void CanvasTools::setEditor(SlideEditor *v)
     emit changed();
 }
 bool CanvasTools::hasOthers() const { const auto *d = e ? e->host->document() : nullptr; return d && d->content().cues.size() > 1; }
-QStringList CanvasTools::filters()
-{
-    const auto stars = [](const QStringList &l) { QStringList o; for (const auto &x : l) o.append(QStringLiteral("*.") + x); return o.join(u' '); };
-    return {QStringLiteral("Pictures and videos (%1)").arg(stars(pictureEndings() + videoEndings())), QStringLiteral("Pictures (%1)").arg(stars(pictureEndings())), QStringLiteral("Videos (%1)").arg(stars(videoEndings()))};
-}
 QVariantList CanvasTools::shapes() const
 {
     const auto item = [](const QString &title, const QString &symbol) { return QVariantMap{{QStringLiteral("id"), title}, {QStringLiteral("title"), title}, {QStringLiteral("symbol"), symbol}, {QStringLiteral("enabled"), true}}; };

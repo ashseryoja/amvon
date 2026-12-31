@@ -1,4 +1,5 @@
 #include "ShowModel.h"
+#include "Core/Desktop.h"
 #include "ShowKeys.h"
 #include "Desk.h"
 #include "LibraryModel.h"
@@ -112,7 +113,7 @@ QVariant SlideList::data(const QModelIndex &at, int role) const
 }
 
 // MARK: Beginning
-ShowModel::ShowModel(AppContext *c, QObject *parent) : QObject(parent), context(c), store(c->workspace()->settingsPath(QStringLiteral("show")), {ShowOptions()}), list(new SlideList(this))
+ShowModel::ShowModel(AppContext *c, QObject *parent) : QObject(parent), context(c), store(*c->workspace(), QStringLiteral("show"), {ShowOptions()}), list(new SlideList(this))
 {
     theOne = this;
     if (store.items().isEmpty()) store.set({ShowOptions()});
@@ -135,6 +136,11 @@ ShowModel::ShowModel(AppContext *c, QObject *parent) : QObject(parent), context(
     connect(&c->workspace()->groupColors, &StoreBase::changed, this, &ShowModel::rebuild);
     connect(this, &ShowModel::liveChanged, this, &ShowModel::orderChanged);
     connect(this, &ShowModel::entriesChanged, this, &ShowModel::orderChanged);
+    connect(&store, &StoreBase::replaced, this, [this] {
+        if (store.items().isEmpty()) store.set({ShowOptions()});
+        context->live()->setSlideTransition(options().transition);
+        emit optionsChanged();
+    });
     refreshTheme();
     open(c->documents()->current());
 }
@@ -381,7 +387,7 @@ void ShowModel::reconcile(PresentationDocument *d, bool announcement)
 // MARK: Showing
 bool ShowModel::show(const SlideEntry &e, std::optional<bool> asAnnouncement)
 {
-    if (!doc || !e.info->isEnabled) { desk::beep(); return false; }
+    if (!doc || !e.info->isEnabled) { desktop::beep(); return false; }
     const bool own = announces(), on = asAnnouncement.value_or(own);
     const QString cue = e.cueID();
     const int position = e.position;
@@ -439,7 +445,7 @@ void ShowModel::commitNumber()
 {
     const int n = digits.toInt();
     setTyped({});
-    if (n < 1 || n > count()) { desk::beep(); return; }
+    if (n < 1 || n > count()) { desktop::beep(); return; }
     const auto e = entries()[n - 1];
     select(e.id);
     show(e);
@@ -572,7 +578,7 @@ void ShowModel::quickEdit(const QString &id)
     const SlideEntry *e = id.isEmpty() ? nullptr : entry(id);
     if (!e) for (const auto &x : entries()) if (picked.contains(x.id)) { e = &x; break; }
     if (!e) e = entry(currentID());
-    if (context->ui()->mode() != u"show" || !e || !canQuickEdit(*e)) { desk::beep(); return; }
+    if (context->ui()->mode() != u"show" || !e || !canQuickEdit(*e)) { desktop::beep(); return; }
     const QString found = e->id;
     select(found);
     emit quickWanted(list->rowOf(found));
@@ -749,7 +755,7 @@ void ShowModel::applyAdvance(double seconds, bool all, bool loop, bool off)
     setAdvance(off ? std::nullopt : std::optional(seconds), ids, !off && loop);
 }
 void ShowModel::add(const QList<ProAction> &list, const Cues &ids) { if (!list.isEmpty()) edit(QStringLiteral("Add action"), [&](ProPresentation &p) { order::change(p, ids, [&](ProCue &c) { for (const auto &a : list) order::addAction(c, a); }); }); }
-void ShowModel::add(const Command &command, const Cues &ids) { if (const auto a = actions::action(command, *context->workspace())) add(QList<ProAction>{*a}, ids); else desk::beep(); }
+void ShowModel::add(const Command &command, const Cues &ids) { if (const auto a = actions::action(command, *context->workspace())) add(QList<ProAction>{*a}, ids); else desktop::beep(); }
 void ShowModel::removeAction(const QString &id, const QString &cue) { edit(QStringLiteral("Remove action"), [&](ProPresentation &p) { order::change(p, {cue}, [&](ProCue &c) { auto l = c.actions(); l.removeIf([&](const ProAction &a) { return a.id() == id; }); c.setActions(l); }); }); }
 void ShowModel::removeActions(const Cues &ids) { edit(QStringLiteral("Remove actions"), [&](ProPresentation &p) { order::change(p, ids, [](ProCue &c) { auto l = c.actions(); l.removeIf([](const ProAction &a) { return !a.is(ProAction::Slide) && !a.is(ProAction::SlideDestination); }); c.setActions(l); }); }); }
 void ShowModel::toggleAction(const QString &id, const QString &cue) { edit(QStringLiteral("Switch action"), [&](ProPresentation &p) { order::change(p, {cue}, [&](ProCue &c) { auto l = c.actions(); for (auto &a : l) if (a.id() == id) a.setEnabled(!a.isEnabled()); c.setActions(l); }); }); }
@@ -807,10 +813,10 @@ bool ShowModel::attach(const QList<MediaItem> &items, const QString &id)
 }
 void ShowModel::chooseMedia(const Cues &ids)
 {
-    askFiles({QStringLiteral("Add to the slide"), QStringLiteral("Add"), mediafiles::filters(), false, false, [this, ids](const QStringList &files) {
-        const auto m = files.isEmpty() ? std::nullopt : mediafiles::item(files.first());
-        if (m) add(QList<ProAction>{actions::startMedia(*m, mediafiles::size(*m).value_or(options().slideSize))}, ids);
-    }});
+    desktop::choose(mediafiles::choice(QStringLiteral("Add to the slide"), QStringLiteral("Add"), mediafiles::all), [self = QPointer(this), ids](const QStringList &files) {
+        const auto m = self ? mediafiles::item(files.first()) : std::nullopt;
+        if (m) self->add(QList<ProAction>{actions::startMedia(*m, mediafiles::size(*m).value_or(self->options().slideSize))}, ids);
+    });
 }
 
 // MARK: Arrangements
@@ -916,17 +922,5 @@ void ShowModel::answer(const QVariant &value)
     else if (s.kind == Sheet::Kind::HotKey && s.chosen) s.chosen(ProKey::code(value.toString()));
 }
 void ShowModel::dismiss() { if (question.kind == Sheet::Kind::None) return; question = {}; emit sheetChanged(); }
-void ShowModel::askFiles(const FileWish &w)
-{
-    chosenFiles = w.then;
-    emit filesWanted({{QStringLiteral("title"), w.title}, {QStringLiteral("button"), w.button}, {QStringLiteral("filters"), w.filters}, {QStringLiteral("folder"), w.isFolder}, {QStringLiteral("several"), w.several}});
-}
-void ShowModel::filesChosen(const QList<QUrl> &urls)
-{
-    QStringList files;
-    for (const auto &u : urls) if (u.isLocalFile()) files.append(u.toLocalFile());
-    const auto then = std::exchange(chosenFiles, nullptr);
-    if (then && !files.isEmpty()) then(files);
-}
 
 } // namespace amvon

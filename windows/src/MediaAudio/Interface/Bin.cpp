@@ -1,4 +1,5 @@
 #include "Bin.h"
+#include "Core/MediaFiles.h"
 #include <QClipboard>
 #include <QDrag>
 #include <QFileInfo>
@@ -155,11 +156,8 @@ void Bin::want(const QString &key) { if (const auto *i = engine->library.item(QU
 void Bin::look() { QList<MediaItem> l; for (const auto &p : lists()) l += p.items; engine->catalog.refresh(l); }
 void Bin::addFiles()
 {
-    pick::Choice c;
-    c.title = kind == Kind::Media ? QStringLiteral("Add files") : QStringLiteral("Add tracks"); c.button = QStringLiteral("Add"); c.many = true;
-    if (kind == Kind::Media) { c.patterns = MediaLibrary::patterns(std::nullopt); c.kinds = QStringLiteral("Pictures, videos and sounds"); }
-    else { c.patterns = MediaLibrary::patterns(MediaItem::Kind::Audio); c.kinds = QStringLiteral("Sounds"); }
-    pick::open(c, [e = QPointer(engine), id = currentID()](const QStringList &l) { if (e) e->add(l, id); });
+    const auto c = kind == Kind::Media ? mediafiles::choice(QStringLiteral("Add files"), QStringLiteral("Add"), mediafiles::all, true) : mediafiles::choice(QStringLiteral("Add tracks"), QStringLiteral("Add"), {MediaItem::Kind::Audio}, true);
+    desktop::choose(c, [e = QPointer(engine), id = currentID()](const QStringList &l) { if (e) e->add(l, id); });
 }
 bool Bin::paste()
 {

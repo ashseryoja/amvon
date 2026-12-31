@@ -1,7 +1,7 @@
 #pragma once
 #include "Core/SlideActions.h"
 #include "MediaAudio/Engine/MediaEngine.h"
-#include "MediaAudio/Pick.h"
+#include "Core/Desktop.h"
 #include <QColor>
 #include <QQmlPropertyMap>
 #include <QQuickItem>
@@ -71,7 +71,7 @@ QString layerTitle(OutputLayer l);
 inline QString counted(qsizetype n, const QString &one, const QString &many) { return QString::number(n) + u' ' + (n == 1 ? one : many); }
 /// How long it plays between its in and out points.
 inline double playingTime(const MediaItem &i, double duration) { return std::max(0.0, std::min(i.outPoint.value_or(duration), duration) - i.inPoint); }
-inline QString revealTitle() { return pick::revealTitle(); }
+inline QString revealTitle() { return desktop::revealTitle(); }
 /// Folders of these playlists, in the order people expect.
 QStringList foldersOf(const QList<MediaPlaylist> &l);
 /// The size on the screen and what happens at the end, lying open in a menu: they are what is changed most, often a moment before the media is needed.
