@@ -155,6 +155,15 @@ import Testing
         var bin = MediaPlaylist(name: "Bin"); bin.items = [item("p")]; c.workspace.media.items = [bin]
         model.changeMedia(.image, on: [a]) { $0.scaling = .fit }; #expect(c.workspace.media.items[0].items[0].scaling == .fit); #expect(model.binItem(url.path)?.scaling == .fit); #expect(model.media(on: [b]).first?.scaling == .fit)
     }
+    /// Slides and the bin change together, so one ⌘Z takes back both; from a playlist only the bin changes.
+    @Test func changesOfTheBinCanBeUndone() async throws {
+        let url = try Sample.gradient(c.workspace.mediaURL.appendingPathComponent("u.png")); var i = MediaItem(name: "u", path: url.path, kind: .image); i.scaling = .fill; var bin = MediaPlaylist(name: "Bin"); bin.items = [i]; c.workspace.media.items = [bin]
+        model.attach([i], to: entry("a").id); model.rebuild(); await settle()
+        var inBin: MediaScaling { c.workspace.media.items[0].items[0].scaling }; var onSlide: MediaScaling? { d.content.cue(d.content.id("a"))?.actions.compactMap(\.mediaItem).first?.scaling }
+        model.changeMedia(.image, on: [d.content.id("a")]) { $0.scaling = .stretch }; await settle(); #expect(inBin == .stretch && onSlide == .stretch)
+        #expect(c.undo.undo(with: d.undo)); await settle(); #expect(inBin == .fill && onSlide == .fill); #expect(c.undo.redo(with: d.undo)); await settle(); #expect(inBin == .stretch && onSlide == .stretch)
+        model.changeBin([url.path]) { $0.scaling = .fit }; await settle(); #expect(inBin == .fit); #expect(c.undo.undo(with: d.undo)); #expect(inBin == .stretch && onSlide == .stretch)
+    }
     @Test func repeatedGroupsAreSeparatePlaces() async {
         let g = d.content.groups.map(\.id); model.newArrangement("A"); model.editArrangement("Change") { $0 = [g[1], g[0], g[1]] }; model.rebuild()
         #expect(model.entries.map { $0.words } == ["c", "d", "a", "b", "c", "d"])

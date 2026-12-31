@@ -397,14 +397,15 @@ import SwiftUI
     func changeMedia(_ kind: MediaItem.Kind, on ids: Set<String>, _ f: @escaping (inout MediaItem) -> Void) {
         var paths: Set<String> = []
         edit("Change media") { $0.change(ids) { c in c.actions = c.actions.map { a in guard var i = a.mediaItem, i.kind == kind else { return a }; paths.insert(i.path); f(&i); var b = a; b.writeMediaChoices(i); return b } } }
-        changeBin(paths, f)
+        changeBin(paths, along: document?.undo, f)
     }
     private func here(_ path: String) -> String { findMedia(URL(fileURLWithPath: path))?.standardizedFileURL.path ?? path }
     func binItem(_ path: String) -> MediaItem? { let p = here(path); return context.workspace.media.items.lazy.filter { $0.dj == nil }.flatMap(\.items).first { $0.path == path || $0.path == p } }
-    func changeBin(_ paths: Set<String>, _ f: (inout MediaItem) -> Void) {
-        let all = paths.union(paths.map(here)); var lists = context.workspace.media.items
-        for p in lists.indices where lists[p].dj == nil { for i in lists[p].items.indices where all.contains(lists[p].items[i].path) { f(&lists[p].items[i]) } }
-        if lists != context.workspace.media.items { context.workspace.media.items = lists }
+    /// `along`: the undo of a change this one is part of, so that one ⌘Z takes back both.
+    func changeBin(_ paths: Set<String>, along undo: UndoManager? = nil, _ f: (inout MediaItem) -> Void) {
+        let all = paths.union(paths.map(here)), store = context.workspace.media
+        func change(_ lists: inout [MediaPlaylist]) { for p in lists.indices where lists[p].dj == nil { for i in lists[p].items.indices where all.contains(lists[p].items[i].path) { f(&lists[p].items[i]) } } }
+        if let undo { store.edit("Change media", undo, change) } else { store.edit("Change media", context.undo, as: paths.sorted().joined(separator: "|"), change) }
         for layer in [\LiveState.media, \.announcementMedia, \.audio] { if var m = context.live[keyPath: layer], all.contains(m.item.path) { f(&m.item); if m.item != context.live[keyPath: layer]?.item { context.live[keyPath: layer]?.item = m.item } } }
     }
     /// Pictures, videos and sounds. Several files go to the following slides, one each.
