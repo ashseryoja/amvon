@@ -103,6 +103,14 @@ import Testing
         w.makeFirstResponder(field); #expect(!keys.take(space())); #expect(live == "a")
         w.makeFirstResponder(stand); c.ui.mode = "edit"; #expect(!keys.take(space())); #expect(live == "a")
     }
+    @Test func aListThatWasClickedKeepsItsKeys() {
+        let keys = ShowKeys(model), w = NSWindow(contentRect: .init(x: 0, y: 0, width: 300, height: 200), styleMask: [.titled], backing: .buffered, defer: false); w.isReleasedWhenClosed = false
+        let list = ListKeyView(), stand = SlideResponder(); stand.model = model; w.contentView?.addSubview(list); w.contentView?.addSubview(stand); w.initialFirstResponder = stand
+        func key(_ c: UInt16) -> NSEvent { NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: w.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: c)! }
+        w.makeFirstResponder(list); for c in [51, 123, 124, 125, 126, 36, 53] as [UInt16] { #expect(!keys.take(key(c))) }; #expect(live == nil && d.content.cues.count == 5, "Delete in the media must not reach the slides")
+        #expect(keys.take(key(49))); #expect(live == "a", "Space goes on driving the show")
+        ListKeys.giveBack(w); #expect(w.firstResponder === stand && keys.take(key(124))); #expect(live == "b")
+    }
     @Test func announcementsLeaveTheMainSlideAlone() async {
         model.show(entry("a")); model.show(entry("c"), asAnnouncement: true)
         #expect(live == "a"); #expect(c.live.announcement?.cueID == d.content.id("c")); await settle(); #expect(model.announcedID == entry("c").id); #expect(model.liveID == entry("a").id)

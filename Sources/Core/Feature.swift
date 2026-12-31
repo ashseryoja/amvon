@@ -85,7 +85,10 @@ public extension FeatureModule { func finish() {} }
     /// The setting that shows the icon in the menu bar of the Mac, on unless switched off.
     public nonisolated static let menuBarKey = "showsInMenuBar"
     public struct Entry: Identifiable { public let id: String; public let slot: Slot; public let title: String; public let symbol: String; public let order: Int; public let view: () -> AnyView }
-    public struct MenuItem: Identifiable { public let id: String; public let menu: String; public let title: String; public let key: String; public let modifiers: NSEvent.ModifierFlags; public let action: () -> Void }
+    public struct MenuItem: Identifiable { public let id: String; public let menu: String; public let title: String; public let key: String; public let modifiers: NSEvent.ModifierFlags; public let action: () -> Void
+        /// Asked when the menu opens: whether it can do something now, and what it is called now. Nil: always, and as `title` says.
+        public var isEnabled: (() -> Bool)?, titleNow: (() -> String)?
+    }
     /// Messages for the operator. Watched only by the view that shows them.
     public let notices = Notices()
     @Published public private(set) var entries: [Entry] = []
@@ -93,6 +96,12 @@ public extension FeatureModule { func finish() {} }
     /// Selected main mode: "show", "edit", "bible" or "browser", which takes the place of the slides and leaves the panels around them.
     @Published public var mode = "show"
     @Published public var tool: String?
+    private var toolKept: AnyCancellable?
+    /// Goes back to the tool that was open last, and remembers every other one that is chosen.
+    public func keepTool(in d: UserDefaults = .standard) {
+        if tool == nil { tool = d.string(forKey: "tool") }
+        toolKept = $tool.dropFirst().removeDuplicates().sink { d.set($0, forKey: "tool") }
+    }
     /// What ⌘F does in a mode that has something of its own to search, by its id. Elsewhere it looks for songs.
     public var finders: [String: () -> Void] = [:]
     /// Set by the shell; opens a `.window` entry by id.
@@ -104,6 +113,10 @@ public extension FeatureModule { func finish() {} }
     }
     public func addMenu(_ menu: String, _ title: String, key: String = "", modifiers: NSEvent.ModifierFlags = .command, action: @escaping () -> Void) {
         menuItems.append(MenuItem(id: menu + "/" + title, menu: menu, title: title, key: key, modifiers: modifiers, action: action))
+    }
+    /// An item that is grey while there is nothing for it to do, or whose name follows what goes on.
+    public func addMenu(_ menu: String, _ title: String, key: String = "", modifiers: NSEvent.ModifierFlags = .command, titleNow: (() -> String)? = nil, isEnabled: (() -> Bool)?, action: @escaping () -> Void) {
+        menuItems.append(MenuItem(id: menu + "/" + title, menu: menu, title: title, key: key, modifiers: modifiers, action: action, isEnabled: isEnabled, titleNow: titleNow))
     }
     /// Replaces the items `owner` added to a menu before, for menus built from the user's own lists such as clear groups.
     public func setMenu(_ menu: String, owner: String, _ items: [(title: String, key: String, modifiers: NSEvent.ModifierFlags, action: () -> Void)]) {
