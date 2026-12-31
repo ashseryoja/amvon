@@ -26,7 +26,7 @@ Part node(Node::Kind k) { auto n = std::make_shared<Node>(); n->kind = k; return
 Part whole(qint64 v) { auto n = node(Node::Whole); n->number = v; return n; }
 Part real(double v) { auto n = node(Node::Real); n->real = v; return n; }
 Part flag(bool v) { return node(v ? Node::Yes : Node::No); }
-Part text(const QString &v) { auto n = node(Node::Text); n->text = v; return n; }
+Part words(const QString &v) { auto n = node(Node::Text); n->text = v; return n; }
 Part data(const QByteArray &v) { auto n = node(Node::Data); n->data = v; return n; }
 Part link(int to) { auto n = node(Node::Link); n->number = to; return n; }
 Part list(const QList<Part> &v) { auto n = node(Node::List); n->list = v; return n; }
@@ -80,11 +80,11 @@ QByteArray write(const Part &top)
 /// The archive in it: every object once in a row, tied together with links.
 QByteArray archive(const Part &root)
 {
-    QList<Part> objects{text(QStringLiteral("$null"))};
+    QList<Part> objects{words(QStringLiteral("$null"))};
     QHash<const Node *, int> known;
     QHash<QString, int> types;
     const auto type = [&](const QString &name) {
-        if (!types.contains(name)) { types.insert(name, int(objects.size())); objects.append(map({{QStringLiteral("$classname"), text(name)}, {QStringLiteral("$classes"), list({text(name), text(QStringLiteral("NSObject"))})}})); }
+        if (!types.contains(name)) { types.insert(name, int(objects.size())); objects.append(map({{QStringLiteral("$classname"), words(name)}, {QStringLiteral("$classes"), list({words(name), words(QStringLiteral("NSObject"))})}})); }
         return link(types[name]);
     };
     const std::function<Part(const Part &)> take = [&](const Part &p) -> Part {
@@ -99,7 +99,7 @@ QByteArray archive(const Part &root)
             objects[at] = map(m);
         } else if (p->kind == Node::Dictionary) {
             QList<Part> k, v;
-            for (const auto &x : p->map) { k.append(take(text(x.first))); v.append(take(x.second)); }
+            for (const auto &x : p->map) { k.append(take(words(x.first))); v.append(take(x.second)); }
             objects[at] = map({{QStringLiteral("NS.keys"), list(k)}, {QStringLiteral("NS.objects"), list(v)}, {QStringLiteral("$class"), type(QStringLiteral("NSDictionary"))}});
         } else if (p->kind == Node::Set) {
             QList<Part> v;
@@ -110,24 +110,24 @@ QByteArray archive(const Part &root)
     };
     // Texts made on the way have to stay until the end, or a new one may get the place of an old one.
     const auto start = take(root);
-    return write(map({{QStringLiteral("$version"), whole(100000)}, {QStringLiteral("$archiver"), text(QStringLiteral("NSKeyedArchiver"))}, {QStringLiteral("$top"), map({{QStringLiteral("root"), start}})}, {QStringLiteral("$objects"), list(objects)}}));
+    return write(map({{QStringLiteral("$version"), whole(100000)}, {QStringLiteral("$archiver"), words(QStringLiteral("NSKeyedArchiver"))}, {QStringLiteral("$top"), map({{QStringLiteral("root"), start}})}, {QStringLiteral("$objects"), list(objects)}}));
 }
 
-Part unique() { return text(QUuid::createUuid().toString(QUuid::WithoutBraces)); }
+Part unique() { return words(QUuid::createUuid().toString(QUuid::WithoutBraces)); }
 Parts with(Parts a, const Parts &b) { for (const auto &x : b) { a.removeIf([&](const auto &y) { return y.first == x.first; }); a.append(x); } return a; }
 Part cue(const char *type, const Parts &v) { return object(QString::fromLatin1(type), with({{QStringLiteral("uniqueID"), unique()}}, v)); }
 Part track(const QString &file, const QString &name = {}, const Parts &extra = {})
 {
     const auto knob = [](int column, double level) { return object(QStringLiteral("AudioLevelKnobs"), {{QStringLiteral("row"), whole(0)}, {QStringLiteral("column"), whole(column)}, {QStringLiteral("initialLevel"), real(level)}}); };
-    return cue("AudioCue", with({{QStringLiteral("name"), text(name)}, {QStringLiteral("startTime"), real(0)}, {QStringLiteral("endTime"), real(30)}, {QStringLiteral("lastSeenFileDuration"), real(30)},
-        {QStringLiteral("fileTarget"), object(QStringLiteral("F53Alias"), {{QStringLiteral("relativePath"), text(QStringLiteral("audio/") + file)}, {QStringLiteral("lastKnownPath"), text(QStringLiteral("/nowhere/audio/") + file)}})},
+    return cue("AudioCue", with({{QStringLiteral("name"), words(name)}, {QStringLiteral("startTime"), real(0)}, {QStringLiteral("endTime"), real(30)}, {QStringLiteral("lastSeenFileDuration"), real(30)},
+        {QStringLiteral("fileTarget"), object(QStringLiteral("F53Alias"), {{QStringLiteral("relativePath"), words(QStringLiteral("audio/") + file)}, {QStringLiteral("lastKnownPath"), words(QStringLiteral("/nowhere/audio/") + file)}})},
         {QStringLiteral("levels"), object(QStringLiteral("AudioLevelMatrix"), {{QStringLiteral("entries"), dictionary({{QStringLiteral("0"), knob(0, 0.5)}, {QStringLiteral("9"), knob(1, 1)}})}})}}, extra));
 }
 Part fade() { return cue("FadeCue", {{QStringLiteral("duration"), real(1.5)}}); }
-Part begin(const QString &id) { return cue("StartCue", {{QStringLiteral("cueTargetUniqueID"), text(id)}}); }
-Part group(const QString &name, const QList<Part> &cues, const Parts &extra = {}) { return cue("GroupCue", with({{QStringLiteral("name"), text(name)}, {QStringLiteral("cues"), array(cues)}, {QStringLiteral("groupMode"), whole(6)}}, extra)); }
+Part begin(const QString &id) { return cue("StartCue", {{QStringLiteral("cueTargetUniqueID"), words(id)}}); }
+Part group(const QString &name, const QList<Part> &cues, const Parts &extra = {}) { return cue("GroupCue", with({{QStringLiteral("name"), words(name)}, {QStringLiteral("cues"), array(cues)}, {QStringLiteral("groupMode"), whole(6)}}, extra)); }
 Parts mode(int m) { return {{QStringLiteral("groupMode"), whole(m)}}; }
-QByteArray workspace(const Part &cues) { return archive(dictionary({{QStringLiteral("workspaceName"), text(QStringLiteral("show"))}, {QStringLiteral("cueLists"), data(archive(cues))}})); }
+QByteArray workspace(const Part &cues) { return archive(dictionary({{QStringLiteral("workspaceName"), words(QStringLiteral("show"))}, {QStringLiteral("cueLists"), data(archive(cues))}})); }
 QByteArray workspace(const QList<Part> &cues) { return workspace(group({}, {group(QStringLiteral("Main list"), cues, mode(0))}, mode(0))); }
 void put(const QString &path, const QByteArray &d) { QDir().mkpath(QFileInfo(path).path()); QFile f(path); QVERIFY(f.open(QIODevice::WriteOnly)); f.write(d); }
 template<class T, class F> auto each(const QList<T> &l, F f) { QList<std::decay_t<decltype(f(l.first()))>> r; for (const auto &x : l) r.append(f(x)); return r; }
@@ -143,7 +143,7 @@ private slots:
         const auto file = [&](const QString &n) { return files::standard(f.filePath(n)); };
         QDir(f.path()).mkpath(QStringLiteral("audio"));
         for (const auto *n : {"a", "b", "c", "d"}) make::tone(file(QStringLiteral("audio/%1.wav").arg(QLatin1String(n))), 0.2);
-        const auto first = track("a.wav", {}, {{"uniqueID", text("FIRST")}});
+        const auto first = track("a.wav", {}, {{"uniqueID", words("FIRST")}});
         const auto key = object("F53HotKey", {{"QLActionKeyKeyCode", whole(18)}, {"QLActionKeyCommand", flag(true)}, {"QLActionKeyShift", flag(false)}});
         QList<Part> entrances;
         for (const auto *n : {"a", "b", "c"}) entrances.append(group(QStringLiteral("in ") + QLatin1String(n), {fade(), track(QLatin1String(n) + QStringLiteral(".wav")), fade()}, mode(1)));
