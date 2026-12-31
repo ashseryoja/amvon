@@ -48,6 +48,7 @@ import ProFormat
         await photograph("i-media", CGSize(width: 292, height: 1650), ScrollView { ShapeInspector(editor: e).padding(DS.Space.l) })
         e.selection = [main.id]; e.applySelected("Live") { $0.textLink = LinkKind.clock.link() }; e.commit()
         await photograph("i-live", CGSize(width: 292, height: 240), LinkControls(editor: e).padding(DS.Space.l))
+        e.selection = [star.id]; e.applySelected("Lock", includingLocked: true) { $0.isLocked = true }; await photograph("i-locked", CGSize(width: 292, height: 560), InspectorColumn(editor: e, tab: .shape)); e.applySelected("Lock", includingLocked: true) { $0.isLocked = false }
         e.selection = [main.id, star.id]; await photograph("i-many", CGSize(width: 292, height: 560), InspectorColumn(editor: e))
         await photograph("canvas-media", CGSize(width: 900, height: 560), EditorPanes(editor: e))
     }

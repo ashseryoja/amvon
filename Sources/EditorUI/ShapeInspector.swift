@@ -18,7 +18,7 @@ struct ShapeInspector: View {
                     IconButton(locked ? "lock.fill" : "lock.open", locked ? "Unlock" : "Lock", active: locked) { editor.applySelected(locked ? "Unlock" : "Lock", includingLocked: true) { $0.isLocked = !locked } }
                     IconButton(hidden ? "eye.slash" : "eye", hidden ? "Show" : "Hide", active: hidden) { editor.applySelected(hidden ? "Show" : "Hide", includingLocked: true) { $0.isHidden = !hidden } }
                 }
-                if locked { Text("Locked. Unlock it to change its place and look.").font(DS.small).foregroundStyle(DS.ink3) }
+                if locked { Text(one == nil ? "Locked. Unlock them to make changes." : "Locked. Unlock it to make changes.").font(DS.small).foregroundStyle(DS.ink3) }
             }
             // A locked object takes no changes, so nothing here looks as if it did.
             VStack(alignment: .leading, spacing: DS.Space.xl) {
@@ -31,7 +31,7 @@ struct ShapeInspector: View {
                     MoreGroup("Soft edge", editor.selected.contains(where: \.feather.isEnabled) ? "On" : "Off") { softEdge.padding(.bottom, DS.Space.l) }
                     MoreGroup("Visibility", editor.selected.allSatisfy { $0.visibility == nil } ? "Always" : "With conditions") { VisibilityControls(editor: editor).padding(.bottom, DS.Space.l) }
                 }
-            }.disabled(locked)
+            }.disabled(locked).opacity(locked ? 0.45 : 1)
         }
     }
 
