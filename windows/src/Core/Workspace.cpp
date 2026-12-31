@@ -209,12 +209,12 @@ std::optional<ProSlide> Workspace::themeSlide(const std::optional<ThemeReference
     if (const auto t = theme(r->theme)) for (const auto &s : t->slides) if (sameID(s.id(), r->slideID)) return s.slide();
     return std::nullopt;
 }
-QString Workspace::locate(const QString &p) const
+QString Workspace::locate(const QString &p, const QList<Library> &among)
 {
     if (p.isEmpty() || QFileInfo::exists(p)) return files::standard(p);
     const QStringList parts = QDir::fromNativeSeparators(p).split(u'/', Qt::SkipEmptyParts);
     if (parts.size() < 2) return p;
-    for (const auto &l : found)
+    for (const auto &l : among)
         if (!l.name.compare(parts[parts.size() - 2], Qt::CaseInsensitive)) { const QString q = l.path + u'/' + parts.last(); if (QFileInfo::exists(q)) return q; }
     return p;
 }

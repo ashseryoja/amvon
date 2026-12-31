@@ -69,7 +69,9 @@ public:
     QStringList themeNames() const;
     std::optional<ProSlide> themeSlide(const std::optional<ThemeReference> &r) const;
     /// Where a presentation is now: the path itself, or the file of the same library and name when the workspace came from another computer.
-    QString locate(const QString &presentation) const;
+    QString locate(const QString &presentation) const { return locate(presentation, found); }
+    /// The same for any thread: `among` is a copy of `libraries()`.
+    static QString locate(const QString &presentation, const QList<Library> &among);
 
     bool copiesMedia() const { return !mediaRules.items().isEmpty() && mediaRules.items().first().copiesFiles; }
     void setCopiesMedia(bool on) { mediaRules.set({MediaRules{on}}); }
