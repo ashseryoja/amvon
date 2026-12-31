@@ -30,7 +30,7 @@ struct LaneView: View {
                     Image(systemName: layer == .videoInput ? "globe" : layer == .announcements ? "megaphone" : item.kind == .audio ? "music.note" : item.kind == .image ? "photo" : "film").font(DS.caption).foregroundStyle(DS.ink3).frame(width: 14)
                     Text(item.name).font(DS.strong).lineLimit(1).truncationMode(.middle)
                     Spacer(minLength: 0)
-                    if item.playback != .stop, layer != .videoInput, layer != .audio || engine.dj.current == nil { Image(systemName: item.playback.symbol).font(DS.caption).foregroundStyle(DS.ink3).help(item.playback.title) }
+                    if item.playback != .stop, layer != .videoInput, layer != .audio || engine.dj.current == nil { Image(systemName: item.playback.symbol).font(DS.caption).foregroundStyle(DS.ink3).help(MediaEnd.now(item)) }
                     if inspects { IconButton("slider.horizontal.3", "Edit “\(item.name)”", size: 28) { engine.inspect(item.id) }.opacity(engine.library.item(item.id) == nil ? 0 : 1).disabled(engine.library.item(item.id) == nil) }
                     IconButton("xmark", layer == .videoInput ? "Take the page off the screen" : layer == .announcements ? "Clear announcements" : item.kind == .audio ? "Clear audio" : "Clear media", size: 28) { engine.context.commands.run(.clear(layer)) }
                 }.frame(height: 28)
@@ -60,9 +60,9 @@ struct LaneView: View {
             LaneTime(clock: lane.clock, lane: lane, item: item, counts: .up)
             Spacer(minLength: 2)
             if layer == .audio, all { IconButton("backward.end", "Previous track", size: 28) { engine.step(-1, on: layer) } }
-            IconButton("gobackward.\(jumpSymbol(jump))", "Back \(Int(jump)) seconds", size: 28) { engine.perform(.skip(-jump), on: layer) }
+            IconButton(jumpSymbol("gobackward", jump), "Back \(jump.formatted()) seconds", size: 28) { engine.perform(.skip(-jump), on: layer) }
             IconButton(lane.isPlaying ? "pause.fill" : "play.fill", lane.isPlaying ? "Pause" : "Play", size: 34) { engine.perform(.toggle, on: layer) }
-            IconButton("goforward.\(jumpSymbol(jump))", "Forward \(Int(jump)) seconds", size: 28) { engine.perform(.skip(jump), on: layer) }
+            IconButton(jumpSymbol("goforward", jump), "Forward \(jump.formatted()) seconds", size: 28) { engine.perform(.skip(jump), on: layer) }
             if layer == .audio { IconButton("forward.end", "Next track", size: 28) { engine.step(1, on: layer) } }
             if all { IconButton("forward.end.alt", "Go to the last 30 seconds", size: 28) { engine.jumpToLast(30, on: layer) } }
             if !item.settings.markers.isEmpty { MarkerButton(clock: lane.clock, lane: lane) { engine.jumpToNextMarker(on: layer) } }
@@ -70,8 +70,8 @@ struct LaneView: View {
             LaneTime(clock: lane.clock, lane: lane, item: item, counts: .down)
         }
     }
-    /// Symbols exist for a few lengths only; the tooltip always gives the exact one.
-    private func jumpSymbol(_ s: Double) -> String { [5, 10, 15, 30, 45, 60, 75, 90].contains(Int(s)) ? "\(Int(s))" : "15" }
+    /// Symbols with a number exist for a few lengths only. For the others the arrow says enough, and the tooltip how far.
+    private func jumpSymbol(_ arrow: String, _ s: Double) -> String { [5, 10, 15, 30, 45, 60, 75, 90].contains(s) ? "\(arrow).\(Int(s))" : arrow }
 }
 struct RecordControl: View {
     let engine: MediaEngine

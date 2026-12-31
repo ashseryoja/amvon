@@ -9,19 +9,15 @@ import Render
     /// The playlist whose tracks are open, and whether its rules are shown instead.
     @Published var open: UUID?
     @Published var showsRules = false
+    /// Waiting for a yes.
+    @Published var deleting: MediaPlaylist?
     init(_ e: MediaEngine) { engine = e; keys = DJKeys(e) }
 
     @discardableResult func add(_ name: String, _ ending: DJRules.Ending) -> UUID {
         var r = DJRules(ending); r.shortcut = keys.free()
         return engine.library.addDJ(name, r)
     }
-    func show(_ id: UUID?) { open = id; showsRules = false; bin.selection = []; bin.anchor = nil }
-    func remove(_ id: UUID) {
-        let store = engine.context.workspace.media, before = store.items, name = before.first { $0.id == id }?.name ?? ""
-        if open == id { show(nil) }
-        engine.library.removePlaylist(id)
-        engine.post("Deleted “\(name)”. The files stay on disk.", error: false, button: "Undo") { store.items = before }
-    }
+    func show(_ id: UUID?) { open = id; showsRules = false; bin.open(id) }
     func pickTracks(for id: UUID) {
         engine.add(MediaItem.choose([.audio], many: true, folders: true), to: id)
     }
@@ -33,14 +29,16 @@ import Render
     func importQLab(_ url: URL) async {
         do {
             let lists = try await Task.detached(priority: .userInitiated) { try QLabFile.read(url) }.value
-            for l in lists {
-                var r = l.rules, items = l.items
+            var tracks = lists.map(\.items)
+            if engine.context.workspace.copiesMedia {
+                let folder = engine.context.workspace.mediaURL
+                for l in tracks.indices { for i in tracks[l].indices { let from = URL(fileURLWithPath: tracks[l][i].path); if let to = try? await Task.detached(operation: { try Workspace.copy(from, into: folder) }).value { tracks[l][i].path = to.path } } }
+            }
+            // All of them at once: one import is one step of undo.
+            for (l, items) in zip(lists, tracks) {
+                var r = l.rules
                 if let s = r.shortcut, keys.user(of: s) != nil { r.shortcut = nil }
                 r.shortcut = r.shortcut ?? keys.free()
-                if engine.context.workspace.copiesMedia {
-                    let folder = engine.context.workspace.mediaURL
-                    for i in items.indices { let from = URL(fileURLWithPath: items[i].path); if let to = try? await Task.detached(operation: { try Workspace.copy(from, into: folder) }).value { items[i].path = to.path } }
-                }
                 engine.library.addDJ(l.name, r, shuffles: l.shuffles, repeats: l.repeats, items: items)
             }
             let n = lists.reduce(0) { $0 + $1.items.count }
@@ -68,7 +66,8 @@ struct DJPanel: View {
             if let p = store.items.first(where: { $0.id == model.open && $0.dj != nil }) { DJPage(model, p) } else { DJPads(model, engine.library.djPlaylists) }
             Hairline()
             MasterVolume(settings: engine.settings).padding(.horizontal, DS.Space.l).padding(.vertical, DS.Space.m)
-        }.onAppear { engine.catalog.refresh(engine.library.djPlaylists.flatMap(\.items)) }
+        }.asksToDelete($model.deleting, engine) { if model.open == $0 { model.show(nil) } }
+            .onAppear { engine.catalog.refresh(engine.library.djPlaylists.flatMap(\.items)) }
     }
 }
 
@@ -78,7 +77,6 @@ struct DJPads: View {
     @ObservedObject var lane: TransportLane
     @State private var isAdding = false
     @State private var showsKeys = false
-    @State private var target: UUID?
     init(_ m: DJModel, _ l: [MediaPlaylist]) { model = m; engine = m.engine; lists = l; lane = m.engine.audio }
     var body: some View {
         VStack(spacing: 0) {
@@ -98,11 +96,8 @@ struct DJPads: View {
             } else {
                 ScrollView {
                     LazyVStack(spacing: DS.Space.m) {
-                        ForEach(lists) { p in
-                            DJPad(model, p).overlay { if target == p.id { RoundedRectangle(cornerRadius: DS.Radius.m, style: .continuous).strokeBorder(DS.line3) } }
-                                .onDrag { MediaDrag.dragged = []; return NSItemProvider(object: p.id.uuidString as NSString) }
-                                .onDrop(of: MediaDrag.types + [.plainText], delegate: PlaylistDrop(engine: engine, playlist: p.id, target: $target))
-                        }
+                        let ids = lists.map(\.id)
+                        ForEach(lists) { p in DJPad(model, p).movesPlaylist(engine, p, among: ids, gap: DS.Space.m) }
                     }.padding(DS.Space.m)
                 }
             }
@@ -139,7 +134,7 @@ struct DJPad: View {
             .contextMenu {
                 Button(on ? "Play another track" : "Play") { engine.context.commands.run(.playlist(list.id, .play)) }
                 Button("Open") { model.show(list.id) }; Button("Rules…") { model.show(list.id); model.showsRules = true }
-                Divider(); Button("Delete", role: .destructive) { model.remove(list.id) }
+                Divider(); Button("Delete…", role: .destructive) { model.deleting = list }
             }
     }
     private var missing: Int { list.items.count { catalog.info[$0.path]?.problem != nil } }
@@ -237,7 +232,7 @@ struct DJPage: View {
             HStack(spacing: 2) {
                 IconButton("chevron.left", "All playlists") { model.show(nil) }
                 Button { renaming = true } label: { Text(list.name).font(DS.display(13)).tracking(-0.2).lineLimit(1).foregroundStyle(DS.ink).contentShape(.rect) }.buttonStyle(.plain).help("Rename").accessibilityHint("Rename")
-                    .popover(isPresented: $renaming) { NamePrompt(title: "Playlist name", name: list.name) { n in engine.library.change(playlist: list.id) { $0.name = n } } }
+                    .popover(isPresented: $renaming, arrowEdge: .bottom) { NamePrompt("Playlist name", name: list.name) { n in engine.library.change(playlist: list.id, "Rename playlist") { $0.name = n } } }
                 Spacer(minLength: DS.Space.m)
                 IconButton("slider.horizontal.3", "Rules for the whole playlist", active: model.showsRules) { model.showsRules.toggle() }
                 AddTracksMenu(model: model, list: list)
@@ -253,7 +248,7 @@ private struct AddTracksMenu: View {
         if sources.isEmpty { IconButton("plus", "Add tracks") { model.pickTracks(for: list.id) } } else {
             IconMenu("plus", "Add tracks") {
                 Button("Add files…") { model.pickTracks(for: list.id) }
-                Menu("Copy from Audio") { ForEach(sources) { s in Button("\(s.name) (\(s.items.count))") { lib.change(playlist: list.id) { $0.items += s.items.map { var i = $0; i.id = UUID(); return i } } } } }
+                Menu("Copy from Audio") { ForEach(sources) { s in Button("\(s.name) (\(s.items.count))") { lib.change(playlist: list.id, "Copy tracks") { $0.items += s.items.map { var i = $0; i.id = UUID(); return i } } } } }
             }
         }
     }
@@ -264,28 +259,23 @@ struct DJTracks: View {
     @ObservedObject var dj: DJ
     @ObservedObject var lane: TransportLane
     @ObservedObject var catalog: MediaCatalog
-    @State private var target: UUID?
-    @FocusState private var focused: Bool
     init(_ m: DJModel, _ p: MediaPlaylist) { model = m; engine = m.engine; list = p; bin = m.bin; dj = m.engine.dj; lane = m.engine.audio; catalog = m.engine.catalog }
     var body: some View {
         let items = list.items
         if items.isEmpty {
             EmptyState("music.note.list", "No tracks yet", hint: "Drop audio files or folders here.") { Button("Add tracks") { model.pickTracks(for: list.id) }.buttonStyle(.ds(.outline)) }
-                .contentShape(.rect).onDrop(of: MediaDrag.types, delegate: ItemDrop(engine: engine, playlist: list.id, before: nil, target: $target))
+                .contentShape(.rect).takesMedia(engine, list.id)
         } else {
-            ScrollView {
-                LazyVStack(spacing: 1) { ForEach(Array(items.enumerated()), id: \.element.id) { n, i in row(i, n + 1, items) } }.padding(.horizontal, DS.Space.m).padding(.bottom, DS.Space.m)
-            }.contentShape(.rect).onDrop(of: MediaDrag.types, delegate: ItemDrop(engine: engine, playlist: list.id, before: nil, target: $target))
-                .focusable().focusEffectDisabled().focused($focused)
-                .onKeyPress(.upArrow) { bin.step(-1, in: items); return .handled }.onKeyPress(.downArrow) { bin.step(1, in: items); return .handled }
-                .onKeyPress(.return) { guard let a = bin.anchor, items.contains(where: { $0.id == a }) else { return .ignored }; engine.dj.start(list.id, track: a); return .handled }
-                .onDeleteCommand { remove(bin.selection) }
+            let ids = items.map(\.id)
+            BinList(engine, bin, items, playlist: list.id) { engine.dj.start(list.id, track: $0.id) } content: {
+                LazyVStack(spacing: 1) { ForEach(Array(items.enumerated()), id: \.element.id) { n, i in row(i, n + 1, items, ids) } }.padding(.horizontal, DS.Space.m).padding(.bottom, DS.Space.m)
+            }
         }
     }
-    private func row(_ i: MediaItem, _ n: Int, _ items: [MediaItem]) -> some View {
+    private func row(_ i: MediaItem, _ n: Int, _ items: [MediaItem], _ ids: [UUID]) -> some View {
         let on = lane.item?.id == i.id, waits = dj.held?.playback.item.id == i.id
-        return TrackRow(item: i, number: n, state: on ? lane.isPlaying ? .playing : .paused : waits ? .paused : nil, info: catalog.info[i.path], isSelected: bin.selection.contains(i.id) || on, isTarget: target == i.id)
-            .onTapGesture { focused = true; if bin.click(i, in: items, NSEvent.modifierFlags) { engine.dj.start(list.id, track: i.id) } }
+        return TrackRow(item: i, number: n, state: on ? lane.isPlaying ? .playing : .paused : waits ? .paused : nil, info: catalog.info[i.path], isSelected: bin.selection.contains(i.id) || on)
+            .onTapGesture { if bin.click(i, in: items, NSEvent.modifierFlags) { engine.dj.start(list.id, track: i.id) } }
             .contextMenu {
                 Button("Play") { engine.dj.start(list.id, track: i.id) }
                 Button("Edit…") { engine.inspect(i.id) }
@@ -294,17 +284,11 @@ struct DJTracks: View {
                 if let u = catalog.url(i) { Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([u]) } }
                 let others = engine.library.djPlaylists.filter { $0.id != list.id }
                 if !others.isEmpty { Menu("Move to") { ForEach(others) { p in Button(p.name) { engine.library.move(bin.targets(i), to: p.id) } } } }
-                Divider(); Button("Remove from playlist", role: .destructive) { remove(bin.targets(i)) }
+                Divider(); Button("Remove from playlist", role: .destructive) { engine.remove(bin.targets(i)) }
             }
             .onDrag { MediaDrag.provider(i, moving: bin.selection, file: catalog.url(i)) }
-            .onDrop(of: MediaDrag.types, delegate: ItemDrop(engine: engine, playlist: list.id, before: i.id, target: $target))
-            .accessibilityElement(children: .combine).accessibilityLabel(i.name).accessibilityAddTraits(.isButton).accessibilityAction { engine.dj.start(list.id, track: i.id) }.onAppear { catalog.want(i) }
-    }
-    private func remove(_ ids: Set<UUID>) {
-        guard !ids.isEmpty else { return }
-        let store = engine.context.workspace.media, before = store.items
-        engine.library.remove(ids); bin.selection = []
-        engine.post("Removed \(ids.count) \(ids.count == 1 ? "track" : "tracks"). The files stay on disk.", error: false, button: "Undo") { store.items = before }
+            .takesMedia(engine, list.id, at: i.id, among: ids, gap: 1)
+            .accessibilityElement(children: .combine).accessibilityLabel(i.name).accessibilityAddTraits(.isButton).accessibilityAction { engine.dj.start(list.id, track: i.id) }.onAppear { catalog.want(i) }.id(i.id)
     }
 }
 
@@ -341,7 +325,7 @@ struct DJRulesForm: View {
                 SectionLabel("Shortcut").padding(.top, DS.Space.m)
                 Field("Key") { ShortcutField(rule(\.shortcut)) { model.keys.user(of: $0, except: list.id.uuidString) } }
                 Field("Pressed again") { Choice("Pressed again", rule(\.again), [(.end, r.ending == .back ? "Music before" : "Fade out"), (.another, "Another track")], look: .smallPill) }
-                Button("Delete playlist") { model.remove(list.id) }.buttonStyle(.ds(.danger)).padding(.top, DS.Space.l).padding(.leading, -14)
+                Button("Delete playlist…") { model.deleting = list }.buttonStyle(.ds(.danger)).padding(.top, DS.Space.l).padding(.leading, -14)
             }.padding(.horizontal, DS.Space.xl).padding(.vertical, DS.Space.m)
         }
     }

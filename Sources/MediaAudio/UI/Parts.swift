@@ -13,7 +13,6 @@ extension MediaItem {
 }
 
 extension PlaybackMode {
-    var title: String { switch self { case .stop: "Play once and hold"; case .loop: "Loop"; case .next: "Play the next one" } }
     var symbol: String { switch self { case .stop: "arrow.right.to.line"; case .loop: "repeat"; case .next: "text.line.first.and.arrowtriangle.forward" } }
 }
 
@@ -89,21 +88,6 @@ struct SurfaceView: NSViewRepresentable {
     private func attach(_ v: Host) { v.picture?.removeFromSuperlayer(); let l = feed.makeLayer(); l.frame = v.bounds; v.layer?.addSublayer(l); v.picture = l }
 }
 
-/// Asks for a name in a small popover.
-struct NamePrompt: View {
-    let title: String; @State var name: String; var action = "Save"; let done: (String) -> Void
-    @Environment(\.dismiss) private var dismiss
-    private var clean: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private func finish() { guard !clean.isEmpty else { return }; done(clean); dismiss() }
-    var body: some View {
-        VStack(alignment: .leading, spacing: DS.Space.l) {
-            Text(title).font(DS.strong)
-            TextField("Name", text: $name).dsField().frame(width: 220).onSubmit(finish)
-            HStack { Spacer(); Button("Cancel") { dismiss() }.buttonStyle(.ds()); Button(action, action: finish).buttonStyle(.ds(.primary)).disabled(clean.isEmpty) }
-        }.padding(DS.Space.xl).foregroundStyle(DS.ink)
-    }
-}
-
 /// Drag between the bins, onto slides and into playlists. The type names are shared with other modules through `DragKind`.
 enum MediaDrag {
     @MainActor static var dragged: Set<UUID> = []
@@ -116,6 +100,8 @@ enum MediaDrag {
         return p
     }
     static let types = [UTType(exportedAs: DragKind.mediaItem), UTType.fileURL]
+    /// Items of a bin, not files from elsewhere.
+    static func isOurs(_ info: DropInfo) -> Bool { info.hasItemsConforming(to: [types[0]]) }
     /// Files dropped from the Finder, in order.
     static func urls(_ providers: [NSItemProvider], _ done: @escaping @MainActor ([URL]) -> Void) {
         let g = DispatchGroup(), lock = NSLock()

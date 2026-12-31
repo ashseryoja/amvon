@@ -22,6 +22,8 @@ struct MediaSettings: Codable, Equatable {
     var thumbnailWidth = 132.0, showsList = false
     /// The column with the playlists is folded away.
     var hidesLists = false
+    /// What was open last: the playlist of the media and of the audio, and the folders that are closed.
+    var mediaList: UUID?, audioList: UUID?, closedFolders: Set<String> = []
     /// Where the browser looks for words that are no address.
     var webSearch = WebSearch.youtube
     var recording = RecordingSettings()
@@ -36,6 +38,7 @@ struct MediaSettings: Codable, Equatable {
         importScaling = try v(.importScaling, n.importScaling); importPlayback = try v(.importPlayback, n.importPlayback)
         importForeground = try v(.importForeground, n.importForeground); audioPlayback = try v(.audioPlayback, n.audioPlayback); transition = try v(.transition, n.transition)
         thumbnailWidth = try v(.thumbnailWidth, n.thumbnailWidth); showsList = try v(.showsList, n.showsList); hidesLists = try v(.hidesLists, n.hidesLists); webSearch = try v(.webSearch, n.webSearch); recording = try v(.recording, n.recording); djKeys = try v(.djKeys, n.djKeys)
+        mediaList = try c.decodeIfPresent(UUID.self, forKey: .mediaList); audioList = try c.decodeIfPresent(UUID.self, forKey: .audioList); closedFolders = try v(.closedFolders, n.closedFolders)
     }
 }
 

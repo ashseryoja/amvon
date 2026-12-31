@@ -19,7 +19,7 @@ struct AudioSettings: View {
             VStack(spacing: DS.Space.s) { SectionLabel("Fades between tracks"); seconds("Crossfade", \.crossfade); seconds("Fade in from silence", \.fadeIn); seconds("Fade out when cleared", \.fadeOut) }
             VStack(spacing: DS.Space.s) {
                 SectionLabel("Tracks and transport")
-                Field("New tracks") { Choice("New tracks", $settings.value.audioPlayback, PlaybackMode.allCases.map { ($0, $0.title) }, look: .smallPill) }
+                Field("New tracks at the end") { Choice("New tracks at the end", $settings.value.audioPlayback, [PlaybackMode.loop, .stop, .next].map { ($0, $0.title(.audio)) }, look: .smallPill) }
                 seconds("Jump buttons move by", \.jump, 1...600)
             }
         }
@@ -33,9 +33,9 @@ struct MediaSettingsPage: View {
         VStack(spacing: DS.Space.s) {
             SectionLabel("Added files")
             Toggle("Copy added files into the workspace", isOn: Binding { workspace.copiesMedia } set: { workspace.copiesMedia = $0 }).frame(minHeight: DS.Height.control).help("Off: files play from where they are, and nothing is copied. On: added files are copied into the workspace and keep working when the original is moved or a drive is unplugged.")
-            Field("Scaling") { Choice("Scaling", $settings.value.importScaling, MediaScaling.allCases.map { ($0, $0.title) }, look: .smallPill) }
-            Field("Videos at the end") { Choice("Videos at the end", $settings.value.importPlayback, PlaybackMode.allCases.map { ($0, $0.title) }, look: .smallPill) }
-            Field("Shown") { Segments($settings.value.importForeground, [.init(false, "Behind words"), .init(true, "Instead of words")]) }
+            Field("Scaling") { Choice("Scaling", $settings.value.importScaling, MediaScaling.choices.map { ($0, $0.title) }, look: .smallPill) }
+            Field("Videos at the end") { Choice("Videos at the end", $settings.value.importPlayback, [PlaybackMode.loop, .stop, .next].map { ($0, $0.title(.video)) }, look: .smallPill) }
+            Field("Shown") { Choice("Shown", $settings.value.importForeground, MediaPlace.allCases.map { ($0.isForeground, $0.title) }, look: .smallPill) }
         }
     }
 }

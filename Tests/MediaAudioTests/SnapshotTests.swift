@@ -32,17 +32,20 @@ import Render
     @Test func empty() async {
         let b = Bench(), m = BinModel()
         await shoot("bin-empty", 1000, 216, MediaBin(b.engine, m)); await shoot("audio-empty", 328, 420, AudioBin(b.engine, m)); await shoot("transport-idle", 328, 44, TransportPanel(b.engine)); await shoot("inspector-empty", 960, 600, MediaInspector(b.engine))
-        m.playlist = MediaPlaylist.inputsID; await shoot("inputs-empty", 1000, 216, MediaBin(b.engine, m))
+        m.open(MediaPlaylist.inputsID); await shoot("inputs-empty", 1000, 216, MediaBin(b.engine, m))
     }
     @Test func filledBins() async throws {
-        let (b, v, a) = try await filled(), m = BinModel(), s = BinModel(); m.playlist = b.library.all[0].id
-        b.engine.play(v[2]); b.engine.play(a[0]); b.engine.upNext = [a[2].id]; #expect(await soon { b.engine.picture?.phase == .playing && b.engine.sound?.phase == .playing }); await pause(1.2)
+        let (b, v, a) = try await filled(), m = BinModel(), s = BinModel(); m.open(b.library.all[0].id)
+        b.engine.play(v[2]); b.engine.play(a[0]); b.engine.queue([a[2].id]); #expect(await soon { b.engine.picture?.phase == .playing && b.engine.sound?.phase == .playing }); await pause(1.2)
         m.selection = [v[1].id]
-        await shoot("bin", 1000, 216, wait: 1.2, MediaBin(b.engine, m)); await shoot("audio", 328, 420, AudioBin(b.engine, s)); await shoot("transport", 328, 250, TransportPanel(b.engine)); await shoot("transport-narrow", 280, 250, TransportPanel(b.engine)); await shoot("audio-narrow", 280, 360, AudioBin(b.engine, s))
+        await shoot("bin", 1000, 216, wait: 1.2, MediaBin(b.engine, m)); for w in [280, 420, 540, 700] { await shoot("bin-\(w)", Double(w), 216, MediaBin(b.engine, m)) }
+        b.engine.settings.value.hidesLists = true; await shoot("bin-folded", 300, 216, MediaBin(b.engine, m)); m.search = "Forest"; await shoot("bin-search", 300, 216, MediaBin(b.engine, m)); m.search = ""; b.engine.settings.value.hidesLists = false
+        b.engine.settings.value.outputDevice = "gone"; await shoot("audio-output", 280, 360, AudioBin(b.engine, s)); s.search = "song"; await shoot("audio-search", 328, 420, AudioBin(b.engine, s)); s.search = ""; b.engine.settings.value.outputDevice = nil
+        await shoot("audio", 328, 420, AudioBin(b.engine, s)); await shoot("transport", 328, 250, TransportPanel(b.engine)); await shoot("transport-narrow", 280, 250, TransportPanel(b.engine)); await shoot("audio-narrow", 280, 360, AudioBin(b.engine, s))
         b.engine.settings.value.showsList = true; b.engine.play(v[5]); await shoot("bin-list", 1000, 320, MediaBin(b.engine, m)); b.engine.settings.value.showsList = false; b.context.ui.notices.current = nil
         b.engine.settings.value.recording.folder = b.file("out").path; b.context.commands.run(.record(true)); await pause(2.2); print("dropped before the snapshot:", b.engine.recorder.dropped); await shoot("transport-recording", 328, 250, TransportPanel(b.engine)); b.context.commands.run(.record(false)); _ = await soon { b.engine.recorder.phase == .idle }
         await shoot("bin-notice", 1000, 260, MediaBin(b.engine, m))
-        m.playlist = MediaPlaylist.inputsID; let id = b.library.addInput("Test pattern", device: InputSession.patternID); b.library.addInput("Balcony camera", device: "gone"); b.context.commands.run(.videoInput(id)); await shoot("inputs", 1000, 216, wait: 1, MediaBin(b.engine, m))
+        m.open(MediaPlaylist.inputsID); let id = b.library.addInput("Test pattern", device: InputSession.patternID); b.library.addInput("Balcony camera", device: "gone"); b.context.commands.run(.videoInput(id)); await shoot("inputs", 1000, 216, wait: 1, MediaBin(b.engine, m))
         b.engine.inspected = id; await shoot("inspector-input", 960, 620, wait: 1, MediaInspector(b.engine))
     }
     @Test func returning() async throws {

@@ -8,8 +8,10 @@ struct MediaInspector: View {
     @ObservedObject var store: Store<MediaPlaylist>
     init(_ e: MediaEngine) { engine = e; store = e.context.workspace.media }
     var body: some View {
-        if let i = engine.library.item(engine.inspected) { ItemInspector(engine: engine, item: i).id(i.id) }
-        else { EmptyState("slider.horizontal.3", "Nothing chosen", hint: "Right-click an item in the media or audio bin and choose Edit.") }
+        Group {
+            if let i = engine.library.item(engine.inspected) { ItemInspector(engine: engine, item: i).id(i.id) }
+            else { EmptyState("slider.horizontal.3", "Nothing chosen", hint: "Right-click an item in the media or audio bin and choose Edit.") }
+        }.background(WindowUndo { [undo = engine.context.undo] in undo.lists })
     }
 }
 
@@ -19,10 +21,11 @@ private struct ItemInspector: View {
     @ObservedObject private var catalog: MediaCatalog
     @ObservedObject private var settings: SettingsBox
     @State private var name = ""
+    @FocusState private var isNaming: Bool
     @State private var savingPreset = false
     @State private var confirmPreset: EffectPreset?
     init(engine: MediaEngine, item: MediaItem) { self.engine = engine; self.item = item; _preview = StateObject(wrappedValue: PreviewModel(engine, item)); catalog = engine.catalog; settings = engine.settings }
-    private func set(_ f: @escaping (inout MediaItem) -> Void) { engine.library.change([item.id], f) }
+    private func set(_ name: String = "Change media", _ f: @escaping (inout MediaItem) -> Void) { engine.library.change([item.id], name, f) }
     private func bind<T>(_ k: WritableKeyPath<MediaItem, T>) -> Binding<T> { Binding { item[keyPath: k] } set: { v in set { $0[keyPath: k] = v } } }
     private var length: Double { preview.duration ?? catalog.info[item.path]?.duration ?? 0 }
     private var lost: Bool { catalog.isMissing(item) }
@@ -32,7 +35,9 @@ private struct ItemInspector: View {
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: DS.Space.l) {
                 HStack {
-                    TextField("Name", text: $name).textFieldStyle(.plain).font(DS.display(15)).onSubmit(rename).onAppear { name = item.name }.onDisappear(perform: rename)
+                    TextField("Name", text: $name).textFieldStyle(.plain).font(DS.display(15)).focused($isNaming).onSubmit { isNaming = false }.accessibilityLabel("Name")
+                        .onAppear { name = item.name }.onDisappear(perform: rename).onChange(of: isNaming) { if !isNaming { rename() } }.onChange(of: item.name) { name = item.name }
+                        .onReceive(engine.context.willSave) { rename() }.onExitCommand { name = item.name; isNaming = false }
                     if let u = catalog.url(item) { IconButton("folder", "Show in Finder: \(u.lastPathComponent)") { NSWorkspace.shared.activateFileViewerSelecting([u]) } }
                 }
                 if lost {
@@ -58,7 +63,7 @@ private struct ItemInspector: View {
         }
         .onChange(of: item) { preview.update(item) }.onAppear { preview.open(); catalog.want(item) }.onDisappear { preview.close() }
     }
-    private func rename() { let n = name.trimmingCharacters(in: .whitespacesAndNewlines); if n.isEmpty { name = item.name } else if n != item.name { set { $0.name = n } } }
+    private func rename() { let n = name.trimmingCharacters(in: .whitespacesAndNewlines); if n.isEmpty { name = item.name } else if n != item.name { set("Rename") { $0.name = n } } }
 
     // MARK: Preview
     private var screen: some View {
@@ -86,7 +91,7 @@ private struct ItemInspector: View {
     }
     private var markers: some View {
         VStack(alignment: .leading, spacing: DS.Space.s) {
-            HStack { SectionLabel("Markers"); IconButton("plus", "Add a marker at \(TimeField.format(preview.position))", size: 28) { let t = preview.position; set { i in var s = i.settings; s.markers.append(MediaMarker(time: t)); s.markers.sort { $0.time < $1.time }; i.settings = s } } }
+            HStack { SectionLabel("Markers"); IconButton("plus", "Add a marker at \(TimeField.format(preview.position))", size: 28) { let t = preview.position; set("Add marker") { i in var s = i.settings; s.markers.append(MediaMarker(time: t)); s.markers.sort { $0.time < $1.time }; i.settings = s } } }
             if item.settings.markers.isEmpty { Text("A marker names a moment and can run a command when it is reached.").font(DS.small).foregroundStyle(DS.ink4) }
             ScrollView {
                 LazyVStack(spacing: DS.Space.s) {
@@ -95,7 +100,7 @@ private struct ItemInspector: View {
                             TimeField(title: "Marker time", value: marker(m, \.time))
                             TextField("Name", text: marker(m, \.name)).dsField().frame(minWidth: 80)
                             CommandChoice(context: engine.context, command: marker(m, \.command))
-                            IconButton("trash", "Delete marker", size: 28) { set { i in var s = i.settings; s.markers.removeAll { $0.id == m.id }; if s.markers.isEmpty { i.markers = [] }; i.settings = s } }
+                            IconButton("trash", "Delete marker", size: 28) { set("Delete marker") { i in var s = i.settings; s.markers.removeAll { $0.id == m.id }; if s.markers.isEmpty { i.markers = [] }; i.settings = s } }
                         }
                     }
                 }
@@ -110,24 +115,25 @@ private struct ItemInspector: View {
     private var picture: some View {
         VStack(alignment: .leading, spacing: DS.Space.s) {
             SectionLabel("Picture")
-            Field("Scaling") { Choice("Scaling", bind(\.scaling), MediaScaling.allCases.map { ($0, $0.title) }, look: .smallPill) }
+            Field("Scaling") { Choice("Scaling", bind(\.scaling), MediaScaling.choices.map { ($0, $0.title) }, look: .smallPill) }
             Field("Flip") { HStack(spacing: 2) {
                 IconButton("arrow.left.and.right.righttriangle.left.righttriangle.right", "Flip left and right", active: item.settings.flipHorizontal) { set { $0.settings.flipHorizontal.toggle() } }
                 IconButton("arrow.up.and.down.righttriangle.up.righttriangle.down", "Flip upside down", active: item.settings.flipVertical) { set { $0.settings.flipVertical.toggle() } }
             } }
-            if item.kind != .input { Field("Shown") { Segments(bind(\.isForeground), [.init(false, "Behind words"), .init(true, "Instead of words")]) } }
+            if item.kind != .input { Field("Shown") { Choice("Shown", bind(\.isForeground), MediaPlace.allCases.map { ($0.isForeground, $0.title) }, look: .smallPill) } }
         }
     }
     private var behaviour: some View {
         VStack(alignment: .leading, spacing: DS.Space.s) {
             SectionLabel("Playback")
-            Field("At the end") { Choice("At the end", bind(\.playback), PlaybackMode.allCases.map { ($0, item.kind == .image && $0 != .next ? ($0 == .loop ? "Stay" : "Stay on screen") : $0.title) }.filter { item.kind != .image || $0.0 != .stop }, look: .smallPill) }
+            let end = MediaEnd(item), times = item.kind != .image && item.playback == .loop ? item.settings.loopCount : nil
+            Field("At the end") { Choice("At the end", current: MediaEnd.now(item), look: .smallPill) { ForEach(MediaEnd.choices(item.kind), id: \.self) { e in Tick(e.title(item), e == end && times == nil) { set { e.apply(to: &$0) } } } } }
             if item.kind == .image, item.playback == .next { Field("Seconds on screen") { NumberField("Seconds on screen", Binding { item.settings.stillDuration ?? 10 } set: { v in set { $0.settings.stillDuration = max(0.5, v) } }, digits: 1, unit: "s", width: 64, size: .small) } }
             if plays, item.playback == .loop {
                 ValueSlider(title: "Blend the loop", value: bind(\.settings.softLoop), range: 0...5, neutral: 0, suffix: " s", digits: 1).help("The end dissolves into the start")
                 Field("Times") { Choice("Times", bind(\.settings.loopCount), [(nil, "Until cleared")] + [2, 3, 4, 5, 10].map { (n: Int) in (Optional(n), "\(n) times") }, look: .smallPill) }
             }
-            if item.kind == .video, item.playback != .loop || item.settings.loopCount != nil { Toggle("Clear the screen at the end", isOn: bind(\.settings.clearsAtEnd)).frame(minHeight: DS.Height.control).help("The picture or video that was on before comes back") }
+            if item.kind == .video, times != nil { Toggle("Clear the screen at the end", isOn: bind(\.settings.clearsAtEnd)).frame(minHeight: DS.Height.control).help("The picture or video that was on before comes back") }
             if plays { ValueSlider(title: "Volume", value: bind(\.volume), range: 0...1, neutral: 1, suffix: " %", scale: 100) }
             fadeField("Fade in", \.settings.fadeIn, general: item.kind == .audio ? settings.value.fadeIn : engine.context.live.mediaTransition.duration)
             fadeField("Fade out", \.settings.fadeOut, general: item.kind == .audio ? settings.value.fadeOut : engine.context.live.mediaTransition.duration)
@@ -158,7 +164,7 @@ private struct ItemInspector: View {
                     if !settings.presets.isEmpty { Menu("Delete preset") { ForEach(settings.presets) { p in Button(p.name) { confirmPreset = p } } } }
                 } label: { HStack(spacing: 5) { Text((settings.presets + EffectPreset.builtIn).first { $0.effects == e }?.name ?? "Presets"); Image(systemName: "chevron.down").font(DS.caption).imageScale(.small).foregroundStyle(DS.ink3) }.font(DS.small).foregroundStyle(DS.ink).padding(.horizontal, 10).frame(height: 28).background(DS.raised, in: .capsule).contentShape(.capsule) }
                     .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().accessibilityLabel("Colour presets")
-                    .popover(isPresented: $savingPreset) { NamePrompt(title: "Preset name", name: "") { n in settings.presets.removeAll { $0.name == n }; settings.presets.append(EffectPreset(name: n, effects: e)) } }
+                    .popover(isPresented: $savingPreset) { NamePrompt("Preset name") { n in settings.presets.removeAll { $0.name == n }; settings.presets.append(EffectPreset(name: n, effects: e)) } }
                 IconButton("arrow.counterclockwise", "Reset colour", size: 28) { set { $0.settings.effects = MediaEffects() } }.disabled(e.isNeutral)
             }
             ValueSlider(title: "Brightness", value: bind(\.settings.effects.brightness), range: -1...1, neutral: 0, scale: 100)
@@ -223,7 +229,7 @@ struct CommandChoice: View {
         Menu {
             Button("Do nothing") { command = nil }; Divider()
             Button("Next slide") { command = .nextSlide }; Button("Previous slide") { command = .previousSlide }
-            Menu("Clear") { Button("Everything") { command = .clearAll }; ForEach(OutputLayer.allCases.filter { $0 != .mask }, id: \.self) { l in Button(Self.name(l)) { command = .clear(l) } } }
+            Menu("Clear") { Button("Everything") { command = .clearAll }; ForEach(OutputLayer.clearable, id: \.self) { l in Button(l.title) { command = .clear(l) } } }
             list("Macro", w.macros.items.map { ($0.name, .macro(id: $0.id, name: $0.name)) })
             list("Look", w.looks.items.map { ($0.name, .look($0.id)) })
             list("Show timer", w.timers.items.map { ($0.name, .showTimer($0.id, on: true)) }); list("Hide timer", w.timers.items.map { ($0.name, .showTimer($0.id, on: false)) })
@@ -238,12 +244,11 @@ struct CommandChoice: View {
     @ViewBuilder private func list(_ t: String, _ all: [(String, Command)]) -> some View { if !all.isEmpty { Menu(t) { ForEach(all.indices, id: \.self) { i in Button(all[i].0) { command = all[i].1 } } } } }
     /// Settings stay in the bin; a marker needs only the reference. This also keeps items from nesting into each other.
     private static func bare(_ i: MediaItem) -> MediaItem { var n = MediaItem(name: i.name, path: i.path, kind: i.kind); n.id = i.id; n.isForeground = i.isForeground; return n }
-    static func name(_ l: OutputLayer) -> String { switch l { case .mask: "Mask"; case .timers: "Timers"; case .props: "Props"; case .announcements: "Announcements"; case .slide: "Slide"; case .media: "Media"; case .videoInput: "Video input"; case .audio: "Audio" } }
     private var title: String {
         let w = context.workspace
         switch command {
         case nil: return "Do nothing"
-        case .nextSlide: return "Next slide"; case .previousSlide: return "Previous slide"; case .clearAll: return "Clear everything"; case .clear(let l): return "Clear \(Self.name(l).lowercased())"
+        case .nextSlide: return "Next slide"; case .previousSlide: return "Previous slide"; case .clearAll: return "Clear everything"; case .clear(let l): return "Clear \(l.title.lowercased())"
         case .macro(_, let n): return "Macro: \(n)"; case .look(let id): return "Look: \(w.looks.items.first { $0.id == id }?.name ?? "missing")"
         case .timer(let id, let c): return "\(c == .start ? "Start" : c == .stop ? "Stop" : "Reset") \(w.timers.items.first { $0.id == id }?.name ?? "missing timer")"
         case .showTimer(let id, let on): return "\(on ? "Show" : "Hide") \(w.timers.items.first { $0.id == id }?.name ?? "missing timer")"

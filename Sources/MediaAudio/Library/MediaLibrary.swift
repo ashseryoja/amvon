@@ -2,13 +2,18 @@ import Foundation
 import UniformTypeIdentifiers
 import Core
 
-/// Changes to the media and audio playlists of the workspace.
+/// Changes to the media and audio playlists of the workspace. ⌘Z takes back every one of them.
 @MainActor final class MediaLibrary {
     let context: AppContext, settings: SettingsBox, catalog: MediaCatalog
     private var bags: [UUID: [UUID]] = [:], played: [UUID: Set<UUID>] = [:]
     init(_ c: AppContext, settings: SettingsBox, catalog: MediaCatalog) { context = c; self.settings = settings; self.catalog = catalog }
 
-    var all: [MediaPlaylist] { get { context.workspace.media.items } set { context.workspace.media.items = newValue } }
+    var all: [MediaPlaylist] { context.workspace.media.items }
+    /// The only way to change anything. `key`: what is dragged or typed stays one step of undo; see `Store.edit`.
+    private func edit(_ name: String, as key: String? = nil, _ f: (inout [MediaPlaylist]) -> Void) {
+        let store = context.workspace.media, undo = context.undo
+        if let key { store.edit(name, undo, as: "\(name)/\(key)", f) } else { undo.step { store.edit(name, undo.lists, f) } }
+    }
     /// Playlists of a bin. Those of the DJ panel are kept apart.
     func playlists(audio: Bool) -> [MediaPlaylist] { all.filter { $0.isAudio == audio && $0.dj == nil && $0.id != MediaPlaylist.inputsID } }
     var djPlaylists: [MediaPlaylist] { all.filter { $0.dj != nil } }
@@ -17,49 +22,51 @@ import Core
     func playlist(of id: UUID) -> MediaPlaylist? { all.first { $0.items.contains { $0.id == id } } }
 
     // MARK: Playlists
-    @discardableResult func addPlaylist(_ name: String, audio: Bool, folder: String? = nil) -> UUID {
-        var p = MediaPlaylist(name: unique(name, audio), isAudio: audio); p.folder = folder
-        all.append(p); return p.id
+    @discardableResult func addPlaylist(_ name: String, audio: Bool, folder: String? = nil) -> UUID { var p = MediaPlaylist(name: name, isAudio: audio); p.folder = folder; return add(p) }
+    @discardableResult func addDJ(_ name: String, _ rules: DJRules, shuffles: Bool = true, repeats: Bool = true, items: [MediaItem] = []) -> UUID {
+        var p = MediaPlaylist(name: name, isAudio: true); p.dj = rules; p.items = items; p.shuffles = shuffles ? true : nil; p.repeats = repeats ? true : nil
+        return add(p)
     }
-    private func unique(_ n: String, _ audio: Bool) -> String {
-        let taken = Set(all.filter { $0.isAudio == audio }.map(\.name)); var out = n, i = 2
-        while taken.contains(out) { out = "\(n) \(i)"; i += 1 }
-        return out
+    private func add(_ new: MediaPlaylist) -> UUID {
+        let taken = Set(all.filter { $0.isAudio == new.isAudio }.map(\.name)); var p = new, i = 2
+        while taken.contains(p.name) { p.name = "\(new.name) \(i)"; i += 1 }
+        edit("New playlist") { $0.append(p) }
+        return p.id
     }
-    func change(playlist id: UUID, _ f: (inout MediaPlaylist) -> Void) { if let i = all.firstIndex(where: { $0.id == id }) { f(&all[i]) } }
-    func removePlaylist(_ id: UUID) { all.removeAll { $0.id == id } }
-    func movePlaylist(_ id: UUID, before other: UUID?) {
-        guard id != other, let i = all.firstIndex(where: { $0.id == id }) else { return }
-        var list = all; let p = list.remove(at: i)
-        list.insert(p, at: other.flatMap { o in list.firstIndex { $0.id == o } } ?? list.count); all = list
+    func change(playlist id: UUID, _ name: String = "Change playlist", _ f: (inout MediaPlaylist) -> Void) { edit(name, as: id.uuidString) { l in if let i = l.firstIndex(where: { $0.id == id }) { f(&l[i]) } } }
+    func removePlaylist(_ id: UUID) { edit("Delete playlist") { $0.removeAll { $0.id == id } } }
+    /// Puts a playlist in front of another, or last, and into the folder of its new neighbours.
+    func movePlaylist(_ id: UUID, before other: UUID?, folder: String? = nil) {
+        edit("Move playlist") { l in
+            guard let i = l.firstIndex(where: { $0.id == id }) else { return }
+            l[i].folder = folder
+            guard id != other else { return }
+            let p = l.remove(at: i); l.insert(p, at: other.flatMap { o in l.firstIndex { $0.id == o } } ?? l.count)
+        }
     }
+    /// Folders are names that playlists carry. One without a playlist is gone; a new name that exists already joins both.
+    func folders(audio: Bool) -> [String] { Array(Set(playlists(audio: audio).compactMap(\.folder))).sorted { $0.localizedStandardCompare($1) == .orderedAscending } }
+    func renameFolder(_ old: String, to new: String?, audio: Bool) { edit(new == nil ? "Remove folder" : "Rename folder") { l in for i in l.indices where l[i].folder == old && l[i].isAudio == audio { l[i].folder = new } } }
 
     // MARK: Items
-    func change(_ ids: Set<UUID>, _ f: (inout MediaItem) -> Void) {
-        var list = all
-        for p in list.indices { for i in list[p].items.indices where ids.contains(list[p].items[i].id) { f(&list[p].items[i]) } }
-        if list != all { all = list }
+    func change(_ ids: Set<UUID>, _ name: String = "Change media", _ f: (inout MediaItem) -> Void) {
+        edit(name, as: ids.count == 1 ? ids.first!.uuidString : "\(ids.hashValue)") { l in for p in l.indices { for i in l[p].items.indices where ids.contains(l[p].items[i].id) { f(&l[p].items[i]) } } }
     }
-    func remove(_ ids: Set<UUID>) { var list = all; for p in list.indices { list[p].items.removeAll { ids.contains($0.id) } }; all = list }
+    func remove(_ ids: Set<UUID>) { edit("Remove from bin") { l in for p in l.indices { l[p].items.removeAll { ids.contains($0.id) } } } }
     /// Moves items, keeping their order, in front of `other` or to the end of the playlist.
     func move(_ ids: Set<UUID>, to playlist: UUID, before other: UUID? = nil) {
-        guard let target = all.first(where: { $0.id == playlist }) else { return }
-        var list = all
-        let moved = list.flatMap(\.items).filter { ids.contains($0.id) && ($0.kind == .audio) == target.isAudio }
-        guard !moved.isEmpty else { return }
-        let gone = Set(moved.map(\.id))
-        // If the place itself is being moved, use the next item that stays.
-        var anchor = other
-        if let o = other, gone.contains(o), let i = target.items.firstIndex(where: { $0.id == o }) { anchor = target.items[i...].first { !gone.contains($0.id) }?.id }
-        for p in list.indices { list[p].items.removeAll { gone.contains($0.id) } }
-        let t = list.firstIndex { $0.id == playlist }!
-        list[t].items.insert(contentsOf: moved, at: anchor.flatMap { a in list[t].items.firstIndex { $0.id == a } } ?? list[t].items.count)
-        all = list
+        edit("Move media") { l in
+            guard let t = l.firstIndex(where: { $0.id == playlist }) else { return }
+            let target = l[t], moved = l.flatMap(\.items).filter { ids.contains($0.id) && ($0.kind == .audio) == target.isAudio }, gone = Set(moved.map(\.id))
+            // If the place itself is being moved, use the next item that stays.
+            var anchor = other
+            if let o = other, gone.contains(o), let i = target.items.firstIndex(where: { $0.id == o }) { anchor = target.items[i...].first { !gone.contains($0.id) }?.id }
+            for p in l.indices { l[p].items.removeAll { gone.contains($0.id) } }
+            l[t].items.insert(contentsOf: moved, at: anchor.flatMap { a in l[t].items.firstIndex { $0.id == a } } ?? l[t].items.count)
+        }
     }
     func duplicate(_ ids: Set<UUID>) {
-        var list = all
-        for p in list.indices { list[p].items = list[p].items.flatMap { i -> [MediaItem] in guard ids.contains(i.id) else { return [i] }; var c = i; c.id = UUID(); c.name += " copy"; return [i, c] } }
-        all = list
+        edit("Duplicate media") { l in for p in l.indices { l[p].items = l[p].items.flatMap { i -> [MediaItem] in guard ids.contains(i.id) else { return [i] }; var c = i; c.id = UUID(); c.name += " copy"; return [i, c] } } }
     }
 
     /// The version kept in the bin: same item, otherwise same file. A slide or macro then needs only the path.
@@ -92,11 +99,6 @@ import Core
         return p.repeats == true ? (step > 0 ? usable.first : usable.last) : nil
     }
 
-    @discardableResult func addDJ(_ name: String, _ rules: DJRules, shuffles: Bool = true, repeats: Bool = true, items: [MediaItem] = []) -> UUID {
-        var p = MediaPlaylist(name: unique(name, true), isAudio: true); p.dj = rules; p.items = items
-        p.shuffles = shuffles ? true : nil; p.repeats = repeats ? true : nil
-        all.append(p); return p.id
-    }
     /// The track a DJ playlist plays next. At random, every track comes once before any comes again, and none twice in a row. Nil when a round is over and `wraps` is false.
     func pick(from p: MediaPlaylist, after last: UUID?, skipping: Set<UUID> = [], wraps: Bool) -> MediaItem? {
         let usable = p.items.filter { !skipping.contains($0.id) && !catalog.isMissing($0) }
@@ -140,7 +142,7 @@ import Core
             let wanted = all.first { $0.id == playlist && $0.isAudio == audio && $0.id != MediaPlaylist.inputsID }?.id
             if wanted == nil, playlist != nil { r.elsewhere += list.count }
             let target = wanted ?? playlists(audio: audio).first?.id ?? addPlaylist(audio ? "Music" : "Backgrounds", audio: audio)
-            change(playlist: target) { p in p.items.insert(contentsOf: list, at: (wanted == nil ? nil : other).flatMap { o in p.items.firstIndex { $0.id == o } } ?? p.items.count) }
+            change(playlist: target, "Add media") { p in p.items.insert(contentsOf: list, at: (wanted == nil ? nil : other).flatMap { o in p.items.firstIndex { $0.id == o } } ?? p.items.count) }
             r.added += list.map(\.id)
         }
         return r
@@ -151,7 +153,7 @@ import Core
     /// Points an item, and every other one that used the same file, to a new place.
     func relink(_ id: UUID, to u: URL) {
         guard let old = item(id)?.path else { return }
-        change(Set(all.flatMap(\.items).filter { $0.path == old }.map(\.id))) { $0.path = u.path }
+        change(Set(all.flatMap(\.items).filter { $0.path == old }.map(\.id)), "Find file") { $0.path = u.path }
         catalog.refresh(all.flatMap(\.items))
     }
     /// Files in a folder that match missing ones by name. The same kind is required; an exact name wins over a different extension.
@@ -168,7 +170,7 @@ import Core
     @discardableResult func relinkMissing(in folder: URL) async -> Int {
         let lost = missing()
         let found = await Task.detached(priority: .userInitiated) { Self.matches(for: lost, in: folder) }.value
-        change(Set(lost.filter { found[$0.path] != nil }.map(\.id))) { if let u = found[$0.path] { $0.path = u.path } }
+        change(Set(lost.filter { found[$0.path] != nil }.map(\.id)), "Find files") { if let u = found[$0.path] { $0.path = u.path } }
         catalog.refresh(all.flatMap(\.items))
         return lost.filter { found[$0.path] != nil }.count
     }
@@ -176,9 +178,11 @@ import Core
     // MARK: Inputs
     @discardableResult func addInput(_ name: String, device: String) -> UUID {
         if let i = inputs.first(where: { $0.path == device }) { return i.id }
-        if !all.contains(where: { $0.id == MediaPlaylist.inputsID }) { var p = MediaPlaylist(name: "Video inputs"); p.id = MediaPlaylist.inputsID; all.append(p) }
         var i = MediaItem(name: name, path: device, kind: .input); i.scaling = .fit
-        change(playlist: MediaPlaylist.inputsID) { $0.items.append(i) }
+        edit("Add input") { l in
+            if !l.contains(where: { $0.id == MediaPlaylist.inputsID }) { var p = MediaPlaylist(name: "Video inputs"); p.id = MediaPlaylist.inputsID; l.append(p) }
+            if let n = l.firstIndex(where: { $0.id == MediaPlaylist.inputsID }) { l[n].items.append(i) }
+        }
         return i.id
     }
 }

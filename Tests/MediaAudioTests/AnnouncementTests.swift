@@ -73,7 +73,7 @@ import Render
 /// The menu of an item as AppKit would open it.
 @Suite @MainActor struct MediaMenu {
     private func menu(_ i: MediaItem, in b: Bench) throws -> [String: NSMenuItem] {
-        let view = NSHostingView(rootView: Color.black.frame(width: 100, height: 100).contentShape(.rect).contextMenu { ItemMenu(engine: b.engine, item: i, ids: [i.id], playlists: []) {} })
+        let view = NSHostingView(rootView: Color.black.frame(width: 100, height: 100).contentShape(.rect).contextMenu { ItemMenu(b.engine, i, [i.id], []) })
         let w = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 100, height: 100), styleMask: [.borderless], backing: .buffered, defer: false); w.isReleasedWhenClosed = false; w.contentView = view; view.layoutSubtreeIfNeeded()
         let click = try #require(NSEvent.mouseEvent(with: .rightMouseDown, location: CGPoint(x: 50, y: 50), modifierFlags: [], timestamp: 0, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
         let m = try #require(view.hitTest(CGPoint(x: 50, y: 50))?.menu(for: click) ?? view.menu(for: click)); m.delegate?.menuNeedsUpdate?(m); m.update()
@@ -86,5 +86,13 @@ import Render
         #expect(m["Scale to fill"]?.state == .on && m["Loop endlessly"]?.state == .on && m["Stretch to fill"]?.state == .off)
         for t in ["Stretch to fill", "Play once and clear"] { let e = try #require(m[t]); #expect(NSApp.sendAction(try #require(e.action), to: e.target, from: e)) }
         let now = try #require(b.library.item(i.id)); #expect(now.scaling == .stretch && MediaEnd(now) == .clear)
+    }
+    @Test func aTrackWaitsOnlyForAnother() async throws {
+        let b = Bench(); for n in ["a", "b"] { try Make.tone(b.file("\(n).wav"), seconds: 5, level: 0.1) }
+        let a = ["a", "b"].map { b.item(b.file("\($0).wav"), .audio) }; b.bin(a, audio: true)
+        #expect(try menu(a[1], in: b)["Play after this track"]?.isEnabled == false)
+        b.engine.play(a[0]); #expect(await soon { b.engine.sound?.phase == .playing })
+        let e = try #require(try menu(a[1], in: b)["Play after this track"]); #expect(e.isEnabled); NSApp.sendAction(try #require(e.action), to: e.target, from: e)
+        #expect(b.engine.upNext == [a[1].id]); #expect(try menu(a[1], in: b)["Do not play next"] != nil)
     }
 }

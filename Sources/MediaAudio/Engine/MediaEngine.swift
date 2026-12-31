@@ -34,8 +34,8 @@ import ProFormat
     let outputs = AudioDevices(), devices = CaptureDevices(), bus = AudioBus()
     /// For NDI signals that carry sound.
     private(set) lazy var liveSound = LiveSound(bus.live ?? bus)
-    /// Tracks chosen to play right after the current one.
-    @Published var upNext: [UUID] = []
+    /// Tracks chosen to play right after the current one, whatever its own end or the rules of its playlist say.
+    @Published private(set) var upNext: [UUID] = [] { didSet { followQueue() } }
     /// Item shown in the inspector.
     @Published var inspected: UUID?
     /// Playlists that start with one key and give way to each other.
@@ -212,14 +212,14 @@ import ProFormat
         else { old.map { retire($0, over: $0.item.settings.fadeOut ?? plan?.fadeOut ?? (new == nil ? s.fadeOut : s.crossfade), visible: 0) } }
         guard let new else { sound = nil; publish(force: true); return }
         if let back = plan?.returning {
-            sound = back
+            sound = back; followQueue()
             back.update(new.item); back.fade(to: 1, over: plan!.fadeIn); if plan!.plays { back.play() }
             clock.run(true); publish(force: true); return
         }
         let p = make(new, volume: s.masterVolume)
         p.lead = { [weak self] in self?.settings.value.crossfade ?? 0 }
         if let plan { dj.prepare(p, plan) }
-        sound = p
+        sound = p; followQueue()
         begin(p, fadeIn: new.item.settings.fadeIn ?? plan?.fadeIn ?? (crossing ? s.crossfade : s.fadeIn), still: false)
     }
     /// Releases music that was waiting and will not come back.
@@ -255,9 +255,9 @@ import ProFormat
     }
     private func ended(_ p: MediaPlayback, early: Bool) -> Bool {
         guard p === picture || p === sound || p === announced else { return false }
+        if p === sound, playQueued() { return true }
         if p === sound, dj.current != nil { return dj.ended(p, early: early) }
         if p.item.playback == .next {
-            if p === sound, let id = upNext.first, let i = library.item(id) { upNext.removeFirst(); play(i); return true }
             if let n = library.next(after: p.item.id), n.id != p.item.id || !early { movesOn = true; defer { movesOn = false }; if p === announced { context.commands.announcing { play(n) } } else { play(n) }; return true }
         }
         guard !early else { return false }
@@ -282,6 +282,7 @@ import ProFormat
         if let i = fresh(live.announcementMedia) { live.announcementMedia?.item = i }
         if let i = fresh(live.audio) { live.audio?.item = i }
         dj.listsChanged(lists)
+        if !upNext.isEmpty { let there = Set(lists.flatMap(\.items).map(\.id)); if !upNext.allSatisfy(there.contains) { upNext.removeAll { !there.contains($0) } } }
         for i in lists.flatMap(\.items) where i.kind == .input { sessions[i.id]?.update(i) }
     }
 
@@ -366,10 +367,25 @@ import ProFormat
         guard let p = playing(layer) else { return }
         // Like on any player: back first returns to the start of the track.
         if d < 0, p.position - p.inPoint > 3 { p.seek(p.inPoint); return }
-        if d > 0, layer == .audio, let id = upNext.first, let i = library.item(id) { upNext.removeFirst(); play(i); return }
+        if d > 0, layer == .audio, playQueued() { return }
         if layer == .audio, dj.current != nil { dj.step(d); return }
         if let n = library.next(after: p.item.id, step: d) { if p === announced { context.commands.announcing { play(n) } } else { play(n) } }
     }
+
+    // MARK: After this track
+    /// Something can be waited for: a track that plays or was paused.
+    var hasTrack: Bool { guard let s = sound else { return false }; if case .failed = s.phase { return false }; return s.phase != .ended }
+    /// Puts tracks behind the one that plays, in the order of their playlist, or takes them back out.
+    func queue(_ ids: Set<UUID>) { upNext += library.all.lazy.flatMap(\.items).filter { ids.contains($0.id) && $0.kind == .audio && !self.upNext.contains($0.id) }.map(\.id) }
+    func unqueue(_ ids: Set<UUID>) { upNext.removeAll(where: ids.contains) }
+    private func playQueued() -> Bool {
+        guard let i = upNext.lazy.compactMap({ self.library.item($0) }).first(where: { !self.catalog.isMissing($0) }) else { if !upNext.isEmpty { upNext = [] }; return false }
+        // The old track leaves first, or it would begin its loop again while it fades away.
+        let rest = upNext.drop { $0 != i.id }.dropFirst(); play(i); upNext = Array(rest)
+        return true
+    }
+    /// A track that something waits for ends once, even one that would go round and round.
+    private func followQueue() { sound?.follows = dj.current != nil || !upNext.isEmpty ? .next : nil }
 
     // MARK: Clock
     private var waiting: [MediaPlayback] { [dj.held?.playback].compactMap { $0 } + before.values.compactMap(\.playback) }
@@ -430,6 +446,15 @@ import ProFormat
         guard p.runModal() == .OK, let u = p.url else { return }
         Task { let before = library.missing().count, n = await library.relinkMissing(in: u); post(n == before ? "All \(n) missing files were found." : "Found \(n) of \(before) missing files.", error: n == 0) }
     }
+    func inspect(_ id: UUID) { inspected = id; context.ui.openWindow("media-inspector") }
+    /// Takes items out of the bins and says so. The files stay, and the message or ⌘Z brings the items back.
+    func remove(_ ids: Set<UUID>) {
+        let gone = library.all.flatMap(\.items).filter { ids.contains($0.id) }; guard let first = gone.first else { return }
+        library.remove(ids)
+        let word = gone.allSatisfy { $0.kind == .audio } ? "tracks" : "items"
+        context.postUndoable(first.kind == .input && gone.count == 1 ? "Removed “\(first.name)”." : gone.count == 1 ? "Removed “\(first.name)”. The file stays on disk." : "Removed \(gone.count) \(word). The files stay on disk.")
+    }
+    func remove(playlist p: MediaPlaylist) { library.removePlaylist(p.id); context.postUndoable("Deleted “\(p.name)”. The files stay on disk.") }
     func add(_ urls: [URL], to playlist: UUID?, before other: UUID? = nil) {
         guard !urls.isEmpty else { return }
         Task {

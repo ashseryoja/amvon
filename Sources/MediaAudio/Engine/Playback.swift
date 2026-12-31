@@ -133,7 +133,7 @@ struct MediaFile {
     // Rules of a DJ playlist, which come before the item's own: volume, seconds to play at most, and what follows.
     var level = 1.0 { didSet { if level != oldValue { applyGain() } } }
     var longest: Double? { didSet { if longest != oldValue { offeredNext = false; if let v = voice { limit(v) } } } }
-    var follows: PlaybackMode?
+    var follows: PlaybackMode? { didSet { if follows != oldValue { modeChanged() } } }
     private var mode: PlaybackMode { follows ?? item.playback }
     var device: String? { didSet { for v in [voice, spare] { v?.player.audioOutputDeviceUniqueID = device } } }
 
@@ -248,6 +248,10 @@ struct MediaFile {
         let old = item
         item = i; feed.update(i); applyGain()
         guard old.inPoint != i.inPoint || old.outPoint != i.outPoint || old.playback != i.playback || old.settings.softLoop != i.settings.softLoop || old.settings.loopCount != i.settings.loopCount || old.settings.stillDuration != i.settings.stillDuration else { return }
+        modeChanged()
+    }
+    /// What comes at the end is different now: a loop that was getting ready is called off, or gets ready.
+    private func modeChanged() {
         offeredNext = false
         if isStill { armStill(); return }
         if let v = voice { limit(v) }
