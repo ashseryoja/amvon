@@ -60,7 +60,9 @@ public protocol SoundSource: AnyObject, Sendable {
 
 /// Where modules place their interface. The app shell only lays these out.
 @MainActor public final class UIRegistry: ObservableObject {
-    public enum Slot: String, CaseIterable, Sendable { case mode, sidebar, bottom, preview, transport, tool, settings, window, toolbar, center }
+    public enum Slot: String, CaseIterable, Sendable { case mode, sidebar, bottom, preview, transport, tool, settings, window, toolbar, center, menuBar }
+    /// The setting that shows the icon in the menu bar of the Mac, on unless switched off.
+    public nonisolated static let menuBarKey = "showsInMenuBar"
     public struct Entry: Identifiable { public let id: String; public let slot: Slot; public let title: String; public let symbol: String; public let order: Int; public let view: () -> AnyView }
     public struct MenuItem: Identifiable { public let id: String; public let menu: String; public let title: String; public let key: String; public let modifiers: NSEvent.ModifierFlags; public let action: () -> Void }
     @Published public private(set) var entries: [Entry] = []

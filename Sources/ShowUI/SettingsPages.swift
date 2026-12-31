@@ -5,6 +5,7 @@ import SwiftUI
 
 struct GeneralSettings: View {
     @ObservedObject var model: ShowModel
+    @AppStorage(UIRegistry.menuBarKey) private var isInMenuBar = true
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.m) {
             SectionLabel("Presentations")
@@ -14,6 +15,7 @@ struct GeneralSettings: View {
             Field("A slide goes on air with") { Segments(model.binding(\.clickShows), [.init(true, "One click"), .init(false, "Double-click")]) }
             Toggle("After the last slide, go on with the playlist", isOn: model.binding(\.continuesPlaylist))
             Toggle("Edits change the slide on air at once", isOn: model.binding(\.updatesLive))
+            Toggle("Show the screen and the music in the menu bar", isOn: $isInMenuBar)
             SectionLabel("Thumbnails").padding(.top, DS.Space.l)
             Toggle("Draw slides in the theme of the current look", isOn: model.binding(\.usesTheme))
             Toggle("Show background pictures and videos", isOn: model.binding(\.showsMedia))

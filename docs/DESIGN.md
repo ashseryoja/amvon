@@ -16,6 +16,10 @@ Dark, minimal, glassy. The direction was chosen by the user after two products t
 ## Pieces
 `PanelHeader` · `SectionLabel` · `Field` (name left, control right) · `Segments` instead of a segmented Picker · `Toggle(…).toggleStyle(.ds)` · `SlimSlider` · `TextField(…).dsField()` · `.dsRow(selected:)` for lists · `.dsCard(selected:live:)` · `Chip` · `Hairline` · `ResizeGap` · `DS.display(size)` headings · `DS.digits(size)` clocks and counters.
 
+From `Sources/Render/Controls`, never written again in a module: `NumberField` (a number with its unit, its range and its step; also one that may stay empty) · `ValueField` (a time, a port, anything that is typed and read) · `Choice` (a menu that shows what is chosen; looks `.field`, `.pill`, `.smallPill`) · `Tick` (a menu item that can be on) · `IconMenu` · `Switch` (without a label of its own) · `TransitionFields` (kind and length) · `ColorDot`, `Swatch` · `FontPicker` · `SlideBoxes` and `BoxCanvas` (boxes that are moved over a picture) · `Store[id:]`, `Store.binding`, `Store.move`.
+
+`DS.guide`, a light blue, belongs to alignment lines alone: they must be seen on any slide and last only as long as the drag.
+
 Lists are `ScrollView` + `LazyVStack` with `.dsRow`, not `List`, whose own background and selection do not fit. Missing a piece? Build it from these in your module and name it in your report.
 
 Mode order: `show` 1, `edit` 2, `bible` 3.

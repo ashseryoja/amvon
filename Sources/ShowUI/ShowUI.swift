@@ -16,6 +16,7 @@ import SwiftUI
         ui.add(.mode, id: "show", title: "Show", symbol: "play.rectangle", order: 1) { ShowView(model: model, advance: advance) }
         ui.add(.sidebar, id: "library", title: "Library", symbol: "books.vertical", order: 1) { Sidebar(library: library, show: model) }
         ui.add(.preview, id: "preview", title: "Preview", symbol: "display", order: 1) { PreviewPanel(model: model) }
+        ui.add(.menuBar, id: "screen", title: "Screen", symbol: "display", order: 10) { PreviewPanel(model: model, showsSlide: true) }
         ui.add(.settings, id: "general", title: "General", symbol: "gearshape", order: 1) { GeneralSettings(model: model) }
         ui.add(.settings, id: "groups", title: "Groups", symbol: "square.grid.3x1.below.line.grid.1x2", order: 2) { NamedColorSettings(store: ws.groupColors, hint: "Offered when you group slides. A key shows the first slide of its group.", hasKeys: true, noun: "group") }
         ui.add(.settings, id: "labels", title: "Slide labels", symbol: "tag", order: 3) { NamedColorSettings(store: ws.slideLabels, hint: "Offered in the label menu of a slide.", hasKeys: false, noun: "label") }

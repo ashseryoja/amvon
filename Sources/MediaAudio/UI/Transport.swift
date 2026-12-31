@@ -5,33 +5,23 @@ import Render
 /// What plays now, and recording.
 struct TransportPanel: View {
     let engine: MediaEngine
-    @ObservedObject var video: TransportLane
-    @ObservedObject var audio: TransportLane
-    @ObservedObject var announcements: TransportLane
-    @ObservedObject var web: TransportLane
-    init(_ e: MediaEngine) { engine = e; video = e.video; audio = e.audio; announcements = e.announcements; web = e.web }
+    init(_ e: MediaEngine) { engine = e }
     var body: some View {
-        // Still pictures of announcements have nothing to steer; their slides show which one is up.
-        let lanes = [(web, web.item != nil), (video, video.item != nil), (announcements, announcements.item?.kind == .video), (audio, audio.item != nil)].filter(\.1).map(\.0)
-        VStack(spacing: 0) {
-            if lanes.isEmpty {
-                HStack(spacing: DS.Space.m) {
-                    Image(systemName: "play.circle").font(DS.body); Text("Nothing is playing").font(DS.small); Spacer(minLength: 0); RecordControl(engine: engine, recorder: engine.recorder)
-                }.foregroundStyle(DS.ink3).padding(.leading, DS.Space.xl).padding(.trailing, DS.Space.m).frame(height: 44)
-            } else {
-                ForEach(lanes, id: \.layer) { l in if l !== lanes.first { Hairline() }; LaneView(engine: engine, lane: l) }
-                Hairline()
-                HStack { Spacer(minLength: 0); RecordControl(engine: engine, recorder: engine.recorder) }.padding(.horizontal, DS.Space.m).frame(height: 44)
-            }
+        LaneList(engine) { isEmpty in
+            if !isEmpty { Hairline() }
+            HStack(spacing: DS.Space.m) {
+                if isEmpty { Image(systemName: "play.circle").font(DS.body); Text("Nothing is playing").font(DS.small) }
+                Spacer(minLength: 0); RecordControl(engine: engine, recorder: engine.recorder)
+            }.foregroundStyle(DS.ink3).padding(.leading, DS.Space.xl).padding(.trailing, DS.Space.m).frame(height: 44)
         }
     }
 }
 struct LaneView: View {
-    let engine: MediaEngine
+    let engine: MediaEngine, inspects: Bool
     @ObservedObject var lane: TransportLane
     @ObservedObject var settings: SettingsBox
     @State private var width = 0.0
-    init(engine: MediaEngine, lane: TransportLane) { self.engine = engine; self.lane = lane; settings = engine.settings }
+    init(engine: MediaEngine, lane: TransportLane, inspects: Bool = true) { self.engine = engine; self.lane = lane; self.inspects = inspects; settings = engine.settings }
     var body: some View {
         if let item = lane.item {
             let layer = lane.layer, jump = settings.value.jump, runs = lane.duration != nil
@@ -41,7 +31,7 @@ struct LaneView: View {
                     Text(item.name).font(DS.strong).lineLimit(1).truncationMode(.middle)
                     Spacer(minLength: 0)
                     if item.playback != .stop, layer != .videoInput, layer != .audio || engine.dj.current == nil { Image(systemName: item.playback.symbol).font(DS.caption).foregroundStyle(DS.ink3).help(item.playback.title) }
-                    IconButton("slider.horizontal.3", "Edit “\(item.name)”", size: 28) { engine.inspect(item.id) }.opacity(engine.library.item(item.id) == nil ? 0 : 1).disabled(engine.library.item(item.id) == nil)
+                    if inspects { IconButton("slider.horizontal.3", "Edit “\(item.name)”", size: 28) { engine.inspect(item.id) }.opacity(engine.library.item(item.id) == nil ? 0 : 1).disabled(engine.library.item(item.id) == nil) }
                     IconButton("xmark", layer == .videoInput ? "Take the page off the screen" : layer == .announcements ? "Clear announcements" : item.kind == .audio ? "Clear audio" : "Clear media", size: 28) { engine.context.commands.run(.clear(layer)) }
                 }.frame(height: 28)
                 if let back = lane.back {
@@ -55,9 +45,9 @@ struct LaneView: View {
                 if case .failed(let why) = lane.phase {
                     Text(why).font(DS.small).foregroundStyle(DS.bad).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true).padding(.bottom, DS.Space.s)
                 } else if runs {
-                    LaneScrubber(clock: lane.clock, lane: lane, item: item) { engine.perform(.seek($0), on: layer) }
+                    LaneScrubber(clock: lane.clock, lane: lane, item: item) { engine.perform(.seek($0), on: layer) }.padding(.trailing, DS.Space.l - DS.Space.m)
                     // In a narrow column the rarer jumps give way; they stay in the Media menu.
-                    buttons(item, jump, all: width >= room(item)).onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
+                    buttons(item, jump, all: width >= room(item)).onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }.padding(.trailing, DS.Space.l - DS.Space.m)
                 }
             }.padding(.leading, DS.Space.l).padding(.trailing, DS.Space.m).padding(.vertical, DS.Space.s)
         }

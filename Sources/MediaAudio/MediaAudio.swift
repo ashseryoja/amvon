@@ -21,6 +21,7 @@ import ProFormat
         context.mediaSurfaces = e; context.playback = e; context.sound = e.liveSound
         ui.add(.bottom, id: "media", title: "Media", symbol: "photo.on.rectangle", order: 10) { MediaBin(e, media) }
         ui.add(.transport, id: "transport", title: "Playback", symbol: "play", order: 10) { TransportPanel(e) }
+        ui.add(.menuBar, id: "playing", title: "Playback", symbol: "play", order: 20) { NowPlaying(e) }
         ui.add(.tool, id: "audio", title: "Audio", symbol: "music.note", order: 10) { AudioBin(e, audio) }
         let model = DJModel(e); dj = model
         ui.add(.tool, id: "dj", title: "DJ", symbol: "headphones", order: 15) { DJPanel(model) }

@@ -28,8 +28,9 @@ import Interchange
 
 // Options for development and tests:
 //   AMVON_WORKSPACE=<folder>   use another workspace instead of the user's
-//   --mode <id>                start in this mode;  --window <id>  also open this window ("settings" for settings)
+//   --mode <id>                start in this mode;  --window <id>  also open this window ("settings" for settings, "menubar" for the one under the icon)
 //   --open <text>              open the first presentation whose name contains the text;  --slide <n>  also present its slide n
+//   --play <names>              play these media items, tracks and DJ playlists, with commas between them
 //   --tool <id>, --page <id>   choose a tool in the right column, or a page in settings;  --wait <seconds>  before the snapshot
 //   --menus                    print the menus and any shortcut used twice, then quit
 //   --gallery                  sample content instead of the modules: the design reference
@@ -78,20 +79,28 @@ func option(_ n: String) -> String? { arguments.firstIndex(of: n).flatMap { argu
         context.ui.$menuItems.receive(on: DispatchQueue.main).sink { [weak self] _ in self?.buildMenu() }.store(in: &bag)
         if let t = option("--tool") { context.ui.tool = t }
         if let text = option("--open") { openForDevelopment(text) }
+        for n in option("--play")?.split(separator: ",").map({ $0.trimmingCharacters(in: .whitespaces) }) ?? [] {
+            let lists = context.workspace.media.items
+            if let l = lists.first(where: { $0.name == n && $0.dj != nil }) { context.commands.run(.playlist(l.id, .play)) }
+            else if let i = lists.flatMap(\.items).first(where: { $0.name == n }) { if i.kind == .audio { context.live.audio = LiveMedia(i) } else { context.live.media = LiveMedia(i) } } else { print("Nothing named “\(n)”") }
+        }
         if let kind = option("--edit"), let open = context.editSlide { // a prop or a mask in its own editor window
             let ws = context.workspace, p = ws.props.items.first, m = ws.masks.items.first
             if let (name, data) = kind == "mask" ? m.map({ ($0.name, $0.slide) }) : p.map({ ($0.name, $0.slide) }), let raw = try? WireMessage(data: data) { let had = Set(NSApp.windows); open(name, ProSlide(raw: raw)) { _ in }; edited = NSApp.windows.first { !had.contains($0) } }
         }
         for (i, m) in context.ui.entries(.mode).enumerated() where i < 9 { context.ui.addMenu("View", m.title, key: "\(i + 1)") { [weak self] in self?.context.ui.mode = m.id; self?.open("main") } }
         isReady = true; open(files: waiting); waiting = []
-        if let id = option("--window") { open(id) }
+        // Snapshots and measuring leave the menu bar of the Mac alone.
+        let isMenuBar = option("--window") == "menubar"
+        if isMenuBar || option("--snapshot") == nil, !arguments.contains("--bench"), !arguments.contains("--menus") { menuBar = MenuBar(context) }
+        if isMenuBar { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.windows["menubar"] = self.menuBar?.sample() } } else if let id = option("--window") { open(id) }
         if arguments.contains("--menus") { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.printMenus(); exit(0) } }
         if arguments.contains("--bench") { let b = Bench(context, w); bench = b; w.orderBack(nil); Task { await b.run() }; return }
         // Runs a menu item by its title once everything is open, to look at what it does.
         if let title = option("--do") { DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self.context.ui.menuItems.first { $0.title == title }?.action() } }
         if let path = option("--snapshot") { DispatchQueue.main.asyncAfter(deadline: .now() + (option("--wait").flatMap(Double.init) ?? 2)) { self.snapshot(path) } } else { NSApp.activate() }
     }
-    private var isReady = false, waiting: [URL] = []
+    private var isReady = false, waiting: [URL] = [], menuBar: MenuBar?
     /// Files opened from Finder. Edits are saved in the file itself, as with files in a library.
     func application(_ s: NSApplication, open urls: [URL]) { if isReady { open(files: urls) } else { waiting += urls } }
     private func open(files: [URL]) {

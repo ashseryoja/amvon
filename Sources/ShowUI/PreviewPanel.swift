@@ -8,7 +8,8 @@ struct PreviewPanel: View {
     let context: AppContext
     @ObservedObject var model: ShowModel
     @ObservedObject var screens: Store<ScreenSpec>
-    init(model: ShowModel) { self.model = model; context = model.context; screens = model.context.workspace.screens }
+    let showsSlide: Bool
+    init(model: ShowModel, showsSlide: Bool = false) { self.model = model; self.showsSlide = showsSlide; context = model.context; screens = model.context.workspace.screens }
     var body: some View {
         let list = screens.items.filter { !$0.isStage }, current = list.first { $0.id == model.previewScreen }
         VStack(spacing: DS.Space.m) {
@@ -22,8 +23,32 @@ struct PreviewPanel: View {
                     AirState(live: context.live)
                 }
             } else { EmptyState("display", "No screen", hint: "Add an audience screen in the screen setup.").frame(height: 140) }
+            if showsSlide { SlideSteps(context: context) }
             ClearBar(context: context, live: context.live)
         }.padding(DS.Space.l)
+    }
+}
+/// The slide on the screen, and the ones beside it a click away. For places without the slides themselves.
+private struct SlideSteps: View {
+    struct Line: Equatable { var name: String, detail: String }
+    let context: AppContext
+    @StateObject private var line: Part<Line?>
+    init(context: AppContext) {
+        self.context = context
+        _line = StateObject(wrappedValue: Part(context.live) { l in l.slide.map { s in
+            let name = s.document?.deletingPathExtension().lastPathComponent, place = s.total > 1 ? "\(s.index + 1) of \(s.total)" : ""
+            return Line(name: name ?? (s.groupName.isEmpty ? "Slide" : s.groupName), detail: [name == nil ? "" : s.groupName, place].filter { !$0.isEmpty }.joined(separator: ", "))
+        } })
+    }
+    var body: some View {
+        HStack(spacing: DS.Space.s) {
+            IconButton("chevron.left", "Previous slide", size: 28) { context.commands.run(.previousSlide) }.disabled(line.value == nil)
+            VStack(spacing: 1) {
+                Text(line.value?.name ?? "No slide on the screen").font(line.value == nil ? DS.small : DS.strong).foregroundStyle(line.value == nil ? DS.ink3 : DS.ink)
+                if let d = line.value?.detail, !d.isEmpty { Text(d).font(DS.caption).foregroundStyle(DS.ink3) }
+            }.lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, minHeight: 34).accessibilityElement(children: .combine)
+            IconButton("chevron.right", "Next slide", size: 28) { context.commands.run(.nextSlide) }.disabled(line.value == nil)
+        }
     }
 }
 private struct AirState: View {

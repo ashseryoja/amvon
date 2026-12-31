@@ -24,7 +24,7 @@ Native Mac app for running slides, lyrics and media live. Same capabilities and 
 - `ProFormat` file format · `Core` models, `Workspace` stores, `PresentationDocument`, `LiveState`, `CommandCenter`, `UIRegistry` · `Render` drawing, theming, `OutputView` · `Amvon` app shell.
 - Feature modules never import each other. They talk through `AppContext`: `commands.run(...)`, `live`, `workspace`, `ui`. Each registers its views, menus and command handlers in `activate(_:)`.
 - A presentation says itself which layer its slides go to (`ProPresentation.isAnnouncement`). `commands.show` follows it, so pass `asAnnouncement` only to decide otherwise for once. Announcements have media of their own, `live.announcementMedia`.
-- UI slots: `mode` (ids `show`, `edit`, `bible`, and `browser`, which has a button in `center` instead of a place among the modes), `sidebar`, `bottom`, `preview`, `transport`, `tool`, `settings`, `window`, `toolbar`, `center`.
+- UI slots: `mode` (ids `show`, `edit`, `bible`, and `browser`, which has a button in `center` instead of a place among the modes), `sidebar`, `bottom`, `preview`, `transport`, `tool`, `settings`, `window`, `toolbar`, `center`, `menuBar` (the small window under the icon in the menu bar of the Mac, 344 wide; `Sources/Amvon/MenuBar.swift`).
 - `Core.Transition` clashes with SwiftUI's: write it qualified in files importing SwiftUI.
 
 | Module | Owns |
