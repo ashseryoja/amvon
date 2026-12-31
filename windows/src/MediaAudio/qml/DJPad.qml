@@ -27,7 +27,7 @@ BinCell {
     onPicked: Media.dj.press(key)
     onDragged: from => Media.dj.tracks.dragPlaylist(key, from)
     Card { anchors.fill: parent; live: root.on }
-    Rectangle { anchors.fill: parent; radius: DS.radius.m; color: root.pressed ? DS.hover : root.containsMouse ? DS.card : "transparent"; border.color: DS.line3; border.width: drops.containsDrag || root.isCurrent ? 1 : 0 }
+    Rectangle { anchors.fill: parent; radius: DS.radius.m; color: root.pressed ? DS.hover : root.containsMouse ? DS.card : "transparent"; border.color: DS.line3; border.width: drops.takes || root.isCurrent ? 1 : 0 }
     RowLayout {
         anchors { fill: parent; leftMargin: DS.space.l; rightMargin: DS.space.m }
         spacing: DS.space.l
@@ -55,11 +55,5 @@ BinCell {
         Rectangle { width: parent.width * parent.part; height: 2; color: DS.ink }
     }
     Tip { text: root.hint; shown: root.containsMouse && !root.pressed && !more.hovered }
-    DropArea {
-        id: drops
-        property string what
-        anchors.fill: parent
-        onEntered: d => { what = Media.dj.tracks.accepts(d.formats); if (what === "") d.accepted = false }
-        onDropped: d => { if (Media.dj.tracks.dropOn(root.key, what, d.urls)) d.accept(Qt.CopyAction) }
-    }
+    PlaylistDrops { id: drops; bin: Media.dj.tracks; key: root.key; gap: DS.space.m }
 }

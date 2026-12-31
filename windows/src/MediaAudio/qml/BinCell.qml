@@ -1,11 +1,14 @@
 import QtQuick
 import Amvon.Design
+import Amvon.MediaAudio
 
 /// The mouse of an item in a list: click, right click, drag.
 MouseArea {
     id: root
     property bool idle: true
     property point start
+    /// The current entry of a list has the keyboard in its place.
+    readonly property bool takesKeys: activeFocus && !Media.passes
     signal picked(int modifiers)
     signal menuWanted()
     signal dragged(Item from)

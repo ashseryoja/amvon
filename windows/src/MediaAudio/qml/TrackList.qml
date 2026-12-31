@@ -11,10 +11,12 @@ Item {
     property var queueOf: () => -1
     property alias list: view
     signal menuWanted(string key)
+    /// From the field to search with to the first track that was found.
+    function find() { if (view.count > 0) { root.bin.clearSelection(); root.bin.step(1); view.positionViewAtBeginning(); view.forceActiveFocus() } }
     ListView {
         id: view
         anchors.fill: parent
-        readonly property bool takesKeys: activeFocus
+        readonly property bool takesKeys: activeFocus && !Media.passes
         model: root.bin.items
         spacing: 1
         leftMargin: DS.space.m; rightMargin: DS.space.m; bottomMargin: DS.space.m
@@ -26,6 +28,7 @@ Item {
         ScrollBar.vertical: SlimScrollBar {}
         WheelScroll { flickable: view }
         Keys.onPressed: e => BinKeys.typed(e, root.bin, view, 1, key => root.menuWanted(key))
+        TapHandler { onTapped: { root.bin.clearSelection(); view.forceActiveFocus() } }
         delegate: TrackRow {
             width: view.width - 2 * DS.space.m
             selected: root.bin.selection.includes(key); aimed: drops.target === key

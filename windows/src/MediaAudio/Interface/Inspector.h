@@ -15,6 +15,8 @@ class Inspector : public QObject {
     Q_PROPERTY(bool isMissing READ isMissing NOTIFY itemChanged)
     Q_PROPERTY(QObject *fields READ fields CONSTANT)
     Q_PROPERTY(amvon::RowList *markers READ markers CONSTANT)
+    /// What can become of the item at its end: [{value, title}], values of the field `end`.
+    Q_PROPERTY(QVariantList ends READ ends NOTIFY itemChanged)
     /// The name of the colour preset in use, or what its menu is called.
     Q_PROPERTY(QString preset READ preset NOTIFY itemChanged)
     Q_PROPERTY(bool isPlain READ isPlain NOTIFY itemChanged)
@@ -31,6 +33,7 @@ public:
     bool isMissing() const { return now && engine->catalog.isMissing(*now); }
     QObject *fields() { return &map; }
     RowList *markers() { return &markerRows; }
+    QVariantList ends() const;
     QString preset() const;
     bool isPlain() const { return !now || now->settings().effects == MediaEffects(); }
     QVariantList microphones() const;
@@ -64,7 +67,7 @@ signals:
     void microphonesChanged();
 private:
     void change(const std::function<void(MediaItem &)> &f) { if (now) engine->library.change({now->id}, f); }
-    void changeMarkers(const std::function<void(QList<MediaMarker> &)> &f);
+    void changeMarkers(const QString &name, const std::function<void(QList<MediaMarker> &)> &f);
     void look();
     void sync();
     void load();

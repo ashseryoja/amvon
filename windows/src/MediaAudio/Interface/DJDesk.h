@@ -52,8 +52,8 @@ public:
     Q_INVOKABLE void addPlaylist(const QString &name, const QString &ending) { showPlaylist(add(name, json::named<DJRules::Ending>(ending).value_or(DJRules::Ending::Next))); }
     QUuid add(const QString &name, DJRules::Ending ending);
     Q_INVOKABLE void rename(const QString &name);
-    Q_INVOKABLE void removeOpen() { remove(shown); }
-    void remove(const QUuid &id);
+    /// Asks first, wherever it is called from.
+    MenuRow deleting(const QUuid &id);
     Q_INVOKABLE void press(const QString &id) { engine->context->commands()->run(Command::playlist(QUuid(id), Command::PlaylistCommand::Press)); }
     /// "next" or "stop"
     Q_INVOKABLE void perform(const QString &action) { for (const auto a : DJKeys::actions()) if (DJKeys::key(a) == action) keys.perform(a); }
@@ -74,7 +74,7 @@ private:
     const MediaPlaylist *playlist() const { return engine->library.playlist(shown); }
     void reload();
     void define();
-    void change(const std::function<void(MediaPlaylist &)> &f) { if (!shown.isNull()) engine->library.changePlaylist(shown, f); }
+    void change(const std::function<void(MediaPlaylist &)> &f, const QString &name = QStringLiteral("Change rules")) { if (!shown.isNull()) engine->library.changePlaylist(shown, f, name); }
     RowList padRows;
     LiveMap rules;
     QUuid shown;

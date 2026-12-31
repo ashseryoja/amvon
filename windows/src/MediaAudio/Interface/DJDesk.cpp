@@ -92,17 +92,11 @@ QUuid DJDesk::add(const QString &name, DJRules::Ending ending)
     const QString n = name.trimmed();
     return engine->library.addDJ(n.isEmpty() ? use(ending) : n, r);
 }
-void DJDesk::rename(const QString &name) { if (const QString n = name.trimmed(); !n.isEmpty()) change([&](MediaPlaylist &p) { p.name = n; }); }
-void DJDesk::remove(const QUuid &id)
+void DJDesk::rename(const QString &name) { if (const QString n = name.trimmed(); !n.isEmpty()) change([&](MediaPlaylist &p) { p.name = n; }, QStringLiteral("Rename playlist")); }
+MenuRow DJDesk::deleting(const QUuid &id)
 {
     const auto *p = engine->library.playlist(id);
-    if (!p) return;
-    auto *store = &engine->context->workspace()->media;
-    const auto before = store->items();
-    const QString name = p->name;
-    if (shown == id) showPlaylist({});
-    engine->library.removePlaylist(id);
-    engine->post(QStringLiteral("Deleted “%1”. The files stay on disk.").arg(name), false, QStringLiteral("Undo"), [store, before] { store->set(before); });
+    return MenuRow::question(QStringLiteral("Delete…"), QStringLiteral("Delete the playlist “%1”?").arg(p ? p->name : QString()), QStringLiteral("The files stay on disk."), QStringLiteral("Delete playlist"), [e = engine, id] { e->removePlaylist(id); }).with(QStringLiteral("trash"));
 }
 void DJDesk::pickQLab()
 {
@@ -122,13 +116,16 @@ void DJDesk::importQLab(const QString &path)
             if (!self) return;
             if (!r.error.isEmpty()) { self->engine->post(r.error); return; }
             qsizetype n = 0;
-            for (const auto &p : r.playlists) {
-                auto rules = p.rules;
-                if (rules.shortcut && !self->keys.user(*rules.shortcut).isEmpty()) rules.shortcut.reset();
-                if (!rules.shortcut) rules.shortcut = self->keys.free();
-                self->engine->library.addDJ(p.name, rules, p.shuffles, p.repeats, p.items);
-                n += p.items.size();
-            }
+            // One import is one step of undo.
+            self->engine->context->undo()->step([&] {
+                for (const auto &p : r.playlists) {
+                    auto rules = p.rules;
+                    if (rules.shortcut && !self->keys.user(*rules.shortcut).isEmpty()) rules.shortcut.reset();
+                    if (!rules.shortcut) rules.shortcut = self->keys.free();
+                    self->engine->library.addDJ(p.name, rules, p.shuffles, p.repeats, p.items);
+                    n += p.items.size();
+                }
+            });
             self->showPlaylist({});
             self->engine->post(QStringLiteral("Added %1 with %2 from QLab.").arg(counted(r.playlists.size(), QStringLiteral("playlist"), QStringLiteral("playlists")), counted(n, QStringLiteral("track"), QStringLiteral("tracks"))), false);
         });
@@ -143,11 +140,12 @@ MenuRows DJDesk::menu(const QString &name, const QUuid &id)
         const bool on = engine->dj.current() == id;
         return {MenuRow(on ? QStringLiteral("Play another track") : QStringLiteral("Play"), [this, id] { engine->context->commands()->run(Command::playlist(id, Command::PlaylistCommand::Play)); }).with(QStringLiteral("play")),
             MenuRow(QStringLiteral("Open"), [this, id] { showPlaylist(id); }), MenuRow(QStringLiteral("Rules…"), [this, id] { showPlaylist(id); setShowsRules(true); }).with(QStringLiteral("slider.horizontal.3")),
-            MenuRow::line(), MenuRow(QStringLiteral("Delete"), [this, id] { remove(id); }).asDanger().with(QStringLiteral("trash"))};
+            MenuRow::line(), deleting(id)};
     }
+    if (name == u"djDelete") return {deleting(id)};
     if (name == u"djTracks") {
         MenuRows from;
-        for (const auto &p : lib->playlists(true)) if (!p.items.isEmpty()) from << MenuRow(QStringLiteral("%1 (%2)").arg(p.name).arg(p.items.size()), [this, items = p.items] { auto l = items; for (auto &i : l) i.id = QUuid::createUuid(); change([&](MediaPlaylist &x) { x.items += l; }); });
+        for (const auto &p : lib->playlists(true)) if (!p.items.isEmpty()) from << MenuRow(QStringLiteral("%1 (%2)").arg(p.name).arg(p.items.size()), [this, items = p.items] { auto l = items; for (auto &i : l) i.id = QUuid::createUuid(); change([&](MediaPlaylist &x) { x.items += l; }, QStringLiteral("Copy tracks")); });
         MenuRows l{MenuRow(QStringLiteral("Add files…"), [this] { bin.addFiles(); })};
         if (!from.isEmpty()) l << MenuRow::menu(QStringLiteral("Copy from Audio"), from);
         return l;
@@ -162,7 +160,7 @@ MenuRows DJDesk::menu(const QString &name, const QUuid &id)
         MenuRows to;
         for (const auto &p : lib->djPlaylists()) if (p.id != shown) to << MenuRow(p.name, [lib, ids, t = p.id] { lib->move(ids, t); });
         if (!to.isEmpty()) l << MenuRow::menu(QStringLiteral("Move to"), to);
-        return l << MenuRow::line() << MenuRow(QStringLiteral("Remove from playlist"), [this, ids] { bin.remove(ids); }).asDanger().with(QStringLiteral("trash"));
+        return l << MenuRow::line() << MenuRow(QStringLiteral("Remove from playlist"), [this, ids] { engine->remove(ids); }).asDanger().with(QStringLiteral("trash"));
     }
     return {};
 }

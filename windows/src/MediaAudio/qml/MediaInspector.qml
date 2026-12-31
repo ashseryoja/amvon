@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
+import Amvon.Core
 import Amvon.Design
 import Amvon.MediaAudio
 
@@ -14,6 +15,8 @@ Item {
     readonly property bool isStill: now.kind === "image"
     readonly property bool plays: now.kind === "video" || isSound
     MediaMenu { id: menu }
+    // Ctrl+Z in this window is about media, never about the open song.
+    WindowUndo { undo: App.undo }
     Component.onCompleted: now.open(picture)
     Component.onDestruction: now.close()
 
@@ -26,7 +29,7 @@ Item {
             Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumWidth: 380; Layout.margins: DS.space.xl
             spacing: DS.space.l
             RowLayout {
-                TextField { id: name; Layout.fillWidth: true; font: DS.display(15); color: DS.ink; padding: 0; background: null; selectByMouse: true; selectionColor: "#ffffff"; selectedTextColor: "#000000"; Accessible.name: "Name"; onEditingFinished: { root.f.name = text; text = root.f.name } ContextMenu.menu: TextMenu { field: name } Binding { target: name; property: "text"; value: root.f.name; when: !name.activeFocus; restoreMode: Binding.RestoreNone } }
+                NameBox { Layout.fillWidth: true; font: DS.display(15); leftPadding: 0; rightPadding: 0; background: null; name: root.f.name; onRenamed: t => root.f.name = t }
                 IconButton { visible: !root.isInput && !root.now.isMissing; symbol: "folder"; label: Media.revealTitle + ": " + root.now.file.split(/[\\/]/).pop(); onClicked: root.now.reveal() }
             }
             RowLayout {
@@ -101,7 +104,7 @@ Item {
                         width: marks.width; height: DS.height.control
                         spacing: DS.space.s
                         TimeBox { label: "Marker time"; value: mark.time; onTaken: v => root.now.setMarkerTime(mark.key, v) }
-                        TextBox { id: words; Layout.fillWidth: true; Layout.minimumWidth: 80; placeholderText: "Name"; Accessible.name: "Marker name"; onEditingFinished: if (text !== mark.name) root.now.setMarkerName(mark.key, text); Binding { target: words; property: "text"; value: mark.name; when: !words.activeFocus; restoreMode: Binding.RestoreNone } }
+                        NameBox { Layout.fillWidth: true; Layout.minimumWidth: 80; label: "Marker name"; placeholderText: "Name"; allowsEmpty: true; name: mark.name; onRenamed: t => root.now.setMarkerName(mark.key, t) }
                         MenuButton { look: "small"; text: mark.command; label: "Command"; Layout.maximumWidth: 170; onOpening: menu.of("command", mark.key, this) }
                         IconButton { symbol: "trash"; label: "Delete marker"; size: 28; onClicked: root.now.removeMarker(mark.key) }
                     }
@@ -121,14 +124,14 @@ Item {
                 IconButton { symbol: "arrow.left.and.right.righttriangle.left.righttriangle.right"; label: "Flip left and right"; active: root.f.flipsAcross; onClicked: root.f.flipsAcross = !root.f.flipsAcross }
                 IconButton { symbol: "arrow.up.and.down.righttriangle.up.righttriangle.down"; label: "Flip upside down"; active: root.f.flipsOver; onClicked: root.f.flipsOver = !root.f.flipsOver }
             }
-            Field { visible: !root.isSound && !root.isInput; title: "Shown"; Segments { items: [{ value: false, title: "Behind words" }, { value: true, title: "Instead of words" }]; value: root.f.isForeground; onPicked: v => root.f.isForeground = v } }
+            Field { visible: !root.isSound && !root.isInput; title: "Shown"; Choice { look: "pill"; label: "Shown"; items: Media.mediaPlaces; value: root.f.isForeground; onPicked: v => root.f.isForeground = v } }
             // Playback
             SectionLabel { visible: !root.isInput; text: "Playback"; Layout.topMargin: root.isSound ? 0 : DS.space.xl }
-            Field { visible: !root.isInput; title: "At the end"; Choice { look: "pill"; label: "At the end"; items: root.isStill ? [{ value: root.f.playback === "stop" ? "stop" : "loop", title: "Stay" }, Media.modes.find(m => m.value === "next")] : Media.modes; value: root.f.playback; onPicked: v => root.f.playback = v } }
+            Field { visible: !root.isInput; title: "At the end"; Choice { look: "pill"; label: "At the end"; items: root.now.ends; value: root.f.end; onPicked: v => root.f.end = v } }
             Field { visible: root.isStill && root.f.playback === "next"; title: "Seconds on screen"; Seconds { label: "Seconds on screen"; from: 0.5; to: 86400; value: root.f.stillDuration; onChanged: v => root.f.stillDuration = v } }
             ValueSlider { visible: root.plays && root.f.playback === "loop"; title: "Blend the loop"; to: 5; unit: "s"; decimals: 1; value: root.f.softLoop; onChanged: v => root.f.softLoop = v }
             Field { visible: root.plays && root.f.playback === "loop"; title: "Times"; Choice { look: "pill"; label: "Times"; items: [{ value: 0, title: "Until cleared" }].concat([2, 3, 4, 5, 10].map(n => ({ value: n, title: n + " times" }))); value: root.f.loopCount; onPicked: v => root.f.loopCount = v } }
-            Toggle { visible: root.now.kind === "video" && (root.f.playback !== "loop" || root.f.loopCount > 0); Layout.fillWidth: true; text: "Clear the screen at the end"; checked: root.f.clearsAtEnd; onToggled: root.f.clearsAtEnd = checked; Tip { text: "The picture or video that was on before comes back"; shown: parent.hovered } }
+            Toggle { visible: root.now.kind === "video" && root.f.playback === "loop" && root.f.loopCount > 0; Layout.fillWidth: true; text: "Clear the screen at the end"; checked: root.f.clearsAtEnd; onToggled: root.f.clearsAtEnd = checked; Tip { text: "The picture or video that was on before comes back"; shown: parent.hovered } }
             ValueSlider { visible: root.plays; title: "Volume"; neutral: 1; unit: "%"; factor: 100; value: root.f.volume; onChanged: v => root.f.volume = v }
             FadeField { visible: !root.isInput; title: "Fade in"; own: root.f.hasFadeIn; value: root.f.fadeIn; onOwned: v => root.f.hasFadeIn = v; onChanged: v => root.f.fadeIn = v }
             FadeField { visible: !root.isInput; title: "Fade out"; own: root.f.hasFadeOut; value: root.f.fadeOut; onOwned: v => root.f.hasFadeOut = v; onChanged: v => root.f.fadeOut = v }

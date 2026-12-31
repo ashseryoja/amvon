@@ -66,9 +66,14 @@ public:
     void post(const QString &text, bool error = true, const QString &button = {}, std::function<void()> action = {});
     const std::optional<Notices::Notice> &notice() const { return context->ui()->notices()->now(); }
     void dismiss() { context->ui()->notices()->dismiss(); }
-    /// Tracks chosen to play right after the current one.
+    // MARK: After this track
+    /// Tracks chosen to play right after the current one, whatever its own end or the rules of its playlist say.
     const QList<QUuid> &upNext() const { return queue; }
-    void playAfter(const QUuid &id) { queue.append(id); emit queueChanged(); }
+    /// Something can be waited for: a track that plays or was paused.
+    bool hasTrack() const { return sound_ && sound_->phase() != MediaPlayback::Phase::Failed && sound_->phase() != MediaPlayback::Phase::Ended; }
+    /// Puts tracks behind the one that plays, in the order of their playlist, or takes them back out.
+    void playAfter(const QSet<QUuid> &ids);
+    void unqueue(const QSet<QUuid> &ids);
     /// Item shown in the inspector.
     const QUuid &inspected() const { return looked; }
     void inspect(const QUuid &id);
@@ -111,6 +116,9 @@ public:
     void locate(const QUuid &id);
     void locateAll();
     void add(const QStringList &paths, const QUuid &playlist, const QUuid &before = {});
+    /// Takes items out of the bins and says so. The files stay, and the message or Ctrl+Z brings the items back.
+    void remove(const QSet<QUuid> &ids);
+    void removePlaylist(const QUuid &id);
     /// The program ends: nothing plays on, nothing is lost.
     void finish();
 signals:
@@ -133,6 +141,10 @@ private:
     void retire(const Player &p, double d, double visible);
     void changed(MediaPlayback *p);
     bool ended(MediaPlayback *p, bool early);
+    void setQueue(const QList<QUuid> &q);
+    bool playQueued();
+    /// A track that something waits for ends once, even one that would go round and round.
+    void followQueue();
     void binChanged();
     void applySettings();
     void applyDevice();

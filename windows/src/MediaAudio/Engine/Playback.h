@@ -32,7 +32,7 @@ public:
     double level() const { return level_; }
     void setLevel(double v) { if (v == level_) return; level_ = v; applyGain(); }
     void setLongest(std::optional<double> v) { if (v == longest) return; longest = v; offeredNext = false; applyPart(); }
-    std::optional<PlaybackMode> follows;
+    void setFollows(std::optional<PlaybackMode> v) { if (v == follows) return; follows = v; modeChanged(); }
     const QByteArray &device() const { return device_; }
     void setDevice(const QByteArray &d) { if (d == device_) return; device_ = d; if (source) source->setDevice(d); }
 
@@ -64,6 +64,8 @@ public:
     void tick(double now);
 private:
     PlaybackMode mode() const { return follows ? *follows : item_.playback; }
+    /// What comes at the end is different now: a loop that was getting ready is called off, or gets ready.
+    void modeChanged() { offeredNext = false; if (isStill()) armStill(); else applyPart(); }
     void setPhase(Phase p) { if (p == phase_) return; phase_ = p; if (onChange) onChange(); }
     void fail(const QString &why) { if (stopped || phase_ == Phase::Failed) return; problem_ = why; setPhase(Phase::Failed); }
     void open(const QString &path, bool keeps);
@@ -79,6 +81,7 @@ private:
     Mixer *mixer;
     std::unique_ptr<Source> source;
     std::optional<double> duration_, longest, seekTarget, stillEnds, stillLeft;
+    std::optional<PlaybackMode> follows;
     double master_ = 1, level_ = 1;
     QByteArray device_;
     bool wantsPlay, stopped = false, offeredNext = false, isReady = false;

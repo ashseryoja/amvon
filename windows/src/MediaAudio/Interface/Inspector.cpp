@@ -4,6 +4,11 @@
 
 namespace amvon::mediaui {
 
+namespace {
+/// A loop that stops after some rounds has a choice of its own, "Times".
+bool stops(const MediaItem &i) { return i.kind != MediaItem::Kind::Image && i.playback == PlaybackMode::Loop && i.settings().loopCount; }
+}
+
 Inspector::Inspector(MediaEngine *e) : engine(e), markerRows({"time", "name", "command", "hasCommand"})
 {
     define();
@@ -26,6 +31,7 @@ void Inspector::define()
     text_("name", [i] { return i().name; }, [](MediaItem &x, const QVariant &v) { if (const QString n = v.toString().trimmed(); !n.isEmpty()) x.name = n; });
     put<MediaScaling>(map, QStringLiteral("scaling"), [i] { return i().scaling; }, [this](MediaScaling s) { change([s](MediaItem &x) { x.scaling = s; }); });
     put<PlaybackMode>(map, QStringLiteral("playback"), [i] { return i().playback; }, [this](PlaybackMode s) { change([s](MediaItem &x) { x.playback = s; }); });
+    text_("end", [i] { return stops(i()) ? -1 : int(mediaEnd(i())); }, [](MediaItem &x, const QVariant &v) { if (const int n = v.toInt(); n >= 0) apply(MediaEnd(n), x); });
     text_("isForeground", [i] { return i().isForeground; }, [](MediaItem &x, const QVariant &v) { x.isForeground = v.toBool(); });
     text_("volume", [i] { return i().volume; }, [](MediaItem &x, const QVariant &v) { x.volume = std::clamp(v.toDouble(), 0.0, 1.0); });
     text_("inPoint", [i] { return i().inPoint; }, [this](MediaItem &x, const QVariant &v) { if (std::isfinite(v.toDouble())) x.inPoint = std::min(std::max(0.0, v.toDouble()), std::max(0.0, x.outPoint.value_or(length()) - 0.1)); });
@@ -55,6 +61,15 @@ double Inspector::length() const
     if (player && player->duration()) return *player->duration();
     const auto *i = now ? engine->catalog.info(*now) : nullptr;
     return i ? i->duration.value_or(0) : 0;
+}
+QVariantList Inspector::ends() const
+{
+    QVariantList r;
+    const auto add = [&](int value, const QString &title) { r.append(QVariantMap{{QStringLiteral("value"), value}, {QStringLiteral("title"), title}}); };
+    if (!now) return r;
+    for (const auto e : mediaEndChoices(now->kind)) add(int(e), amvon::title(e, *now));
+    if (stops(*now)) r.insert(1, QVariantMap{{QStringLiteral("value"), -1}, {QStringLiteral("title"), endOf(*now)}});
+    return r;
 }
 QString Inspector::preset() const
 {
@@ -132,15 +147,15 @@ void Inspector::reveal() const { if (now) if (const auto p = engine->catalog.pat
 
 // MARK: Markers
 
-void Inspector::changeMarkers(const std::function<void(QList<MediaMarker> &)> &f)
+void Inspector::changeMarkers(const QString &name, const std::function<void(QList<MediaMarker> &)> &f)
 {
-    change([&](MediaItem &i) { i.editSettings([&](MediaOptions &o) { f(o.markers); std::stable_sort(o.markers.begin(), o.markers.end(), [](const auto &a, const auto &b) { return a.time < b.time; }); }); });
+    if (now) engine->library.change({now->id}, [&](MediaItem &i) { i.editSettings([&](MediaOptions &o) { f(o.markers); std::stable_sort(o.markers.begin(), o.markers.end(), [](const auto &a, const auto &b) { return a.time < b.time; }); }); }, name);
 }
-void Inspector::addMarker() { changeMarkers([t = place](auto &l) { MediaMarker m; m.time = t; l.append(m); }); }
-void Inspector::removeMarker(const QString &id) { changeMarkers([x = QUuid(id)](auto &l) { l.removeIf([&](const auto &m) { return m.id == x; }); }); }
-void Inspector::setMarkerTime(const QString &id, double t) { if (std::isfinite(t)) changeMarkers([x = QUuid(id), t](auto &l) { for (auto &m : l) if (m.id == x) m.time = std::max(0.0, t); }); }
-void Inspector::setMarkerName(const QString &id, const QString &n) { changeMarkers([x = QUuid(id), n](auto &l) { for (auto &m : l) if (m.id == x) m.name = n; }); }
-void Inspector::setMarkerCommand(const QUuid &id, const std::optional<Command> &c) { changeMarkers([&](auto &l) { for (auto &m : l) if (m.id == id) m.command = c ? Boxed<Command>(*c) : Boxed<Command>(); }); }
+void Inspector::addMarker() { changeMarkers(QStringLiteral("Add marker"), [t = place](auto &l) { MediaMarker m; m.time = t; l.append(m); }); }
+void Inspector::removeMarker(const QString &id) { changeMarkers(QStringLiteral("Delete marker"), [x = QUuid(id)](auto &l) { l.removeIf([&](const auto &m) { return m.id == x; }); }); }
+void Inspector::setMarkerTime(const QString &id, double t) { if (std::isfinite(t)) changeMarkers(QStringLiteral("Move marker"), [x = QUuid(id), t](auto &l) { for (auto &m : l) if (m.id == x) m.time = std::max(0.0, t); }); }
+void Inspector::setMarkerName(const QString &id, const QString &n) { changeMarkers(QStringLiteral("Name marker"), [x = QUuid(id), n](auto &l) { for (auto &m : l) if (m.id == x) m.name = n; }); }
+void Inspector::setMarkerCommand(const QUuid &id, const std::optional<Command> &c) { changeMarkers(QStringLiteral("Change marker"), [&](auto &l) { for (auto &m : l) if (m.id == id) m.command = c ? Boxed<Command>(*c) : Boxed<Command>(); }); }
 
 MenuRows Inspector::presetMenu()
 {

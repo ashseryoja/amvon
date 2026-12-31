@@ -36,7 +36,12 @@ class MediaDesk : public QObject {
     /// Audience screens for the recording. An empty value: the first one.
     Q_PROPERTY(QVariantList screens READ screens NOTIFY screensChanged)
     Q_PROPERTY(QVariantList scalings READ scalings CONSTANT)
-    Q_PROPERTY(QVariantList modes READ modes CONSTANT)
+    /// What happens at the end of a video and of a track, and where a picture or video is shown.
+    Q_PROPERTY(QVariantList videoModes READ videoModes CONSTANT)
+    Q_PROPERTY(QVariantList soundModes READ soundModes CONSTANT)
+    Q_PROPERTY(QVariantList mediaPlaces READ mediaPlaces CONSTANT)
+    /// A key is on its way past the list that has the keyboard; see `passOn`.
+    Q_PROPERTY(bool passes READ isPassing NOTIFY passesChanged)
     /// Forms of the recorded picture, [{value, title}]: only what this computer can write.
     Q_PROPERTY(QVariantList codecs READ codecs NOTIFY codecsChanged)
     /// The recorded form that was chosen on a Mac and is not there on this computer, or nothing.
@@ -70,14 +75,21 @@ public:
     QString defaultOutput() const { return engine->outputs.defaultName(); }
     QVariantList screens() const;
     static QVariantList scalings();
-    static QVariantList modes();
+    static QVariantList videoModes();
+    static QVariantList soundModes();
+    static QVariantList mediaPlaces();
+    /// What the item of a layer does at its end.
+    Q_INVOKABLE QString endOf(const QString &layer) const;
+    bool isPassing() const { return passing; }
     static QString reveal() { return revealTitle(); }
     QVariantList codecs() const;
     QString codecNote() const;
     /// Asks what this computer can encode. The answer comes with `codecsChanged`.
     Q_INVOKABLE void findCodecs();
     Q_INVOKABLE void chooseRecordFolder();
-    /// Opens the inspector with the item clicked last, or with what it shows already.
+    /// The item chosen last, in whichever of the three lists that was.
+    QUuid chosen() const;
+    /// Opens the inspector with it, or with what it shows already.
     void editSelected();
     /// How long a recording fits on the disk with the settings of now: {text, isLow}.
     Q_INVOKABLE QVariantMap recordSpace() const;
@@ -98,7 +110,7 @@ public:
     Q_INVOKABLE void record(bool on) { engine->context->commands()->run(Command::record(on)); }
 
     // MARK: Menus
-    /// The rows of a menu, by name: place, places, newPlace, trackLists, item, inputs, djAdd, djPad, djTracks, start, presets, command
+    /// The rows of a menu, by name: place, folder, places, newPlace, trackLists, item, inputs, djAdd, djPad, djTracks, start, presets, command
     Q_INVOKABLE QVariantList rows(const QString &name, const QString &what = {});
     /// The chosen row. When it needs an answer first, that is returned: {title, detail, action, value, wantsName, id}.
     Q_INVOKABLE QVariantMap run(int id);
@@ -106,6 +118,7 @@ public:
     MenuRows build(const QString &name, const QString &what = {});
     MenuRows itemMenu(Bin &b, const QUuid &id);
     MenuRows placeMenu(Bin &b, const QUuid &id);
+    MenuRows folderMenu(Bin &b, const QString &name);
     MenuRows placesMenu(Bin &b);
     static MenuRow newPlace(Bin &b);
     /// Every playlist with music: those of the DJ panel do what their button there does.
@@ -113,6 +126,8 @@ public:
 
     /// The letter of a shortcut with Ctrl that is pressed in a list, whatever keyboard is active: "A", "C", "V". Empty for anything else.
     Q_INVOKABLE static QString letter(int key, int modifiers, int scan);
+    /// A key the list has no use for, such as Space or the hot key of a slide, goes to the slides as if the list did not have the keyboard. True when it was of use there.
+    Q_INVOKABLE bool passOn(QQuickItem *list, int key, int modifiers, const QString &text, int scan, bool isRepeat);
 
     // MARK: Times
     Q_INVOKABLE static QString left(double seconds) { return times::left(seconds); }
@@ -126,6 +141,7 @@ signals:
     void outputsChanged();
     void screensChanged();
     void codecsChanged();
+    void passesChanged();
     /// The bin should take the keyboard and show this item.
     void found(const QString &id);
 private:
@@ -135,6 +151,7 @@ private:
     LiveMap settings;
     /// Not asked yet.
     std::optional<bool> hevc;
+    bool passing = false;
     OpenMenu offered;
 };
 

@@ -1,6 +1,9 @@
 [
   {
     "audioPlayback" : "next",
+    "closedFolders" : [
+
+    ],
     "crossfade" : 2,
     "djKeys" : {
       "next" : {

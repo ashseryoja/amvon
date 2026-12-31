@@ -153,8 +153,7 @@ void MediaPlayback::update(const MediaItem &i)
     applyGain();
     const auto a = old.settings(), b = i.settings();
     if (old.inPoint == i.inPoint && old.outPoint == i.outPoint && old.playback == i.playback && a.softLoop == b.softLoop && a.loopCount == b.loopCount && a.stillDuration == b.stillDuration) return;
-    offeredNext = false;
-    if (isStill()) armStill(); else applyPart();
+    modeChanged();
 }
 void MediaPlayback::fade(std::optional<double> from, double to, double seconds)
 {

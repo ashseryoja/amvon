@@ -16,6 +16,6 @@ ColumnLayout {
     Field { title: "Fade in from silence"; Seconds { label: "Fade in from silence"; to: 30; value: root.set.fadeIn; onChanged: v => root.set.fadeIn = v } }
     Field { title: "Fade out when cleared"; Seconds { label: "Fade out when cleared"; to: 30; value: root.set.fadeOut; onChanged: v => root.set.fadeOut = v } }
     SectionLabel { text: "Tracks and transport"; Layout.topMargin: DS.space.xl }
-    Field { title: "New tracks"; Choice { look: "pill"; label: "New tracks"; items: Media.modes; value: root.set.audioPlayback; onPicked: v => root.set.audioPlayback = v } }
+    Field { title: "New tracks at the end"; Choice { look: "pill"; label: "New tracks at the end"; items: Media.soundModes; value: root.set.audioPlayback; onPicked: v => root.set.audioPlayback = v } }
     Field { title: "Jump buttons move by"; Seconds { label: "Jump buttons move by"; from: 1; to: 600; step: 1; value: root.set.jump; onChanged: v => root.set.jump = v } }
 }

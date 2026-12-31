@@ -262,6 +262,7 @@ void MediaEngine::soundChanged(const std::optional<LiveMedia> &next)
     if (plan && plan->returning) {
         const auto back = plan->returning;
         sound_ = back;
+        followQueue();
         back->update(next->item);
         back->fade({}, 1, plan->fadeIn);
         if (plan->plays) back->play();
@@ -272,6 +273,7 @@ void MediaEngine::soundChanged(const std::optional<LiveMedia> &next)
     p->lead = [this] { return settings.value().crossfade; };
     if (plan) dj.prepare(*p, *plan);
     sound_ = p;
+    followQueue();
     begin(p, next->item.settings().fadeIn.value_or(plan ? plan->fadeIn : crossing ? s.crossfade : s.fadeIn));
 }
 void MediaEngine::drop(const Player &p) { retire(p, p->isPlaying() ? 0.3 : 0, 0); }
@@ -315,10 +317,10 @@ bool MediaEngine::ended(MediaPlayback *p, bool early)
 {
     const bool isPicture = p == picture_.get(), isSound = p == sound_.get(), isAnnounced = p == announced_.get();
     if (!isPicture && !isSound && !isAnnounced) return false;
+    if (isSound && playQueued()) return true;
     if (isSound && !dj.current().isNull()) return dj.ended(*p, early);
     const MediaItem item = p->item();
     if (item.playback == PlaybackMode::Next) {
-        while (isSound && !queue.isEmpty()) { const auto id = queue.takeFirst(); emit queueChanged(); if (const auto *i = library.item(id)) { play(MediaItem(*i)); return true; } }
         if (const auto n = library.next(item.id); n && (n->id != item.id || !early)) {
             const bool was = std::exchange(movesOn, true);
             if (isAnnounced) context->commands()->announce([&] { play(*n); }); else play(*n);
@@ -349,6 +351,7 @@ void MediaEngine::binChanged()
     if (const auto m = fresh(live->announcementMedia())) live->setAnnouncementMedia(m);
     if (const auto m = fresh(live->audio())) live->setAudio(m);
     dj.listsChanged();
+    if (!queue.isEmpty()) { auto q = queue; q.removeIf([this](const QUuid &i) { return !library.item(i); }); setQueue(q); }
     if (!sessions.isEmpty()) for (const auto &i : library.inputs()) if (const auto s = sessions.value(i.id)) s->update(i);
     wants.start();
     publish();
@@ -475,9 +478,33 @@ void MediaEngine::step(int d, OutputLayer layer)
     if (!p) return;
     // Like on any player: back first returns to the start of the track.
     if (d < 0 && p->position() - p->inPoint() > 3) { p->seek(p->inPoint()); publish(); return; }
-    while (d > 0 && layer == OutputLayer::Audio && !queue.isEmpty()) { const auto id = queue.takeFirst(); emit queueChanged(); if (const auto *i = library.item(id)) { play(MediaItem(*i)); return; } }
+    if (d > 0 && layer == OutputLayer::Audio && playQueued()) return;
     if (layer == OutputLayer::Audio && !dj.current().isNull()) { dj.step(d); return; }
     if (const auto n = library.next(p->item().id, d)) { if (p == announced_) context->commands()->announce([&] { play(*n); }); else play(*n); }
+}
+
+// MARK: After this track
+
+void MediaEngine::setQueue(const QList<QUuid> &q) { if (q == queue) return; queue = q; followQueue(); emit queueChanged(); }
+void MediaEngine::followQueue() { if (sound_) sound_->setFollows(!dj.current().isNull() || !queue.isEmpty() ? std::optional(PlaybackMode::Next) : std::nullopt); }
+void MediaEngine::playAfter(const QSet<QUuid> &ids)
+{
+    auto q = queue;
+    for (const auto &i : library.everything()) if (ids.contains(i.id) && i.kind == MediaItem::Kind::Audio && !q.contains(i.id)) q.append(i.id);
+    setQueue(q);
+}
+void MediaEngine::unqueue(const QSet<QUuid> &ids) { auto q = queue; q.removeIf([&](const QUuid &i) { return ids.contains(i); }); setQueue(q); }
+bool MediaEngine::playQueued()
+{
+    const MediaItem *next = nullptr;
+    for (const auto &id : std::as_const(queue)) if (const auto *i = library.item(id); i && !catalog.isMissing(*i)) { next = i; break; }
+    if (!next) { setQueue({}); return false; }
+    const MediaItem i = *next;
+    const auto rest = queue.mid(queue.indexOf(i.id) + 1);
+    // The old track leaves first, or it would begin its loop again while it fades away.
+    play(i);
+    setQueue(rest);
+    return true;
 }
 
 // MARK: Clock
@@ -584,6 +611,24 @@ void MediaEngine::add(const QStringList &paths, const QUuid &playlist, const QUu
         if (r.elsewhere > 0) t.append(QStringLiteral("%1 %2 went to the other bin, where that kind belongs.").arg(r.elsewhere).arg(r.elsewhere == 1 ? QStringLiteral("file") : QStringLiteral("files")));
         if (!t.isEmpty()) self->post(t.join(u' '), !r.failed.isEmpty() || r.added.isEmpty());
     });
+}
+void MediaEngine::remove(const QSet<QUuid> &ids)
+{
+    QList<MediaItem> gone;
+    for (const auto &i : library.everything()) if (ids.contains(i.id)) gone.append(i);
+    if (gone.isEmpty()) return;
+    library.remove(ids);
+    const bool isInput = gone.size() == 1 && gone[0].kind == MediaItem::Kind::Input, sounds = std::all_of(gone.begin(), gone.end(), [](const auto &i) { return i.kind == MediaItem::Kind::Audio; });
+    context->postUndoable(gone.size() == 1 ? QStringLiteral("Removed “%1”.").arg(gone[0].name) + (isInput ? QString() : QStringLiteral(" The file stays on disk."))
+                                           : QStringLiteral("Removed %1 %2. The files stay on disk.").arg(QString::number(gone.size()), sounds ? QStringLiteral("tracks") : QStringLiteral("items")));
+}
+void MediaEngine::removePlaylist(const QUuid &id)
+{
+    const auto *p = library.playlist(id);
+    if (!p) return;
+    const QString name = p->name;
+    library.removePlaylist(id);
+    context->postUndoable(QStringLiteral("Deleted “%1”. The files stay on disk.").arg(name));
 }
 
 } // namespace amvon

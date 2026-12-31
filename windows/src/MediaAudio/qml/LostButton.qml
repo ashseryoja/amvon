@@ -5,7 +5,7 @@ import Amvon.Design
 /// How many files are not where they were. A click searches for them.
 T.AbstractButton {
     id: root
-    implicitWidth: line.implicitWidth + 8; implicitHeight: 24
+    implicitWidth: line.implicitWidth + 8; implicitHeight: 28
     focusPolicy: Qt.TabFocus
     Accessible.name: text
     contentItem: Item { Row { id: line; anchors.centerIn: parent; spacing: 5; Symbol { anchors.verticalCenter: parent.verticalCenter; name: "questionmark.folder"; size: 14; color: DS.bad } Text { anchors.verticalCenter: parent.verticalCenter; text: root.text; font: DS.small; color: DS.bad } } }

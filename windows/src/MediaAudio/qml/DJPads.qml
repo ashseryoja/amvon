@@ -30,7 +30,7 @@ ColumnLayout {
         id: view
         visible: root.hasLists
         Layout.fillWidth: true; Layout.fillHeight: true
-        readonly property bool takesKeys: activeFocus
+        readonly property bool takesKeys: activeFocus && !Media.passes
         model: root.dj.pads
         spacing: DS.space.m
         leftMargin: DS.space.m; rightMargin: DS.space.m; topMargin: DS.space.m; bottomMargin: DS.space.m
@@ -47,7 +47,7 @@ ColumnLayout {
             else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) root.dj.press(id)
             else if (e.key === Qt.Key_Right) root.dj.show(id)
             else if (e.key === Qt.Key_Menu || (e.key === Qt.Key_F10 && e.modifiers & Qt.ShiftModifier)) menu.of("djPad", id)
-            else return
+            else { BinKeys.pass(e, view); return }
             e.accepted = true
         }
         delegate: DJPad { width: view.width - 2 * DS.space.m; isCurrent: view.activeFocus && view.currentIndex === index; onMenuWanted: menu.of("djPad", key) }

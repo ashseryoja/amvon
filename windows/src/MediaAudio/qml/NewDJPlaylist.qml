@@ -26,7 +26,7 @@ Popover {
             Layout.topMargin: DS.space.xs; spacing: DS.space.m
             Item { Layout.fillWidth: true }
             DSButton { text: "Cancel"; onClicked: root.close() }
-            DSButton { text: "Add"; kind: "primary"; onClicked: root.finish() }
+            DSButton { text: "Create"; kind: "primary"; onClicked: root.finish() }
         }
     }
 }

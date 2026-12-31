@@ -35,9 +35,9 @@ BinCell {
         Row {
             x: 6; y: 6; spacing: 3
             Sign { visible: root.problem !== ""; symbol: root.brief === "Missing" ? "questionmark.folder" : "exclamationmark.triangle"; label: root.problem; ink: DS.bad }
-            Sign { visible: root.isForeground; symbol: "square.3.layers.3d.top.filled"; label: "Foreground: takes the words off screen" }
+            Sign { visible: root.isForeground; symbol: "square.3.layers.3d.top.filled"; label: "Shown instead of the words" }
         }
-        Sign { id: edit; visible: root.containsMouse || hovered; anchors { right: parent.right; top: parent.top; margins: 6 } symbol: "slider.horizontal.3"; label: "Edit “" + root.name + "”"; TapHandler { onTapped: root.editWanted() } }
+        SignButton { id: edit; objectName: "edit"; visible: root.containsMouse || hovered; anchors { right: parent.right; top: parent.top; margins: 1 } symbol: "slider.horizontal.3"; label: "Edit “" + root.name + "”"; onClicked: root.editWanted() }
         Sign { visible: root.sign !== ""; anchors { left: parent.left; bottom: parent.bottom; margins: 6 } symbol: root.sign; label: root.signTitle }
         Rectangle {
             visible: root.length !== ""; anchors { right: parent.right; bottom: parent.bottom; margins: 6 }

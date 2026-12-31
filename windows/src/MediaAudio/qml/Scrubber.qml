@@ -24,7 +24,8 @@ Item {
     Accessible.onDecreaseAction: seek(position - 5)
     Keys.onRightPressed: seek(position + 5)
     Keys.onLeftPressed: seek(position - 5)
-    readonly property bool takesKeys: activeFocus
+    Keys.onPressed: e => BinKeys.pass(e, root)
+    readonly property bool takesKeys: activeFocus && !Media.passes
     property real dragged: -1
     readonly property real whole: Math.max(length, 0.01)
     readonly property real shown: dragged >= 0 ? dragged : position

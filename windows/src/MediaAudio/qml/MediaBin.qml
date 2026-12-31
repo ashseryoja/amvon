@@ -27,7 +27,7 @@ Item {
         Behavior on x { NumberAnimation { duration: DS.base; easing.type: Easing.OutCubic } }
         Behavior on opacity { NumberAnimation { duration: DS.base; easing.type: Easing.OutCubic } }
         PanelHeader { id: head; width: parent.width; title: "Media"; IconButton { symbol: "plus"; label: "New playlist"; onClicked: menu.choose(Media.rows("newPlace")[0].id) } }
-        PlaceList { anchors { top: head.bottom; bottom: parent.bottom; left: parent.left; right: parent.right } onMenuWanted: key => menu.of("place", key) }
+        PlaceList { anchors { top: head.bottom; bottom: parent.bottom; left: parent.left; right: parent.right } onMenuWanted: (kind, key) => menu.of(kind, key) }
         Hairline { vertical: true; anchors { right: parent.right; top: parent.top; bottom: parent.bottom } }
     }
     ColumnLayout {
@@ -68,7 +68,7 @@ Item {
         id: grid
         GridView {
             id: view
-            readonly property bool takesKeys: activeFocus
+            readonly property bool takesKeys: activeFocus && !Media.passes
             readonly property real gap: DS.space.m
             readonly property real room: width - 2 * DS.space.l
             readonly property int columns: Math.max(1, Math.floor((room + gap) / (root.set.thumbnailWidth + gap)))
@@ -85,7 +85,7 @@ Item {
             ScrollBar.vertical: SlimScrollBar {}
             WheelScroll { flickable: view }
             Keys.onPressed: e => root.typed(e, view, columns)
-            TapHandler { onTapped: view.forceActiveFocus() }
+            TapHandler { onTapped: { root.bin.clearSelection(); view.forceActiveFocus() } }
             delegate: MediaCard {
                 width: view.cell; height: view.cellHeight - view.gap
                 selected: root.bin.selection.includes(key); live: root.bin.onAir.includes(key); aimed: drops.target === key
@@ -102,7 +102,7 @@ Item {
         id: rows
         ListView {
             id: view
-            readonly property bool takesKeys: activeFocus
+            readonly property bool takesKeys: activeFocus && !Media.passes
             model: root.bin.items
             spacing: 1
             leftMargin: DS.space.m; rightMargin: DS.space.m; bottomMargin: DS.space.m
@@ -114,6 +114,7 @@ Item {
             ScrollBar.vertical: SlimScrollBar {}
             WheelScroll { flickable: view }
             Keys.onPressed: e => root.typed(e, view, 1)
+            TapHandler { onTapped: { root.bin.clearSelection(); view.forceActiveFocus() } }
             delegate: MediaRow {
                 width: view.width - 2 * DS.space.m
                 selected: root.bin.selection.includes(key); live: root.bin.onAir.includes(key); aimed: drops.target === key

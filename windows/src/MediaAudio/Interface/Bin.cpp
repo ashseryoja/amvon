@@ -23,14 +23,20 @@ Bin::Bin(MediaEngine *e, Kind k) : kind(k), engine(e),
     connect(&later, &QTimer::timeout, this, &Bin::reload);
     connect(&e->context->workspace()->media, &StoreBase::changed, this, &Bin::reload);
     connect(&e->catalog, &MediaCatalog::changed, this, [this] { if (!later.isActive()) later.start(); });
-    if (k == Kind::Media) for (const auto s : {&LiveState::mediaChanged, &LiveState::videoInputChanged}) connect(e->context->live(), s, this, &Bin::onAirChanged);
+    const auto &s = e->settings.value();
+    if (k == Kind::Media) {
+        for (const auto on : {&LiveState::mediaChanged, &LiveState::videoInputChanged}) connect(e->context->live(), on, this, &Bin::onAirChanged);
+        chosen = s.mediaList.value_or(QUuid()); closed = s.closedFolders;
+        connect(&e->settings, &SettingsBox::changed, this, [this] { if (const auto &now = engine->settings.value().closedFolders; now != closed) { closed = now; reload(); } });
+    } else if (k == Kind::Audio) chosen = s.audioList.value_or(QUuid());
     reload();
 }
 void Bin::choose(const QUuid &id)
 {
     if (id == chosen) return;
     chosen = id; words.clear();
-    select({}, {});
+    clearSelection();
+    if (kind != Kind::DJ) engine->settings.edit([this](MediaSettings &s) { (kind == Kind::Media ? s.mediaList : s.audioList) = chosen.isNull() ? std::nullopt : std::optional(chosen); });
     reload();
 }
 const MediaPlaylist *Bin::current() const
@@ -72,7 +78,7 @@ void Bin::reload()
 {
     later.stop();
     const auto all = lists();
-    if (!chosen.isNull() && !showsInputs() && std::none_of(all.begin(), all.end(), [&](const auto &p) { return p.id == chosen; })) { chosen = {}; picked.clear(); start = {}; emit selectionChanged(); }
+    if (!chosen.isNull() && !showsInputs() && std::none_of(all.begin(), all.end(), [&](const auto &p) { return p.id == chosen; })) { chosen = {}; clearSelection(); }
 
     QList<RowList::Row> rows;
     const auto place = [&](const MediaPlaylist &p) { rows.append({text(p.id), {QStringLiteral("list"), p.name, QString(), QString::number(p.items.size()), p.folder.value_or(QString()), true, p.repeats == true}}); };
@@ -99,13 +105,14 @@ void Bin::reload()
         // On a video every way of ending is worth a sign, on a track only what is not the usual, on a picture only that another one follows.
         const bool hasSign = i.kind == MediaItem::Kind::Video || (i.kind == MediaItem::Kind::Audio ? kind == Kind::Audio && i.playback != PlaybackMode::Next : i.kind == MediaItem::Kind::Image && i.playback == PlaybackMode::Next);
         const QString sign = !hasSign ? QString() : i.kind == MediaItem::Kind::Audio && i.playback == PlaybackMode::Loop ? QStringLiteral("repeat.1") : mediaui::symbol(i.playback);
-        rows.append({text(i.id), {QVariant::fromValue(i), i.name, json::name(i.kind), MediaCatalog::brief(problem), MediaCatalog::words(problem), i.isForeground, sign, mediaui::title(i.playback),
+        rows.append({text(i.id), {QVariant::fromValue(i), i.name, json::name(i.kind), MediaCatalog::brief(problem), MediaCatalog::words(problem), i.isForeground, sign, endOf(i),
             length ? times::left(playingTime(i, *length)) : i.kind == MediaItem::Kind::Audio ? QStringLiteral("–:––") : QString(), info && !info->size.isEmpty() ? QStringLiteral("%1 × %2").arg(int(info->size.width())).arg(int(info->size.height())) : QString(), ++n}});
     }
     itemRows.setRows(rows);
     if (std::any_of(picked.begin(), picked.end(), [&](const auto &i) { return itemRows.indexOf(text(i)) < 0; })) {
         picked.removeIf([&](const auto &i) { return itemRows.indexOf(text(i)) < 0; });
-        if (!start.isNull() && itemRows.indexOf(text(start)) < 0) start = {};
+        if (itemRows.indexOf(text(start)) < 0) start = {};
+        if (itemRows.indexOf(text(head)) < 0) head = {};
         emit selectionChanged();
     }
     emit changed();
@@ -113,42 +120,69 @@ void Bin::reload()
 
 // MARK: Selection
 
-void Bin::select(const QList<QUuid> &ids, const QUuid &a) { if (ids == picked && a == start) return; picked = ids; start = a; emit selectionChanged(); }
+void Bin::select(const QList<QUuid> &ids, const QUuid &anchor, const QUuid &reached)
+{
+    if (!ids.isEmpty()) used = ++uses;
+    if (ids == picked && anchor == start && reached == head) return;
+    picked = ids; start = anchor; head = reached;
+    emit selectionChanged();
+}
+bool Bin::extend(const QUuid &to)
+{
+    const int a = itemRows.indexOf(text(start)), b = itemRows.indexOf(text(to));
+    if (a < 0 || b < 0) return false;
+    QList<QUuid> l;
+    for (int i = std::min(a, b); i <= std::max(a, b); ++i) l.append(QUuid(itemRows.keyAt(i)));
+    select(l, start, to);
+    return true;
+}
 void Bin::click(const QString &key, int modifiers)
 {
     const QUuid id(key);
-    if (modifiers & Qt::ControlModifier) { auto l = picked; if (!l.removeOne(id)) l.append(id); select(l, id); return; }
-    const int a = itemRows.indexOf(anchorKey()), b = itemRows.indexOf(key);
-    if (modifiers & Qt::ShiftModifier && a >= 0 && b >= 0) { QList<QUuid> l; for (int i = std::min(a, b); i <= std::max(a, b); ++i) l.append(QUuid(itemRows.keyAt(i))); select(l, start); return; }
-    select({id}, id);
+    if (modifiers & Qt::ControlModifier) { auto l = picked; if (!l.removeOne(id)) l.append(id); select(l, id, id); return; }
+    // Without a beginning it is one: nobody who holds Shift wants to play.
+    if (modifiers & Qt::ShiftModifier) { if (!extend(id)) select({id}, id, id); return; }
+    select({id}, id, id);
     play(key);
 }
 int Bin::step(int by, bool extends)
 {
-    if (itemRows.count() == 0) return -1;
-    const int at = itemRows.indexOf(anchorKey()), to = at < 0 ? 0 : std::clamp(at + by, 0, itemRows.count() - 1);
+    const int n = itemRows.count();
+    if (n == 0) return -1;
+    const int at = itemRows.indexOf(reachedKey());
+    int to = at < 0 ? 0 : at + by;
+    // From the row before the last one the way down leads to the last item, even if nothing stands right below.
+    if (to >= n) to = by >= n || at / by < (n - 1) / by ? n - 1 : at;
+    else if (to < 0) to = -by >= n ? 0 : at;
     const QUuid id(itemRows.keyAt(to));
-    auto l = extends ? picked : QList<QUuid>();
-    if (extends) for (int i = std::min(at < 0 ? to : at, to); i <= std::max(at, to); ++i) if (const QUuid x(itemRows.keyAt(i)); !l.contains(x)) l.append(x);
-    if (!l.contains(id)) l.append(id);
-    select(l, id);
+    if (!extends || !extend(id)) select({id}, id, id);
     return to;
 }
-void Bin::selectAll() { QList<QUuid> l; for (const auto &r : itemRows.rows()) l.append(QUuid(r.key)); select(l, start.isNull() && !l.isEmpty() ? l.first() : start); }
+void Bin::selectAll()
+{
+    QList<QUuid> l;
+    for (const auto &r : itemRows.rows()) l.append(QUuid(r.key));
+    if (!l.isEmpty()) select(l, l.first(), l.last());
+}
 void Bin::play(const QString &key)
 {
     const auto *i = engine->library.item(QUuid(key));
     if (!i) return;
     if (kind == Kind::DJ) engine->dj.start(chosen, i->id); else engine->play(MediaItem(*i));
 }
-void Bin::remove(const QSet<QUuid> &ids)
+void Bin::removeSelection()
 {
-    if (ids.isEmpty()) return;
-    auto *store = &engine->context->workspace()->media;
-    const auto before = store->items();
-    engine->library.remove(ids);
-    const QString n = kind == Kind::Media ? counted(ids.size(), QStringLiteral("item"), QStringLiteral("items")) + QStringLiteral(" from the bin") : counted(ids.size(), QStringLiteral("track"), QStringLiteral("tracks"));
-    engine->post(QStringLiteral("Removed ") + n + QStringLiteral(". The files stay on disk."), false, QStringLiteral("Undo"), [store, before] { store->set(before); });
+    if (picked.isEmpty()) return;
+    const QSet<QUuid> gone(picked.begin(), picked.end());
+    const auto &all = itemRows.rows();
+    const auto isGone = [&](qsizetype i) { return gone.contains(QUuid(all[i].key)); };
+    qsizetype last = all.size() - 1;
+    while (last >= 0 && !isGone(last)) --last;
+    qsizetype near_ = last + 1;
+    if (near_ >= all.size()) for (near_ = last; near_ >= 0 && isGone(near_);) --near_;
+    const QUuid next = near_ >= 0 ? QUuid(all[near_].key) : QUuid();
+    engine->remove(gone);
+    if (next.isNull()) clearSelection(); else select({next}, next, next);
 }
 
 // MARK: Files
@@ -182,7 +216,7 @@ std::unique_ptr<QMimeData> Bin::carry(const QUuid &id) const
     if (!urls.isEmpty()) m->setUrls(urls);
     return m;
 }
-void Bin::copy() const { if (!start.isNull()) if (auto m = carry(start)) QGuiApplication::clipboard()->setMimeData(m.release()); }
+void Bin::copy() const { if (!head.isNull()) if (auto m = carry(head)) QGuiApplication::clipboard()->setMimeData(m.release()); }
 
 namespace {
 void startDrag(QQuickItem *from, std::unique_ptr<QMimeData> data, const QString &words)
@@ -225,7 +259,7 @@ void Bin::dragPlaylist(const QString &id, QQuickItem *from)
 {
     const auto *p = engine->library.playlist(QUuid(id));
     if (!p) return;
-    dragged.clear(); draggedPlaylist = p->id;
+    setDragged({}, p->id);
     auto m = std::make_unique<QMimeData>();
     m->setData(QLatin1String(playlistType), id.toLatin1());
     startDrag(from, std::move(m), p->name);
@@ -241,8 +275,10 @@ bool Bin::drop(const QString &what, const QList<QUrl> &urls, const QString &befo
 {
     const QUuid front(before);
     const auto *home = showsInputs() || front.isNull() ? nullptr : engine->library.playlistOf(front);
-    const QUuid list = showsInputs() ? MediaPlaylist::inputsID() : home ? home->id : currentID();
+    QUuid list = showsInputs() ? MediaPlaylist::inputsID() : home ? home->id : currentID();
     if (what == u"items") {
+        // Behind the last one of all media is behind the last one of its playlist.
+        if (list.isNull() && itemRows.count() > 0) if (const auto *last = engine->library.playlistOf(QUuid(itemRows.keyAt(itemRows.count() - 1)))) list = last->id;
         if (list.isNull() || dragged.isEmpty()) return false;
         engine->library.move(QSet<QUuid>(dragged.begin(), dragged.end()), list, front);
         return true;
@@ -253,11 +289,23 @@ bool Bin::drop(const QString &what, const QList<QUrl> &urls, const QString &befo
     engine->add(l, showsInputs() ? QUuid() : list, front);
     return true;
 }
-bool Bin::dropOn(const QString &playlist, const QString &what, const QList<QUrl> &urls)
+bool Bin::dropOn(const QString &playlist, const QString &what, const QList<QUrl> &urls, bool after)
 {
     const QUuid id(playlist);
-    if (id.isNull()) return false;
-    if (what == u"playlist") { engine->library.movePlaylist(draggedPlaylist, id); return true; }
+    const auto *p = engine->library.playlist(id);
+    if (!p) return false;
+    if (what == u"playlist") {
+        // Its neighbours are the ones that are shown together with it.
+        const auto folder = p->folder;
+        QUuid before = id;
+        if (after) {
+            before = {};
+            bool passed = false;
+            for (const auto &x : lists()) { if (passed && x.folder == folder) { before = x.id; break; } passed |= x.id == id; }
+        }
+        engine->library.movePlaylist(draggedPlaylist, before, folder);
+        return true;
+    }
     if (what == u"items") { engine->library.move(QSet<QUuid>(dragged.begin(), dragged.end()), id); return true; }
     QStringList l;
     for (const auto &u : urls) if (u.isLocalFile()) l.append(files::standard(u.toLocalFile()));
@@ -265,7 +313,7 @@ bool Bin::dropOn(const QString &playlist, const QString &what, const QList<QUrl>
     engine->add(l, id);
     return true;
 }
-void Bin::toggleFolder(const QString &name) { if (!closed.remove(name)) closed.insert(name); reload(); }
+void Bin::toggleFolder(const QString &name) { engine->settings.edit([&](MediaSettings &s) { if (!s.closedFolders.removeOne(name)) s.closedFolders.append(name); }); }
 QUuid Bin::addPlaylist(const QString &name)
 {
     const auto *p = current();

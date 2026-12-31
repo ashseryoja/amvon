@@ -127,7 +127,7 @@ void DJ::prepare(MediaPlayback &p, const Plan &plan)
 {
     const auto r = rules();
     if (!r) return;
-    p.setLevel(r->volume); p.follows = PlaybackMode::Next; p.setLongest(r->longest);
+    p.setLevel(r->volume); p.setFollows(PlaybackMode::Next); p.setLongest(r->longest);
     p.lead = [this, q = &p] {
         const auto r = rules();
         if (!r) return 0.0;

@@ -26,8 +26,21 @@ Item {
             IconButton { symbol: "repeat"; label: "Repeat the playlist"; active: root.bin.repeats; enabled: root.bin.hasPlaylist; onClicked: root.bin.repeats = !root.bin.repeats }
             IconButton { symbol: "plus"; label: "Add tracks"; onClicked: root.bin.addFiles() }
         }
-        TextBox { id: field; visible: root.searching; Layout.fillWidth: true; Layout.leftMargin: DS.space.l; Layout.rightMargin: DS.space.l; Layout.bottomMargin: DS.space.m; placeholderText: "Search"; Accessible.name: "Search tracks"; symbol: "magnifyingglass"; onTextEdited: root.bin.search = text; onVisibleChanged: if (!visible) clear(); Keys.onEscapePressed: { root.searching = false; root.bin.search = "" } }
+        SearchBox {
+            id: field
+            visible: root.searching; Layout.fillWidth: true; Layout.leftMargin: DS.space.l; Layout.rightMargin: DS.space.l; Layout.bottomMargin: DS.space.m
+            placeholderText: "Search tracks"
+            onTextEdited: root.bin.search = text
+            onVisibleChanged: if (!visible) clear()
+            // A second Esc closes it.
+            Keys.onEscapePressed: { if (text === "") root.searching = false; else empty() }
+            Keys.onReturnPressed: tracks.find()
+            Keys.onDownPressed: tracks.find()
+            // Another playlist was chosen: nothing is looked for any more.
+            Connections { target: root.bin; function onChanged() { if (root.bin.search === "" && field.text !== "" && !field.activeFocus) root.searching = false } }
+        }
         TrackList {
+            id: tracks
             Layout.fillWidth: true; Layout.fillHeight: true
             bin: root.bin
             stateOf: key => root.lane.key === key ? root.lane.isPlaying ? "playing" : "paused" : ""

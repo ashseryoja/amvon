@@ -22,7 +22,8 @@ class Bin : public QObject {
     Q_PROPERTY(amvon::RowList *places READ places CONSTANT)
     Q_PROPERTY(amvon::RowList *items READ items CONSTANT)
     Q_PROPERTY(QStringList selection READ selected NOTIFY selectionChanged)
-    Q_PROPERTY(QString anchor READ anchorKey NOTIFY selectionChanged)
+    /// The item clicked last, or where the arrow keys went.
+    Q_PROPERTY(QString reached READ reachedKey NOTIFY selectionChanged)
     /// What is on air of it: a picture or video, an input.
     Q_PROPERTY(QStringList onAir READ onAir NOTIFY onAirChanged)
 public:
@@ -42,8 +43,8 @@ public:
     bool hasPlaylist() const { return current() != nullptr; }
     bool shuffles() const { const auto *p = current(); return p && p->shuffles == true; }
     bool repeats() const { const auto *p = current(); return p && p->repeats == true; }
-    void setShuffles(bool on) { if (const auto id = currentID(); !id.isNull()) engine->library.changePlaylist(id, [on](MediaPlaylist &p) { p.shuffles = on ? std::optional(true) : std::nullopt; }); }
-    void setRepeats(bool on) { if (const auto id = currentID(); !id.isNull()) engine->library.changePlaylist(id, [on](MediaPlaylist &p) { p.repeats = on ? std::optional(true) : std::nullopt; }); }
+    void setShuffles(bool on) { if (const auto id = currentID(); !id.isNull()) engine->library.changePlaylist(id, [on](MediaPlaylist &p) { p.shuffles = on ? std::optional(true) : std::nullopt; }, on ? QStringLiteral("Shuffle") : QStringLiteral("Play in order")); }
+    void setRepeats(bool on) { if (const auto id = currentID(); !id.isNull()) engine->library.changePlaylist(id, [on](MediaPlaylist &p) { p.repeats = on ? std::optional(true) : std::nullopt; }, on ? QStringLiteral("Repeat") : QStringLiteral("Do not repeat")); }
     int missing() const { return lost; }
     const QString &search() const { return words; }
     void setSearch(const QString &s) { if (s == words) return; words = s; reload(); }
@@ -53,20 +54,24 @@ public:
     // MARK: Selection
     const QList<QUuid> &selection() const { return picked; }
     QStringList selected() const { QStringList r; for (const auto &i : picked) r.append(text(i)); return r; }
-    const QUuid &anchor() const { return start; }
-    QString anchorKey() const { return start.isNull() ? QString() : text(start); }
-    void select(const QList<QUuid> &ids, const QUuid &anchor);
+    const QUuid &reached() const { return head; }
+    QString reachedKey() const { return head.isNull() ? QString() : text(head); }
+    /// Grows with every use of a list, so that the menus know which one is meant.
+    quint64 usedAt() const { return used; }
+    /// `anchor`: where the choice began, `reached`: where it ends now.
+    void select(const QList<QUuid> &ids, const QUuid &anchor, const QUuid &reached);
+    Q_INVOKABLE void clearSelection() { select({}, {}, {}); }
     /// A plain click plays, Ctrl adds or removes, Shift extends.
     Q_INVOKABLE void click(const QString &key, int modifiers);
-    /// The arrow keys: they move through the list without playing. Returns the row it is on.
+    /// The arrow keys: they move through the list without playing. Returns the row it is on. With ↑ and ↓ `by` is a whole row of items.
     Q_INVOKABLE int step(int by, bool extends = false);
     Q_INVOKABLE void selectAll();
     Q_INVOKABLE void play(const QString &key);
-    Q_INVOKABLE void playAnchor() { if (!start.isNull()) play(text(start)); }
+    Q_INVOKABLE void playReached() { if (!head.isNull()) play(text(head)); }
     /// What an action on an item applies to: the whole selection when the item is part of it.
     QSet<QUuid> targets(const QUuid &id) const { return picked.contains(id) ? QSet<QUuid>(picked.begin(), picked.end()) : QSet<QUuid>{id}; }
-    Q_INVOKABLE void removeSelection() { remove(QSet<QUuid>(picked.begin(), picked.end())); }
-    void remove(const QSet<QUuid> &ids);
+    /// What stood behind it is chosen next, so the keys can go on from there.
+    Q_INVOKABLE void removeSelection();
 
     // MARK: Files
     /// Reads length and size of what comes into view.
@@ -79,12 +84,14 @@ public:
     /// Starts dragging an item and everything chosen with it.
     Q_INVOKABLE void drag(const QString &key, QQuickItem *from);
     Q_INVOKABLE void dragPlaylist(const QString &id, QQuickItem *from);
+    /// What is on its way with the mouse now: items, or a playlist.
+    static void setDragged(const QList<QUuid> &items, const QUuid &playlist = {}) { dragged = items; draggedPlaylist = playlist; }
     /// Whether something that is dragged over this bin can be dropped, and as what: "items", "files", "playlist" or nothing.
     Q_INVOKABLE QString accepts(const QStringList &formats) const;
     /// Drops in front of an item, or at the end.
     Q_INVOKABLE bool drop(const QString &what, const QList<QUrl> &urls, const QString &before);
-    /// Drops on a playlist in the list of places.
-    Q_INVOKABLE bool dropOn(const QString &playlist, const QString &what, const QList<QUrl> &urls);
+    /// Drops on a playlist in the list of places. Another playlist lands before or `after` it.
+    Q_INVOKABLE bool dropOn(const QString &playlist, const QString &what, const QList<QUrl> &urls, bool after = false);
     Q_INVOKABLE void toggleFolder(const QString &name);
 
     QUuid addPlaylist(const QString &name = QStringLiteral("Playlist"));
@@ -97,12 +104,15 @@ private:
     QList<MediaItem> shown() const;
     void reload();
     std::unique_ptr<QMimeData> carry(const QUuid &id) const;
+    bool extend(const QUuid &to);
     MediaEngine *engine;
-    QUuid chosen, start;
+    QUuid chosen, start, head;
+    quint64 used = 0;
+    static inline quint64 uses = 0;
     QList<QUuid> picked;
     QString words;
     int lost = 0;
-    QSet<QString> closed;
+    QStringList closed;
     RowList placeRows, itemRows;
     QTimer later;
     static inline QList<QUuid> dragged;

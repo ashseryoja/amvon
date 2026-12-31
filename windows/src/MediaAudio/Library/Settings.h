@@ -64,6 +64,9 @@ struct MediaSettings {
     bool showsList = false;
     /// The column with the playlists is folded away.
     bool hidesLists = false;
+    /// What was open last: the playlist of the media and of the audio, and the folders that are closed.
+    std::optional<QUuid> mediaList, audioList;
+    QStringList closedFolders;
     /// Where the browser looks for words that are no address.
     WebSearch webSearch = WebSearch::YouTube;
     RecordingSettings recording;
@@ -73,7 +76,7 @@ struct MediaSettings {
     {
         v("masterVolume", s.masterVolume); v("outputDevice", s.outputDevice); v("jump", s.jump); v("crossfade", s.crossfade); v("fadeIn", s.fadeIn); v("fadeOut", s.fadeOut);
         v("importScaling", s.importScaling); v("importPlayback", s.importPlayback); v("importForeground", s.importForeground); v("audioPlayback", s.audioPlayback); v("transition", s.transition);
-        v("thumbnailWidth", s.thumbnailWidth); v("showsList", s.showsList); v("hidesLists", s.hidesLists); v("webSearch", s.webSearch); v("recording", s.recording); v("djKeys", s.djKeys);
+        v("thumbnailWidth", s.thumbnailWidth); v("showsList", s.showsList); v("hidesLists", s.hidesLists); v("mediaList", s.mediaList); v("audioList", s.audioList); v("closedFolders", s.closedFolders); v("webSearch", s.webSearch); v("recording", s.recording); v("djKeys", s.djKeys);
     }
     bool operator==(const MediaSettings &) const = default;
 };

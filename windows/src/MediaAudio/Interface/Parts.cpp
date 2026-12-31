@@ -1,5 +1,6 @@
 #include "Parts.h"
 #include "Desk.h"
+#include "Render/Fields.h"
 #include <QPainterPath>
 #include <QPainter>
 #include <QCollator>
@@ -10,7 +11,12 @@ namespace amvon::mediaui {
 
 // MARK: Words and signs
 
-QString title(PlaybackMode m) { return m == PlaybackMode::Stop ? QStringLiteral("Play once and hold") : m == PlaybackMode::Loop ? QStringLiteral("Loop") : QStringLiteral("Play the next one"); }
+QString title(PlaybackMode m, MediaItem::Kind k) { MediaItem i({}, {}, k); i.playback = m; return endOf(i); }
+QString endOf(const MediaItem &i)
+{
+    if (const auto n = i.kind != MediaItem::Kind::Image && i.playback == PlaybackMode::Loop ? i.settings().loopCount : std::nullopt) return QStringLiteral("Loop %1 times").arg(*n);
+    return amvon::title(mediaEnd(i), i);
+}
 QString symbol(PlaybackMode m) { return m == PlaybackMode::Stop ? QStringLiteral("arrow.right.to.line") : m == PlaybackMode::Loop ? QStringLiteral("repeat") : QStringLiteral("text.line.first.and.arrowtriangle.forward"); }
 QString title(DJRules::Ending e) { return e == DJRules::Ending::Next ? QStringLiteral("Play the next one") : e == DJRules::Ending::Back ? QStringLiteral("Bring back the music before") : QStringLiteral("Stop"); }
 QString symbol(DJRules::Ending e) { return e == DJRules::Ending::Next ? QStringLiteral("infinity") : e == DJRules::Ending::Back ? QStringLiteral("arrow.uturn.backward") : QStringLiteral("arrow.right.to.line"); }
@@ -25,19 +31,16 @@ QStringList foldersOf(const QList<MediaPlaylist> &l)
     std::sort(r.begin(), r.end(), [&](const auto &a, const auto &b) { return c.compare(a, b) < 0; });
     return r;
 }
-MenuRows mediaChoices(const MediaItem &m, bool inList, const std::function<void(const std::function<void(MediaItem &)> &)> &change)
+MenuRows mediaChoices(const MediaItem &m, const std::function<void(const std::function<void(MediaItem &)> &)> &change)
 {
     MenuRows l;
-    if (m.kind != MediaItem::Kind::Audio) {
-        l << MenuRow::heading(QStringLiteral("Size on screen"));
-        for (const auto x : {MediaScaling::Fill, MediaScaling::Fit, MediaScaling::Stretch, MediaScaling::FitWithBlur}) l << MenuRow(amvon::title(x), [change, x] { change([x](MediaItem &i) { i.scaling = x; }); }).on(m.scaling == x);
+    for (const auto &v : MediaChoices::rows(m, true)) {
+        const auto r = v.toMap();
+        const QString title = r[QStringLiteral("title")].toString(), choice = r[QStringLiteral("choice")].toString();
+        if (r[QStringLiteral("isHeader")].toBool()) { l << MenuRow::heading(title); continue; }
+        // One that only tells how it is, such as the number of loops, changes nothing.
+        l << MenuRow(title, choice.isEmpty() ? std::function<void()>() : [change, choice] { change([choice](MediaItem &i) { MediaChoices::apply(choice, i, true); }); }).on(r[QStringLiteral("checked")].toBool());
     }
-    const auto ends = mediaEndChoices(m.kind, inList);
-    if (ends.isEmpty()) return l;
-    l << MenuRow::heading(m.kind == MediaItem::Kind::Image ? QStringLiteral("Time on screen") : QStringLiteral("Playback"));
-    const auto times = m.kind != MediaItem::Kind::Image && m.playback == PlaybackMode::Loop ? m.settings().loopCount : std::nullopt;
-    for (const auto e : ends) l << MenuRow(amvon::title(e, m), [change, e, inList] { change([e, inList](MediaItem &i) { if (mediaEndChoices(i.kind, inList).contains(e)) apply(e, i); }); }).on(!times && mediaEnd(m) == e);
-    if (times) l << MenuRow(QStringLiteral("Loop %1 times").arg(*times), [] {}).on(true);
     return l;
 }
 MenuRows commandChoices(AppContext *c, const std::function<void(const std::optional<Command> &)> &choose)

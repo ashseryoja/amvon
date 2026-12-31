@@ -139,7 +139,7 @@ private slots:
         // The curves themselves are measured in SoundTests. Here the second file is opened first, and a busy computer takes a tenth of a second for it.
         QVERIFY2(low > 0.85 && high < 1.1, qPrintable(QStringLiteral("as loud as before all the way: %1 to %2").arg(low).arg(high)));
         QVERIFY2(jump(s) < 0.03f, "no step");
-        b.engine->playAfter(one.id);
+        b.engine->playAfter({one.id});
         b.engine->step(1, OutputLayer::Audio);
         QVERIFY2(b.track() == QStringLiteral("one"), "a chosen track comes before the order of the list");
         QVERIFY(b.engine->upNext().isEmpty());

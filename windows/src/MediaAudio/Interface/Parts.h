@@ -32,8 +32,13 @@ private:
 };
 
 // MARK: Words and signs
-QString title(PlaybackMode m);
+/// What a file of this kind does at its end, for settings that hold only the mode of files to come.
+QString title(PlaybackMode m, MediaItem::Kind k);
 QString symbol(PlaybackMode m);
+/// What an item does at its end now, also when it stops after some rounds.
+QString endOf(const MediaItem &i);
+/// Where a picture or video is shown: behind the words, or instead of them.
+inline QString place(bool isForeground) { return isForeground ? QStringLiteral("Instead of the words") : QStringLiteral("Behind the words"); }
 QString title(DJRules::Ending e);
 QString symbol(DJRules::Ending e);
 /// What such a playlist is for, when adding one, and what it does.
@@ -47,7 +52,7 @@ inline QString revealTitle() { return desktop::revealTitle(); }
 /// Folders of these playlists, in the order people expect.
 QStringList foldersOf(const QList<MediaPlaylist> &l);
 /// The size on the screen and what happens at the end, lying open in a menu: they are what is changed most, often a moment before the media is needed.
-MenuRows mediaChoices(const MediaItem &m, bool inList, const std::function<void(const std::function<void(MediaItem &)> &)> &change);
+MenuRows mediaChoices(const MediaItem &m, const std::function<void(const std::function<void(MediaItem &)> &)> &change);
 /// The commands that make sense at a moment in a file, and how a chosen one is called.
 MenuRows commandChoices(AppContext *c, const std::function<void(const std::optional<Command> &)> &choose);
 QString title(AppContext *c, const Command *command);

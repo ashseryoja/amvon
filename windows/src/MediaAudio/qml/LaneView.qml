@@ -22,10 +22,10 @@ ColumnLayout {
         Symbol { Layout.preferredWidth: 14; name: root.isWeb ? "globe" : root.place === "announcements" ? "megaphone" : root.lane.kind === "audio" ? "music.note" : root.lane.kind === "image" ? "photo" : "film"; size: 13; color: DS.ink3 }
         Text { Layout.fillWidth: true; text: root.lane.name; font: DS.strong; color: DS.ink; elide: Text.ElideMiddle }
         Symbol {
-            readonly property var way: Media.modes.find(m => m.value === root.lane.mode)
+            readonly property string way: { root.lane.key; root.lane.mode; return Media.endOf(root.place) }
             visible: root.lane.mode !== "stop" && !root.isWeb && !(root.isSound && Media.dj.isOn)
             name: root.lane.mode === "loop" ? "repeat" : "text.line.first.and.arrowtriangle.forward"; size: 13; color: DS.ink3
-            HoverHandler { id: onWay } Tip { text: parent.way ? parent.way.title : ""; shown: onWay.hovered }
+            HoverHandler { id: onWay } Tip { text: parent.way; shown: onWay.hovered }
         }
         IconButton { visible: root.inspects; opacity: root.kept ? 1 : 0; enabled: root.kept; symbol: "slider.horizontal.3"; label: "Edit “" + root.lane.name + "”"; size: 28; onClicked: Media.inspect(root.lane.key); Layout.rightMargin: -DS.space.s }
         IconButton { symbol: "xmark"; label: root.isWeb ? "Take the page off the screen" : root.place === "announcements" ? "Clear announcements" : root.lane.kind === "audio" ? "Clear audio" : "Clear media"; size: 28; onClicked: Media.clear(root.place) }

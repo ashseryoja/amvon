@@ -130,7 +130,8 @@ struct Pages {
         for (const auto t : {QEvent::MouseButtonPress, QEvent::MouseButtonRelease, QEvent::MouseButtonPress, QEvent::MouseButtonDblClick, QEvent::MouseButtonRelease}) mouse(t, at);
         settle();
     }
-    bool drop(const QMimeData *data, const QPointF &at, Qt::DropAction action = Qt::CopyAction)
+    /// Something is held over this place.
+    void hold(const QMimeData *data, const QPointF &at, Qt::DropAction action = Qt::CopyAction)
     {
         QDragEnterEvent in(at, action, data, Qt::LeftButton, {});
         in.ignore();
@@ -139,6 +140,10 @@ struct Pages {
         over.ignore();
         QCoreApplication::sendEvent(&window, &over);
         settle();
+    }
+    bool drop(const QMimeData *data, const QPointF &at, Qt::DropAction action = Qt::CopyAction)
+    {
+        hold(data, at, action);
         QDropEvent e(at, action, data, Qt::LeftButton, {});
         e.ignore();
         QCoreApplication::sendEvent(&window, &e);

@@ -4,7 +4,7 @@
 
 namespace amvon {
 
-/// Changes to the media and audio playlists of the workspace.
+/// Changes to the media and audio playlists of the workspace. Ctrl+Z takes back every one of them.
 class MediaLibrary : public QObject {
     Q_OBJECT
 public:
@@ -21,11 +21,15 @@ public:
     QList<MediaItem> everything() const;
 
     QUuid addPlaylist(const QString &name, bool audio, const std::optional<QString> &folder = {});
-    template<class F> void changePlaylist(const QUuid &id, F f) { context->workspace()->media.editItem(id, f); }
+    /// `name`: what undo calls it.
+    void changePlaylist(const QUuid &id, const std::function<void(MediaPlaylist &)> &f, const QString &name = QStringLiteral("Change playlist"));
     void removePlaylist(const QUuid &id);
-    void movePlaylist(const QUuid &id, const QUuid &before);
+    /// Puts a playlist in front of another, or last, and into the folder of its new neighbours.
+    void movePlaylist(const QUuid &id, const QUuid &before, const std::optional<QString> &folder = {});
+    /// Folders are names that playlists carry. One without a playlist is gone; a new name that exists already joins both, and without one the playlists stand by themselves.
+    void renameFolder(const QString &old, const std::optional<QString> &name, bool audio);
 
-    void change(const QSet<QUuid> &ids, const std::function<void(MediaItem &)> &f);
+    void change(const QSet<QUuid> &ids, const std::function<void(MediaItem &)> &f, const QString &name = QStringLiteral("Change media"));
     void remove(const QSet<QUuid> &ids);
     /// Moves items, keeping their order, in front of `before` or to the end of the playlist.
     void move(const QSet<QUuid> &ids, const QUuid &playlist, const QUuid &before = {});
@@ -60,8 +64,9 @@ public:
     SettingsBox *const settings;
     MediaCatalog *const catalog;
 private:
-    void set(const QList<MediaPlaylist> &l) { context->workspace()->media.set(l); }
-    QString unique(const QString &name, bool audio) const;
+    /// The only way to change anything. `key`: what is dragged or typed stays one step of undo; see `Store::edit`.
+    void edit(const QString &name, const std::function<void(QList<MediaPlaylist> &)> &f, const QString &key = {});
+    QUuid add(MediaPlaylist p);
     ImportResult place(const QList<MediaItem> &pictures, const QList<MediaItem> &sounds, const QUuid &playlist, const QUuid &before, ImportResult r);
     QHash<QUuid, QList<QUuid>> bags;
     QHash<QUuid, QSet<QUuid>> played;

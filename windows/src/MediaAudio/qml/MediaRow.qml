@@ -37,7 +37,7 @@ BinCell {
         Text { visible: text !== ""; text: root.brief; font: DS.caption; color: DS.bad; HoverHandler { id: over } Tip { text: root.problem; shown: over.hovered } }
         Item { Layout.fillWidth: true }
         Chip { visible: root.live; text: "On screen"; dot: DS.live }
-        Text { visible: root.isForeground && root.width > 380; text: "Foreground"; font: DS.caption; color: DS.ink3 }
+        Text { visible: root.isForeground && root.width > 380; text: "Instead of the words"; font: DS.caption; color: DS.ink3 }
         Text { visible: root.width > 460; Layout.preferredWidth: 84; horizontalAlignment: Text.AlignRight; text: root.size; font: DS.caption; color: DS.ink4 }
         Symbol { opacity: root.sign ? 1 : 0; name: root.sign || "repeat"; size: 13; color: DS.ink4; HoverHandler { id: onSign } Tip { text: root.sign ? root.signTitle : ""; shown: onSign.hovered } }
         Text { Layout.preferredWidth: 46; horizontalAlignment: Text.AlignRight; text: root.length; font: Qt.font({ family: DS.small.family, pixelSize: DS.small.pixelSize, features: { "tnum": 1 } }); color: DS.ink3 }

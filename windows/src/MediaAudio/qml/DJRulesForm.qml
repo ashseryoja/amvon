@@ -11,6 +11,7 @@ ScrollColumn {
     readonly property bool runsOn: r.ending === "next"
     readonly property bool comesBack: r.ending === "back"
     spacing: DS.space.s
+    MediaMenu { id: menu }
     SectionLabel { text: "When a track ends" }
     ColumnLayout {
         Layout.fillWidth: true; Layout.leftMargin: -DS.space.m; Layout.rightMargin: -DS.space.m
@@ -39,5 +40,5 @@ ScrollColumn {
     SectionLabel { text: "Shortcut"; Layout.topMargin: DS.space.m }
     Field { title: "Key"; ShortcutBox { value: root.r.shortcut; user: s => root.dj.user(s, root.dj.open); onRecorded: s => root.r.shortcut = s } }
     Field { title: "Pressed again"; Choice { look: "pill"; label: "Pressed again"; items: [{ value: "end", title: root.comesBack ? "Music before" : "Fade out" }, { value: "another", title: "Another track" }]; value: root.r.again; onPicked: v => root.r.again = v } }
-    DSButton { Layout.topMargin: DS.space.l; Layout.leftMargin: -14; text: "Delete playlist"; kind: "danger"; onClicked: root.dj.removeOpen() }
+    DSButton { Layout.topMargin: DS.space.l; Layout.leftMargin: -14; text: "Delete playlist…"; kind: "danger"; onClicked: menu.choose(Media.rows("djDelete", root.dj.open)[0].id) }
 }

@@ -1,5 +1,6 @@
 #include "MediaLibrary.h"
 #include "Core/MediaFiles.h"
+#include "Core/Words.h"
 #include <QDirIterator>
 #include <QRandomGenerator>
 #include <algorithm>
@@ -7,6 +8,8 @@
 namespace amvon {
 
 namespace {
+/// A name no other playlist of this kind has.
+QString nameIn(const QList<MediaPlaylist> &l, const QString &name, bool audio) { QStringList used; for (const auto &p : l) if (p.isAudio == audio) used.append(p.name); return freeName(name, used); }
 template<class T> void shuffle(QList<T> &l) { std::shuffle(l.begin(), l.end(), *QRandomGenerator::global()); }
 }
 
@@ -17,46 +20,60 @@ const MediaItem *MediaLibrary::item(const QUuid &id) const { if (id.isNull()) re
 const MediaPlaylist *MediaLibrary::playlistOf(const QUuid &id) const { for (const auto &p : all()) for (const auto &i : p.items) if (i.id == id) return &p; return nullptr; }
 QList<MediaItem> MediaLibrary::everything() const { QList<MediaItem> r; for (const auto &p : all()) r += p.items; return r; }
 
+void MediaLibrary::edit(const QString &name, const std::function<void(QList<MediaPlaylist> &)> &f, const QString &key)
+{
+    auto &store = context->workspace()->media;
+    auto &undo = *context->undo();
+    if (key.isEmpty()) undo.step([&] { store.edit(name, undo, f); });
+    else store.edit(name, undo, f, name + u'/' + key);
+}
+
 // MARK: Playlists
 
-QString MediaLibrary::unique(const QString &n, bool audio) const
+QUuid MediaLibrary::add(MediaPlaylist p)
 {
-    QSet<QString> taken;
-    for (const auto &p : all()) if (p.isAudio == audio) taken.insert(p.name);
-    QString out = n;
-    for (int i = 2; taken.contains(out); ++i) out = n + u' ' + QString::number(i);
-    return out;
+    p.name = nameIn(all(), p.name, p.isAudio);
+    edit(QStringLiteral("New playlist"), [&](auto &l) { l.append(p); });
+    return p.id;
 }
 QUuid MediaLibrary::addPlaylist(const QString &name, bool audio, const std::optional<QString> &folder)
 {
     MediaPlaylist p;
-    p.name = unique(name, audio); p.isAudio = audio; p.folder = folder;
-    set(all() + QList{p});
-    return p.id;
+    p.name = name; p.isAudio = audio; p.folder = folder;
+    return add(p);
 }
-void MediaLibrary::removePlaylist(const QUuid &id) { auto l = all(); l.removeIf([&](const auto &p) { return p.id == id; }); set(l); }
-void MediaLibrary::movePlaylist(const QUuid &id, const QUuid &before)
+void MediaLibrary::changePlaylist(const QUuid &id, const std::function<void(MediaPlaylist &)> &f, const QString &name) { edit(name, [&](auto &l) { for (auto &p : l) if (p.id == id) { f(p); return; } }, text(id)); }
+void MediaLibrary::removePlaylist(const QUuid &id) { edit(QStringLiteral("Delete playlist"), [&](auto &l) { l.removeIf([&](const auto &p) { return p.id == id; }); }); }
+void MediaLibrary::movePlaylist(const QUuid &id, const QUuid &before, const std::optional<QString> &folder)
 {
-    if (id == before) return;
-    auto l = all();
     const auto i = context->workspace()->media.indexOf(id);
     if (i < 0) return;
-    const auto p = l.takeAt(i);
-    qsizetype to = l.size();
-    for (qsizetype k = 0; k < l.size(); ++k) if (l[k].id == before) to = k;
-    l.insert(to, p);
-    set(l);
+    edit(QStringLiteral("Move playlist"), [&](auto &l) {
+        l[i].folder = folder;
+        if (id == before) return;
+        const auto p = l.takeAt(i);
+        qsizetype to = l.size();
+        for (qsizetype k = 0; k < l.size(); ++k) if (l[k].id == before) to = k;
+        l.insert(to, p);
+    });
+}
+void MediaLibrary::renameFolder(const QString &old, const std::optional<QString> &name, bool audio)
+{
+    edit(name ? QStringLiteral("Rename folder") : QStringLiteral("Remove folder"), [&](auto &l) { for (auto &p : l) if (p.isAudio == audio && p.folder == old) p.folder = name; });
 }
 
 // MARK: Items
 
-void MediaLibrary::change(const QSet<QUuid> &ids, const std::function<void(MediaItem &)> &f) { auto l = all(); for (auto &p : l) for (qsizetype i = 0; i < p.items.size(); ++i) if (ids.contains(p.items[i].id)) f(p.items[i]); set(l); }
-void MediaLibrary::remove(const QSet<QUuid> &ids) { auto l = all(); for (auto &p : l) p.items.removeIf([&](const auto &i) { return ids.contains(i.id); }); set(l); }
+void MediaLibrary::change(const QSet<QUuid> &ids, const std::function<void(MediaItem &)> &f, const QString &name)
+{
+    edit(name, [&](auto &l) { for (auto &p : l) for (auto &i : p.items) if (ids.contains(i.id)) f(i); }, QString::number(qHash(ids)));
+}
+void MediaLibrary::remove(const QSet<QUuid> &ids) { edit(QStringLiteral("Remove from bin"), [&](auto &l) { for (auto &p : l) p.items.removeIf([&](const auto &i) { return ids.contains(i.id); }); }); }
 void MediaLibrary::move(const QSet<QUuid> &ids, const QUuid &playlist, const QUuid &before)
 {
     const auto t = context->workspace()->media.indexOf(playlist);
     if (t < 0) return;
-    auto l = all();
+    const auto l = all();
     QList<MediaItem> moved;
     QSet<QUuid> gone;
     for (const auto &i : everything()) if (ids.contains(i.id) && (i.kind == MediaItem::Kind::Audio) == l[t].isAudio) { moved.append(i); gone.insert(i.id); }
@@ -68,18 +85,19 @@ void MediaLibrary::move(const QSet<QUuid> &ids, const QUuid &playlist, const QUu
         bool passed = false;
         for (const auto &i : std::as_const(l[t].items)) { passed |= i.id == before; if (passed && !gone.contains(i.id)) { anchor = i.id; break; } }
     }
-    for (auto &p : l) p.items.removeIf([&](const auto &i) { return gone.contains(i.id); });
-    auto &to = l[t].items;
-    qsizetype at = to.size();
-    for (qsizetype k = 0; k < to.size(); ++k) if (to[k].id == anchor) at = k;
-    for (const auto &i : std::as_const(moved)) to.insert(at++, i);
-    set(l);
+    edit(QStringLiteral("Move media"), [&](auto &l) {
+        for (auto &p : l) p.items.removeIf([&](const auto &i) { return gone.contains(i.id); });
+        auto &to = l[t].items;
+        qsizetype at = to.size();
+        for (qsizetype k = 0; k < to.size(); ++k) if (to[k].id == anchor) at = k;
+        for (const auto &i : std::as_const(moved)) to.insert(at++, i);
+    });
 }
 void MediaLibrary::duplicate(const QSet<QUuid> &ids)
 {
-    auto l = all();
-    for (auto &p : l) for (qsizetype i = p.items.size() - 1; i >= 0; --i) if (ids.contains(p.items[i].id)) { auto c = p.items[i]; c.id = QUuid::createUuid(); c.name += QStringLiteral(" copy"); p.items.insert(i + 1, c); }
-    set(l);
+    edit(QStringLiteral("Duplicate media"), [&](auto &l) {
+        for (auto &p : l) for (qsizetype i = p.items.size() - 1; i >= 0; --i) if (ids.contains(p.items[i].id)) { auto c = p.items[i]; c.id = QUuid::createUuid(); c.name += QStringLiteral(" copy"); p.items.insert(i + 1, c); }
+    });
 }
 MediaItem MediaLibrary::resolved(const MediaItem &m) const
 {
@@ -125,11 +143,10 @@ std::optional<MediaItem> MediaLibrary::next(const QUuid &id, int step)
 QUuid MediaLibrary::addDJ(const QString &name, const DJRules &rules, bool shuffles, bool repeats, const QList<MediaItem> &items)
 {
     MediaPlaylist p;
-    p.name = unique(name, true); p.isAudio = true; p.dj = rules; p.items = items;
+    p.name = name; p.isAudio = true; p.dj = rules; p.items = items;
     if (shuffles) p.shuffles = true;
     if (repeats) p.repeats = true;
-    set(all() + QList{p});
-    return p.id;
+    return add(p);
 }
 std::optional<MediaItem> MediaLibrary::pick(const MediaPlaylist &p, const QUuid &last, const QSet<QUuid> &skipping, bool wraps)
 {
@@ -189,22 +206,32 @@ void MediaLibrary::add(const QStringList &paths, const QUuid &playlist, const QU
 MediaLibrary::ImportResult MediaLibrary::place(const QList<MediaItem> &pics, const QList<MediaItem> &snds, const QUuid &playlist, const QUuid &before, ImportResult r)
 {
     const auto &s = settings->value();
-    for (const bool audio : {false, true}) {
-        auto l = audio ? snds : pics;
-        if (l.isEmpty()) continue;
-        for (auto &i : l) { i.scaling = s.importScaling; i.isForeground = !audio && s.importForeground; i.playback = audio ? s.audioPlayback : s.importPlayback; }
-        const auto *w = this->playlist(playlist);
-        const bool wanted = w && w->isAudio == audio && w->id != MediaPlaylist::inputsID();
-        if (!wanted && !playlist.isNull()) r.elsewhere += int(l.size());
-        const auto lists = playlists(audio);
-        const QUuid target = wanted ? playlist : !lists.isEmpty() ? lists.first().id : addPlaylist(audio ? QStringLiteral("Music") : QStringLiteral("Backgrounds"), audio);
-        changePlaylist(target, [&](MediaPlaylist &p) {
-            qsizetype at = p.items.size();
-            if (wanted) for (qsizetype k = 0; k < p.items.size(); ++k) if (p.items[k].id == before) at = k;
-            for (const auto &i : std::as_const(l)) p.items.insert(at++, i);
-        });
-        for (const auto &i : std::as_const(l)) r.added.append(i.id);
-    }
+    edit(QStringLiteral("Add media"), [&](auto &all) {
+        for (const bool audio : {false, true}) {
+            auto l = audio ? snds : pics;
+            if (l.isEmpty()) continue;
+            const auto fits = [&](const MediaPlaylist &p) { return p.isAudio == audio && p.id != MediaPlaylist::inputsID(); };
+            qsizetype list = -1;
+            for (qsizetype k = 0; k < all.size(); ++k) if (all[k].id == playlist && fits(all[k])) list = k;
+            const bool wanted = list >= 0;
+            if (!wanted && !playlist.isNull()) r.elsewhere += int(l.size());
+            for (qsizetype k = 0; list < 0 && k < all.size(); ++k) if (fits(all[k]) && !all[k].dj) list = k;
+            if (list < 0) {
+                MediaPlaylist p;
+                p.name = nameIn(all, audio ? QStringLiteral("Music") : QStringLiteral("Backgrounds"), audio); p.isAudio = audio;
+                list = all.size();
+                all.append(p);
+            }
+            auto &to = all[list].items;
+            qsizetype at = to.size();
+            if (wanted) for (qsizetype k = 0; k < to.size(); ++k) if (to[k].id == before) at = k;
+            for (auto &i : l) {
+                i.scaling = s.importScaling; i.isForeground = !audio && s.importForeground; i.playback = audio ? s.audioPlayback : s.importPlayback;
+                to.insert(at++, i);
+                r.added.append(i.id);
+            }
+        }
+    });
     return r;
 }
 
@@ -218,7 +245,7 @@ void MediaLibrary::relink(const QUuid &id, const QString &path)
     const QString old = i->path;
     QSet<QUuid> ids;
     for (const auto &x : everything()) if (x.path == old) ids.insert(x.id);
-    change(ids, [&](MediaItem &x) { x.path = amvon::files::standard(path); });
+    change(ids, [&](MediaItem &x) { x.path = amvon::files::standard(path); }, QStringLiteral("Find file"));
     catalog->refresh(everything());
 }
 QHash<QString, QString> MediaLibrary::matches(const QList<MediaItem> &items, const QString &folder)
@@ -247,7 +274,7 @@ void MediaLibrary::relinkMissing(const QString &folder, std::function<void(int)>
             if (!self) return;
             QSet<QUuid> ids;
             for (const auto &i : lost) if (found.contains(i.path)) ids.insert(i.id);
-            self->change(ids, [&](MediaItem &i) { i.path = found.value(i.path, i.path); });
+            self->change(ids, [&](MediaItem &i) { i.path = found.value(i.path, i.path); }, QStringLiteral("Find files"));
             self->catalog->refresh(self->everything());
             if (done) done(int(ids.size()));
         }, Qt::QueuedConnection);
@@ -259,13 +286,13 @@ void MediaLibrary::relinkMissing(const QString &folder, std::function<void(int)>
 QUuid MediaLibrary::addInput(const QString &name, const QString &device)
 {
     for (const auto &i : inputs()) if (i.path == device) return i.id;
-    auto l = all();
-    auto at = context->workspace()->media.indexOf(MediaPlaylist::inputsID());
-    if (at < 0) { MediaPlaylist p; p.name = QStringLiteral("Video inputs"); p.id = MediaPlaylist::inputsID(); l.append(p); at = l.size() - 1; }
     MediaItem i(name, device, MediaItem::Kind::Input);
     i.scaling = MediaScaling::Fit;
-    l[at].items.append(i);
-    set(l);
+    edit(QStringLiteral("Add input"), [&](auto &l) {
+        auto at = context->workspace()->media.indexOf(MediaPlaylist::inputsID());
+        if (at < 0) { MediaPlaylist p; p.name = QStringLiteral("Video inputs"); p.id = MediaPlaylist::inputsID(); at = l.size(); l.append(p); }
+        l[at].items.append(i);
+    });
     return i.id;
 }
 
