@@ -35,6 +35,7 @@ import Testing
         await whole("grid")
         model.show(model.entries[2]); model.selection = [model.entries[4].id, model.entries[5].id]; c.live.audienceEnabled = true; model.typed = "7"
         await whole("grid-live")
+        model.mark = .after(model.entries[1].id); model.typed = ""; await whole("grid-drop"); model.mark = nil
         model.options.size = 150; await whole("grid-small"); model.options.size = 340; await whole("grid-large", CGSize(width: 1100, height: 700))
     }
     @Test func otherStyles() async throws {

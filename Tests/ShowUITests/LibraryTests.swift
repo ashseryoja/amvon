@@ -181,6 +181,7 @@ import Testing
     @Test func movedFilesStillPlay() throws {
         let other = try lib.files.createLibrary("Second"); try FileManager.default.moveItem(at: two.url, to: other.url.appendingPathComponent("Two.pro"))
         lib.open(items[1], in: list); model.show(model.entries[1]); model.step(1); #expect(live == "d"); #expect(model.document?.url.path.contains("/Second/") == true)
+        #expect(c.commands.run(.slide(presentation: two.url.path, cue: two.content.id("c")))); #expect(live == "c") // macros and timelines name the old place too
         try FileManager.default.removeItem(at: other.url.appendingPathComponent("Two.pro")); lib.open(items[3], in: list); #expect(c.ui.notices.current?.text.contains("“Two” was not found") == true)
     }
     @Test func theChosenListAndFoldersAreRemembered() {

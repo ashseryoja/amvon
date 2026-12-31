@@ -43,7 +43,7 @@ import SwiftUI
     @Published var showsArrangements = false
     let reveal = PassthroughSubject<String, Never>()
     let findMedia: MediaFinder
-    var dragged: Set<String> = []
+    var dragged: Set<String> = [] { didSet { lastMark = nil } }
     weak var window: NSWindow?
     private var infos: [String: SlideInfo] = [:]
     private var factKeys: [String: Int] = [:]
