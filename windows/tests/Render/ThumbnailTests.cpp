@@ -59,6 +59,29 @@ private slots:
         t.setSlide({});
         QVERIFY(at(f.image(steadySeconds()), 80, 45).red() < 10);
     }
+    void showsAFileThatTookThePlaceOfAnother()
+    {
+        FrameRenderer f({160, 90});
+        if (!f.isReady()) QSKIP("No graphics device");
+        const QTemporaryDir place;
+        const QString path = place.path() + QStringLiteral("/a.png");
+        const auto paint = [&](Qt::GlobalColor c, int side) { QImage i(side, side, QImage::Format_RGB32); i.fill(c); return i.save(path); };
+        QVERIFY(paint(Qt::red, 40));
+        auto e = colorBox({0, 0, 1920, 1080}, blue);
+        fillWith(e, ProMedia(QUrl::fromLocalFile(path), ProMedia::Content::Image, {40, 40}));
+        SlideThumbnail t(f.root());
+        t.setSize({160, 90});
+        t.setSlide(value(makeSlide({e})));
+        QCOMPARE(at(settle(f), 80, 45), QColor(Qt::red));
+        QVERIFY(paint(Qt::green, 60));
+        QSignalSpy told(Thumbnails::shared(), &Thumbnails::replaced);
+        Thumbnails::shared()->lookAgain();
+        QTRY_COMPARE(told.size(), 1);
+        QCOMPARE(at(settle(f), 80, 45), QColor(Qt::green));
+        Thumbnails::shared()->lookAgain();
+        QTest::qWait(60);
+        QCOMPARE(told.size(), 1);
+    }
     void isNeverEmptyWhileTheSlideChanges()
     {
         FrameRenderer f({160, 90});

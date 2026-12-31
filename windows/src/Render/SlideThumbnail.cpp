@@ -5,6 +5,7 @@
 #include "SlideParts.h"
 #include "SlideRenderer.h"
 #include <QCoreApplication>
+#include <QGuiApplication>
 #include <QPainter>
 #include <QQuickWindow>
 #include <QSGGeometryNode>
@@ -54,6 +55,22 @@ Thumbnails::Thumbnails() : pool(new QThreadPool)
     pool->setMaxThreadCount(qBound(2, QThread::idealThreadCount() / 2, 4));
     // What is on air comes first.
     pool->setThreadPriority(QThread::LowPriority);
+    if (qGuiApp) connect(qGuiApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState s) { if (s == Qt::ApplicationActive) lookAgain(); });
+}
+void Thumbnails::lookAgain()
+{
+    if (isLooking) return;
+    isLooking = true;
+    pool->start([this] {
+        const bool any = ImageCache::shared().lookAgain();
+        QMetaObject::invokeMethod(this, [this, any] {
+            isLooking = false;
+            if (!any) return;
+            ++turn;
+            clear();
+            emit replaced();
+        }, Qt::QueuedConnection);
+    });
 }
 QImage Thumbnails::ready(const Key &k)
 {
@@ -151,6 +168,7 @@ SlideThumbnail::SlideThumbnail(QQuickItem *parent) : QQuickItem(parent)
 {
     setFlag(ItemHasContents);
     connect(this, &SlideThumbnail::slideChanged, this, &SlideThumbnail::ask);
+    connect(Thumbnails::shared(), &Thumbnails::replaced, this, &SlideThumbnail::ask);
     // While a size slider moves, the picture there is gets scaled. A sharp one is drawn when it rests.
     still.setSingleShot(true); still.setInterval(120);
     connect(&still, &QTimer::timeout, this, &SlideThumbnail::ask);
@@ -228,7 +246,7 @@ void SlideThumbnail::updatePolish()
             if (!isLook) style = ThemeSource::shared()->slide(c->look().screen(id).theme, *c->workspace());
         }
     }
-    Thumbnails::Key key{1, 2, px};
+    Thumbnails::Key key{1 + 2 * work->turn, 2 + 2 * work->turn, px};
     mix(key, slide.raw);
     if (style) { mix(key, style->raw); key.slide += isLook ? 3 : fits ? 2 : 1; key.check += isLook ? 3 : fits ? 2 : 1; }
     else if (fits && !screen.isEmpty()) { key.slide += 4; key.check += 4; }

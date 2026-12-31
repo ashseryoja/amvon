@@ -3,6 +3,7 @@
 #include "SystemPicture.h"
 #include <QCache>
 #include <QColorSpace>
+#include <QDateTime>
 #include <QFileInfo>
 #include <QImageReader>
 #include <QMutex>
@@ -12,12 +13,23 @@
 
 namespace amvon {
 
+namespace {
+/// Tells a file from another one put in its place. Without a size: it is not there.
+struct FileStamp {
+    qint64 size = -1, time = 0;
+    static FileStamp of(const QString &path) { const QFileInfo i(path); return i.exists() ? FileStamp{i.size(), i.lastModified().toMSecsSinceEpoch()} : FileStamp(); }
+    bool isThere() const { return size >= 0; }
+    bool operator==(const FileStamp &) const = default;
+};
+}
 struct ImageCache::Private {
     QMutex lock;
     QWaitCondition done;
     /// In kilobytes; the ones not used for longest go first.
     QCache<QString, QImage> known{192 << 10};
     QSet<QString> busy;
+    /// Of every file asked for, also when its picture is no longer kept.
+    QHash<QString, FileStamp> stamps;
     QMutex smallLock;
     QCache<std::pair<qint64, int>, QImage> small{48 << 10};
 };
@@ -53,13 +65,25 @@ QImage ImageCache::image(const QString &path)
         }
         d->busy.insert(path);
     }
-    const QImage i = QFileInfo::exists(path) ? read(path, videoFrame, documentPage) : QImage();
+    const auto stamp = FileStamp::of(path);
+    const QImage i = stamp.isThere() ? read(path, videoFrame, documentPage) : QImage();
     QMutexLocker l(&d->lock);
+    d->stamps.insert(path, stamp);
     d->busy.remove(path);
     // What cannot be read is asked for again: the file may arrive later.
     if (!i.isNull()) d->known.insert(path, new QImage(i), qMax<qsizetype>(1, i.sizeInBytes() >> 10));
     d->done.wakeAll();
     return i;
+}
+bool ImageCache::lookAgain()
+{
+    QHash<QString, FileStamp> was;
+    { QMutexLocker l(&d->lock); was = d->stamps; }
+    QStringList other;
+    for (auto i = was.cbegin(); i != was.cend(); ++i) if (const auto now = FileStamp::of(i.key()); now.isThere() && now != i.value()) other.append(i.key());
+    QMutexLocker l(&d->lock);
+    for (const auto &path : std::as_const(other)) { d->known.remove(path); d->stamps.remove(path); }
+    return !other.isEmpty();
 }
 QImage ImageCache::reduced(const QImage &image, double scale)
 {

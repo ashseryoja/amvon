@@ -86,13 +86,19 @@ public:
     void want(SlideThumbnail *who, const Key &k, std::function<QImage()> draw, bool keeps);
     void forget(const SlideThumbnail *who);
     void clear();
+    /// Looks in the background whether files of pictures were replaced, and has everything drawn again if so. By itself whenever the program comes to the front: that is when others may have changed them.
+    void lookAgain();
     qint64 bytes() const { return sum; }
     /// For tests: pictures drawn since the start, and wishes not yet begun.
     int drawn() const { return made; }
     int waiting() const { return int(jobs.size()); }
     bool isBusy() const { return !jobs.isEmpty() || !running.isEmpty(); }
     static constexpr qint64 limit = 96 << 20;
+signals:
+    /// Every picture of a slide drawn before may be out of date, here and elsewhere.
+    void replaced();
 private:
+    friend class SlideThumbnail;
     struct Kept { QImage image; quint64 used = 0; };
     struct Job { Key key; std::function<QImage()> draw; bool keeps = true; QList<QPointer<SlideThumbnail>> who; double rank = 0; quint64 number = 0; };
     Thumbnails();
@@ -105,6 +111,9 @@ private:
     quint64 clock = 0;
     int made = 0;
     double ranked = -1;
+    /// How often files were replaced: pictures drawn before that are other ones.
+    quint64 turn = 0;
+    bool isLooking = false;
     std::unique_ptr<QThreadPool> pool;
 };
 

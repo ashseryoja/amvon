@@ -44,6 +44,9 @@ public:
     QImage image(const QString &path);
     /// The same picture with half, a quarter … of its pixels when it is drawn so much smaller. `scale`: pixels on the screen for each of its own.
     QImage reduced(const QImage &image, double scale);
+    /// Files that were put in the place of others, or came back, since they were read here are read anew. True when there were any; their pictures drawn before are out of date.
+    /// One that went away keeps its picture: what is on air must not lose it. Asks for every file, so not on the main thread.
+    bool lookAgain();
     /// A picture from a video, a moment after its start because many begin black. MediaAudio sets how.
     std::function<QImage(const QString &path)> videoFrame;
     /// The first page of a PDF, on white: chord charts on stage screens. Interchange sets how.

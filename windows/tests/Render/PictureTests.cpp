@@ -118,6 +118,18 @@ private slots:
         QCOMPARE(cache.reduced(read, 0.6).width(), 3840);
         QCOMPARE(cache.reduced(read, 0.2).width(), 960);
         QCOMPARE(cache.reduced(read, 0.2).cacheKey(), cache.reduced(read, 0.2).cacheKey());
+        // Another file in its place is read when somebody looks again; until then, and when it goes away, there is the picture that was read.
+        QVERIFY(!cache.lookAgain());
+        QImage other(64, 32, QImage::Format_RGB32);
+        other.fill(Qt::blue);
+        QVERIFY(other.save(path));
+        QCOMPARE(cache.image(path).width(), 3840);
+        QVERIFY(cache.lookAgain());
+        QCOMPARE(cache.image(path).size(), QSize(64, 32));
+        QVERIFY(!cache.lookAgain());
+        QVERIFY(QFile::remove(path));
+        QVERIFY(!cache.lookAgain());
+        QCOMPARE(cache.image(path).size(), QSize(64, 32));
     }
     void speed()
     {
