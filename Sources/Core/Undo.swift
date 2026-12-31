@@ -95,7 +95,9 @@ public extension Store where Item: Identifiable {
 
 public extension AppContext {
     /// Says what was just taken out of a list or changed there. Its button does what ⌘Z does, so the message goes as soon as something else is changed.
-    func postUndoable(_ text: String) {
+    func postUndoable(_ text: String) { postUndoable(text, by: undo) }
+    /// The same in a window with an undo of its own.
+    func postUndoable(_ text: String, by undo: UndoHub) {
         let notices = ui.notices
         notices.post(text, isError: false, button: "Undo") { [weak undo] in undo?.undoLists() }
         let id = notices.current?.id

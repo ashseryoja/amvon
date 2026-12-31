@@ -56,6 +56,11 @@ public extension DS {
 
 /// Where a drag leaves a box.
 public enum BoxMath {
+    /// The box that Tab goes to from another one; nil when it leaves the canvas.
+    public static func next<ID: Equatable>(_ id: ID?, in ids: [ID], back: Bool) -> ID? {
+        guard let id, let i = ids.firstIndex(of: id) else { return back ? ids.last : ids.first }
+        let n = i + (back ? -1 : 1); return ids.indices.contains(n) ? ids[n] : nil
+    }
     /// Moves a box; its edges and centre hold on to lines nearer than `snap`. Elsewhere it stays on whole points.
     public static func moved(_ f: ProRect, by d: CGSize, along s: Snapping, snap: Double) -> (frame: ProRect, lines: SnapLines) {
         func one(_ p: Double, _ len: Double, _ lines: [Double]) -> (Double, [Double]) {

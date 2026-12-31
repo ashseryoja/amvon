@@ -106,6 +106,9 @@ public extension FeatureModule { func finish() {} }
     public var finders: [String: () -> Void] = [:]
     /// Set by the shell; opens a `.window` entry by id.
     public var openWindow: (String) -> Void = { _ in }
+    /// The page of the settings window that is open, by its id.
+    @Published public var settingsPage: String?
+    public func openSettings(_ page: String) { settingsPage = page; openWindow("settings") }
     public func add<V: View>(_ slot: Slot, id: String, title: String, symbol: String, order: Int = 100, @ViewBuilder view: @escaping () -> V) {
         entries.removeAll { $0.id == id && $0.slot == slot }
         entries.append(Entry(id: id, slot: slot, title: title, symbol: symbol, order: order, view: { AnyView(view()) }))
