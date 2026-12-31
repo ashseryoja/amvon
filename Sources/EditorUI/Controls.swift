@@ -220,7 +220,7 @@ struct GradientEditor: View {
                 if gradient.kind != .radial { NumberField("Angle", gradient.angle, unit: "°", in: 0...360, digits: 0) { v in change { $0.angle = v } } }
             }
             GeometryReader { g in
-                let w = g.size.width - 16, part = { (x: Double) -> Double in (min(1, max(0, (x - 8) / w)) * 100).rounded() / 100 }
+                let w = Double(g.size.width) - 16, part = { (x: Double) -> Double in (min(1, max(0, (x - 8) / w)) * 100).rounded() / 100 }
                 ZStack(alignment: .topLeading) {
                     Capsule().fill(LinearGradient(stops: sorted.map { .init(color: $0.color.ui, location: min(1, max(0, $0.position))) }, startPoint: .leading, endPoint: .trailing)).overlay { Capsule(style: .circular).strokeBorder(DS.line2) }.frame(height: 16).padding(.horizontal, 2)
                         .contentShape(.rect).onTapGesture(count: 1, coordinateSpace: .local) { p in add(at: part(p.x)) }.help("Click to add a colour")
