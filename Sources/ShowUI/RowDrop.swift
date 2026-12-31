@@ -17,8 +17,7 @@ enum DraggedRow: Equatable {
     /// The provider carries no more than the fact that a row is on its way.
     var provider: NSItemProvider {
         let p = NSItemProvider(); p.suggestedName = "Playlist"
-        p.registerDataRepresentation(forTypeIdentifier: DropTypes.row.identifier, visibility: .ownProcess) { $0(Data(), nil); return nil }
-        return p
+        p.carry(DropTypes.row.identifier) { Data() }; return p
     }
 }
 

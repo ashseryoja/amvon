@@ -172,7 +172,7 @@ struct SlideBoard: View {
                 model.dragged = ids
                 let p = NSItemProvider(); p.suggestedName = "Slides"
                 let data = model.document.flatMap { SlideClip(model.targets(e.id), from: $0.content) }.flatMap { try? JSONEncoder().encode($0) } ?? Data()
-                p.registerDataRepresentation(forTypeIdentifier: DragKind.slides, visibility: .ownProcess) { $0(data, nil); return nil }
+                p.carry(DragKind.slides) { data }
                 return p
             }
             // The areas of neighbours meet in the middle of the gap, so there is no place between two slides that takes nothing.
