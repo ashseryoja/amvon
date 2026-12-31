@@ -5,6 +5,7 @@
 #include <QFileInfo>
 #include <QJSEngine>
 #include <QQmlEngine>
+#include <QSettings>
 #include <QStandardPaths>
 
 namespace amvon {
@@ -22,6 +23,17 @@ void UIRegistry::addMenu(const QString &menu, const QString &title, const KeySho
     const QString id = title == u"-" ? menu + QStringLiteral("/-%1").arg(items.size()) : menu + u'/' + title;
     items.append({id, menu, title, key, std::move(action), std::move(isEnabled)});
     emit menusChanged();
+}
+void UIRegistry::addMenu(const QString &menu, const QString &title, const KeyShortcut &key, std::function<void()> action, std::function<bool()> isEnabled, std::function<QString()> titleNow)
+{
+    addMenu(menu, title, key, std::move(action), std::move(isEnabled));
+    items.last().titleNow = std::move(titleNow);
+}
+void UIRegistry::keepTool()
+{
+    static const QString place = QStringLiteral("Layout/tool");
+    if (t.isEmpty()) setTool(QSettings().value(place).toString());
+    connect(this, &UIRegistry::toolChanged, this, [this] { QSettings().setValue(place, t); });
 }
 void UIRegistry::setMenu(const QString &menu, const QString &owner, const QList<Item> &list)
 {
@@ -61,7 +73,7 @@ QVariantList UIRegistry::menus() const
     QVariantList r;
     for (const auto &n : std::as_const(names)) {
         QVariantList l;
-        for (const auto &i : items) if (i.menu == n) l.append(QVariantMap{{"id", i.id}, {"title", i.title}, {"key", i.key.title()}, {"windowsKey", i.key.windowsTitle()}, {"enabled", !i.isEnabled || i.isEnabled()}});
+        for (const auto &i : items) if (i.menu == n) l.append(QVariantMap{{"id", i.id}, {"title", i.titleNow ? i.titleNow() : i.title}, {"key", i.key.title()}, {"windowsKey", i.key.windowsTitle()}, {"enabled", !i.isEnabled || i.isEnabled()}});
         if (!l.isEmpty()) r.append(QVariantMap{{"menu", n}, {"items", l}});
     }
     return r;

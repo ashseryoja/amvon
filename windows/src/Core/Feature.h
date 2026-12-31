@@ -67,7 +67,7 @@ class UIRegistry : public QObject {
     Q_PROPERTY(bool hasTray READ hasTray NOTIFY showsTrayChanged)
 public:
     struct Entry { QString id, slot, title, symbol; int order = 100; QUrl view; };
-    struct MenuItem { QString id, menu, title; KeyShortcut key; std::function<void()> action; std::function<bool()> isEnabled; };
+    struct MenuItem { QString id, menu, title; KeyShortcut key; std::function<void()> action; std::function<bool()> isEnabled; std::function<QString()> titleNow = {}; };
     struct Item { QString title; KeyShortcut key; std::function<void()> action; std::function<bool()> isEnabled = {}; };
     using QObject::QObject;
     Notices *notices() { return &messages; }
@@ -76,6 +76,8 @@ public:
     void add(const char *slot, const QString &id, const QString &title, const QString &symbol, const QUrl &view, int order = 100);
     /// Adds a command to a menu: "File", "Edit", "View", "Presentation", "Media", "DJ", "Screens", "Window", "Help". A title of "-" makes a line. Its shortcut works in the whole app.
     void addMenu(const QString &menu, const QString &title, const KeyShortcut &key, std::function<void()> action, std::function<bool()> isEnabled = {});
+    /// The same for an item whose name follows what goes on: `titleNow` is asked when the menu opens, `title` stays its name everywhere else.
+    void addMenu(const QString &menu, const QString &title, const KeyShortcut &key, std::function<void()> action, std::function<bool()> isEnabled, std::function<QString()> titleNow);
     /// Replaces the items `owner` added to a menu before, for menus built from the user's own lists.
     void setMenu(const QString &menu, const QString &owner, const QList<Item> &items);
     const QList<MenuItem> &menuItems() const { return items; }
@@ -88,6 +90,8 @@ public:
     void setMode(const QString &v) { if (v == m) return; m = v; emit modeChanged(); }
     const QString &tool() const { return t; }
     void setTool(const QString &v) { if (v == t) return; t = v; emit toolChanged(); }
+    /// Goes back to the tool that was open last, and remembers every other one that is chosen.
+    void keepTool();
     bool showsTray() const { return tray; }
     void setShowsTray(bool v) { if (v == tray) return; tray = v; emit showsTrayChanged(); }
     bool hasTray() const { return trays; }
