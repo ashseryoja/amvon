@@ -213,6 +213,32 @@ private slots:
         QVERIFY(p->drop(&f, low(p->find("Y"))));
         QVERIFY(soon([&] { return inside(y) == u"new"; }));
     }
+    void aTrackIsFoundAndStartedFromTheKeyboard()
+    {
+        p->b.bin({song("Aria"), song("Waltz"), song("Ballad")}, true);
+        p->open("AudioBin", {330, 400});
+        QVERIFY(soon([&] { return p->has("Waltz"); }));
+        QVERIFY(p->click("Search tracks"));
+        p->settle(20);
+        p->type("wal");
+        auto &tracks = p->desk->tracks;
+        QCOMPARE(tracks.items()->count(), 1);
+        p->shot("audio-search");
+        p->key(Qt::Key_Return); // to the first one that was found
+        p->key(Qt::Key_Return); // starts it
+        QVERIFY(soon([&] { return heard() == "Waltz"; }));
+        // Esc empties the field first, then puts it away.
+        QVERIFY(p->click("Search tracks"));
+        QVERIFY(p->has("Clear search"));
+        p->key(Qt::Key_Escape);
+        QCOMPARE(tracks.items()->count(), 3);
+        QVERIFY(!p->has("Clear search"));
+        const auto isOpen = [&] { return p->names().count(QStringLiteral("Search tracks")) == 2; }; // the button and the field
+        QVERIFY(isOpen());
+        p->key(Qt::Key_Escape);
+        QVERIFY(!isOpen());
+        p->b.live.clear(OutputLayer::Audio);
+    }
     void itemsLandWhereTheLineIs()
     {
         const auto list = p->b.bin({still("One"), still("Two", Qt::darkRed), still("Three", Qt::darkGreen)});

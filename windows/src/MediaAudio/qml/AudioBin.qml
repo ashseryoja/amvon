@@ -16,6 +16,8 @@ Item {
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
+        // The first Esc empties the field with the search, and only the next one comes here: it puts the field away.
+        Keys.onEscapePressed: e => { if (field.activeFocus) root.searching = false; else e.accepted = false }
         RowLayout {
             Layout.fillWidth: true; Layout.preferredHeight: 44; Layout.leftMargin: DS.space.l; Layout.rightMargin: DS.space.m
             spacing: 2
@@ -32,8 +34,6 @@ Item {
             placeholderText: "Search tracks"
             onTextEdited: root.bin.search = text
             onVisibleChanged: if (!visible) clear()
-            // A second Esc closes it.
-            Keys.onEscapePressed: { if (text === "") root.searching = false; else empty() }
             Keys.onReturnPressed: tracks.find()
             Keys.onDownPressed: tracks.find()
             // Another playlist was chosen: nothing is looked for any more.
