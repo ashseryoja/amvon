@@ -19,6 +19,15 @@ import Testing
         lib.create("Song: one/two", in: main, size: ProSize(1280, 720)); #expect(model.document?.url.lastPathComponent == "Song- one-two 2.pro"); #expect(lib.presentations.count == 2)
         #expect(throws: LibraryError.self) { try LibraryFiles.clean(" / ".replacingOccurrences(of: "/", with: "")) }; #expect(try LibraryFiles.clean("..hidden") == "hidden")
     }
+    /// The first slide can be typed on at once, and a new one looks like the slide beside it.
+    @Test func newSlidesHaveBoxesForTheWords() throws {
+        lib.create("Fresh", in: main, size: ProSize(1280, 720)); let first = try #require(model.document?.content.cues[0].slide)
+        #expect(first.wordBoxes.count == 1); #expect(first.elements.map(RichText.plain) == [""]); #expect(first.elements[0].frame.x + first.elements[0].frame.width < 1280)
+        let d = try open(song("S", [("V", ["a"])]), in: c); d.edit("Notes") { $0.change([$0.cues[0].id]) { var s = $0.slide!; s.elements.append(ProElement(name: "Plate", frame: ProRect(0, 0, 50, 50))); s.notesRTF = rtf("note"); $0.slide = s } }
+        model.addSlide(); let new = try #require(model.targets().first.flatMap(d.content.cue)?.slide), old = d.content.cues[0].slide!
+        #expect(new.elements.map(\.frame) == [old.elements[0].frame]); #expect(new.elements.map(RichText.plain) == [""]); #expect(new.elements[0].id != old.elements[0].id); #expect(new.notesRTF == nil)
+        #expect((RichText.baseAttributes(new.elements[0])[.font] as? NSFont)?.pointSize == 90)
+    }
     @Test func renamedFilesAreFollowedEverywhere() async throws {
         let d = try open(song("Old", [("V", ["a", "b"])]), in: c); var list = Playlist(name: "P")
         list.items = [lib.entry(d.url)!, PlaylistItem(name: "My title", content: .presentation(path: d.url.path, arrangement: "X"))]; c.workspace.playlists.items = [list]

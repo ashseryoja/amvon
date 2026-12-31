@@ -35,6 +35,7 @@ enum LibraryError: LocalizedError {
     func create(_ name: String, in library: Library, size: ProSize) throws -> PresentationDocument {
         let url = Self.free(try Self.clean(name), in: library.url)
         var p = ProPresentation(name: url.deletingPathExtension().lastPathComponent, size: size)
+        p.cues[0].slide = .empty(like: nil, size: size)
         if let first = context.workspace.groupColors.items.first { p.groups[0].restyle(first) }
         try p.encoded().write(to: url, options: .withoutOverwriting)
         return try context.documents.document(url)

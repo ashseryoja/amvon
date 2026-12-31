@@ -56,12 +56,7 @@ enum CanvasTool: Equatable { case select, pen, freehand, points(String) }
     }
     func addSlide(copying: Bool = false) {
         endTyping(); flush()
-        var s: ProSlide?
-        if copying { s = slide } else if let old = slideID.flatMap(host.slide) {
-            // A new slide starts with the same text boxes, empty, so its look matches its neighbour.
-            var n = old; n.elements = old.elements.filter(\.isTextBox).map { e in var e = e; let look = RichText.baseAttributes(e); RichText.store(NSAttributedString(), in: &e, emptyStyle: look); return e }; n.notesRTF = nil; n.transition = nil
-            s = n
-        }
+        let s: ProSlide = copying ? slide : .empty(like: slideID.flatMap(host.slide), size: slide.size)
         if let id = host.insert(s, after: slideID, copying ? "Duplicate slide" : "Add slide") { reload(); show(id) }
     }
     func deleteSlide() {
@@ -328,14 +323,6 @@ enum CanvasTool: Equatable { case select, pen, freehand, points(String) }
 }
 
 extension ProElement {
-    static func text(_ s: String, frame: ProRect, name: String, font: String = "Helvetica Neue", size: Double = 42) -> ProElement {
-        var e = ProElement(name: name, frame: frame, rtf: Data())
-        e.raw.set(4, int: 2)
-        RichText.store(NSAttributedString(string: s, attributes: RichText.attributes(font: font, size: size, color: .white)), in: &e)
-        e.raw.edit([1, 13]) { m in m.edit([4]) { t in t.set(2, double: 315); t.set(3, double: 5); t.set(4, double: 5); t.set(5, message: ProColor.black.raw); t.set(6, double: 0.75) } }
-        e.scroller = ProScroller(); e.raw.edit([9]) { $0.set(1, nil) }
-        return e
-    }
     static func shape(_ name: String, frame: ProRect) -> ProElement {
         var e = ProElement(name: name, frame: frame)
         e.raw.set(4, nil); e.fillEnabled = true; e.fill(with: ProColor(0.18, 0.44, 0.60)); e.rtf = NSAttributedString().rtfData

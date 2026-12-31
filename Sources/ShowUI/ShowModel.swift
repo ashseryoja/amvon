@@ -285,7 +285,7 @@ import SwiftUI
     func addSlide(after id: String? = nil) {
         guard let d = document else { return }
         let near = id.flatMap(entry)?.cueID ?? lastSelected ?? entries.first { $0.id == currentID }?.cueID ?? entries.last?.cueID
-        let size = near.flatMap { d.content.cue($0)?.slide?.size } ?? options.slideSize, cue = ProCue.blank(size: size)
+        var cue = ProCue.blank(size: options.slideSize); cue.slide = .empty(like: near.flatMap(d.content.cue)?.slide, size: options.slideSize); cue = cue.copy()
         edit("Add slide") { p in let s = p.spot(after: near); p.insertSlides([cue], at: s) }
         selectCues([cue.id])
     }
