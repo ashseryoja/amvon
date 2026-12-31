@@ -110,7 +110,7 @@ private struct ItemInspector: View {
     private var picture: some View {
         VStack(alignment: .leading, spacing: DS.Space.s) {
             SectionLabel("Picture")
-            Field("Scaling") { Choice("Scaling", bind(\.scaling), MediaScaling.allCases.map { ($0, $0.title) }) }
+            Field("Scaling") { Choice("Scaling", bind(\.scaling), MediaScaling.allCases.map { ($0, $0.title) }, look: .smallPill) }
             Field("Flip") { HStack(spacing: 2) {
                 IconButton("arrow.left.and.right.righttriangle.left.righttriangle.right", "Flip left and right", active: item.settings.flipHorizontal) { set { $0.settings.flipHorizontal.toggle() } }
                 IconButton("arrow.up.and.down.righttriangle.up.righttriangle.down", "Flip upside down", active: item.settings.flipVertical) { set { $0.settings.flipVertical.toggle() } }
@@ -121,11 +121,11 @@ private struct ItemInspector: View {
     private var behaviour: some View {
         VStack(alignment: .leading, spacing: DS.Space.s) {
             SectionLabel("Playback")
-            Field("At the end") { Choice("At the end", bind(\.playback), PlaybackMode.allCases.map { ($0, item.kind == .image && $0 != .next ? ($0 == .loop ? "Stay" : "Stay on screen") : $0.title) }.filter { item.kind != .image || $0.0 != .stop }) }
-            if item.kind == .image, item.playback == .next { Field("Seconds on screen") { NumberField("Seconds on screen", value: Binding { item.settings.stillDuration ?? 10 } set: { v in set { $0.settings.stillDuration = max(0.5, v) } }, digits: 1, suffix: " s") } }
+            Field("At the end") { Choice("At the end", bind(\.playback), PlaybackMode.allCases.map { ($0, item.kind == .image && $0 != .next ? ($0 == .loop ? "Stay" : "Stay on screen") : $0.title) }.filter { item.kind != .image || $0.0 != .stop }, look: .smallPill) }
+            if item.kind == .image, item.playback == .next { Field("Seconds on screen") { NumberField("Seconds on screen", Binding { item.settings.stillDuration ?? 10 } set: { v in set { $0.settings.stillDuration = max(0.5, v) } }, digits: 1, unit: "s", width: 64, size: .small) } }
             if plays, item.playback == .loop {
                 ValueSlider(title: "Blend the loop", value: bind(\.settings.softLoop), range: 0...5, neutral: 0, suffix: " s", digits: 1).help("The end dissolves into the start")
-                Field("Times") { Choice("Times", bind(\.settings.loopCount), [(nil, "Until cleared")] + [2, 3, 4, 5, 10].map { (n: Int) in (Optional(n), "\(n) times") }) }
+                Field("Times") { Choice("Times", bind(\.settings.loopCount), [(nil, "Until cleared")] + [2, 3, 4, 5, 10].map { (n: Int) in (Optional(n), "\(n) times") }, look: .smallPill) }
             }
             if item.kind == .video, item.playback != .loop || item.settings.loopCount != nil { Toggle("Clear the screen at the end", isOn: bind(\.settings.clearsAtEnd)).frame(minHeight: DS.Height.control).help("The picture or video that was on before comes back") }
             if plays { ValueSlider(title: "Volume", value: bind(\.volume), range: 0...1, neutral: 1, suffix: " %", scale: 100) }
@@ -135,14 +135,14 @@ private struct ItemInspector: View {
     }
     private func fadeField(_ t: String, _ k: WritableKeyPath<MediaItem, Double?>, general: Double) -> some View {
         Field(t) { HStack(spacing: DS.Space.s) {
-            Choice(t, Binding { item[keyPath: k] != nil } set: { own in set { $0[keyPath: k] = own ? general : nil } }, [(false, "General"), (true, "Own")])
-            if item[keyPath: k] != nil { NumberField(t, value: Binding { item[keyPath: k] ?? general } set: { v in set { $0[keyPath: k] = min(30, max(0, v)) } }, digits: 1, suffix: " s", width: 48) }
+            Choice(t, Binding { item[keyPath: k] != nil } set: { own in set { $0[keyPath: k] = own ? general : nil } }, [(false, "General"), (true, "Own")], look: .smallPill)
+            if item[keyPath: k] != nil { NumberField(t, Binding { item[keyPath: k] ?? general } set: { v in set { $0[keyPath: k] = min(30, max(0, v)) } }, digits: 1, unit: "s", width: 62, size: .small) }
         } }
     }
     private var sound: some View {
         VStack(alignment: .leading, spacing: DS.Space.s) {
             SectionLabel("Sound")
-            Field("Audio input") { Choice("Audio input", bind(\.settings.audioDevice), [(nil, "None")] + engine.devices.audio.map { ($0.id, $0.name) }) }
+            Field("Audio input") { Choice("Audio input", bind(\.settings.audioDevice), [(nil, "None")] + engine.devices.audio.map { ($0.id, $0.name) }, look: .smallPill) }
             if item.settings.audioDevice != nil { ValueSlider(title: "Volume", value: bind(\.volume), range: 0...1, neutral: 1, suffix: " %", scale: 100) }
         }.onAppear { engine.devices.reload() }
     }

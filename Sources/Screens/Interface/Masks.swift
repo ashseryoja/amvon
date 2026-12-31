@@ -105,7 +105,7 @@ struct MasksView: View {
                     }
                     if let open = model.context.editSlide { Button("Open in slide editor") { open(m.name, slide.wrappedValue) { slide.wrappedValue = $0 } }.buttonStyle(.ds(.outline)) }
                 }
-                BoxCanvas(size: s.size, items: s.elements.map { .init(id: $0.id, name: $0.name, frame: $0.frame, note: nil) }, selected: $element,
+                BoxCanvas(size: s.size, items: s.elements.map { .init(id: $0.id, name: $0.name, frame: $0.frame, turn: $0.rotation) }, selected: $element,
                           change: { id, f in change(slide, id) { MaskArt.resize(&$0, to: f, canvas: slide.wrappedValue.size) } }, remove: { id in slide.wrappedValue.elements.removeAll { $0.id == id } }) { MaskPicture(slide: s) }
                 Text(s.elements.isEmpty ? "Add a cover or an opening." : "The stripes stand for the picture. Black is hidden from the audience.").font(DS.small).foregroundStyle(DS.ink3).frame(maxWidth: .infinity, alignment: .leading)
                 Spacer(minLength: 0)
@@ -146,7 +146,7 @@ struct MasksView: View {
             }
             Field("Opacity") { SlimSlider("Opacity", value: field(e, slide, { $0.opacity }, { $0.opacity = $1 })).frame(width: 120) }
             if hole == nil { Field("Soft edge") { SlimSlider("Soft edge", value: field(e, slide, { $0.feather.isEnabled ? $0.feather.radius : 0 }, { $0.feather = ProFeather(isEnabled: $1 > 0.005, style: .center, radius: max($1, 0.005)) })).frame(width: 120) } }
-            Field("Turn") { NumberField("Degrees", field(e, slide, { $0.rotation }, { $0.rotation = $1 }), in: -360...360, width: 56) }
+            Field("Turn") { NumberField("Degrees", field(e, slide, { $0.rotation }, { $0.rotation = $1 }), in: -360...360, width: 62) }
             SectionLabel("Place").padding(.top, DS.Space.m)
             PlaceFields(frame: field(e, slide, { $0.frame }, { MaskArt.resize(&$0, to: $1, canvas: size) }))
             Button("Cover the whole screen") { change(slide, e.id) { MaskArt.resize(&$0, to: ProRect(0, 0, size.width, size.height), canvas: size) } }.buttonStyle(.ds(.outline))

@@ -203,11 +203,11 @@ struct ShowFooter: View {
     var body: some View {
         HStack(spacing: DS.Space.m) {
             IconButton("plus", "Add slide") { model.addSlide() }
-            DropMenu(model.options.transition.text, symbol: "square.on.square.dashed") { TransitionChoice(current: model.options.transition, inherited: nil) { if let t = $0 { model.options.transition = t } } }.help("Transition between slides")
-            DropMenu(summary, symbol: "forward.end") {
+            TransitionFields($model.options.transition, label: "Transition between slides", symbol: "square.on.square.dashed", look: .pill)
+            Choice("Auto-advance", current: summary, symbol: "forward.end", look: .pill) {
                 Button("Set auto-advance…") { model.present(.advance(model.targets())) }
                 Button("Turn off for all slides") { model.setAdvance(nil, nil, loop: false) }.disabled(summary == "Manual")
-            }.help("Auto-advance")
+            }
             if let run = advance.slide ?? advance.announcement { AdvanceClock(run: run); IconButton("pause", "Pause auto-advance") { advance.isPaused = true } }
             else if advance.isPaused { Button("Resume auto-advance") { advance.isPaused = false }.buttonStyle(.ds(.outline)) }
             Spacer(minLength: DS.Space.m)

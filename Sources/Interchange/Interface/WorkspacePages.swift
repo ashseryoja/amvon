@@ -70,7 +70,7 @@ struct ExportPage: View {
                 if f == .pdf || f == .png || f == .text {
                     VStack(spacing: DS.Space.s) {
                         SectionLabel("Options")
-                        if f == .pdf { Field("Slides per page") { DropMenu("\(o.wrappedValue.perPage)") { Picker("", selection: o.perPage) { ForEach([1, 3, 6, 9, 12], id: \.self) { Text("\($0)").tag($0) } }.labelsHidden().pickerStyle(.inline) } } }
+                        if f == .pdf { Field("Slides per page") { Choice("Slides per page", o.perPage, [1, 3, 6, 9, 12].map { ($0, "\($0)") }, look: .pill) } }
                         if f == .png || f == .pdf && o.wrappedValue.perPage == 1 { Field("Width") { Segments(o.width, [.init(1280, "1280"), .init(1920, "1920"), .init(3840, "3840")]) } }
                         if f == .text || f == .pdf && o.wrappedValue.perPage > 1 { Toggle("Group names", isOn: o.groupNames).toggleStyle(.ds) }
                         if f != .text {
@@ -148,7 +148,7 @@ struct MediaPage: View {
         return VStack(spacing: 0) {
             PanelHeader("Missing media", detail: missing.isEmpty ? nil : "\(missing.count) of \(s.items.count)") {
                 if !missing.isEmpty { Button("Search in folders…") { Task { media.search(in: await model.choose("Choose folders to look through", button: "Search", folders: true, files: false, many: true, at: model.options.mediaFolders.first.map { URL(fileURLWithPath: $0) })) } }.buttonStyle(.ds(media.chosen.isEmpty ? .primary : .outline)) }
-                MoreMenu {
+                IconMenu("ellipsis", "More") {
                     Button("Look again") { media.scanNow() }
                     Button("Gather all media into the workspace") { media.gather() }.disabled(away.isEmpty)
                 }
@@ -176,7 +176,7 @@ struct MediaPage: View {
                 Text(i.uses.count == 1 ? i.uses[0].title : "\(i.uses[0].title) and \(i.uses.count - 1) more").font(DS.small).foregroundStyle(DS.ink3).lineLimit(1).help(i.uses.prefix(20).map(\.title).joined(separator: "\n"))
             }
             Spacer(minLength: DS.Space.m)
-            DropMenu(c.map { u in m.first { $0.url == u }?.quality.title ?? u.lastPathComponent } ?? (m.isEmpty ? "Not found" : plural(m.count, "match", "matches")), symbol: c == nil ? nil : "link") {
+            Choice("File to use", current: c.map { u in m.first { $0.url == u }?.quality.title ?? u.lastPathComponent } ?? (m.isEmpty ? "Not found" : plural(m.count, "match", "matches")), symbol: c == nil ? nil : "link", look: .pill) {
                 ForEach(m.prefix(20)) { x in Button("\(x.quality.title): \((x.url.path as NSString).abbreviatingWithTildeInPath)") { media.chosen[i.id] = x.url } }
                 if !m.isEmpty { Divider() }
                 Button("Choose file…") { Task { await media.pickFile(for: i) } }
@@ -202,7 +202,7 @@ struct BackupPage: View {
             VStack(spacing: 0) {
                 PanelHeader("Backups", detail: keeper.files.isEmpty ? nil : keeper.files.count.formatted()) {
                     Button("Back up now") { model.backUpNow() }.buttonStyle(.ds(.primary))
-                    MoreMenu { Button("Open a backup file…") { Task { await openFile() } }; Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([selected ?? keeper.folder]) }; Button("Backup settings…") { model.context.ui.openWindow("settings") } }
+                    IconMenu("ellipsis", "More") { Button("Open a backup file…") { Task { await openFile() } }; Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([selected ?? keeper.folder]) }; Button("Backup settings…") { model.context.ui.openWindow("settings") } }
                 }
                 if files.isEmpty {
                     EmptyState("clock.arrow.circlepath", "No backups yet", hint: model.options.backupSchedule == .off ? "Automatic backups are off. Turn them on in Settings." : "Amvon makes the first one by itself soon.")
@@ -272,7 +272,7 @@ struct InterchangeSettingsPage: View {
                 if o.backupSchedule != .off { Field("Keep the last") { Counter("Automatic backups to keep", model.bind(\.backupLimit), in: 1...100) } }
                 Toggle("Include pictures, videos and sounds", isOn: model.bind(\.backupIncludesMedia)).toggleStyle(.ds)
                 Field("Folder") {
-                    DropMenu(o.backupFolder.map { ($0 as NSString).abbreviatingWithTildeInPath } ?? "Inside the workspace", symbol: "folder") {
+                    Choice("Folder for backups", current: o.backupFolder.map { ($0 as NSString).abbreviatingWithTildeInPath } ?? "Inside the workspace", symbol: "folder", look: .pill) {
                         Button("Inside the workspace") { model.options.backupFolder = nil }
                         Button("Choose folder…") { Task { if let u = await model.choose("Choose a folder for backups, best on another disk", folders: true, files: false).first { model.options.backupFolder = u.path } } }
                     }.frame(maxWidth: 320, alignment: .trailing)

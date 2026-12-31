@@ -6,7 +6,7 @@ struct AudioSettings: View {
     @ObservedObject var settings: SettingsBox; @ObservedObject var outputs: AudioDevices
     init(_ e: MediaEngine) { settings = e.settings; outputs = e.outputs }
     private func seconds(_ t: String, _ k: WritableKeyPath<MediaSettings, Double>, _ r: ClosedRange<Double> = 0...30) -> some View {
-        Field(t) { NumberField(t, value: Binding { settings.value[keyPath: k] } set: { settings.value[keyPath: k] = min(r.upperBound, max(r.lowerBound, $0)) }, digits: 1, suffix: " s") }
+        Field(t) { NumberField(t, Binding { settings.value[keyPath: k] } set: { settings.value[keyPath: k] = min(r.upperBound, max(r.lowerBound, $0)) }, digits: 1, unit: "s", width: 64, size: .small) }
     }
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.xxl) {
@@ -19,7 +19,7 @@ struct AudioSettings: View {
             VStack(spacing: DS.Space.s) { SectionLabel("Fades between tracks"); seconds("Crossfade", \.crossfade); seconds("Fade in from silence", \.fadeIn); seconds("Fade out when cleared", \.fadeOut) }
             VStack(spacing: DS.Space.s) {
                 SectionLabel("Tracks and transport")
-                Field("New tracks") { Choice("New tracks", $settings.value.audioPlayback, PlaybackMode.allCases.map { ($0, $0.title) }) }
+                Field("New tracks") { Choice("New tracks", $settings.value.audioPlayback, PlaybackMode.allCases.map { ($0, $0.title) }, look: .smallPill) }
                 seconds("Jump buttons move by", \.jump, 1...600)
             }
         }
@@ -33,8 +33,8 @@ struct MediaSettingsPage: View {
         VStack(spacing: DS.Space.s) {
             SectionLabel("Added files")
             Toggle("Copy added files into the workspace", isOn: Binding { workspace.copiesMedia } set: { workspace.copiesMedia = $0 }).frame(minHeight: DS.Height.control).help("Off: files play from where they are, and nothing is copied. On: added files are copied into the workspace and keep working when the original is moved or a drive is unplugged.")
-            Field("Scaling") { Choice("Scaling", $settings.value.importScaling, MediaScaling.allCases.map { ($0, $0.title) }) }
-            Field("Videos at the end") { Choice("Videos at the end", $settings.value.importPlayback, PlaybackMode.allCases.map { ($0, $0.title) }) }
+            Field("Scaling") { Choice("Scaling", $settings.value.importScaling, MediaScaling.allCases.map { ($0, $0.title) }, look: .smallPill) }
+            Field("Videos at the end") { Choice("Videos at the end", $settings.value.importPlayback, PlaybackMode.allCases.map { ($0, $0.title) }, look: .smallPill) }
             Field("Shown") { Segments($settings.value.importForeground, [.init(false, "Behind words"), .init(true, "Instead of words")]) }
         }
     }
@@ -50,22 +50,22 @@ struct RecordingSettingsPage: View {
         VStack(alignment: .leading, spacing: DS.Space.xxl) {
             VStack(spacing: DS.Space.s) {
                 SectionLabel("Picture")
-                Field("Screen") { Choice("Screen", $settings.value.recording.screen, [(nil, "First audience screen")] + audience.map { ($0.id, $0.name) }) }
-                Field("Size") { Choice("Size", $settings.value.recording.height, [(0, "Same as the screen"), (2160, "2160 lines"), (1440, "1440 lines"), (1080, "1080 lines"), (720, "720 lines"), (540, "540 lines")]) }
-                Field("Frames per second") { Choice("Frames per second", $settings.value.recording.frameRate, [24, 25, 30, 50, 60].map { ($0, "\($0)") }) }
-                Field("Format") { Choice("Format", $settings.value.recording.codec, [(.h264, "H.264"), (.hevc, "HEVC"), (.proRes, "ProRes 422")]) }
+                Field("Screen") { Choice("Screen", $settings.value.recording.screen, [(nil, "First audience screen")] + audience.map { ($0.id, $0.name) }, look: .smallPill) }
+                Field("Size") { Choice("Size", $settings.value.recording.height, [(0, "Same as the screen"), (2160, "2160 lines"), (1440, "1440 lines"), (1080, "1080 lines"), (720, "720 lines"), (540, "540 lines")], look: .smallPill) }
+                Field("Frames per second") { Choice("Frames per second", $settings.value.recording.frameRate, [24, 25, 30, 50, 60].map { ($0, "\($0)") }, look: .smallPill) }
+                Field("Format") { Choice("Format", $settings.value.recording.codec, [(.h264, "H.264"), (.hevc, "HEVC"), (.proRes, "ProRes 422")], look: .smallPill) }
                 if s.codec != .proRes {
                     Field("File") { Segments($settings.value.recording.container, [.init(.mov, "MOV"), .init(.mp4, "MP4")]) }
                     Field("Bit rate") { HStack(spacing: DS.Space.s) {
-                        Choice("Bit rate", Binding { s.megabits == 0 } set: { settings.value.recording.megabits = $0 ? 0 : (size.map { (s.bitsPerSecond($0) / 1e6).rounded() } ?? 10) }, [(true, "Automatic"), (false, "Own")])
-                        if s.megabits > 0 { NumberField("Bit rate in megabits per second", value: Binding { s.megabits } set: { settings.value.recording.megabits = min(200, max(0.5, $0)) }, digits: 1, suffix: " Mbit/s", width: 84) }
+                        Choice("Bit rate", Binding { s.megabits == 0 } set: { settings.value.recording.megabits = $0 ? 0 : (size.map { (s.bitsPerSecond($0) / 1e6).rounded() } ?? 10) }, [(true, "Automatic"), (false, "Own")], look: .smallPill)
+                        if s.megabits > 0 { NumberField("Bit rate in megabits per second", Binding { s.megabits } set: { settings.value.recording.megabits = min(200, max(0.5, $0)) }, digits: 1, unit: "Mbit/s", width: 92, size: .small) }
                     } }
                 }
             }
             VStack(spacing: DS.Space.s) {
                 SectionLabel("Sound")
                 Toggle("Record media, audio and inputs", isOn: $settings.value.recording.includesAudio).frame(minHeight: DS.Height.control)
-                if s.includesAudio { Field("Sound quality") { Choice("Sound quality", $settings.value.recording.audioKilobits, [128, 192, 256, 320].map { ($0, "\($0) kbit/s") }) } }
+                if s.includesAudio { Field("Sound quality") { Choice("Sound quality", $settings.value.recording.audioKilobits, [128, 192, 256, 320].map { ($0, "\($0) kbit/s") }, look: .smallPill) } }
             }
             VStack(spacing: DS.Space.s) {
                 SectionLabel("File")

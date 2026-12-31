@@ -24,6 +24,19 @@ import Render
         #expect(d.slide().elements[0].frame.x + 150 == 960)
         c.pull(from: CGPoint(x: 960, y: 300), to: CGPoint(x: 950, y: 300), [.command]); #expect(d.slide().elements[0].frame.x + 150 == 950)
     }
+    @Test func showsEveryLineABoxIsOn() throws {
+        let d = try Desk(), e = d.editor(), c = canvas(e)
+        func put(_ l: [ProElement]) { d.doc.edit("x") { p in var s = p.cues[0].slide!; s.elements = l; p.cues[0].slide = s }; e.reload() }
+        // As wide as the slide: both edges and the centre at once, and its lower edge in the middle of the slide.
+        put([solidShape(ProRect(0, 200, 1920, 200))])
+        c.down(c.toView(CGPoint(x: 500, y: 300))); c.moved(c.toView(CGPoint(x: 520, y: 400))); c.moved(c.toView(CGPoint(x: 503, y: 438)))
+        #expect(c.snapX == [0, 960, 1920]); #expect(c.snapY == [540]); #expect(abs(e.slide.elements[0].frame.y - 340) < 0.001)
+        c.up(c.toView(CGPoint(x: 503, y: 438))); #expect(c.snapX.isEmpty && c.snapY.isEmpty)
+        // Another box counts too; resizing shows the lines as well.
+        put([solidShape(ProRect(100, 100, 300, 200)), solidShape(ProRect(700, 600, 300, 200))]); e.selection = []
+        c.down(c.toView(CGPoint(x: 850, y: 700))); c.moved(c.toView(CGPoint(x: 700, y: 700))); c.moved(c.toView(CGPoint(x: 252, y: 700))); #expect(c.snapX == [100, 250, 400]); c.up(c.toView(CGPoint(x: 252, y: 700)))
+        c.down(c.toView(CGPoint(x: 400, y: 800))); c.moved(c.toView(CGPoint(x: 700, y: 900))); c.moved(c.toView(CGPoint(x: 957, y: 930))); #expect(c.snapX == [960] && c.snapY.isEmpty); c.up(c.toView(CGPoint(x: 957, y: 930)))
+    }
     @Test func resizesWithTheOppositeCornerFixed() throws {
         let d = try Desk(), e = d.editor(), c = canvas(e)
         d.doc.edit("x") { p in var s = p.cues[0].slide!; s.elements = [solidShape(ProRect(400, 300, 400, 200))]; p.cues[0].slide = s }; e.reload(); let id = e.elements[0].id; e.selection = [id]

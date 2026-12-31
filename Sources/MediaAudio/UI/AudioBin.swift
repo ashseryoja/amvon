@@ -94,7 +94,7 @@ struct AudioBin: View {
                 DeviceChoice(settings: settings, outputs: outputs).layoutPriority(-1)
                 Spacer(minLength: 0)
                 Text("Crossfade").font(DS.caption).foregroundStyle(DS.ink3)
-                NumberField("Crossfade in seconds", value: Binding { settings.value.crossfade } set: { settings.value.crossfade = min(30, max(0, $0)) }, digits: 1, suffix: " s", width: 48)
+                NumberField("Crossfade in seconds", Binding { settings.value.crossfade } set: { settings.value.crossfade = min(30, max(0, $0)) }, digits: 1, unit: "s", width: 62, size: .small)
             }
         }.padding(.horizontal, DS.Space.l).padding(.vertical, DS.Space.m)
     }
@@ -103,7 +103,7 @@ struct DeviceChoice: View {
     @ObservedObject var settings: SettingsBox; @ObservedObject var outputs: AudioDevices
     var body: some View {
         let gone = settings.value.outputDevice.map { d in !outputs.outputs.contains { $0.id == d } } ?? false
-        Choice("Audio output", $settings.value.outputDevice, [(nil, "System output")] + outputs.outputs.map { ($0.id, $0.name) } + (gone ? [(settings.value.outputDevice, "Disconnected device")] : []))
+        Choice("Audio output", $settings.value.outputDevice, [(nil, "System output")] + outputs.outputs.map { ($0.id, $0.name) } + (gone ? [(settings.value.outputDevice, "Disconnected device")] : []), look: .smallPill)
     }
 }
 /// The volume of everything this app plays.

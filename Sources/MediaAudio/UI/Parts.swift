@@ -16,23 +16,7 @@ extension PlaybackMode {
     var title: String { switch self { case .stop: "Play once and hold"; case .loop: "Loop"; case .next: "Play the next one" } }
     var symbol: String { switch self { case .stop: "arrow.right.to.line"; case .loop: "repeat"; case .next: "text.line.first.and.arrowtriangle.forward" } }
 }
-extension Core.Transition.Kind {
-    var title: String { switch self { case .cut: "Cut"; case .dissolve: "Dissolve"; case .fadeThroughBlack: "Through black"; case .slideLeft: "Push left"; case .slideRight: "Push right"; case .slideUp: "Push up"; case .slideDown: "Push down"; case .zoom: "Zoom"; case .wipe: "Wipe" } }
-}
 
-/// A picker that looks like the rest: current value and a small arrow.
-struct Choice<Value: Hashable>: View {
-    let label: String; @Binding var value: Value; let items: [(Value, String)]
-    init(_ label: String, _ value: Binding<Value>, _ items: [(Value, String)]) { self.label = label; _value = value; self.items = items }
-    var body: some View {
-        Menu {
-            ForEach(items.indices, id: \.self) { i in Button { value = items[i].0 } label: { if items[i].0 == value { Label(items[i].1, systemImage: "checkmark") } else { Text(items[i].1) } } }
-        } label: {
-            HStack(spacing: 5) { Text(items.first { $0.0 == value }?.1 ?? "Choose").lineLimit(1); Image(systemName: "chevron.down").font(DS.caption).imageScale(.small).foregroundStyle(DS.ink3) }
-                .font(DS.small).foregroundStyle(DS.ink).padding(.horizontal, 10).frame(minHeight: 28).background(DS.raised, in: .capsule).contentShape(.capsule)
-        }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help(label).accessibilityLabel(label).accessibilityValue(items.first { $0.0 == value }?.1 ?? "")
-    }
-}
 /// Slider with its value, which can also be typed. Double-click the name to go back to the default.
 struct ValueSlider: View {
     let title: String; @Binding var value: Double; let range: ClosedRange<Double>; let neutral: Double; var suffix = ""; var scale = 1.0; var digits = 0
@@ -40,46 +24,20 @@ struct ValueSlider: View {
         HStack(spacing: DS.Space.m) {
             Text(title).font(DS.body).foregroundStyle(DS.ink2).lineLimit(1).frame(width: 104, alignment: .leading).contentShape(.rect).onTapGesture(count: 2) { value = neutral }.help("Double-click to reset")
             SlimSlider(title, value: $value, in: range)
-            NumberField(title, value: Binding { value * scale } set: { value = min(range.upperBound, max(range.lowerBound, $0 / scale)) }, digits: digits, suffix: suffix)
+            NumberField(title, Binding { value * scale } set: { value = min(range.upperBound, max(range.lowerBound, $0 / scale)) }, digits: digits, unit: suffix, width: 64, size: .small)
         }.frame(minHeight: DS.Height.control)
-    }
-}
-/// A short number with its unit; takes effect on Return or when leaving it.
-struct NumberField: View {
-    let title: String; @Binding var value: Double; var digits = 0; var suffix = ""; var width = 58.0
-    @State private var text = ""
-    @FocusState private var focused: Bool
-    init(_ t: String, value: Binding<Double>, digits: Int = 0, suffix: String = "", width: Double = 58) { title = t; _value = value; self.digits = digits; self.suffix = suffix; self.width = width }
-    private var shown: String { value.formatted(.number.precision(.fractionLength(0...digits)).grouping(.never)) + suffix }
-    var body: some View {
-        TextField("", text: $text).textFieldStyle(.plain).font(DS.small.monospacedDigit()).foregroundStyle(DS.ink).multilineTextAlignment(.trailing).focused($focused)
-            .padding(.horizontal, 7).frame(width: width, height: 28).background(DS.well, in: .rect(cornerRadius: DS.Radius.s, style: .continuous)).overlay { RoundedRectangle(cornerRadius: DS.Radius.s, style: .continuous).strokeBorder(focused ? DS.line3 : DS.line).allowsHitTesting(false) }
-            .onAppear { text = shown }.onChange(of: value) { if !focused { text = shown } }.onSubmit(commit).onChange(of: focused) { if !focused { commit() } }.accessibilityLabel(title)
-    }
-    private func commit() {
-        let t = text.replacingOccurrences(of: suffix, with: "").replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)
-        if let v = Double(t), v.isFinite { value = v }
-        text = shown
     }
 }
 /// A time that can be typed as seconds or as minutes and seconds.
 struct TimeField: View {
     let title: String; @Binding var value: Double
-    @State private var text = ""
-    @FocusState private var focused: Bool
     static func format(_ s: Double) -> String { let t = max(0, s), m = Int(t) / 60; return String(format: "%d:%05.2f", m, t - Double(m * 60)) }
     static func parse(_ s: String) -> Double? {
         let p = s.replacingOccurrences(of: ",", with: ".").split(separator: ":").map { Double($0.trimmingCharacters(in: .whitespaces)) }
         guard (1...3).contains(p.count), p.allSatisfy({ $0 != nil && $0! >= 0 && $0!.isFinite }) else { return nil }
         return p.reduce(0) { $0 * 60 + $1! }
     }
-    var body: some View {
-        TextField("", text: $text).textFieldStyle(.plain).font(DS.small.monospacedDigit()).foregroundStyle(DS.ink).multilineTextAlignment(.center).focused($focused)
-            .frame(width: 74, height: 28).background(DS.well, in: .rect(cornerRadius: DS.Radius.s, style: .continuous)).overlay { RoundedRectangle(cornerRadius: DS.Radius.s, style: .continuous).strokeBorder(focused ? DS.line3 : DS.line).allowsHitTesting(false) }
-            .onAppear { text = Self.format(value) }.onChange(of: value) { if !focused { text = Self.format(value) } }
-            .onSubmit(commit).onChange(of: focused) { if !focused { commit() } }.accessibilityLabel(title).help(title)
-    }
-    private func commit() { if let v = Self.parse(text) { value = v }; text = Self.format(value) }
+    var body: some View { ValueField(title, $value, help: "\(title): 12.5 or 1:30", width: 78, size: .small, alignment: .center, step: { max(0, $0 + $1) }, text: Self.format, parse: Self.parse) }
 }
 
 /// Position in a file with markers and in and out points. Dragging moves the picture along.

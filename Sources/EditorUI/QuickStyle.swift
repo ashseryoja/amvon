@@ -86,7 +86,7 @@ struct QuickStylePanel: View {
         VStack(alignment: .leading, spacing: DS.Space.xl) {
             PropertyGroup("Text") {
                 if names.count > 1 { Choice("Text boxes", Optional(model.box), [(nil, "Every text box")] + names.map { (Optional($0), $0) }) { model.box = $0; model.reload() } }
-                FontPicker(family: family, isMissing: missing) { f in model.style("Font") { TextStyle.setFamily(f, &$0) } }
+                FontPicker(family, isMissing: missing) { f in model.style("Font") { TextStyle.setFamily(f, &$0) } }
                 let faces = family.map(FontList.faces) ?? []
                 Choice("Style", missing ? nil : shared { TextStyle.font($0).fontName }, faces.map { ($0.name, $0.title) }) { n in model.style("Font style") { TextStyle.setFace(n, &$0) } }.disabled(faces.isEmpty || missing)
                 TextFitFields(model.sample.map(TextFit.init), shown: model.sample.map(TextFit.shown)) { f in model.fit(f) }
@@ -107,7 +107,7 @@ struct QuickStylePanel: View {
             SwitchGroup("Letter outline", (width ?? 1) != 0) { on in model.style("Letter outline") { $0[.strokeWidth] = on ? -3.0 : nil; if on, $0[.strokeColor] == nil { $0[.strokeColor] = NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 1) } } } content: {
                 HStack(spacing: DS.Space.s) {
                     ColorDot("Outline colour", shared { ProColor($0[.strokeColor] as? NSColor ?? .black) }) { c in model.style("Outline colour") { $0[.strokeColor] = c.ns } }
-                    NumberField("Thickness", width.map(abs), unit: "%", in: 0.1...50, step: 0.5) { v in model.style("Outline thickness") { $0[.strokeWidth] = ($0[.strokeWidth] as? Double ?? -1) > 0 ? v : -v } }
+                    NumberField("Thickness", width.map(abs), caption: "Thickness", in: 0.1...50, step: 0.5, digits: 1, unit: "%") { v in model.style("Outline thickness") { $0[.strokeWidth] = ($0[.strokeWidth] as? Double ?? -1) > 0 ? v : -v } }
                 }
             }
             SwitchGroup("Text shadow", model.sample?.textShadowEnabled ?? false) { on in model.change("Text shadow") { if on, $0.textShadow.opacity == 0 { $0.textShadow = ProShadow() }; $0.textShadowEnabled = on } } content: {

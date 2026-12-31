@@ -26,19 +26,19 @@ struct TimecodeWindow: View {
     }
     private var source: some View {
         Block("Source") {
-            Field("Read from") { Choice("Read from", $timecode.settings.source, TimecodeSettings.Source.allCases.map { ($0, $0.title) }) }
+            Field("Read from") { Choice("Read from", $timecode.settings.source, TimecodeSettings.Source.allCases.map { ($0, $0.title) }, look: .pill) }
             switch timecode.settings.source {
             case .file:
                 Field("File") { Button(timecode.settings.file.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "Choose…", action: chooseFile).buttonStyle(.ds(.outline)).truncationMode(.middle).help("Choose a sound file with recorded timecode") }
                 channel
             case .input:
-                Field("Input") { Choice("Input", $timecode.settings.device, [(nil, "System default")] + inputs.map { (Optional($0.id), $0.name) }) }
+                Field("Input") { Choice("Input", $timecode.settings.device, [(nil, "System default")] + inputs.map { (Optional($0.id), $0.name) }, look: .pill) }
                 channel
                 Hint("macOS asks for permission when you start reading.")
             case .midi:
                 if model.settings.midi.isOn { Hint("Reads any MIDI device that sends timecode.") } else { Field("MIDI is off") { Button("Turn on MIDI") { model.settings.midi.isOn = true }.buttonStyle(.ds(.outline)) } }
             }
-            if timecode.settings.source != .midi { Field("Frames per second") { Choice("Frames per second", $timecode.settings.rate, [(nil, "Automatic")] + Timecode.Rate.allCases.map { (Optional($0), $0.title) }) } }
+            if timecode.settings.source != .midi { Field("Frames per second") { Choice("Frames per second", $timecode.settings.rate, [(nil, "Automatic")] + Timecode.Rate.allCases.map { (Optional($0), $0.title) }, look: .pill) } }
         }
     }
     private var timelines: some View {
@@ -65,7 +65,7 @@ struct TimecodeWindow: View {
         case .problem(let s): StateLine(s, .problem)
         }
     }
-    private var channel: some View { Field("Channel") { Choice("Channel", $timecode.settings.channel, [(0, "Left (1)"), (1, "Right (2)")] + (2..<8).map { ($0, "\($0 + 1)") }) } }
+    private var channel: some View { Field("Channel") { Choice("Channel", $timecode.settings.channel, [(0, "Left (1)"), (1, "Right (2)")] + (2..<8).map { ($0, "\($0 + 1)") }, look: .pill) } }
     private func chooseFile() {
         let p = NSOpenPanel(); p.allowedContentTypes = [.audio]; p.message = "Choose a sound file with recorded timecode"
         if p.runModal() == .OK, let u = p.url { timecode.settings.file = u.path }

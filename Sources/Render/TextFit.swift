@@ -73,13 +73,13 @@ public struct TextFitFields: View {
             Segments(Binding<Bool?> { fit?.fills } set: { v in if let v { change { $0.fills = v } } }, [.init(false, "Fixed size"), .init(true, "Fill the box")])
             if fit?.fills == true {
                 HStack(spacing: DS.Space.s) {
-                    LimitField("Min", "Smallest size", fit?.smallest) { v in change { $0.setSmallest(v) } }
-                    LimitField("Max", "Biggest size", fit?.largest) { v in change { $0.setLargest(v) } }
+                    NumberField(optional: "Smallest size", fit?.smallest, caption: "Min", in: 1...2000, digits: 1) { v in change { $0.setSmallest(v) } }
+                    NumberField(optional: "Biggest size", fit?.largest, caption: "Max", in: 1...2000, digits: 1) { v in change { $0.setLargest(v) } }
                 }
                 LimitSlider(smallest: fit?.smallest, largest: fit?.largest) { f in change(f) }
             } else { HStack(spacing: DS.Space.m) {
                 SlimSlider("Text size", value: Binding { min(LimitSlider.top, max(LimitSlider.bottom, fit?.size ?? LimitSlider.bottom)) } set: { v in change { $0.size = v.rounded(); $0.isEven = true; $0.fills = false } }, in: LimitSlider.bottom...LimitSlider.top)
-                LimitField("Size", "Text size", fit.flatMap { $0.isEven ? $0.size : nil }, isOptional: false) { v in if let v { change { $0.size = v; $0.isEven = true; $0.fills = false } } }.frame(width: 104)
+                NumberField("Text size", fit.flatMap { $0.isEven ? $0.size : nil }, caption: "Size", in: 1...2000, digits: 1, width: 104) { v in change { $0.size = v; $0.isEven = true; $0.fills = false } }
             } }
             if !fits { Label("The text does not fit its box", systemImage: "exclamationmark.triangle").font(DS.small).foregroundStyle(DS.warn) }
             else if fit?.fills == true, let shown { Text("Now \(Int(shown.rounded()))").font(DS.small).monospacedDigit().foregroundStyle(DS.ink3).help("The size of the letters on this slide") }
@@ -110,37 +110,5 @@ struct LimitSlider: View {
         Circle().fill(v == nil ? DS.bg : .white).overlay { Circle().strokeBorder(.white, lineWidth: 1.5) }.frame(width: 12, height: 12).scaleEffect(grabbed == big ? 1.2 : 1).offset(x: x)
             .accessibilityElement().accessibilityLabel(label).accessibilityValue(v.map { "\(Int($0))" } ?? "No limit")
             .accessibilityAdjustableAction { d in let n = (v ?? (big ? Self.top : Self.bottom)) + (d == .increment ? 5 : -5); change { big ? $0.setLargest(n >= Self.top ? nil : n) : $0.setSmallest(n <= Self.bottom ? nil : n) } }
-    }
-}
-/// A size that may be left open. Taken over on Return or when the field is left; ↑ and ↓ change it by one, with ⇧ by ten.
-struct LimitField: View {
-    let caption: String, label: String, value: Double?, isOptional: Bool, set: (Double?) -> Void
-    @State private var text = ""
-    @FocusState private var focused: Bool
-    init(_ caption: String, _ label: String, _ value: Double?, isOptional: Bool = true, set: @escaping (Double?) -> Void) { self.caption = caption; self.label = label; self.value = value; self.isOptional = isOptional; self.set = set }
-    static let range = 1.0...2000.0
-    private func format(_ v: Double?) -> String { v.map { $0 == $0.rounded() ? String(Int($0)) : String(($0 * 10).rounded() / 10) } ?? "" }
-    /// Nil: nothing to do. An empty field takes the limit away.
-    static func read(_ s: String, isOptional: Bool) -> Double?? {
-        let t = s.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)
-        if t.isEmpty { return isOptional ? .some(nil) : nil }
-        return Double(t).flatMap { $0.isFinite ? .some(min(range.upperBound, max(range.lowerBound, $0))) : nil }
-    }
-    private func commit() {
-        guard text != format(value), let v = Self.read(text, isOptional: isOptional) else { text = format(value); return }
-        text = format(v); if v != value { set(v) }
-    }
-    var body: some View {
-        HStack(spacing: 5) {
-            Text(caption).font(DS.small).foregroundStyle(DS.ink3).lineLimit(1).fixedSize().accessibilityHidden(true)
-            TextField(isOptional ? "No limit" : "–", text: $text).textFieldStyle(.plain).font(DS.body.monospacedDigit()).foregroundStyle(DS.ink).multilineTextAlignment(.trailing).focused($focused).onSubmit(commit)
-                .onKeyPress(keys: [.upArrow, .downArrow]) { k in
-                    commit(); guard let v = value else { return .ignored }
-                    let n = min(Self.range.upperBound, max(Self.range.lowerBound, v + (k.key == .upArrow ? 1 : -1) * (k.modifiers.contains(.shift) ? 10 : 1))); text = format(n); if n != v { set(n) }; return .handled
-                }.accessibilityLabel(label)
-            if isOptional, value != nil { Button { text = ""; set(nil) } label: { Image(systemName: "xmark.circle.fill").font(DS.small).foregroundStyle(DS.ink3) }.buttonStyle(.plain).help("No limit").accessibilityLabel("Take the limit away: \(label)") }
-        }.padding(.horizontal, DS.Space.m).frame(minHeight: DS.Height.control).background(DS.well, in: .rect(cornerRadius: DS.Radius.s, style: .continuous))
-            .overlay { RoundedRectangle(cornerRadius: DS.Radius.s, style: .continuous).strokeBorder(focused ? DS.line3 : DS.line).allowsHitTesting(false) }
-            .help(label).onAppear { text = format(value) }.onChange(of: value) { text = format(value) }.onChange(of: focused) { if !focused { commit() } }
     }
 }

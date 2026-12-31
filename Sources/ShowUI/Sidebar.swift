@@ -64,7 +64,7 @@ private struct SourceList: View {
         }
     }
     private func head<M: View>(_ t: String, @ViewBuilder _ menu: () -> M) -> some View {
-        HStack { SectionLabel(t); PlusMenu("Add to \(t.lowercased())", content: menu) }.padding(.leading, DS.Space.m).padding(.trailing, DS.Space.xs)
+        HStack { SectionLabel(t); IconMenu("plus", "Add to \(t.lowercased())", size: 28, items: menu) }.padding(.leading, DS.Space.m).padding(.trailing, DS.Space.xs)
     }
     private func playlist(_ p: Playlist) -> some View {
         row(p.name, "list.bullet.rectangle", .playlist(p.id), count: p.items.count)
@@ -98,14 +98,6 @@ private struct SourceList: View {
         return true
     }
 }
-struct PlusMenu<Content: View>: View {
-    let label: String, content: Content
-    init(_ label: String, @ViewBuilder content: () -> Content) { self.label = label; self.content = content() }
-    var body: some View {
-        Menu { content } label: { Image(systemName: "plus").font(DS.small).foregroundStyle(DS.ink2).frame(width: 28, height: 28).contentShape(.circle) }
-            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help(label).accessibilityLabel(label)
-    }
-}
 
 private struct ContentList: View {
     @ObservedObject var library: LibraryModel
@@ -113,7 +105,7 @@ private struct ContentList: View {
     var body: some View {
         VStack(spacing: 0) {
             if let p = library.currentPlaylist {
-                HStack(spacing: 0) { SectionLabel("\(p.name) · \(p.items.count)").lineLimit(1); PlusMenu("Add to playlist") { AddToPlaylist(library: library, list: p.id, before: nil) } }.padding(.leading, DS.Space.l).padding(.trailing, DS.Space.s).padding(.top, DS.Space.xs)
+                HStack(spacing: 0) { SectionLabel("\(p.name) · \(p.items.count)").lineLimit(1); IconMenu("plus", "Add to playlist", size: 28) { AddToPlaylist(library: library, list: p.id, before: nil) } }.padding(.leading, DS.Space.l).padding(.trailing, DS.Space.s).padding(.top, DS.Space.xs)
                 if p.items.isEmpty {
                     EmptyState("text.badge.plus", "Empty plan", hint: "Drag presentations and media here.") { Button("Add presentations") { show.present(.pick(playlist: p.id, before: nil)) }.buttonStyle(.ds(.outline)) }
                         .contentShape(.rect).onDrop(of: [.fileURL, DropTypes.media], isTargeted: nil) { pr in DropTypes.load(pr) { u, m, _ in library.insert(library.dropped(u) + m.map { URL(fileURLWithPath: $0.path) }, in: p.id) }; return true }

@@ -273,7 +273,7 @@ import Testing
         model.quickEdit(e.id); try #require(await wait { asked.count == 1 }); #expect(model.quick == nil && model.selection == [e.id]); #expect(asked[0].cue == e.cueID && asked[0].window === w)
         #expect(w.frame.contains(asked[0].place)); #expect(abs(asked[0].place.width / asked[0].place.height - 16 / 9) < 0.01)
         // A slide far below comes into sight first. Again and again works too, and nothing was shown.
-        let far = model.entries[37]; model.quickEdit(far.id); try #require(await wait { asked.count == 2 }); #expect(asked[1].cue == far.cueID && w.frame.insetBy(dx: 0, dy: -2).contains(asked[1].place))
+        let far = model.entries[37]; model.quickEdit(far.id); try #require(await wait { asked.count == 2 }); #expect(asked[1].cue == far.cueID && w.frame.contains(asked[1].place))
         model.quickEdit(); try #require(await wait { asked.count == 3 }); #expect(asked[2].cue == far.cueID && asked[2].place == asked[1].place); #expect(c.live.slide == nil); #expect(rooms.allSatisfy { w.frame.contains($0) && $0.width > 800 })
     }
     @Test func onlySlidesWithWordsInTheSlidesMode() async throws {

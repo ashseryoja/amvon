@@ -31,7 +31,7 @@ struct TextInspector: View {
     @ViewBuilder private func letters(_ runs: [Attributes]) -> some View {
         let family = shared(runs, TextStyle.family), missing = runs.contains { $0[.proMissingFont] != nil }
         PropertyGroup("Font") {
-            FontPicker(family: family, isMissing: missing) { f in editor.style("Font") { TextStyle.setFamily(f, &$0) } }
+            FontPicker(family, isMissing: missing) { f in editor.style("Font") { TextStyle.setFamily(f, &$0) } }
             if missing { Text("Not installed here. The name stays in the file.").font(DS.caption).foregroundStyle(DS.warn) }
             let faces = family.map(FontList.faces) ?? [], face = shared(runs) { TextStyle.font($0).fontName }
             Choice("Style", missing ? nil : face, faces.map { ($0.name, $0.title) }) { n in editor.style("Font style") { TextStyle.setFace(n, &$0) } }.disabled(faces.isEmpty || missing)
@@ -72,7 +72,7 @@ struct TextInspector: View {
     /// Letters chosen while typing have a size of their own; the rest is about the whole box.
     @ViewBuilder private func size(_ runs: [Attributes]) -> some View {
         if editor.typing?.isPart == true {
-            NumberField("Size", label: "Size of the chosen letters", shared(runs) { TextStyle.font($0).pointSize }, in: 1...2000) { v in editor.style("Text size") { TextStyle.setSize(v, &$0) } }
+            NumberField("Size of the chosen letters", shared(runs) { TextStyle.font($0).pointSize }, caption: "Size", in: 1...2000, digits: 1) { v in editor.style("Text size") { TextStyle.setSize(v, &$0) } }
         } else {
             let boxes = editor.selected.filter { $0.isTextBox || $0.rtf != nil }, fits = boxes.map(TextFit.init), fit = fits.dropFirst().allSatisfy { $0 == fits[0] } ? fits.first : nil
             TextFitFields(fit, shown: boxes.count == 1 ? boxes.first.map(TextFit.shown) : nil, fits: !boxes.contains(where: RichText.overflows)) { f in editor.fit(f) }
@@ -119,12 +119,12 @@ struct TextInspector: View {
             let p = { (get: @escaping (NSParagraphStyle) -> Double) in shared(runs) { get(TextStyle.paragraph($0)) } }
             Grid(horizontalSpacing: DS.Space.s, verticalSpacing: DS.Space.s) {
                 GridRow {
-                    NumberField("Lines", label: "Line height", p { $0.lineHeightMultiple == 0 ? 1 : $0.lineHeightMultiple }, unit: "×", in: 0.2...5, step: 0.05, digits: 2) { v in editor.style("Line height", paragraphs: true) { TextStyle.paragraph(&$0) { $0.lineHeightMultiple = v } } }
-                    NumberField("Gap", label: "Extra space between lines", p { $0.lineSpacing }, in: 0...500) { v in editor.style("Line gap", paragraphs: true) { TextStyle.paragraph(&$0) { $0.lineSpacing = v } } }
+                    NumberField("Line height", p { $0.lineHeightMultiple == 0 ? 1 : $0.lineHeightMultiple }, caption: "Lines", in: 0.2...5, step: 0.05, digits: 2, unit: "×") { v in editor.style("Line height", paragraphs: true) { TextStyle.paragraph(&$0) { $0.lineHeightMultiple = v } } }
+                    NumberField("Extra space between lines", p { $0.lineSpacing }, caption: "Gap", in: 0...500, digits: 1) { v in editor.style("Line gap", paragraphs: true) { TextStyle.paragraph(&$0) { $0.lineSpacing = v } } }
                 }
                 GridRow {
-                    NumberField("Letters", label: "Space between letters", shared(runs) { $0[.kern] as? Double ?? 0 }, in: -100...200) { v in editor.style("Letter spacing") { $0[.kern] = v == 0 ? nil : v } }
-                    NumberField("Paragraphs", label: "Space after paragraphs", p { $0.paragraphSpacing }, in: 0...500) { v in editor.style("Paragraph spacing", paragraphs: true) { TextStyle.paragraph(&$0) { $0.paragraphSpacing = v } } }
+                    NumberField("Space between letters", shared(runs) { $0[.kern] as? Double ?? 0 }, caption: "Letters", in: -100...200, digits: 1) { v in editor.style("Letter spacing") { $0[.kern] = v == 0 ? nil : v } }
+                    NumberField("Space after paragraphs", p { $0.paragraphSpacing }, caption: "Paragraphs", in: 0...500, digits: 1) { v in editor.style("Paragraph spacing", paragraphs: true) { TextStyle.paragraph(&$0) { $0.paragraphSpacing = v } } }
                 }
             }
         }
@@ -143,7 +143,7 @@ struct TextInspector: View {
             }
         }
     }
-    private func margin(_ t: String, _ k: WritableKeyPath<ProInsets, Double>) -> some View { NumberField(t, label: "\(t) margin", editor.common { $0.margins[keyPath: k] }, in: 0...2000) { v in editor.applySelected("Margins") { $0.margins[keyPath: k] = v; SlideEditor.settle(&$0) } } }
+    private func margin(_ t: String, _ k: WritableKeyPath<ProInsets, Double>) -> some View { NumberField("\(t) margin", editor.common { $0.margins[keyPath: k] }, caption: t, in: 0...2000, digits: 1) { v in editor.applySelected("Margins") { $0.margins[keyPath: k] = v; SlideEditor.settle(&$0) } } }
 
     // MARK: Outline, shadow, bar behind the lines
     @ViewBuilder private func decoration(_ runs: [Attributes]) -> some View {
@@ -151,7 +151,7 @@ struct TextInspector: View {
         SwitchGroup("Letter outline", runs.contains { ($0[.strokeWidth] as? Double ?? 0) != 0 }) { on in editor.style("Letter outline") { $0[.strokeWidth] = on ? -3.0 : nil; if on, $0[.strokeColor] == nil { $0[.strokeColor] = NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 1) } } } content: {
             HStack(spacing: DS.Space.s) {
                 ColorDot("Outline colour", shared(runs) { ProColor($0[.strokeColor] as? NSColor ?? .black) }) { c in editor.style("Outline colour") { $0[.strokeColor] = c.ns } }
-                NumberField("Thickness", width.map(abs), unit: "%", in: 0.1...50, step: 0.5) { v in editor.style("Outline thickness") { $0[.strokeWidth] = ($0[.strokeWidth] as? Double ?? -1) > 0 ? v : -v } }
+                NumberField("Thickness", width.map(abs), caption: "Thickness", in: 0.1...50, step: 0.5, digits: 1, unit: "%") { v in editor.style("Outline thickness") { $0[.strokeWidth] = ($0[.strokeWidth] as? Double ?? -1) > 0 ? v : -v } }
             }
             Toggle("Outline only", isOn: Binding(get: { (width ?? 0) > 0 }, set: { v in editor.style("Outline only") { let w = abs($0[.strokeWidth] as? Double ?? 3); $0[.strokeWidth] = v ? w : -w } })).toggleStyle(.ds)
         }
@@ -172,7 +172,7 @@ struct TextInspector: View {
             }
         }
     }
-    private func bar(_ t: String, _ k: WritableKeyPath<ProLineBackground, Double>) -> some View { NumberField(t, editor.common { $0.lineBackground[keyPath: k] }, in: -1000...1000) { v in editor.applySelected("Bar behind the lines") { $0.lineBackground[keyPath: k] = v } } }
+    private func bar(_ t: String, _ k: WritableKeyPath<ProLineBackground, Double>) -> some View { NumberField(t, editor.common { $0.lineBackground[keyPath: k] }, caption: t, in: -1000...1000, digits: 1) { v in editor.applySelected("Bar behind the lines") { $0.lineBackground[keyPath: k] = v } } }
 
     @ViewBuilder private var scrolling: some View {
         let s = editor.selected.first?.scroller ?? ProScroller()
@@ -181,9 +181,9 @@ struct TextInspector: View {
             Choice("Direction", s.direction, [(.left, "To the left"), (.right, "To the right"), (.up, "Up"), (.down, "Down")]) { v in change { $0.direction = v } }
             Field("Speed") { SlimSlider("Speed", value: Binding(get: { s.rate }, set: { v in change { $0.rate = (v * 100).rounded() / 100 } }), in: 0.05...1).frame(width: 130) }
             Toggle("Repeat", isOn: Binding(get: { s.repeats }, set: { v in change { $0.repeats = v } })).toggleStyle(.ds)
-            if s.repeats { NumberField("Gap between repeats", s.gap * 100, unit: "%", in: 0...300, digits: 0) { v in change { $0.gap = v / 100 } } }
+            if s.repeats { NumberField("Gap between repeats", s.gap * 100, caption: "Gap between repeats", in: 0...300, unit: "%") { v in change { $0.gap = v / 100 } } }
             Toggle("Start outside the box", isOn: Binding(get: { s.startsOffScreen }, set: { v in change { $0.startsOffScreen = v } })).toggleStyle(.ds)
-            HStack(spacing: DS.Space.s) { NumberField("Fade in", s.fadeStart * 100, unit: "%", in: 0...50, digits: 0) { v in change { $0.fadeStart = v / 100 } }; NumberField("Fade out", s.fadeEnd * 100, unit: "%", in: 0...50, digits: 0) { v in change { $0.fadeEnd = v / 100 } } }
+            HStack(spacing: DS.Space.s) { NumberField("Fade in", s.fadeStart * 100, caption: "Fade in", in: 0...50, unit: "%") { v in change { $0.fadeStart = v / 100 } }; NumberField("Fade out", s.fadeEnd * 100, caption: "Fade out", in: 0...50, unit: "%") { v in change { $0.fadeEnd = v / 100 } } }
         }
     }
 }
@@ -218,7 +218,7 @@ struct ListControls: View {
                 let p = parts(list), start = max(1, list.startingItemNumber)
                 Choice("Marker", p.0, Self.titles.enumerated().map { ($0, $1) }) { i in put(i, i > 6 && p.0 <= 6 ? "" : p.1, i > 6 && p.0 <= 6 ? "." : i <= 6 ? "" : p.2, start) }
                 if p.0 > 6 {
-                    HStack(spacing: DS.Space.s) { TypedField("Before", p.1) { put(p.0, $0, p.2, start) }; TypedField("After", p.2) { put(p.0, p.1, $0, start) }; NumberField("From", label: "First number", Double(start), in: 1...9999, digits: 0) { put(p.0, p.1, p.2, Int($0)) } }
+                    HStack(spacing: DS.Space.s) { TypedField("Before", p.1) { put(p.0, $0, p.2, start) }; TypedField("After", p.2) { put(p.0, p.1, $0, start) }; NumberField("First number", Double(start), caption: "From", in: 1...9999) { put(p.0, p.1, p.2, Int($0)) } }
                 }
             }
         }
@@ -243,7 +243,7 @@ struct LinkControls: View {
     var body: some View {
         let raw = editor.common(\.textLink) ?? nil, kind = raw.flatMap(LinkKind.init)
         VStack(alignment: .leading, spacing: DS.Space.m) {
-            MenuField("Live source", raw == nil ? "None" : kind?.title ?? "Source this app does not know") {
+            Choice("Live source", current: raw == nil ? "None" : kind?.title ?? "Source this app does not know") {
                 Button { link(nil) } label: { if raw == nil { Label("None", systemImage: "checkmark") } else { Text("None") } }
                 ForEach(LinkKind.menu, id: \.0) { m in Section(m.0) { ForEach(m.1) { k in
                     Button { link(k, k == .timer ? timers.first : k == .element ? others.first : nil) } label: { if k == kind { Label(k.title, systemImage: "checkmark") } else { Text(k.title) } }.disabled(k == .timer && timers.isEmpty || k == .element && others.isEmpty)
@@ -268,7 +268,7 @@ struct LinkControls: View {
     private var others: [ProReference] { editor.elements.filter { !editor.selection.contains($0.id) && $0.isTextBox }.map { ProReference(id: $0.id, name: $0.title) } }
     private func target(_ label: String, _ now: ProReference, _ list: [ProReference], _ set: @escaping (ProReference) -> Void) -> some View {
         let found = now.find(in: list, id: \.id, name: \.name)
-        return MenuField(label, found?.name ?? (now.name.isEmpty ? "Choose…" : "\(now.name) (not found)")) { ForEach(list, id: \.id) { r in Button { set(r) } label: { if r == found { Label(r.name, systemImage: "checkmark") } else { Text(r.name) } } } }
+        return Choice(label, current: found?.name ?? (now.name.isEmpty ? "Choose…" : "\(now.name) (not found)")) { ForEach(list, id: \.id) { r in Button { set(r) } label: { if r == found { Label(r.name, systemImage: "checkmark") } else { Text(r.name) } } } }
     }
 }
 extension ProReference { init(_ m: WireMessage?) { self.init(id: m?.message(1)?.string(1) ?? "", name: m?.string(2) ?? "") } }

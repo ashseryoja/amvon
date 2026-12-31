@@ -19,4 +19,9 @@ fi
 cmd=$1; shift
 swift $cmd -j 4 --scratch-path $out -Xswiftc -plugin-path -Xswiftc /Library/Developer/CommandLineTools/usr/lib/swift/host/plugins/testing "$@" > $out/last.log 2>&1; r=$?
 sed 's/\x1b\[[0-9;]*m//g' $out/last.log | grep -E "^/.*(error|warning):|^macro expansion .*error|^error: |Build complete|✘|✔ Test run|Fatal|crash" | grep -v "ld: warning: search path" | sort -u | head -${AMVON_LINES:-40}
+# A test that ends the whole process says nothing: more runs started than ended.
+if [ $cmd = test ] && [ $r -eq 0 ]; then
+  a=$(grep -c "Test run started" $out/last.log) b=$(grep -c "Test run with .* passed" $out/last.log)
+  [ $a -ne $b ] && { echo "error: $((a - b)) test run(s) ended before the last test; see $out/last.log"; r=1; }
+fi
 exit $r

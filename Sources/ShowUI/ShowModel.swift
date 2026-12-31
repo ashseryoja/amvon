@@ -259,6 +259,8 @@ import SwiftUI
     /// The slide stands still at `place` on the screen.
     func openQuickEdit(_ e: SlideEntry, at place: CGRect, within room: CGRect, in w: NSWindow) {
         guard quick?.id == e.id, let d = document else { return }
+        // A cell of words is lower than the picture of its slide, which then would stick out of the list at its end.
+        var place = place; if place.height <= room.height { place.origin.y = min(max(place.minY, room.minY), room.maxY - place.height) }
         quick = nil; context.quickEdit?(e.cueID, d, place, room, w)
     }
     /// Slides a menu or command acts on: the selection when it holds the clicked slide, otherwise only that slide.

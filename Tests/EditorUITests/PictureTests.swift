@@ -3,7 +3,7 @@ import SwiftUI
 import Testing
 import Core
 import ProFormat
-import Render
+@testable import Render
 @testable import EditorUI
 
 /// Every view is built and laid out once with invented content. With AMVON_PICTURES set, also as pictures to look at.

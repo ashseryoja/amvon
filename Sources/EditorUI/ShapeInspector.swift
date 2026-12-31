@@ -37,14 +37,14 @@ struct ShapeInspector: View {
         let many = editor.selection.count > 1
         PropertyGroup("Position and size") {
             Grid(horizontalSpacing: DS.Space.s, verticalSpacing: DS.Space.s) {
-                GridRow { NumberField("X", frame(\.x)) { v in setFrame("Move") { r, _ in r.x = v } }; NumberField("Y", frame(\.y)) { v in setFrame("Move") { r, _ in r.y = v } } }
+                GridRow { NumberField("X", frame(\.x), caption: "X", digits: 1) { v in setFrame("Move") { r, _ in r.x = v } }; NumberField("Y", frame(\.y), caption: "Y", digits: 1) { v in setFrame("Move") { r, _ in r.y = v } } }
                 GridRow {
-                    NumberField("W", label: "Width", frame(\.width), in: 1...100_000) { v in setFrame("Resize") { r, e in if e.isAspectLocked, r.width > 0 { r.height *= v / r.width }; r.width = v } }
-                    NumberField("H", label: "Height", frame(\.height), in: 1...100_000) { v in setFrame("Resize") { r, e in if e.isAspectLocked, r.height > 0 { r.width *= v / r.height }; r.height = v } }
+                    NumberField("Width", frame(\.width), caption: "W", in: 1...100_000, digits: 1) { v in setFrame("Resize") { r, e in if e.isAspectLocked, r.width > 0 { r.height *= v / r.width }; r.width = v } }
+                    NumberField("Height", frame(\.height), caption: "H", in: 1...100_000, digits: 1) { v in setFrame("Resize") { r, e in if e.isAspectLocked, r.height > 0 { r.width *= v / r.height }; r.height = v } }
                 }
             }
             HStack(spacing: 2) {
-                NumberField("Angle", editor.common(\.rotation), unit: "°", in: -360...360) { v in editor.applySelected("Rotate") { $0.rotation = (v.truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360) } }.padding(.trailing, DS.Space.xs)
+                NumberField("Angle", editor.common(\.rotation), caption: "Angle", in: -360...360, digits: 1, unit: "°") { v in editor.applySelected("Rotate") { $0.rotation = (v.truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360) } }.padding(.trailing, DS.Space.xs)
                 IconButton("arrow.left.and.right.righttriangle.left.righttriangle.right", "Mirror left to right", active: editor.common(\.flippedHorizontally) == true) { editor.applySelected("Mirror") { $0.flippedHorizontally.toggle() } }
                 IconButton("arrow.up.and.down.righttriangle.up.righttriangle.down", "Mirror top to bottom", active: editor.common(\.flippedVertically) == true) { editor.applySelected("Mirror") { $0.flippedVertically.toggle() } }
                 IconButton("aspectratio", "Keep proportions", active: editor.common(\.isAspectLocked) == true) { let on = editor.common(\.isAspectLocked) != true; editor.applySelected("Keep proportions") { $0.isAspectLocked = on } }
@@ -52,7 +52,7 @@ struct ShapeInspector: View {
             }
             Field("Opacity") {
                 SlimSlider("Opacity", value: Binding(get: { editor.common(\.opacity) ?? 1 }, set: { v in editor.applySelected("Opacity") { $0.opacity = (v * 100).rounded() / 100 } })).frame(width: 96)
-                NumberField("", label: "Opacity", editor.common { $0.opacity * 100 }, unit: "%", in: 0...100, digits: 0) { v in editor.applySelected("Opacity") { $0.opacity = v / 100 } }.frame(width: 66)
+                NumberField("Opacity", editor.common { $0.opacity * 100 }, in: 0...100, unit: "%", width: 66) { v in editor.applySelected("Opacity") { $0.opacity = v / 100 } }
             }
         }
         PropertyGroup(many ? "Align to each other" : "Align to the slide") {
@@ -102,7 +102,7 @@ struct ShapeInspector: View {
         SwitchGroup("Outline", editor.common(\.strokeEnabled) ?? true) { on in editor.applySelected("Outline") { $0.strokeEnabled = on; if on, $0.strokeWidth == 0 { $0.strokeWidth = 3 } } } content: {
             HStack(spacing: DS.Space.s) {
                 ColorDot("Outline colour", editor.common(\.strokeColor)) { c in editor.applySelected("Outline colour") { $0.strokeColor = c } }
-                NumberField("Width", editor.common(\.strokeWidth), in: 0...500) { v in editor.applySelected("Outline width") { $0.strokeWidth = v } }
+                NumberField("Width", editor.common(\.strokeWidth), caption: "Width", in: 0...500, digits: 1) { v in editor.applySelected("Outline width") { $0.strokeWidth = v } }
             }
             Choice("Outline style", editor.common(\.strokeStyle), [(0, "Solid"), (1, "Dots"), (2, "Short dashes"), (3, "Long dashes")]) { v in editor.applySelected("Outline style") { $0.strokeStyle = v } }
         }
@@ -113,11 +113,11 @@ struct ShapeInspector: View {
     @ViewBuilder private var edges: some View {
         let shape = editor.common(\.shape)
         VStack(alignment: .leading, spacing: DS.Space.m) {
-            MenuField("Shape", shape.map(ShapeMenu.title) ?? "Several shapes") { ShapeMenu { s, _ in editor.applySelected("Shape") { $0.setShape(s) } } }
+            Choice("Shape", current: shape.map(ShapeMenu.title) ?? "Several shapes") { ShapeMenu { s, _ in editor.applySelected("Shape") { $0.setShape(s) } } }
             switch shape {
             case .rounded(let r): Field("Corners") { SlimSlider("Corner radius", value: Binding(get: { r * 2 }, set: { v in editor.applySelected("Corner radius") { $0.setShape(.rounded((v * 50).rounded() / 100)) } })).frame(width: 150) }
-            case .polygon(let n): NumberField("Sides", Double(n), in: 3...24, digits: 0) { v in editor.applySelected("Sides") { $0.setShape(.polygon(sides: Int(v))) } }
-            case .star(let n, let r): HStack(spacing: DS.Space.s) { NumberField("Points", Double(n), in: 3...40, digits: 0) { v in editor.applySelected("Star") { $0.setShape(.star(points: Int(v), inner: r)) } }; NumberField("Depth", (1 - r) * 100, unit: "%", in: 0...98, digits: 0) { v in editor.applySelected("Star") { $0.setShape(.star(points: n, inner: 1 - v / 100)) } } }
+            case .polygon(let n): NumberField("Sides", Double(n), caption: "Sides", in: 3...24) { v in editor.applySelected("Sides") { $0.setShape(.polygon(sides: Int(v))) } }
+            case .star(let n, let r): HStack(spacing: DS.Space.s) { NumberField("Points", Double(n), caption: "Points", in: 3...40) { v in editor.applySelected("Star") { $0.setShape(.star(points: Int(v), inner: r)) } }; NumberField("Depth", (1 - r) * 100, caption: "Depth", in: 0...98, unit: "%") { v in editor.applySelected("Star") { $0.setShape(.star(points: n, inner: 1 - v / 100)) } } }
             case .arrow(let x, let y): arrow(x, y) { ProShape.arrow(x: $0, y: $1) }
             case .doubleArrow(let x, let y): arrow(x, y) { ProShape.doubleArrow(x: $0, y: $1) }
             default: EmptyView()
@@ -140,8 +140,8 @@ struct ShapeInspector: View {
     }
     private func arrow(_ x: Double, _ y: Double, _ make: @escaping (Double, Double) -> ProShape) -> some View {
         HStack(spacing: DS.Space.s) {
-            NumberField("Head", (1 - x) * 100, unit: "%", in: 2...98, digits: 0) { v in editor.applySelected("Arrow") { $0.setShape(make(1 - v / 100, y)) } }
-            NumberField("Shaft", (1 - 2 * y) * 100, unit: "%", in: 2...100, digits: 0) { v in editor.applySelected("Arrow") { $0.setShape(make(x, (1 - v / 100) / 2)) } }
+            NumberField("Head", (1 - x) * 100, caption: "Head", in: 2...98, unit: "%") { v in editor.applySelected("Arrow") { $0.setShape(make(1 - v / 100, y)) } }
+            NumberField("Shaft", (1 - 2 * y) * 100, caption: "Shaft", in: 2...100, unit: "%") { v in editor.applySelected("Arrow") { $0.setShape(make(x, (1 - v / 100) / 2)) } }
         }
     }
 }
@@ -170,7 +170,7 @@ struct MediaControls: View {
             Group { if let img = ImageCache.shared.image(file) { Image(decorative: img, scale: 1).resizable().scaledToFill() } else { Image(systemName: "questionmark.folder").foregroundStyle(DS.warn) } }.frame(width: 64, height: 40).clipShape(.rect(cornerRadius: DS.Radius.s, style: .continuous))
             Text(file == nil ? "\(name) was not found" : name).font(DS.small).foregroundStyle(file == nil ? DS.warn : DS.ink2).lineLimit(2).truncationMode(.middle)
         }
-        MenuField("Change media", "Change…") {
+        Choice("Change media", current: "Change…") {
             Button("Choose a file…") { Self.choose(editor) }
             if !bin.isEmpty { Menu("From the media bin") { ForEach(bin) { i in Button(i.name) { Self.put(URL(fileURLWithPath: i.path), editor); editor.commit() } } } }
         }
@@ -194,7 +194,7 @@ struct MediaControls: View {
         }
     }
     private func crop(_ t: String, _ c: ProInsets, _ k: WritableKeyPath<ProInsets, Double>, _ opposite: KeyPath<ProInsets, Double>) -> some View {
-        NumberField(t, label: "Cut off: \(t.lowercased())", c[keyPath: k] * 100, unit: "%", in: 0...max(0, 95 - c[keyPath: opposite] * 100), digits: 0) { v in change("Crop") { var i = $0.crop ?? ProInsets(); i[keyPath: k] = v / 100; $0.crop = i } }
+        NumberField("Cut off: \(t.lowercased())", c[keyPath: k] * 100, caption: t, in: 0...max(0, 95 - c[keyPath: opposite] * 100), unit: "%") { v in change("Crop") { var i = $0.crop ?? ProInsets(); i[keyPath: k] = v / 100; $0.crop = i } }
     }
 }
 
@@ -248,6 +248,6 @@ struct VisibilityControls: View {
     private func FieldLabel(_ s: String) -> some View { Text(s).font(DS.body).foregroundStyle(DS.ink2).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading) }
     private func pick(_ label: String, _ now: ProReference, _ list: [ProReference], _ set: @escaping (ProReference) -> Void) -> some View {
         let found = now.find(in: list, id: \.id, name: \.name)
-        return MenuField(label, found?.name ?? "\(now.name) (not found)") { ForEach(list, id: \.id) { r in Button(r.name) { set(r) } } }
+        return Choice(label, current: found?.name ?? "\(now.name) (not found)") { ForEach(list, id: \.id) { r in Button(r.name) { set(r) } } }
     }
 }

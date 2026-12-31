@@ -109,7 +109,7 @@ private struct TypedCommands: View {
         ScrollView {
             VStack(alignment: .leading, spacing: DS.Space.m) {
                 Block("Send MIDI") {
-                    Field("Message") { Choice("Message", $kind, [(.note, "Note"), (.noteOff, "Release note"), (.control, "Control"), (.program, "Program")]) }
+                    Field("Message") { Choice("Message", $kind, [(.note, "Note"), (.noteOff, "Release note"), (.control, "Control"), (.program, "Program")], look: .pill) }
                     Field("Channel") { NumberBox(label: "Channel", value: $channel, range: 1...16) }
                     Field(kind == .program ? "Program" : kind == .control ? "Control" : "Note \(MIDIMessage.noteName(number))") { NumberBox(label: "Number", value: $number, range: 0...127, offset: kind == .program ? 1 : 0) }
                     if kind == .note || kind == .control { Field(kind == .note ? "Velocity" : "Value") { NumberBox(label: "Value", value: $value, range: 0...127) } }

@@ -3,26 +3,6 @@ import ProFormat
 import Render
 import SwiftUI
 
-extension Core.Transition.Kind {
-    var name: String {
-        switch self { case .cut: "Cut"; case .dissolve: "Dissolve"; case .fadeThroughBlack: "Through black"; case .slideLeft: "Push left"; case .slideRight: "Push right"; case .slideUp: "Push up"; case .slideDown: "Push down"; case .zoom: "Zoom"; case .wipe: "Wipe" }
-    }
-}
-struct TransitionFields: View {
-    let transition: Core.Transition, inherits: String?, isInherited: Bool, set: (Core.Transition?) -> Void
-    init(_ t: Core.Transition, inherits: String? = nil, isInherited: Bool = false, set: @escaping (Core.Transition?) -> Void) { transition = t; self.inherits = inherits; self.isInherited = isInherited; self.set = set }
-    var body: some View {
-        HStack(spacing: DS.Space.s) {
-            MenuField("Transition", isInherited ? inherits ?? "" : transition.kind.name) {
-                if let inherits { Button { set(nil) } label: { if isInherited { Label(inherits, systemImage: "checkmark") } else { Text(inherits) } }; Divider() }
-                ForEach(Core.Transition.Kind.allCases, id: \.self) { k in
-                    Button { set(Core.Transition(k, duration: k == .cut ? 0 : transition.duration > 0 ? transition.duration : 0.5)) } label: { if !isInherited, k == transition.kind { Label(k.name, systemImage: "checkmark") } else { Text(k.name) } }
-                }
-            }
-            if !isInherited, transition.kind != .cut { NumberField("", label: "Duration", transition.duration, unit: "s", in: 0.05...60, step: 0.1, digits: 2) { set(Core.Transition(transition.kind, duration: $0)) }.frame(width: 76) }
-        }
-    }
-}
 
 /// How the selected objects come and go, and the order in which the slide builds up.
 struct BuildInspector: View {
@@ -46,7 +26,7 @@ struct BuildInspector: View {
             if let b = first {
                 TransitionFields(b.transition) { t in if let t { change(isIn, title) { $0.transition = t } } }
                 Choice("Start", b.start, [(.onClick, "On click"), (.withPrevious, "With the one before"), (.afterPrevious, "After the one before"), (.withSlide, "With the slide")]) { v in change(isIn, title) { $0.start = v } }
-                NumberField("Delay", b.delay, unit: "s", in: 0...600, step: 0.1, digits: 2) { v in change(isIn, title) { $0.delay = v } }
+                NumberField("Delay", b.delay, caption: "Delay", in: 0...600, step: 0.1, digits: 2, unit: "s") { v in change(isIn, title) { $0.delay = v } }
             }
         }
     }

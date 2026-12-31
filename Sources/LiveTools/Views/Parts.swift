@@ -4,102 +4,12 @@ import Core
 import Render
 import ProFormat
 
-extension Store where Item: Identifiable {
-    subscript(id id: Item.ID) -> Item? { items.first { $0.id == id } }
-    /// Reads and writes one item. After a deletion it keeps showing the last version and writes nothing.
-    func binding(_ item: Item) -> Binding<Item> {
-        Binding(get: { self[id: item.id] ?? item }, set: { new in if let i = self.items.firstIndex(where: { $0.id == item.id }) { self.items[i] = new } })
-    }
-    /// Moves an item in front of another, or to the end.
-    func move(_ id: Item.ID, before other: Item.ID?) {
-        guard id != other, let from = items.firstIndex(where: { $0.id == id }) else { return }
-        var list = items; let item = list.remove(at: from)
-        list.insert(item, at: other.flatMap { o in list.firstIndex { $0.id == o } } ?? list.count)
-        items = list
-    }
-}
 
-/// A menu that looks like a field and shows the current choice.
-struct Choice<Items: View>: View {
-    let title: String, label: String, isEmpty: Bool, items: Items
-    init(_ label: String, current: String?, @ViewBuilder items: () -> Items) { self.label = label; title = current ?? "Choose…"; isEmpty = current == nil; self.items = items() }
-    var body: some View {
-        Menu { items } label: { ChoiceFace(title: title, isEmpty: isEmpty) }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).accessibilityLabel(label).accessibilityValue(title).help(label)
-    }
-}
-struct ChoiceFace: View {
-    let title: String, isEmpty: Bool
-    var body: some View {
-        HStack(spacing: DS.Space.s) {
-            Text(title).lineLimit(1).truncationMode(.middle).foregroundStyle(isEmpty ? DS.ink3 : DS.ink); Spacer(minLength: 0)
-            Image(systemName: "chevron.up.chevron.down").font(DS.caption).foregroundStyle(DS.ink3)
-        }.font(DS.body).padding(.horizontal, DS.Space.m).frame(minHeight: DS.Height.control).background(DS.well, in: .rect(cornerRadius: DS.Radius.s, style: .continuous))
-            .overlay { RoundedRectangle(cornerRadius: DS.Radius.s, style: .continuous).strokeBorder(DS.line).allowsHitTesting(false) }.contentShape(.rect)
-    }
-}
-/// A switch without a visible name, for rows that already show one.
-struct Switch: View {
-    let label: String; @Binding var on: Bool
-    init(_ label: String, _ on: Binding<Bool>) { self.label = label; _on = on }
-    var body: some View { Toggle(isOn: $on) { EmptyView() }.toggleStyle(.ds).fixedSize().accessibilityLabel(label).help(label) }
-}
-/// A menu item with a tick when it is the current choice.
-struct Tick: View {
-    let title: String, on: Bool, action: () -> Void
-    init(_ title: String, _ on: Bool, action: @escaping () -> Void) { self.title = title; self.on = on; self.action = action }
-    var body: some View { Toggle(title, isOn: Binding(get: { on }, set: { _ in action() })) }
-}
-/// Symbol-only menu, drawn like `IconButton`.
-struct IconMenu<Items: View>: View {
-    let symbol: String, label: String, items: Items
-    @State private var hovering = false
-    init(_ symbol: String, _ label: String, @ViewBuilder items: () -> Items) { self.symbol = symbol; self.label = label; self.items = items() }
-    var body: some View {
-        Menu { items } label: {
-            Image(systemName: symbol).font(DS.title).foregroundStyle(hovering ? DS.ink : DS.ink2).frame(width: DS.Height.control, height: DS.Height.control)
-                .background(hovering ? DS.hover : .clear, in: .circle).contentShape(.rect)
-        }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help(label).accessibilityLabel(label).onHover { hovering = $0 }
-    }
-}
 
-private struct TakesTypingAtOnce: EnvironmentKey { static let defaultValue = false }
-extension EnvironmentValues {
-    /// For forms with a button at the end: what is typed counts at once, so Return cannot leave the last field behind.
-    var takesTypingAtOnce: Bool { get { self[TakesTypingAtOnce.self] } set { self[TakesTypingAtOnce.self] = newValue } }
-}
-/// Text that is only taken over when typing ends; anything unreadable goes back to what it was.
-struct ParsedField<Value: Equatable>: View {
-    let label: String, prompt: String, width: CGFloat?, text: (Value) -> String, parse: (String) -> Value?
-    @Binding var value: Value
-    @State private var typed = ""
-    @State private var isWrong = false
-    @FocusState private var focused: Bool
-    @Environment(\.takesTypingAtOnce) private var atOnce
-    init(_ label: String, value: Binding<Value>, prompt: String = "", width: CGFloat? = 90, text: @escaping (Value) -> String, parse: @escaping (String) -> Value?) {
-        self.label = label; _value = value; self.prompt = prompt; self.width = width; self.text = text; self.parse = parse
-        _typed = State(initialValue: text(value.wrappedValue))
-    }
-    var body: some View {
-        TextField(prompt, text: $typed).multilineTextAlignment(.trailing).monospacedDigit().focused($focused).dsField().frame(width: width)
-            .overlay { if isWrong { RoundedRectangle(cornerRadius: DS.Radius.s, style: .continuous).strokeBorder(DS.bad).allowsHitTesting(false) } }
-            .onSubmit(commit).onDisappear(perform: commit).onChange(of: focused) { if !focused { commit() } }.onChange(of: value) { if !focused || parse(typed) != value { typed = text(value) } }
-            .onChange(of: typed) { isWrong = focused && !typed.isEmpty && parse(typed) == nil; if atOnce, let v = parse(typed), v != value { value = v } }
-            .accessibilityLabel(label).help(label)
-    }
-    private func commit() { if let v = parse(typed), v != value { value = v }; typed = text(value); isWrong = false }
-}
 struct LengthField: View {
     let label: String; @Binding var seconds: Double
     init(_ label: String, _ s: Binding<Double>) { self.label = label; _seconds = s }
-    var body: some View { ParsedField(label, value: $seconds, prompt: "5:00", text: Lengths.text, parse: Lengths.parse).help("\(label): 5:00, 1:30:00, 90s or 5m") }
-}
-struct NumberField: View {
-    let label: String; @Binding var value: Double; let range: ClosedRange<Double>, width: Double, decimals: Int
-    init(_ label: String, _ v: Binding<Double>, in range: ClosedRange<Double> = -20000...20000, width: Double = 64, decimals: Int = 1) { self.label = label; _value = v; self.range = range; self.width = width; self.decimals = decimals }
-    var body: some View {
-        ParsedField(label, value: $value, width: width, text: { $0.formatted(.number.precision(.fractionLength(0...decimals)).grouping(.never).locale(Locale(identifier: "en_US_POSIX"))) },
-                    parse: { s in Double(s.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)).flatMap { $0.isFinite ? min(range.upperBound, max(range.lowerBound, $0)) : nil } })
-    }
+    var body: some View { ValueField(label, $seconds, prompt: "5:00", help: "\(label): 5:00, 1:30:00, 90s or 5m", width: 90, step: { max(0, $0 + $1 * 10) }, text: Lengths.text, parse: Lengths.parse) }
 }
 /// A switch with a length beside it: off, or after this long.
 struct OptionalLength: View {
@@ -112,12 +22,6 @@ struct OptionalLength: View {
         }.frame(minHeight: DS.Height.control)
     }
 }
-struct ColorDot: View {
-    let label: String; @Binding var color: ProColor
-    init(_ label: String, _ c: Binding<ProColor>) { self.label = label; _color = c }
-    var body: some View { ColorPicker(label, selection: Binding(get: { color.cg }, set: { if let c = NSColor(cgColor: $0) { color = ProColor(c) } }), supportsOpacity: true).labelsHidden().help(label).accessibilityLabel(label) }
-}
-extension ProColor { var ui: Color { Color(cgColor: cg) } }
 
 enum Symbols {
     static let all: [String] = [
@@ -181,18 +85,6 @@ enum Collections {
     }
 }
 
-struct TransitionFields: View {
-    @Binding var transition: Core.Transition
-    static func title(_ k: Core.Transition.Kind) -> String {
-        switch k { case .cut: "Cut"; case .dissolve: "Dissolve"; case .fadeThroughBlack: "Fade through black"; case .slideLeft: "Slide left"; case .slideRight: "Slide right"; case .slideUp: "Slide up"; case .slideDown: "Slide down"; case .zoom: "Zoom"; case .wipe: "Wipe" }
-    }
-    var body: some View {
-        HStack(spacing: DS.Space.m) {
-            Choice("Transition", current: Self.title(transition.kind)) { ForEach(Core.Transition.Kind.allCases, id: \.self) { k in Tick(Self.title(k), k == transition.kind) { transition.kind = k } } }
-            if transition.kind != .cut { NumberField("Seconds", $transition.duration, in: 0...10, width: 52); Text("s").foregroundStyle(DS.ink3) }
-        }
-    }
-}
 /// Lets items be dragged into a new order. The line shows where the item will land.
 struct Reorderable: ViewModifier {
     let kind: String, id: String, move: (String) -> Void

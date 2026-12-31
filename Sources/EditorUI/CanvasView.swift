@@ -22,7 +22,9 @@ final class CanvasView: NSView {
         case end(Int, ProSlide), guide(String), pen, freehand([CGPoint]), point(Int, Int, ProSlide, String)
     }
     private(set) var drag = Drag.none
-    private var marquee: CGRect?, snapX: Double?, snapY: Double?, readout: String?, pointer = CGPoint.zero
+    private var marquee: CGRect?, readout: String?, pointer = CGPoint.zero
+    /// The lines that what is being dragged is on, in points of the slide.
+    private(set) var snapX: [Double] = [], snapY: [Double] = []
     private(set) var draft: [ProPathPoint] = []
     private(set) var activePoint: Int?
     private var picture: (slide: ProSlide, region: CGRect, size: CGSize, typing: String?, image: CGImage)?
@@ -120,7 +122,7 @@ final class CanvasView: NSView {
             if options.showsGrid { grid(ctx, seen) }
             if options.showsGuides { for g in editor.slide.guides { line(g.isVertical, at: g.position, ctx, dash: true) } }
             objects(ctx)
-            if let x = snapX { line(true, at: x, ctx) }; if let y = snapY { line(false, at: y, ctx) }
+            if aligns { alignment(ctx) }
             if let m = marquee { let v = m.applying(placement); ctx.setFillColor(NSColor(DS.hover).cgColor); ctx.fill(v); outline(CGPath(rect: v, transform: nil), ctx) }
             path(ctx)
         }
@@ -131,6 +133,28 @@ final class CanvasView: NSView {
         let p = toView(CGPoint(x: v, y: v)), m = CGMutablePath()
         if vertical { m.move(to: CGPoint(x: p.x.rounded() + 0.5, y: 0)); m.addLine(to: CGPoint(x: p.x.rounded() + 0.5, y: bounds.maxY)) } else { m.move(to: CGPoint(x: 0, y: p.y.rounded() + 0.5)); m.addLine(to: CGPoint(x: bounds.maxX, y: p.y.rounded() + 0.5)) }
         if dash { ctx.saveGState(); ctx.setAlpha(0.6) }; outline(m, ctx, dash: dash); if dash { ctx.restoreGState() }
+    }
+    /// Something is being put in its place.
+    private var aligns: Bool { switch drag { case .move, .resize, .end, .point, .guide: true; default: nudged != nil } }
+    /// The centre of the slide, quietly, and every line that what is dragged is on.
+    private func alignment(_ ctx: CGContext) {
+        let r = slideRect.insetBy(dx: -14, dy: -14), c = toView(CGPoint(x: slideSize.width / 2, y: slideSize.height / 2)), edge = bounds
+        func draw(_ up: Bool, _ at: Double, _ from: CGRect, dash: Bool) {
+            let v = at.rounded() + 0.5, m = CGMutablePath(); m.move(to: up ? CGPoint(x: v, y: from.minY) : CGPoint(x: from.minX, y: v)); m.addLine(to: up ? CGPoint(x: v, y: from.maxY) : CGPoint(x: from.maxX, y: v))
+            ctx.saveGState(); if dash { ctx.setLineDash(phase: 0, lengths: [4, 4]) }
+            ctx.addPath(m); ctx.setStrokeColor(NSColor.black.withAlphaComponent(dash ? 0.25 : 0.4).cgColor); ctx.setLineWidth(3); ctx.strokePath()
+            ctx.addPath(m); ctx.setStrokeColor(NSColor(DS.guide).withAlphaComponent(dash ? 0.55 : 1).cgColor); ctx.setLineWidth(1); ctx.strokePath(); ctx.restoreGState()
+        }
+        draw(true, c.x, r, dash: true); draw(false, c.y, r, dash: true)
+        for x in snapX { draw(true, toView(CGPoint(x: x, y: 0)).x, edge, dash: false) }; for y in snapY { draw(false, toView(CGPoint(x: 0, y: y)).y, edge, dash: false) }
+    }
+    /// After a step with the arrow keys the lines stay for a moment.
+    private var nudged: DispatchWorkItem?
+    private func showNudge() {
+        let ids = Set(movable.map(\.id)), b = movable.map(\.bounds).reduce(CGRect.null) { $0.union($1) }; guard !b.isNull else { return }
+        let t = targets(without: ids); snapX = Snapping.touched([b.minX, b.midX, b.maxX], t.x); snapY = Snapping.touched([b.minY, b.midY, b.maxY], t.y)
+        nudged?.cancel(); let w = DispatchWorkItem { [weak self] in guard let self else { return }; self.nudged = nil; self.needsDisplay = true }; nudged = w; needsDisplay = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.9, execute: w)
     }
     private func grid(_ ctx: CGContext, _ seen: CGRect) {
         var step = options.gridStep; while step * scale < 6 { step *= 2 }
@@ -296,15 +320,14 @@ final class CanvasView: NSView {
         let p = toSlide(v), g = ProGuide(isVertical: !top, position: top ? p.y : p.x); var s = editor.slide; s.guides.append(g); drag = .guide(g.id); editor.preview("Add guide", s)
     }
 
-    private func targets(without ids: Set<String>) -> Geometry.Targets {
-        let s = slideSize; var x: [Double] = [0, s.width / 2, s.width], y: [Double] = [0, s.height / 2, s.height]
-        for e in editor.elements where !ids.contains(e.id) && !e.isHidden { let b = e.bounds; x += [b.minX, b.midX, b.maxX]; y += [b.minY, b.midY, b.maxY] }
-        if options.showsGuides { for g in editor.slide.guides { if g.isVertical { x.append(g.position) } else { y.append(g.position) } } }
-        return .init(x: x, y: y, grid: options.showsGrid ? options.gridStep : nil)
+    private func targets(without ids: Set<String>) -> Snapping {
+        var t = Snapping(size: ProSize(slideSize.width, slideSize.height), others: editor.elements.filter { !ids.contains($0.id) && !$0.isHidden }.map(\.bounds), grid: options.showsGrid ? options.gridStep : nil)
+        if options.showsGuides { for g in editor.slide.guides { if g.isVertical { t.x.append(g.position) } else { t.y.append(g.position) } } }
+        return t
     }
     func moved(_ v: CGPoint, _ m: NSEvent.ModifierFlags = []) {
         pointer = v; let p = toSlide(v), free = m.contains(.command) || !options.snaps, near = 6 / scale
-        snapX = nil; snapY = nil; readout = nil
+        snapX = []; snapY = []; readout = nil
         switch drag {
         case .none: return
         case .pan(let from, let was): fits = false; origin = was + (v - from); keepInSight(); refresh(); return
@@ -318,12 +341,13 @@ final class CanvasView: NSView {
         case .move(let a, let was, let box):
             var d = p - a; if m.contains(.shift) { if abs(d.x) > abs(d.y) { d.y = 0 } else { d.x = 0 } }
             let ids = Set(movable.map(\.id))
+            let t = targets(without: ids), b = box.offsetBy(dx: d.x, dy: d.y)
             if !free {
-                let t = targets(without: ids), b = box.offsetBy(dx: d.x, dy: d.y)
-                if !m.contains(.shift) || d.x != 0 { let s = Geometry.snap([b.minX, b.midX, b.maxX], t.x, grid: t.grid, within: near); d.x += s.shift; snapX = s.line }
-                if !m.contains(.shift) || d.y != 0 { let s = Geometry.snap([b.minY, b.midY, b.maxY], t.y, grid: t.grid, within: near); d.y += s.shift; snapY = s.line }
+                if !m.contains(.shift) || d.x != 0 { let s = Snapping.snap([b.minX, b.midX, b.maxX], to: t.x, grid: t.grid, within: near); d.x += s.shift; snapX = s.lines }
+                if !m.contains(.shift) || d.y != 0 { let s = Snapping.snap([b.minY, b.midY, b.maxY], to: t.y, grid: t.grid, within: near); d.y += s.shift; snapY = s.lines }
             }
-            if snapX == nil, options.gridStep > 0 { d.x = (box.minX + d.x).rounded() - box.minX }; if snapY == nil { d.y = (box.minY + d.y).rounded() - box.minY }
+            if snapX.isEmpty { d.x = (box.minX + d.x).rounded() - box.minX; let a = box.offsetBy(dx: d.x, dy: 0); snapX = Snapping.touched([a.minX, a.midX, a.maxX], t.x) }
+            if snapY.isEmpty { d.y = (box.minY + d.y).rounded() - box.minY; let a = box.offsetBy(dx: 0, dy: d.y); snapY = Snapping.touched([a.minY, a.midY, a.maxY], t.y) }
             var s = was, list = was.elements
             for i in list.indices where ids.contains(list[i].id) { var f = list[i].frame; f.x += d.x; f.y += d.y; list[i].frame = f }
             s.elements = list; editor.preview("Move", s)
@@ -333,13 +357,13 @@ final class CanvasView: NSView {
             var q = p - grab; let ratio = (one ? list[0].isAspectLocked : true) != m.contains(.shift)
             if !free, turn == 0 {
                 let t = targets(without: Set(list.map(\.id)))
-                if h.dx != 0 { let s = Geometry.snap([q.x], t.x, grid: t.grid, within: near); q.x += s.shift; snapX = s.line }
-                if h.dy != 0, !(ratio && h.dx != 0 && snapX != nil) { let s = Geometry.snap([q.y], t.y, grid: t.grid, within: near); q.y += s.shift; snapY = s.line }
+                if h.dx != 0 { let s = Snapping.snap([q.x], to: t.x, grid: t.grid, within: near); q.x += s.shift; snapX = s.lines }
+                if h.dy != 0, !(ratio && h.dx != 0 && !snapX.isEmpty) { let s = Snapping.snap([q.y], to: t.y, grid: t.grid, within: near); q.y += s.shift; snapY = s.lines }
             }
             var f = Geometry.resize(box, rotation: turn, h, to: q, keepsRatio: ratio, fromCenter: m.contains(.option))
             if turn == 0, !ratio { // whole numbers read better; edges on a snap line stay on it
-                if snapX == nil, h.dx != 0 { let x = h.dx > 0 ? f.maxX.rounded() : f.minX.rounded(); if h.dx > 0 { f.size.width = max(1, x - f.minX) } else { f = CGRect(x: x, y: f.minY, width: max(1, f.maxX - x), height: f.height) } }
-                if snapY == nil, h.dy != 0 { let y = h.dy > 0 ? f.maxY.rounded() : f.minY.rounded(); if h.dy > 0 { f.size.height = max(1, y - f.minY) } else { f = CGRect(x: f.minX, y: y, width: f.width, height: max(1, f.maxY - y)) } }
+                if snapX.isEmpty, h.dx != 0 { let x = h.dx > 0 ? f.maxX.rounded() : f.minX.rounded(); if h.dx > 0 { f.size.width = max(1, x - f.minX) } else { f = CGRect(x: x, y: f.minY, width: max(1, f.maxX - x), height: f.height) } }
+                if snapY.isEmpty, h.dy != 0 { let y = h.dy > 0 ? f.maxY.rounded() : f.minY.rounded(); if h.dy > 0 { f.size.height = max(1, y - f.minY) } else { f = CGRect(x: f.minX, y: y, width: f.width, height: max(1, f.maxY - y)) } }
             }
             var s = was, all = was.elements; let ids = Set(list.map(\.id))
             for i in all.indices where ids.contains(all[i].id) { all[i].setFrame(ProRect(one ? f : Geometry.rescale(all[i].rect, from: box, to: f))) }
@@ -354,13 +378,13 @@ final class CanvasView: NSView {
             guard let e = movable.first, let old = was.element(e.id), old.path.count == 2 else { return }
             let fixed = old.onSlide(old.path[1 - i].x, old.path[1 - i].y); var q = p
             if m.contains(.shift) { let d = q - fixed, a = (atan2(d.y, d.x) / (.pi / 12)).rounded() * (.pi / 12), len = hypot(d.x, d.y); q = CGPoint(x: fixed.x + cos(a) * len, y: fixed.y + sin(a) * len) }
-            else if !free { let t = targets(without: [e.id]), a = Geometry.snap([q.x], t.x + [fixed.x], grid: t.grid, within: near), b = Geometry.snap([q.y], t.y + [fixed.y], grid: t.grid, within: near); q = CGPoint(x: q.x + a.shift, y: q.y + b.shift); snapX = a.line; snapY = b.line }
+            else if !free { let t = targets(without: [e.id]), a = Snapping.snap([q.x], to: t.x + [fixed.x], grid: t.grid, within: near), b = Snapping.snap([q.y], to: t.y + [fixed.y], grid: t.grid, within: near); q = CGPoint(x: q.x + a.shift, y: q.y + b.shift); snapX = a.lines; snapY = b.lines }
             var s = was; s.edit(e.id) { if i == 0 { $0.setLine(q, fixed) } else { $0.setLine(fixed, q) } }
             editor.preview("Move line end", s); readout = "\(Self.number(q.distance(fixed)))"
         case .guide(let id):
             var s = editor.slide; guard let i = s.guides.firstIndex(where: { $0.id == id }) else { return }
             var list = s.guides; let up = list[i].isVertical; var at = up ? p.x : p.y
-            if !free { let t = targets(without: []), r = Geometry.snap([at], up ? t.x.filter { $0 != list[i].position } : t.y.filter { $0 != list[i].position }, grid: t.grid, within: near); at += r.shift }
+            if !free { let t = targets(without: []), r = Snapping.snap([at], to: (up ? t.x : t.y).filter { $0 != list[i].position }, grid: t.grid, within: near); at += r.shift; if up { snapX = r.lines } else { snapY = r.lines } }
             list[i].position = at.rounded(); s.guides = list; editor.preview("Move guide", s); readout = Self.number(at.rounded())
         case .pen:
             guard var d = draft.last, toView(CGPoint(x: d.x, y: d.y)).distance(v) > 4 else { return }
@@ -369,7 +393,7 @@ final class CanvasView: NSView {
         case .point(let i, let part, let was, let id):
             guard let e = was.element(id), e.path.indices.contains(i) else { return }
             var pts = e.path, t = p
-            if !free, part == 0 { let g = targets(without: [id]), a = Geometry.snap([t.x], g.x, grid: g.grid, within: near), b = Geometry.snap([t.y], g.y, grid: g.grid, within: near); t = CGPoint(x: t.x + a.shift, y: t.y + b.shift); snapX = a.line; snapY = b.line }
+            if !free, part == 0 { let g = targets(without: [id]), a = Snapping.snap([t.x], to: g.x, grid: g.grid, within: near), b = Snapping.snap([t.y], to: g.y, grid: g.grid, within: near); t = CGPoint(x: t.x + a.shift, y: t.y + b.shift); snapX = a.lines; snapY = b.lines }
             let u = e.inOutline(t); var q = pts[i]
             switch part {
             case 0: let d = (u.x - q.x, u.y - q.y); q = q.map { ($0 + d.0, $1 + d.1) }
@@ -381,7 +405,7 @@ final class CanvasView: NSView {
         needsDisplay = true
     }
     func up(_ v: CGPoint, _ m: NSEvent.ModifierFlags = []) {
-        let was = drag; drag = .none; marquee = nil; snapX = nil; snapY = nil; readout = nil
+        let was = drag; drag = .none; marquee = nil; snapX = []; snapY = []; readout = nil
         switch was {
         case .press(_, let only): if let only { editor.selection = [only] }
         case .move, .end, .rotate: editor.commit()
@@ -484,12 +508,12 @@ final class CanvasView: NSView {
             guard !m.contains(.command) else { return false }
             let d = [123: (-step, 0.0), 124: (step, 0), 125: (0, step), 126: (0, -step)][code]!
             if editor.selection.isEmpty { if code == 126 || code == 125 { editor.step(code == 125 ? 1 : -1) }; return true }
-            editor.applySelected("Move") { $0.frame = ProRect($0.frame.x + d.0, $0.frame.y + d.1, $0.frame.width, $0.frame.height) }; editor.commit()
+            editor.applySelected("Move") { $0.frame = ProRect($0.frame.x + d.0, $0.frame.y + d.1, $0.frame.width, $0.frame.height) }; editor.commit(); showNudge()
         case 116: editor.step(-1); case 121: editor.step(1)
         case 51, 117: if editor.tool == .pen, !draft.isEmpty { draft.removeLast(); needsDisplay = true } else if !deletePoint() { editor.delete(); editor.commit() }
         case 48: editor.selectNext(m.contains(.shift) ? -1 : 1)
         case 53:
-            if case .none = drag {} else { drag = .none; marquee = nil; snapX = nil; snapY = nil; readout = nil; editor.cancel(); needsDisplay = true; return true }
+            if case .none = drag {} else { drag = .none; marquee = nil; snapX = []; snapY = []; readout = nil; editor.cancel(); needsDisplay = true; return true }
             if !draft.isEmpty { draft = []; needsDisplay = true } else if editor.tool != .select { editor.tool = .select } else { editor.selection = [] }
         case 36, 76:
             if editor.tool == .pen, draft.count > 1 { finishPen(closed: false) } else if editor.tool != .select { editor.tool = .select } else if editor.selection.count == 1 { editor.beginTyping(editor.selection.first!) }

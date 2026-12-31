@@ -94,7 +94,7 @@ struct SourcePage: View {
     private func list(_ i: ProPresenterSource.Inventory) -> some View {
         VStack(spacing: 0) {
             PanelHeader("From ProPresenter") {
-                DropMenu(source.source?.name ?? "", symbol: "folder") {
+                Choice("Folder of ProPresenter", current: source.source?.name ?? "", symbol: "folder", look: .pill) {
                     ForEach(source.sources) { s in Button(s.name) { source.source = s; source.read() } }
                     Divider(); Button("Choose folder…") { Task { await source.choose() } }
                 }.fixedSize()
@@ -144,7 +144,7 @@ struct LyricChoices: View {
             Toggle("Recognise group names", isOn: o.recognisesGroups).toggleStyle(.ds).frame(minHeight: DS.Height.control)
             Toggle("Two languages", isOn: o.twoLanguages).toggleStyle(.ds).frame(minHeight: DS.Height.control)
             if o.wrappedValue.twoLanguages {
-                Field("Divide") { DropMenu(o.wrappedValue.pairing.title) { ForEach(LyricOptions.Pairing.allCases.filter { allowsTwoTexts || $0 != .separate }, id: \.self) { p in Button(p.title) { o.wrappedValue.pairing = p } } }.fixedSize() }.help(o.wrappedValue.pairing.help)
+                Field("Divide") { Choice("Divide", current: o.wrappedValue.pairing.title, look: .pill) { ForEach(LyricOptions.Pairing.allCases.filter { allowsTwoTexts || $0 != .separate }, id: \.self) { p in Button(p.title) { o.wrappedValue.pairing = p } } }.fixedSize() }.help(o.wrappedValue.pairing.help)
                 Field("Text boxes") { HStack(spacing: DS.Space.s) { TextField("First", text: o.firstBox).dsField(); TextField("Second", text: o.secondBox).dsField() }.frame(width: 190) }.help("A theme styles boxes by these names")
             }
             Field("Style") { ThemeMenu(model: model, choice: model.bind(\.lyricTheme)).fixedSize() }

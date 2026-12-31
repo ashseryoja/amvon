@@ -17,7 +17,7 @@ struct PreviewPanel: View {
                     .clipShape(.rect(cornerRadius: DS.Radius.m, style: .continuous)).overlay { RoundedRectangle(cornerRadius: DS.Radius.m, style: .continuous).strokeBorder(DS.line) }
                     .frame(maxHeight: 260).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity).accessibilityLabel("Preview of \(current.name)")
                 HStack(spacing: DS.Space.m) {
-                    if list.count > 1 { DropMenu(current.name, symbol: "display") { ForEach(list) { s in Button(s.name) { model.options.previewScreen = s.id } } } } else { Text(current.name).font(DS.small).foregroundStyle(DS.ink3) }
+                    if list.count > 1 { Choice("Screen in the preview", current: current.name, symbol: "display", look: .pill) { ForEach(list) { s in Button(s.name) { model.options.previewScreen = s.id } } } } else { Text(current.name).font(DS.small).foregroundStyle(DS.ink3) }
                     Spacer(minLength: 0)
                     AirState(live: context.live)
                 }

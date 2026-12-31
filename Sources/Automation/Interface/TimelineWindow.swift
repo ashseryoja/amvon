@@ -30,14 +30,14 @@ struct TimelineWindow: View {
             } else {
                 EmptyState("timeline.selection", "Choose a presentation", hint: "Its timeline runs slides and actions in time with sound.") { Button("Choose…") { picksPresentation = true }.buttonStyle(.ds(.primary)).popover(isPresented: $picksPresentation, arrowEdge: .bottom) { presentationPicker } }
             }
-        }.toggleStyle(.ds).background(WindowUndo(undo: player.undo))
+        }.toggleStyle(.ds).background(WindowUndo { player.undo })
             .onAppear { if player.timeline == nil, let u = documents.current?.url ?? player.library.store.items.last.map(player.library.url) { player.open(u) }; startText = start }
             .onChange(of: player.timeline?.id) { selected = []; scale = 0; startText = start }
             .task(id: player.timeline?.audio?.path) { wave = await loadWave() }
     }
     private func bar(_ t: Timeline) -> some View {
         HStack(spacing: DS.Space.m) {
-            Button { picksPresentation = true } label: { ChoiceFace(title: player.library.url(t).deletingPathExtension().lastPathComponent, symbol: "rectangle.on.rectangle") }
+            Button { picksPresentation = true } label: { ChoiceFace(player.library.url(t).deletingPathExtension().lastPathComponent, symbol: "rectangle.on.rectangle", look: .pill) }
                 .buttonStyle(.plain).popover(isPresented: $picksPresentation, arrowEdge: .bottom) { presentationPicker }.help("Choose whose timeline to open")
             if let d = documents.current, d.url != player.document?.url { Button("Use “\(d.url.deletingPathExtension().lastPathComponent)”") { player.open(d.url) }.buttonStyle(.ds()).help("Open the timeline of the presentation in the main window") }
             Spacer()
@@ -45,7 +45,7 @@ struct TimelineWindow: View {
                 ForEach(model.context.workspace.media.items.filter(\.isAudio)) { p in Section(p.name) { ForEach(p.items) { i in Button(i.name) { setAudio(i) } } } }
                 Button("Choose a file…", action: chooseAudio)
                 if t.audio != nil { Divider(); Button("Remove sound") { player.edit("Remove sound") { $0.audio = nil; $0.audioLength = nil } } }
-            } label: { ChoiceFace(title: t.audio?.name ?? "Add sound", symbol: "waveform", isEmpty: t.audio == nil) }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help("Sound that plays with this timeline").accessibilityLabel("Sound")
+            } label: { ChoiceFace(t.audio?.name ?? "Add sound", symbol: "waveform", isEmpty: t.audio == nil, look: .pill) }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help("Sound that plays with this timeline").accessibilityLabel("Sound")
         }.padding([.horizontal, .top], DS.Space.l)
     }
     private var presentationPicker: some View {
@@ -181,7 +181,7 @@ struct TimelineWindow: View {
                     LazyVStack(spacing: 2) {
                         ForEach(t.cues) { c in
                             HStack(spacing: DS.Space.m) {
-                                CueTime(time: c.time) { v in player.edit("Change time") { s in if let i = s.cues.firstIndex(where: { $0.id == c.id }) { s.cues[i].time = v } } }.frame(width: 84)
+                                ValueField("Time", Binding(get: { c.time }, set: { v in player.edit("Change time") { s in if let i = s.cues.firstIndex(where: { $0.id == c.id }) { s.cues[i].time = v } } }), help: "Time: 75.5, 1:15.5 or 1:02:03", width: 92, step: { max(0, $0 + $1 * 0.1) }, text: Self.time, parse: Self.seconds)
                                 CommandField(context: model.context, command: Binding(get: { c.command }, set: { n in if let n { player.edit("Change action") { s in if let i = s.cues.firstIndex(where: { $0.id == c.id }) { s.cues[i].command = n; s.cues[i].position = nil } } } }), framed: false)
                             }.dsRow(selected: selected.contains(c.id)).onTapGesture { pick(c.id) }.id(c.id)
                                 .contextMenu { Button("Play from here") { player.seek(c.time); player.play() }; Button("Delete") { if !selected.contains(c.id) { selected = [c.id] }; remove() } }
@@ -234,25 +234,4 @@ enum Waveform {
         return out.map { $0 / top }
     }
 }
-private struct CueTime: View {
-    let time: Double, set: (Double) -> Void
-    @State private var text = ""
-    @FocusState private var focused: Bool
-    var body: some View {
-        TextField("Time", text: $text).textFieldStyle(.plain).font(DS.body).monospacedDigit().focused($focused).accessibilityLabel("Time").onAppear { text = TimelineWindow.time(time) }.onChange(of: time) { text = TimelineWindow.time(time) }
-            .onSubmit(apply).onChange(of: focused) { if !focused { apply() } }
-    }
-    private func apply() { if text != TimelineWindow.time(time), let s = TimelineWindow.seconds(text) { set(s) } else { text = TimelineWindow.time(time) } }
-}
 
-/// Gives this window its own Undo: the app's menu asks the window's delegate.
-struct WindowUndo: NSViewRepresentable {
-    let undo: UndoManager
-    final class Holder: NSView, NSWindowDelegate {
-        var undo: UndoManager?
-        override func viewDidMoveToWindow() { if let w = window, w.delegate == nil || w.delegate === self { w.delegate = self } }
-        func windowWillReturnUndoManager(_ window: NSWindow) -> UndoManager? { undo }
-    }
-    func makeNSView(context: Context) -> Holder { let h = Holder(); h.undo = undo; return h }
-    func updateNSView(_ v: Holder, context: Context) { v.undo = undo }
-}

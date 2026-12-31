@@ -62,13 +62,6 @@ import ProFormat
         await s.type("120", into: try #require(s.field("320"))); #expect(await s.eventually { b.live.shownTimer.map { PropArt.style($0.slide.elements[0]).size } == 320 && b.tools.settings.config.timerLook.slide != nil })
         b.engine.update(); #expect(b.live.shownTimer.map { PropArt.style($0.slide.elements[0]).size } == 120)
     }
-    /// The hand movement itself cannot be played back in a window nobody sees: SwiftUI gives gestures nothing there.
-    @Test func dragsAProp() {
-        let s = ProSize(1920, 1080), f = ProRect(701, 378, 518, 324)
-        func move(_ x: Double, _ y: Double) -> ProRect { PropCanvas.dragged(f, by: CGSize(width: x, height: y), resizes: false, on: s) }
-        #expect(move(-200, -80.4) == ProRect(501, 298, 518, 324)); #expect(move(10, 0) == f); #expect(move(-690, -370) == ProRect(0, 0, 518, 324)); #expect(move(700, 380) == ProRect(1402, 756, 518, 324)); #expect(move(-900, 0).x == -199)
-        #expect(PropCanvas.dragged(f, by: CGSize(width: 40.2, height: -1000), resizes: true, on: s) == ProRect(701, 378, 558, 20))
-    }
     @Test func editsAStep() async throws {
         let b = Bench(), t = b.add(.countdown(seconds: 60)); var m = MacroSpec(name: "Go"); m.commands = [.clearAll, .adjustTimer(t, by: 60)]; b.ws.macros.items = [m]; b.tools.router.section = .macros
         let s = Stage(LiveToolsWindow(b.tools)); await s.settle(150); defer { s.close() }

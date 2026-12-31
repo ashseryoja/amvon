@@ -60,7 +60,6 @@ struct BibleLookSheet: View {
     @ObservedObject var look: BibleLook
     let size: CGSize
     @StateObject private var isLive: Part<Bool>
-    @State private var fonts = FontList(fitting: [], others: NSFontManager.shared.availableFontFamilies)
     init(_ b: BibleModel, fitting s: CGSize) {
         bible = b; look = b.look; size = CGSize(width: min(1480, max(880, s.width - 48)), height: min(940, max(560, s.height - 24)))
         _isLive = StateObject(wrappedValue: Part(b.model.context.live) { $0.slide?.fits == true })
@@ -75,7 +74,7 @@ struct BibleLookSheet: View {
                 Text("Bible look").font(DS.display(17)).accessibilityAddTraits(.isHeader)
                 Segments(Binding { look.isOwn } set: { look.use($0) }, [.init(false, "Style of the screen"), .init(true, "Own look")])
                 Spacer(minLength: 0)
-                MoreMenu {
+                IconMenu("ellipsis", "More") {
                     if let open = bible.model.context.editSlide { Button("Open in slide editor…") { bible.editsLook = false; look.openEditor(open) }.disabled(!look.isOwn); Divider() }
                     Button("Start over") { look.startOver() }.disabled(!look.isOwn)
                 }
@@ -99,7 +98,7 @@ struct BibleLookSheet: View {
                 }.padding(DS.Space.xl) }.frame(width: Self.side)
             }
         }.frame(width: size.width, height: size.height).background(DS.panel).background(DS.bg).background(QuitsAnyway()).tint(DS.ink).foregroundStyle(DS.ink).font(DS.body).preferredColorScheme(.dark)
-            .task(id: bible.first?.info.id) { fonts = await FontList.sorted(for: bible.first?.bible.books.first?.name ?? "") }.onDisappear { look.trial = .chosen }
+            .onDisappear { look.trial = .chosen }
     }
 
     /// The boxes stand for the words, which are drawn as on the screen: with every text, and as big as they really get.
@@ -112,7 +111,7 @@ struct BibleLookSheet: View {
             for e in new.elements { if let i = s.elements.firstIndex(where: { $0.id == e.id }), s.elements[i].frame != e.frame { s.elements[i].frame = e.frame } }
             look.change(s)
         }
-        return BoxCanvas(slide: shown, selected: Binding { look.element(look.part)?.id } set: { id in if let p = ScriptureLook.Part.allCases.first(where: { look.element($0)?.id == id }) { look.part = p } }, isLive: isLive.value, picture: sample, width: 960)
+        return SlideBoxes(slide: shown, selected: Binding { look.element(look.part)?.id } set: { id in if let p = ScriptureLook.Part.allCases.first(where: { look.element($0)?.id == id }) { look.part = p } }, isLive: isLive.value, picture: sample, width: 960)
             .help("Drag a box to move it, or its corner to change the size")
     }
     @ViewBuilder private func controls(_ sample: ProSlide?) -> some View {
@@ -125,13 +124,13 @@ struct BibleLookSheet: View {
     }
     @ViewBuilder private func style(_ e: ProElement, _ p: ScriptureLook.Part, _ words: ProElement?) -> some View {
         let s = ScriptureLook.style(e)
-        FontMenu(family: s.family, fonts: fonts) { f in look.edit(p) { ScriptureLook.setFont(&$0, family: f) } }.equatable()
+        FontPicker(s.family, sample: bible.first?.bible.books.first?.name ?? "") { f in look.edit(p) { ScriptureLook.setFont(&$0, family: f) } }
         HStack(spacing: DS.Space.s) {
             Segments(Binding { [.left, .right].contains(s.alignment) ? s.alignment : .center } set: { v in look.edit(p) { ScriptureLook.setParagraph(&$0) { $0.alignment = v } } }, [.init(.left, "Left", symbol: "text.alignleft"), .init(.center, "Centre", symbol: "text.aligncenter"), .init(.right, "Right", symbol: "text.alignright")], iconsOnly: true)
             Spacer(minLength: 0)
             IconButton("bold", "Bold", active: s.bold) { look.edit(p) { ScriptureLook.setFont(&$0, bold: !s.bold) } }
             IconButton("italic", "Italic", active: s.italic) { look.edit(p) { ScriptureLook.setFont(&$0, italic: !s.italic) } }
-            ColorBox("Text colour", s.color) { c in look.edit(p) { ScriptureLook.setColor(&$0, c) } }
+            ColorDot("Text colour", s.color) { c in look.edit(p) { ScriptureLook.setColor(&$0, c) } }
         }
         SectionLabel("Size").padding(.top, DS.Space.s)
         TextFitFields(TextFit(e), shown: words.map(TextFit.shown), fits: words.map { !RichText.overflows($0) } ?? true) { f in look.edit(p) { TextFit.edit(&$0, f) } }
@@ -139,13 +138,13 @@ struct BibleLookSheet: View {
         SectionLabel("Style").padding(.top, DS.Space.s)
         if p == .verse { Field("Line height") { HStack(spacing: DS.Space.m) {
             SlimSlider("Line height", value: Binding { min(2, max(0.6, s.lines)) } set: { v in look.edit(p) { ScriptureLook.setParagraph(&$0) { $0.lineHeightMultiple = (v * 20).rounded() / 20 } } }, in: 0.6...2).frame(width: 96)
-            NumberBox("Line height", s.lines, in: 0.2...5) { v in look.edit(p) { ScriptureLook.setParagraph(&$0) { $0.lineHeightMultiple = v } } }
+            NumberField("Line height", s.lines, in: 0.2...5, digits: 2, width: 62) { v in look.edit(p) { ScriptureLook.setParagraph(&$0) { $0.lineHeightMultiple = v } } }
         } } }
         Toggle("Capitals", isOn: Binding { s.capitals } set: { v in look.edit(p) { ScriptureLook.setCapitals(&$0, v) } }).toggleStyle(.ds).frame(minHeight: DS.Height.control)
         Toggle("Shadow", isOn: Binding { e.textShadowEnabled } set: { v in look.edit(p) { ScriptureLook.setShadow(&$0, v) } }).toggleStyle(.ds).frame(minHeight: DS.Height.control)
         HStack(spacing: DS.Space.m) {
             Toggle("Bar behind the text", isOn: Binding { e.fillEnabled } set: { v in look.edit(p) { $0.fillEnabled = v; if v, $0.fillColor == nil { $0.fillColor = ProColor(0, 0, 0, 0.6) } } }).toggleStyle(.ds)
-            if e.fillEnabled { ColorBox("Colour of the bar", e.fillColor ?? .black) { c in look.edit(p) { $0.fillColor = c } } }
+            if e.fillEnabled { ColorDot("Colour of the bar", e.fillColor ?? .black) { c in look.edit(p) { $0.fillColor = c } } }
         }.frame(minHeight: DS.Height.control)
         SectionLabel("Place").padding(.top, DS.Space.s)
         Field("In its box") {
@@ -155,10 +154,10 @@ struct BibleLookSheet: View {
             side("X", "Left", e.frame.x) { v in look.edit(p) { $0.frame.x = v } }; side("Y", "Top", e.frame.y) { v in look.edit(p) { $0.frame.y = v } }
             side("W", "Width", e.frame.width) { v in look.edit(p) { $0.frame.width = max(20, v) } }; side("H", "Height", e.frame.height) { v in look.edit(p) { $0.frame.height = max(20, v) } }
         }
-        Field("Both boxes") { DropMenu("Move to") { ForEach(ScriptureLook.Place.allCases, id: \.self) { l in Button(l.title) { look.arrange(l) } } }.fixedSize().help("Moves the verse and the reference") }
+        Field("Both boxes") { Choice("Moves the verse and the reference", current: "Move to", look: .pill) { ForEach(ScriptureLook.Place.allCases, id: \.self) { l in Button(l.title) { look.arrange(l) } } }.fixedSize() }
     }
     private func side(_ t: String, _ name: String, _ v: Double, _ set: @escaping (Double) -> Void) -> some View {
-        VStack(alignment: .leading, spacing: 2) { Text(t).font(DS.caption).foregroundStyle(DS.ink3).accessibilityHidden(true); NumberBox(name, v, in: -20000...20000, width: nil, digits: 0, set) }
+        VStack(alignment: .leading, spacing: 2) { Text(t).font(DS.caption).foregroundStyle(DS.ink3).accessibilityHidden(true); NumberField(name, v, in: -20000...20000, set: set) }
     }
 }
 
@@ -172,46 +171,4 @@ private struct QuitsAnyway: NSViewRepresentable {
     } }
     func makeNSView(context: Context) -> Finder { Finder() }
     func updateNSView(_ v: Finder, context: Context) {}
-}
-/// A number that is taken over when typing ends.
-private struct NumberBox: View {
-    let label: String, value: Double, range: ClosedRange<Double>, width: CGFloat?, digits: Int, set: (Double) -> Void
-    init(_ label: String, _ v: Double, in range: ClosedRange<Double>, width: CGFloat? = 52, digits: Int = 2, _ set: @escaping (Double) -> Void) { self.label = label; value = v; self.range = range; self.width = width; self.digits = digits; self.set = set }
-    var body: some View {
-        TextField(label, value: Binding { value } set: { v in let n = min(range.upperBound, max(range.lowerBound, v)); if n != value { set(n) } }, format: .number.precision(.fractionLength(0...digits)).grouping(.never)).labelsHidden()
-            .multilineTextAlignment(.trailing).monospacedDigit().dsField().frame(width: width).help(label).accessibilityLabel(label)
-    }
-}
-private struct ColorBox: View {
-    let label: String, color: ProColor, set: (ProColor) -> Void
-    init(_ label: String, _ c: ProColor, _ set: @escaping (ProColor) -> Void) { self.label = label; color = c; self.set = set }
-    var body: some View { ColorPicker(label, selection: Binding { color.cg } set: { if let c = NSColor(cgColor: $0) { let n = ProColor(c); if n != color { set(n) } } }, supportsOpacity: true).labelsHidden().help(label).accessibilityLabel(label) }
-}
-/// Fonts that can draw the letters of the text come first.
-struct FontList: Equatable, Sendable {
-    var fitting: [String], others: [String]
-    private static let known = NSCache<NSString, NSArray>()
-    static func sorted(for text: String) async -> FontList {
-        let all = NSFontManager.shared.availableFontFamilies, letters = text.unicodeScalars.filter(\.properties.isAlphabetic)
-        guard !letters.isEmpty else { return FontList(fitting: [], others: all) }
-        return await Task.detached(priority: .userInitiated) {
-            let fit = Set(all.filter { f in guard let set = NSFont(descriptor: NSFontDescriptor(fontAttributes: [.family: f]), size: 12)?.coveredCharacterSet else { return false }; return letters.allSatisfy(set.contains) })
-            return FontList(fitting: all.filter(fit.contains), others: all.filter { !fit.contains($0) })
-        }.value
-    }
-}
-private struct FontMenu: View, Equatable {
-    let family: String, fonts: FontList, pick: (String) -> Void
-    nonisolated static func == (a: Self, b: Self) -> Bool { a.family == b.family && a.fonts == b.fonts }
-    var body: some View {
-        Menu {
-            ForEach(fonts.fitting, id: \.self) { item($0) }
-            if fonts.fitting.isEmpty { ForEach(fonts.others, id: \.self) { item($0) } } else if !fonts.others.isEmpty { Divider(); Menu("Fonts without these letters") { ForEach(fonts.others, id: \.self) { item($0) } } }
-        } label: {
-            HStack(spacing: DS.Space.s) { Text(family).lineLimit(1).truncationMode(.middle); Spacer(minLength: 0); Image(systemName: "chevron.up.chevron.down").font(DS.caption).foregroundStyle(DS.ink3) }
-                .font(DS.body).padding(.horizontal, DS.Space.m).frame(minHeight: DS.Height.control).background(DS.well, in: .rect(cornerRadius: DS.Radius.s, style: .continuous))
-                .overlay { RoundedRectangle(cornerRadius: DS.Radius.s, style: .continuous).strokeBorder(DS.line).allowsHitTesting(false) }.contentShape(.rect)
-        }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).help("Font").accessibilityLabel("Font").accessibilityValue(family)
-    }
-    private func item(_ f: String) -> some View { Toggle(f, isOn: Binding { f == family } set: { _ in pick(f) }) }
 }

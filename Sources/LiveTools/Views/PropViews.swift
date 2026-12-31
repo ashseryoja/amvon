@@ -113,7 +113,7 @@ struct PropEditor: View {
         let slide = Binding(get: { PropArt.slide(spec.slide) }, set: { spec.slide = $0.raw.encoded() })
         HStack(spacing: 0) {
             VStack(spacing: DS.Space.m) {
-                PropCanvas(slide: slide, selected: $selected, isLive: live.props.contains(spec.id))
+                SlideBoxes(slide: slide, selected: $selected, isLive: live.props.contains(spec.id))
                 HStack(spacing: DS.Space.xs) {
                     IconMenu("plus", "Add to this prop") {
                         Button("Text") { add(slide, PropArt.text("New text", on: slide.wrappedValue.size).elements[0]) }
@@ -147,7 +147,7 @@ struct PropEditor: View {
                         TextField("Name", text: $spec.name).dsField()
                         CollectionChoice(collection: $spec.collection, known: collections)
                         SectionLabel("Transition").padding(.top, DS.Space.m)
-                        TransitionFields(transition: $spec.transition)
+                        TransitionFields($spec.transition)
                         OptionalLength("Hide by itself", $spec.autoClearAfter)
                     }
                 }.padding(DS.Space.l)
@@ -164,7 +164,6 @@ struct PropEditor: View {
     private func shift(_ s: Binding<ProSlide>, _ i: Int, _ d: Int) { var l = s.wrappedValue.elements; guard l.indices.contains(i + d) else { return }; l.swapAt(i, i + d); s.wrappedValue.elements = l }
 }
 
-typealias PropCanvas = BoxCanvas
 
 struct ElementFields: View {
     let tools: LiveTools, timers: [TimerSpec], size: ProSize
@@ -187,7 +186,7 @@ struct ElementFields: View {
         Field("Opacity") { SlimSlider("Opacity", value: $element.opacity).frame(width: 130) }
     }
     private func number(_ t: String, _ k: WritableKeyPath<ProRect, Double>) -> some View {
-        HStack(spacing: DS.Space.xs) { Text(t).font(DS.caption).foregroundStyle(DS.ink3).frame(width: 12); NumberField(["X": "Left", "Y": "Top", "W": "Width", "H": "Height"][t] ?? t, $element.frame[dynamicMember: k], width: 56, decimals: 0) }
+        HStack(spacing: DS.Space.xs) { Text(t).font(DS.caption).foregroundStyle(DS.ink3).frame(width: 12); NumberField(["X": "Left", "Y": "Top", "W": "Width", "H": "Height"][t] ?? t, $element.frame[dynamicMember: k], width: 62) }
     }
     @ViewBuilder private var text: some View {
         let st = PropArt.style(element), link = PropArt.link(element, timers: timers)
@@ -214,7 +213,7 @@ struct ElementFields: View {
         fill("Fill")
         Field("Outline") {
             HStack(spacing: DS.Space.m) {
-                if element.strokeEnabled { NumberField("Outline width", $element.strokeWidth, in: 0...200, width: 48); ColorDot("Outline colour", $element.strokeColor) }
+                if element.strokeEnabled { NumberField("Outline width", $element.strokeWidth, in: 0...200, digits: 1, width: 62); ColorDot("Outline colour", $element.strokeColor) }
                 Switch("Outline", $element.strokeEnabled)
             }
         }

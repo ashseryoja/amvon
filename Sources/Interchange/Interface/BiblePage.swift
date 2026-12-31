@@ -98,7 +98,7 @@ struct BiblePage: View {
         else if let u = bible.saved { HStack(spacing: DS.Space.s) { Text("Saved in “\(model.library)”").foregroundStyle(DS.ink3); Button("Open") { model.openInShow(u) }.buttonStyle(.plain).underline() }.font(DS.small) }
     }
     private var more: some View {
-        MoreMenu {
+        IconMenu("ellipsis", "More") {
             Button("Save \(bible.title(bible.spot)) as presentation") { bible.save() }; Button("Copy \(bible.title(bible.spot))") { bible.gather(false); bible.copy() }
             Button("Select several places") { bible.gather(true) }.disabled(bible.picks != nil)
             Button("Change the look…") { bible.editsLook = true }
@@ -348,7 +348,7 @@ struct ScriptureChoices: View {
             Toggle("Each verse on a new line", isOn: bible.bind(\.newLines)).toggleStyle(.ds).frame(minHeight: DS.Height.control)
             Hairline().padding(.vertical, DS.Space.xs)
             if own { Toggle("Reference", isOn: Binding { o.reference != .none } set: { bible.options.reference = $0 ? .box : .none; bible.renew() }).toggleStyle(.ds).frame(minHeight: DS.Height.control) } else {
-                Field("Reference") { DropMenu(o.reference.title) { ForEach(ScriptureOptions.Reference.allCases, id: \.self) { r in Button(r.title) { bible.options.reference = r } } }.fixedSize() }
+                Field("Reference") { Choice("Reference", bible.bind(\.reference), ScriptureOptions.Reference.allCases.map { ($0, $0.title) }, look: .pill).fixedSize() }
             }
             if o.reference != .none { Toggle("Name of the translation", isOn: bible.bind(\.addsTranslation)).toggleStyle(.ds).frame(minHeight: DS.Height.control) }
             if bible.second != nil { Field("Two texts") { Segments(bible.bind(\.sideBySide), [.init(false, "One above other"), .init(true, "Side by side")]) } }

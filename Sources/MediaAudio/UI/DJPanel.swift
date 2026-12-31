@@ -94,7 +94,7 @@ struct DJPads: View {
                     IconButton("stop", tip("Fade out", .stop)) { model.keys.perform(.stop) }.disabled(lane.item == nil)
                     IconButton("keyboard", "All shortcuts") { showsKeys = true }.popover(isPresented: $showsKeys, arrowEdge: .bottom) { DJShortcuts(model: model, settings: engine.settings, store: engine.context.workspace.media) }
                 }
-                PlusMenu("Add a playlist") { Button("New playlist…") { isAdding = true }; Button("Import from QLab…") { model.pickQLab() } }
+                IconMenu("plus", "Add a playlist") { Button("New playlist…") { isAdding = true }; Button("Import from QLab…") { model.pickQLab() } }
                     .popover(isPresented: $isAdding, arrowEdge: .bottom) { NewDJPlaylist(model: model) { isAdding = false } }
             }
             if lists.isEmpty {
@@ -257,7 +257,7 @@ private struct AddTracksMenu: View {
     var body: some View {
         let lib = model.engine.library, sources = lib.playlists(audio: true).filter { !$0.items.isEmpty }
         if sources.isEmpty { IconButton("plus", "Add tracks") { model.pickTracks(for: list.id) } } else {
-            PlusMenu("Add tracks") {
+            IconMenu("plus", "Add tracks") {
                 Button("Add files…") { model.pickTracks(for: list.id) }
                 Menu("Copy from Audio") { ForEach(sources) { s in Button("\(s.name) (\(s.items.count))") { lib.change(playlist: list.id) { $0.items += s.items.map { var i = $0; i.id = UUID(); return i } } } } }
             }
@@ -339,30 +339,19 @@ struct DJRulesForm: View {
                 SectionLabel("Sound").padding(.top, DS.Space.m)
                 HStack(spacing: DS.Space.l) {
                     Text("Volume").font(DS.body).foregroundStyle(DS.ink2); SlimSlider("Volume of the playlist", value: rule(\.volume))
-                    NumberField("Volume of the playlist in percent", value: Binding { r.volume * 100 } set: { rule(\.volume).wrappedValue = min(1, max(0, $0 / 100)) }, suffix: " %")
+                    NumberField("Volume of the playlist in percent", Binding { r.volume * 100 } set: { rule(\.volume).wrappedValue = min(1, max(0, $0 / 100)) }, unit: "%", width: 64, size: .small)
                 }.frame(minHeight: DS.Height.control)
                 Field(runsOn ? "Fade in and out" : r.ending == .back ? "Crossfade there and back" : "Fade of the music before") { seconds("Fade in seconds", rule(\.fade), 0...30) }
                     .help(r.ending == .back ? "The music before fades out when a track starts, and comes back while the track fades away" : "")
                 if runsOn { Field("Crossfade between tracks") { seconds("Crossfade in seconds", rule(\.crossfade), 0...30) } }
                 SectionLabel("Shortcut").padding(.top, DS.Space.m)
                 Field("Key") { ShortcutField(rule(\.shortcut)) { model.keys.user(of: $0, except: list.id.uuidString) } }
-                Field("Pressed again") { Choice("Pressed again", rule(\.again), [(.end, r.ending == .back ? "Music before" : "Fade out"), (.another, "Another track")]) }
+                Field("Pressed again") { Choice("Pressed again", rule(\.again), [(.end, r.ending == .back ? "Music before" : "Fade out"), (.another, "Another track")], look: .smallPill) }
                 Button("Delete playlist") { model.remove(list.id) }.buttonStyle(.ds(.danger)).padding(.top, DS.Space.l).padding(.leading, -14)
             }.padding(.horizontal, DS.Space.xl).padding(.vertical, DS.Space.m)
         }
     }
     private func seconds(_ label: String, _ b: Binding<Double>, _ range: ClosedRange<Double>) -> some View {
-        NumberField(label, value: Binding { b.wrappedValue } set: { b.wrappedValue = min(range.upperBound, max(range.lowerBound, $0)) }, digits: 1, suffix: " s")
-    }
-}
-/// A plus that offers more than one way to add something.
-struct PlusMenu<Items: View>: View {
-    let label: String, items: Items
-    @State private var hovering = false
-    init(_ l: String, @ViewBuilder items: () -> Items) { label = l; self.items = items() }
-    var body: some View {
-        Menu { items } label: {
-            Image(systemName: "plus").font(DS.body).foregroundStyle(hovering ? DS.ink : DS.ink2).frame(width: DS.Height.control, height: DS.Height.control).background(hovering ? DS.pressed : .clear, in: .circle).contentShape(.circle)
-        }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help(label).accessibilityLabel(label).onHover { hovering = $0 }
+        NumberField(label, Binding { b.wrappedValue } set: { b.wrappedValue = min(range.upperBound, max(range.lowerBound, $0)) }, digits: 1, unit: "s", width: 64, size: .small)
     }
 }

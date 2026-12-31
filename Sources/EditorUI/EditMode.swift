@@ -98,7 +98,7 @@ struct CanvasSettings: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.m) {
             Toggle("Snap into place", isOn: $o.snaps).help("Hold ⌘ while dragging to move freely"); Toggle("Rulers", isOn: $o.showsRulers); Toggle("Guides", isOn: $o.showsGuides); Toggle("Grid", isOn: $o.showsGrid)
-            if o.showsGrid { NumberField("Grid step", o.gridStep, in: 2...500, digits: 0) { o.gridStep = $0 } }
+            if o.showsGrid { NumberField("Grid step", o.gridStep, caption: "Grid step", in: 2...500) { o.gridStep = $0 } }
             if o.showsGuides {
                 Hairline()
                 HStack(spacing: DS.Space.s) {

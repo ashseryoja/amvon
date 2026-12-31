@@ -41,7 +41,7 @@ struct ScreenSetupView: View {
         let list = store.items.filter { $0.isStage == isStage }
         return VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: DS.Space.m) {
-                Switch(on.wrappedValue ? "Turn \(title.lowercased()) off" : "Turn \(title.lowercased()) on", on, leads: true)
+                Switch(on.wrappedValue ? "Turn \(title.lowercased()) off" : "Turn \(title.lowercased()) on", on)
                 Text(title).font(DS.title).accessibilityAddTraits(.isHeader); if on.wrappedValue { Circle().fill(DS.live).frame(width: 7, height: 7).help("On air") }
                 Spacer(minLength: 0); IconMenu("plus", isStage ? "Add a stage screen" : "Add an audience screen") { NewScreenMenu(model: model, displays: outputs.displays, isStage: isStage) }
             }.padding(.horizontal, DS.Space.m).frame(height: 40)

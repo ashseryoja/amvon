@@ -33,10 +33,4 @@ struct ShowOptions: Codable, Equatable {
     }
 }
 
-extension Transition.Kind {
-    var title: String {
-        switch self { case .cut: "Cut"; case .dissolve: "Dissolve"; case .fadeThroughBlack: "Fade through black"; case .slideLeft: "Slide left"; case .slideRight: "Slide right"
-        case .slideUp: "Slide up"; case .slideDown: "Slide down"; case .zoom: "Zoom"; case .wipe: "Wipe" }
-    }
-}
 extension Transition { var text: String { kind == .cut ? "Cut" : "\(kind.title), \(duration.formatted(.number.precision(.fractionLength(0...2)))) s" } }

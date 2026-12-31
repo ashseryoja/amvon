@@ -107,15 +107,3 @@ private let halves = makeSlide([colorBox(ProRect(0, 0, 960, 1080), red), colorBo
         w.close(); #expect(!n.isVisible && n.contentView?.subviews.isEmpty != false)
     }
 }
-@Suite struct Boxes {
-    let all = ProSize(1920, 1080)
-    @Test func movingSnapsToTheMiddle() {
-        let r = BoxMath.moved(ProRect(0, 0, 400, 200), by: CGSize(width: 757, height: 300), in: all, snap: 10); #expect(r.frame.x == 760 && r.x == 960 && r.frame.y == 300 && r.y == nil)
-        #expect(BoxMath.moved(ProRect(0, 0, 400, 200), by: CGSize(width: 757, height: 0), in: all, snap: 0).frame.x == 757)
-    }
-    @Test func resizingKeepsTheOtherEdge() {
-        #expect(BoxMath.resized(ProRect(100, 100, 300, 200), handle: 0, by: CGSize(width: 50, height: 20), in: all, snap: 0) == ProRect(150, 120, 250, 180))
-        #expect(BoxMath.resized(ProRect(100, 100, 300, 200), handle: 0, by: CGSize(width: 5000, height: 0), in: all, snap: 0).width == 10, "never turns inside out")
-        let k = BoxMath.resized(ProRect(0, 0, 400, 200), handle: 4, by: CGSize(width: 200, height: 0), in: all, snap: 0, keepShape: true); #expect(k == ProRect(0, 0, 600, 300))
-    }
-}

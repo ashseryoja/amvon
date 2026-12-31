@@ -39,7 +39,7 @@ import ProFormat
     }
     @Test func limitsNeverCross() {
         var f = TextFit(fills: true, size: 60, smallest: 40, largest: 100); f.setSmallest(120); #expect(f.smallest == 120 && f.largest == 120); f.setLargest(30); #expect(f.smallest == 30 && f.largest == 30); f.setLargest(nil); #expect(f.smallest == 30 && f.largest == nil); f.setSmallest(nil); #expect(f == TextFit(fills: true, size: 60))
-        #expect(LimitField.read(" 72,5 ", isOptional: true) == .some(72.5)); #expect(LimitField.read("", isOptional: true) == .some(nil)); #expect(LimitField.read("", isOptional: false) == nil); #expect(LimitField.read("big", isOptional: true) == nil); #expect(LimitField.read("0", isOptional: true) == .some(1)); #expect(LimitField.read("99999", isOptional: true) == .some(2000))
+        #expect(Numbers.read(" 72,5 ") == 72.5); #expect(Numbers.read("12 s") == 12); #expect(Numbers.read("−3.5") == -3.5); #expect(Numbers.read("") == nil); #expect(Numbers.read("big") == nil); #expect(Numbers.text(72.55, digits: 1) == "72.6"); #expect(Numbers.text(-0.0, digits: 2) == "0")
         #expect(LimitSlider.size(at: 0, isLargest: false) == nil && LimitSlider.size(at: 1, isLargest: true) == nil && LimitSlider.size(at: 0, isLargest: true) == 10 && LimitSlider.size(at: 0.5, isLargest: false) == 155 && LimitSlider.size(at: 9, isLargest: true) == nil)
     }
     @Test func lettersOfSeveralSizes() {

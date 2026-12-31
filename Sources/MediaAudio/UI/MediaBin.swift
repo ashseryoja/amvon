@@ -121,8 +121,7 @@ struct MediaBin: View {
                 TextField("Search", text: $model.search).textFieldStyle(.plain).font(DS.small)
                 if !model.search.isEmpty { Button { model.search = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(DS.ink3) }.buttonStyle(.plain).help("Clear search").accessibilityLabel("Clear search") }
             }.padding(.horizontal, 9).frame(minWidth: 70, idealWidth: 150, maxWidth: 170).frame(height: 28).background(DS.well, in: .capsule).overlay { Capsule(style: .circular).strokeBorder(DS.line) }
-            Choice("Transition between media", Binding { onAir.value.transition.kind } set: { live.mediaTransition.kind = $0 }, Core.Transition.Kind.allCases.map { ($0, $0.title) })
-            if onAir.value.transition.kind != .cut { NumberField("Transition length in seconds", value: Binding { onAir.value.transition.duration } set: { live.mediaTransition.duration = min(30, max(0, $0)) }, digits: 1, suffix: " s", width: 48) }
+            TransitionFields(Binding { onAir.value.transition } set: { live.mediaTransition = $0 }, label: "Transition between media", look: .smallPill)
             if !settings.value.showsList { SlimSlider("Thumbnail size", value: $settings.value.thumbnailWidth, in: 84...260).frame(width: 64).help("Thumbnail size") }
             IconButton(settings.value.showsList ? "square.grid.2x2" : "list.bullet", settings.value.showsList ? "Show as grid" : "Show as list") { settings.value.showsList.toggle() }
             if showsInputs { InputMenu(engine: engine, devices: engine.devices) } else { IconButton("plus", "Add files") { pick() } }

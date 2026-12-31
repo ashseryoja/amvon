@@ -45,7 +45,7 @@ struct CalendarWindow: View {
                 IconButton("plus", "Add event", action: add).keyboardShortcut("n")
                 IconButton("trash", "Delete") { if let selected { delete(selected) } }.disabled(selected == nil)
                 Spacer()
-                Choice("What to do with events missed while this Mac slept or Amvon was closed", $scheduler.limit, [(10, "Skip late events"), (60, "Run up to 1 minute late"), (300, "Run up to 5 minutes late"), (1800, "Run up to 30 minutes late"), (7200, "Run up to 2 hours late")])
+                Choice("What to do with events missed while this Mac slept or Amvon was closed", $scheduler.limit, [(10, "Skip late events"), (60, "Run up to 1 minute late"), (300, "Run up to 5 minutes late"), (1800, "Run up to 30 minutes late"), (7200, "Run up to 2 hours late")], look: .pill)
             }.padding(DS.Space.m)
         }
     }

@@ -135,7 +135,7 @@ struct TimerLookEditor: View {
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: DS.Space.m) {
-                    PropCanvas(slide: slide, selected: $selected, isLive: isShown.value).padding(.bottom, DS.Space.s)
+                    SlideBoxes(slide: slide, selected: $selected, isLive: isShown.value).padding(.bottom, DS.Space.s)
                     if let i { ElementFields(tools: tools, timers: [], size: slide.wrappedValue.size, isTimer: TimerArt.isTimer(list[i]), element: Binding(get: { let l = slide.wrappedValue.elements; return l.indices.contains(i) ? l[i] : list[i] }, set: { if slide.wrappedValue.elements.indices.contains(i) { slide.wrappedValue.elements[i] = $0 } })) }
                     SectionLabel("Time").padding(.top, DS.Space.m)
                     TimerStyleFields(style: $settings.config.defaults.timerStyle, isNarrow: true)
@@ -147,7 +147,7 @@ struct TimerLookEditor: View {
                         }
                     }
                     SectionLabel("Appears with")
-                    TransitionFields(transition: $settings.config.timerLook.transition)
+                    TransitionFields($settings.config.timerLook.transition)
                 }.padding([.horizontal, .bottom], DS.Space.l)
             }
         }
@@ -176,7 +176,7 @@ struct TimerFields: View {
             Field("Type") { Segments(sort, [.init(.countdown, "Countdown"), .init(.until, "Time of day"), .init(.elapsed, "Count up")]) }
             switch spec.kind {
             case .countdown(let s): Field("Length") { LengthField("Length", Binding(get: { s }, set: { spec.kind = .countdown(seconds: $0) })) }
-            case .until(let s): Field("Counts to") { ParsedField("Time of day", value: Binding(get: { s }, set: { spec.kind = .until(secondsFromMidnight: $0) }), prompt: "10:00", text: TimeOfDay.text, parse: TimeOfDay.parse) }
+            case .until(let s): Field("Counts to") { ValueField("Time of day", Binding(get: { s }, set: { spec.kind = .until(secondsFromMidnight: $0) }), prompt: "10:00", width: 90, text: TimeOfDay.text, parse: TimeOfDay.parse) }
             case .elapsed(let from, let to):
                 Field("Starts at") { LengthField("Starts at", Binding(get: { from }, set: { spec.kind = .elapsed(from: $0, to: to) })) }
                 OptionalLength("Has an end", Binding(get: { to }, set: { spec.kind = .elapsed(from: from, to: $0.map { max($0, from + 1) }) }), suggested: from + 1800)

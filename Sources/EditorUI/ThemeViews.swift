@@ -11,7 +11,7 @@ struct ThemeButton: View {
     let apply: (ProSlide, Bool) -> Void
     @State private var open = false
     var body: some View {
-        Button { open = true } label: { FieldFace(text: "Apply a theme…") }.buttonStyle(.plain).accessibilityLabel("Apply a theme")
+        Button { open = true } label: { ChoiceFace("Apply a theme…") }.buttonStyle(.plain).accessibilityLabel("Apply a theme")
             .popover(isPresented: $open, arrowEdge: .leading) { ThemeChoice(context: context, scopes: scopes) { s, all in open = false; apply(s, all) } }
     }
 }
@@ -129,11 +129,3 @@ private struct ThemeUse: View {
     }
 }
 
-/// Gives a window its own Undo, so ⌘Z there does not reach into the open presentation.
-struct WindowUndo: NSViewRepresentable {
-    let manager: @MainActor () -> UndoManager?
-    final class Delegate: NSObject, NSWindowDelegate { var manager: @MainActor () -> UndoManager?; init(_ m: @escaping @MainActor () -> UndoManager?) { manager = m }; func windowWillReturnUndoManager(_ w: NSWindow) -> UndoManager? { manager() } }
-    final class Hook: NSView { var delegate: Delegate?; override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); if let w = window, w.delegate == nil { w.delegate = delegate } } }
-    func makeNSView(context: Context) -> Hook { let h = Hook(); h.delegate = Delegate(manager); return h }
-    func updateNSView(_ v: Hook, context: Context) { v.delegate?.manager = manager }
-}

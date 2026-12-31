@@ -119,7 +119,7 @@ struct StageLayoutsView: View {
             Button { if !on { model.context.commands.run(.stageLayout(screen: s.id, layout: l.id)) } } label: { HStack { Text(s.name).lineLimit(1); Spacer(); Image(systemName: on ? "checkmark.circle.fill" : "circle").foregroundStyle(on ? DS.ink : DS.ink4) }.frame(minHeight: DS.Height.control).contentShape(.rect) }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
         }
         SectionLabel("Layout").padding(.top, DS.Space.m)
-        Field("Size") { HStack(spacing: DS.Space.xs) { NumberField("Width", layout.size.width, in: 16...16384, width: 58); Times(); NumberField("Height", layout.size.height, in: 16...16384, width: 58) } }
+        Field("Size") { HStack(spacing: DS.Space.xs) { NumberField("Width", layout.size.width, in: 16...16384, width: 70); Times(); NumberField("Height", layout.size.height, in: 16...16384, width: 70) } }
         Field("Background") { ColorDot("Background", layout.background) }
     }
 }
@@ -132,7 +132,7 @@ private struct BoxFields: View {
         if case .text(let s) = box.content { TextField("Text", text: Binding(get: { s }, set: { box.content = .text($0) }), axis: .vertical).lineLimit(1...4).padding(.vertical, DS.Space.xs).dsField() }
         if box.content.showsWords {
             SectionLabel("Text").padding(.top, DS.Space.m)
-            FontPicker(font: $box.font)
+            StageFont(font: $box.font)
             TextFitFields(TextFit(box)) { f in var n = TextFit(box); f(&n); n.put(in: &box) }
             Field("Colour") { ColorDot("Colour", $box.color) }
             Segments($box.alignment, [.init(ProElement.Alignment.left.rawValue, "Left", symbol: "text.alignleft"), .init(ProElement.Alignment.center.rawValue, "Centre", symbol: "text.aligncenter"), .init(ProElement.Alignment.right.rawValue, "Right", symbol: "text.alignright")], iconsOnly: true)
@@ -142,14 +142,12 @@ private struct BoxFields: View {
     }
 }
 /// Family and style. Stage boxes store the exact font name.
-struct FontPicker: View {
+private struct StageFont: View {
     @Binding var font: String
-    private var family: String { NSFont(name: font, size: 12)?.familyName ?? font }
-    private var members: [(name: String, title: String)] { (NSFontManager.shared.availableMembers(ofFontFamily: family) ?? []).compactMap { m in (m[0] as? String).flatMap { n in (m[1] as? String).map { (n, $0) } } } }
     var body: some View {
-        let ps = NSFont(name: font, size: 12)?.fontName
-        Choice("Font", current: family) { ForEach(NSFontManager.shared.availableFontFamilies, id: \.self) { f in Tick(f, f == family) { font = (NSFontManager.shared.availableMembers(ofFontFamily: f)?.first?[0] as? String) ?? f } } }
-        if members.count > 1 { Choice("Style", current: members.first { $0.name == ps }?.title ?? "Regular") { ForEach(members, id: \.name) { m in Tick(m.title, m.name == ps) { font = m.name } } } }
+        let known = NSFont(name: font, size: 12), family = known?.familyName ?? font, faces = FontList.faces(family)
+        FontPicker(family, isMissing: known == nil) { f in font = FontList.faces(f).first?.name ?? f }
+        if faces.count > 1 { Choice("Style", known?.fontName, faces.map { ($0.name, $0.title) }) { font = $0 } }
     }
 }
 private struct StageLayoutPreview: NSViewRepresentable {

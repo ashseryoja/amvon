@@ -43,16 +43,6 @@ enum Geometry {
         return CGRect(x: b.minX + (f.minX - a.minX) * kx, y: b.minY + (f.minY - a.minY) * ky, width: max(1, f.width * kx), height: max(1, f.height * ky))
     }
 
-    struct Targets { var x: [Double], y: [Double], grid: Double? }
-    /// Shift that puts one of `edges` on the nearest target, and that target.
-    static func snap(_ edges: [Double], _ targets: [Double], grid: Double?, within d: Double) -> (shift: Double, line: Double?) {
-        var best: (Double, Double)?
-        for e in edges { for t in targets where abs(t - e) <= d && abs(t - e) < abs(best?.0 ?? .infinity) { best = (t - e, t) } }
-        if let best { return best }
-        if let grid, grid > 0, let e = edges.first { let t = (e / grid).rounded() * grid; if abs(t - e) <= max(d, grid / 2) { return (t - e, nil) } }
-        return (0, nil)
-    }
-
     /// Fewer points for a hand-drawn line, then a smooth curve through them.
     static func smooth(_ raw: [CGPoint], tolerance: Double, closed: Bool) -> [ProPathPoint] {
         func thin(_ p: ArraySlice<CGPoint>) -> [CGPoint] {

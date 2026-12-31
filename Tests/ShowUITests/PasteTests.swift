@@ -39,7 +39,7 @@ import Testing
             var body: some View { if page.isBible { TextField("Book", text: $text) } else { ShowView(model: model, advance: AutoAdvance(c)) } } }
         verses(1).write(to: board); c.ui.mode = "show"; let page = Page(), keys = ShowKeys(model)
         let w = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 900, height: 500), styleMask: [.titled], backing: .buffered, defer: false); w.isReleasedWhenClosed = false; w.contentView = NSHostingView(rootView: Both(page: page, model: model, c: c).frame(width: 900, height: 500)); w.layoutIfNeeded()
-        func field(_ v: NSView) -> NSTextField? { v as? NSTextField ?? v.subviews.lazy.compactMap(field).first }
+        func field(_ v: NSView) -> NSTextField? { (v as? NSTextField).flatMap { $0.placeholderString == "Book" ? $0 : nil } ?? v.subviews.lazy.compactMap(field).first }
         for turn in 1...2 {
             page.isBible = true; for _ in 0..<100 where field(w.contentView!) == nil { try await Task.sleep(for: .milliseconds(10)); w.layoutIfNeeded() }
             w.makeFirstResponder(try #require(field(w.contentView!))); #expect(w.firstResponder is NSText); #expect(!keys.take(key(9, .control, w), board: board), "in a field the keys belong to the text")

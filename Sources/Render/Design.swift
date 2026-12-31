@@ -53,6 +53,12 @@ enum DSFonts {
     }()
     /// Read straight from the file: works without installing or registering the font.
     private static let unbounded: CTFontDescriptor? = (CTFontManagerCreateFontDescriptorsFromURL(resources.appendingPathComponent("Unbounded.ttf") as CFURL) as? [CTFontDescriptor])?.first
+    /// The font of `DS.text` for AppKit fields, with digits of one width.
+    static func digits(_ size: Double) -> NSFont {
+        let f = NSFont(name: "Garet-Book", size: size) ?? .systemFont(ofSize: size, weight: .regular, width: .init(rawValue: 0.09))
+        let d = f.fontDescriptor.addingAttributes([.featureSettings: [[NSFontDescriptor.FeatureKey.typeIdentifier: kNumberSpacingType, .selectorIdentifier: kMonospacedNumbersSelector]]])
+        return NSFont(descriptor: d, size: size) ?? f
+    }
     static func display(_ size: Double) -> NSFont {
         guard let unbounded else { return .systemFont(ofSize: size, weight: .semibold) }
         let medium = CTFontDescriptorCreateCopyWithVariation(unbounded, 0x77676874 as CFNumber, 500)
@@ -175,8 +181,7 @@ public struct DSToggleStyle: ToggleStyle {
             HStack(spacing: DS.Space.m) {
                 c.label.font(DS.body).foregroundStyle(DS.ink)
                 Spacer(minLength: DS.Space.m)
-                Capsule().fill(c.isOn ? .white : DS.raised).overlay { Capsule(style: .circular).strokeBorder(c.isOn ? .clear : DS.line2) }.frame(width: 30, height: 18)
-                    .overlay(alignment: c.isOn ? .trailing : .leading) { Circle().fill(c.isOn ? .black : DS.ink3).padding(3) }
+                SwitchFace(isOn: c.isOn)
             }.contentShape(.rect)
         }.buttonStyle(.plain).accessibilityRepresentation { Toggle(isOn: c.$isOn) { c.label } }
     }

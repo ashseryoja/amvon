@@ -4,28 +4,6 @@ import Core
 import ProFormat
 import Render
 
-/// A choice that opens a menu.
-struct DropMenu<Content: View>: View {
-    let title: String, symbol: String?, content: Content
-    init(_ title: String, symbol: String? = nil, @ViewBuilder content: () -> Content) { self.title = title; self.symbol = symbol; self.content = content() }
-    var body: some View {
-        Menu { content } label: {
-            HStack(spacing: DS.Space.s) {
-                if let symbol { Image(systemName: symbol).font(DS.caption) }
-                Text(title).font(DS.small).lineLimit(1).truncationMode(.middle)
-                Image(systemName: "chevron.down").font(DS.text(8, .medium)).foregroundStyle(DS.ink3)
-            }.foregroundStyle(DS.ink2).padding(.horizontal, DS.Space.l).frame(height: DS.Height.control).background(DS.raised, in: .capsule).contentShape(.capsule)
-        }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
-    }
-}
-/// Rare actions of a panel.
-struct MoreMenu<Content: View>: View {
-    @ViewBuilder let content: Content
-    var body: some View {
-        Menu { content } label: { Image(systemName: "ellipsis").foregroundStyle(DS.ink2).frame(width: DS.Height.control, height: DS.Height.control).contentShape(.circle) }
-            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help("More").accessibilityLabel("More")
-    }
-}
 /// A small number with minus and plus.
 struct Counter: View {
     let label: String, range: ClosedRange<Int>, step: Int, text: (Int) -> String
@@ -60,7 +38,7 @@ struct ThemeMenu: View {
     @ObservedObject var model: InterchangeModel
     @Binding var choice: ThemeReference?
     var body: some View {
-        DropMenu(model.title(choice) ?? "Plain", symbol: "paintpalette") {
+        Choice("Theme", current: model.title(choice) ?? "Plain", symbol: "paintpalette", look: .pill) {
             Button("Plain") { choice = nil }
             if !model.themes.isEmpty { Divider() }
             ForEach(model.themes) { t in
@@ -72,7 +50,7 @@ struct ThemeMenu: View {
 }
 struct LibraryMenu: View {
     @ObservedObject var model: InterchangeModel
-    var body: some View { DropMenu(model.library, symbol: "books.vertical") { ForEach(model.libraries, id: \.self) { n in Button(n) { model.options.library = n } } }.help("Library for the new presentation") }
+    var body: some View { Choice("Library for the new presentation", current: model.library, symbol: "books.vertical", look: .pill) { ForEach(model.libraries, id: \.self) { n in Button(n) { model.options.library = n } } } }
 }
 /// Buttons at the bottom of a page.
 struct Footer<Content: View>: View {

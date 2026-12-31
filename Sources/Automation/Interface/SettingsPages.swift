@@ -13,7 +13,7 @@ struct NetworkSettingsPage: View {
         VStack(alignment: .leading, spacing: DS.Space.l) {
             Block("Web remote") {
                 Toggle("Control the show from a browser", isOn: $model.settings.network.isOn).frame(minHeight: DS.Height.control)
-                Field("Listen on") { Choice("Listen on", $model.settings.network.interface, [("", "Every network")] + interfaceChoices(model, current: model.settings.network.interface)) }
+                Field("Listen on") { Choice("Listen on", $model.settings.network.interface, [("", "Every network")] + interfaceChoices(model, current: model.settings.network.interface), look: .pill) }
                 Field("Port") { PortField(port: $model.settings.network.port) }
                 status
                 Hint("Traffic is not encrypted. Use a network you trust.")
@@ -55,7 +55,7 @@ struct NetworkSettingsPage: View {
             if let c = model.codes[r] { Text(c).font(DS.text(16, .medium)).monospaced().textSelection(.enabled); CopyButton(text: c, what: "code") }
             else { Text(secret == nil ? "Off" : secret!.isCode ? "Code is set" : "Password is set").font(DS.small).foregroundStyle(DS.ink3) }
             Button(secret == nil ? "Make a code" : "New code") { model.newCode(r) }.buttonStyle(.ds(.outline)).help("Shown until Amvon quits. Devices that are already paired stay connected.")
-            MoreMenu("More for \(title.lowercased())") {
+            IconMenu("ellipsis", "More for \(title.lowercased())") {
                 Button("Use a password…") { newPassword = ""; editing = r }
                 if r == .view, secret != nil { Button("Turn off") { model.turnOff(.view); shown = .control } }
             }.popover(isPresented: Binding(get: { editing == r }, set: { if !$0 { editing = nil } })) {
@@ -142,10 +142,10 @@ struct MIDISettingsPage: View {
         return VStack(alignment: .leading, spacing: DS.Space.s) {
             HStack(spacing: DS.Space.m) {
                 Switch("Use this line", m.isOn)
-                Choice("Message", m.kind, [(.note, "Note"), (.control, "Control"), (.program, "Program")])
+                Choice("Message", m.kind, [(.note, "Note"), (.control, "Control"), (.program, "Program")], look: .pill)
                 NumberBox(label: "Number", value: m.number, range: 0...127, offset: kind == .program ? 1 : 0)
                 if kind == .note { Text(MIDIMessage.noteName(m.wrappedValue.number)).font(DS.small).foregroundStyle(DS.ink3) }
-                Choice("Channel", m.channel, [(nil, "Any channel")] + (1...16).map { (Optional($0), "Channel \($0)") })
+                Choice("Channel", m.channel, [(nil, "Any channel")] + (1...16).map { (Optional($0), "Channel \($0)") }, look: .pill)
                 Spacer(minLength: 0)
                 Button(learning == id ? "Press a key…" : "Learn") { toggleLearn(id) }.buttonStyle(.ds(.outline)).disabled(!model.settings.midi.isOn).help(model.settings.midi.isOn ? "Take the next key or button from the device. A pedal or fader acts once when it passes the middle." : "Turn MIDI on first")
                 IconButton("trash", "Delete this line") { model.settings.midi.mappings.removeAll { $0.id == id } }
@@ -181,7 +181,7 @@ struct OSCSettingsPage: View {
         VStack(alignment: .leading, spacing: DS.Space.l) {
             Block("Receive OSC") {
                 Toggle("Listen to lighting desks and show controllers", isOn: $model.settings.osc.isOn).frame(minHeight: DS.Height.control)
-                Field("Listen on") { Choice("Listen on", $model.settings.osc.interface, interfaceChoices(model, current: model.settings.osc.interface)) }
+                Field("Listen on") { Choice("Listen on", $model.settings.osc.interface, interfaceChoices(model, current: model.settings.osc.interface), look: .pill) }
                 Field("Port") { PortField(port: $model.settings.osc.port) }
                 switch osc.state {
                 case .off: StateLine("Off", .off)

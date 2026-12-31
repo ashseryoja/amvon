@@ -99,10 +99,9 @@ private struct ChangeBar: View {
     var body: some View {
         HStack(spacing: DS.Space.l) {
             Image(systemName: "square.on.square").font(DS.title).foregroundStyle(DS.ink3).accessibilityHidden(true)
-            Choice("Change of Look", current: TransitionFields.title(transition.kind)) { ForEach(Core.Transition.Kind.allCases, id: \.self) { k in Tick(TransitionFields.title(k), k == transition.kind) { transition.kind = k } } }.frame(width: 190)
+            TransitionFields($transition, label: "Change of Look").frame(width: 260)
             if transition.kind != .cut {
                 SlimSlider("Seconds", value: Binding(get: { min(transition.duration, 5) }, set: { transition.duration = ($0 * 10).rounded() / 10 }), in: 0...5).frame(width: 180)
-                NumberField("Seconds", $transition.duration, in: 0...10, width: 48, decimals: 1); Text("s").font(DS.body).foregroundStyle(DS.ink3)
             }
             Spacer(minLength: 0)
         }

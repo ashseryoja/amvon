@@ -43,7 +43,7 @@ struct HardwareTab: View {
                     Field("Frame rate") { Choice("Frames per second", current: SignalFormat.rate(signal.wrappedValue)) { ForEach(SignalFormat.rates, id: \.title) { r in Tick(r.title, signal.wrappedValue.rateN == r.n && signal.wrappedValue.rateD == r.d) { signal.wrappedValue.rateN = r.n; signal.wrappedValue.rateD = r.d } } }.frame(width: 110) }
                 }
             } else { size }
-            Field("Delay") { HStack(spacing: DS.Space.s) { NumberField("Delay in frames", Binding(get: { Double(target.delayFrames) }, set: { target.delayFrames = Int($0) }), in: 0...60, width: 48); Text("frames").foregroundStyle(DS.ink3) } }
+            Field("Delay") { HStack(spacing: DS.Space.s) { NumberField("Delay in frames", Binding(get: { Double(target.delayFrames) }, set: { target.delayFrames = Int($0) }), in: 0...60, width: 62); Text("frames").foregroundStyle(DS.ink3) } }
         } right: {
             switch target.kind {
             case .display: part
@@ -67,7 +67,7 @@ struct HardwareTab: View {
         let one = screen.outputSize
         return Field("Size") {
             HStack(spacing: DS.Space.s) {
-                NumberField("Width", Binding(get: { one.width.rounded() }, set: { screen.fill(ProSize($0, one.height)) }), in: 16...8192, width: 62); Times(); NumberField("Height", Binding(get: { one.height.rounded() }, set: { screen.fill(ProSize(one.width, $0)) }), in: 16...8192, width: 62)
+                NumberField("Width", Binding(get: { one.width.rounded() }, set: { screen.fill(ProSize($0, one.height)) }), in: 16...8192, width: 70); Times(); NumberField("Height", Binding(get: { one.height.rounded() }, set: { screen.fill(ProSize(one.width, $0)) }), in: 16...8192, width: 70)
                 IconMenu("chevron.down", "Common sizes") {
                     ForEach(outputs.displays) { d in Tick("\(d.name), \(ProSize(d.pixels.width, d.pixels.height).text)", one == ProSize(d.pixels.width, d.pixels.height)) { screen.fill(ProSize(d.pixels.width, d.pixels.height)) } }
                     Divider(); ForEach(Self.sizes, id: \.0) { s in Tick(s.0, one == ProSize(s.1, s.2)) { screen.fill(ProSize(s.1, s.2)) } }
@@ -88,7 +88,7 @@ struct HardwareTab: View {
     private func cell(_ n: Int, _ on: Bool, _ choose: @escaping () -> Void) -> some View {
         Button(action: choose) { ZStack { RoundedRectangle(cornerRadius: DS.Radius.s / 2, style: .continuous).fill(on ? .white : DS.raised); Text("\(n + 1)").font(DS.small).foregroundStyle(on ? .black : DS.ink3) }.contentShape(.rect) }.buttonStyle(.plain).accessibilityLabel("Part \(n + 1)").accessibilityAddTraits(on ? .isSelected : [])
     }
-    private func percent(_ n: String, _ k: WritableKeyPath<ProRect, Double>, _ least: Double = 0) -> some View { NumberField(n, Binding(get: { (target.frame[keyPath: k] * 1000).rounded() / 10 }, set: { var f = target.frame; f[keyPath: k] = $0 / 100; place(f) }), in: least...100, width: 42, decimals: 1) }
+    private func percent(_ n: String, _ k: WritableKeyPath<ProRect, Double>, _ least: Double = 0) -> some View { NumberField(n, Binding(get: { (target.frame[keyPath: k] * 1000).rounded() / 10 }, set: { var f = target.frame; f[keyPath: k] = $0 / 100; place(f) }), in: least...100, digits: 1, width: 42) }
 }
 
 /// Whether others can see the signal, and how many do.
@@ -121,7 +121,7 @@ struct ColourTab: View {
         }
     }
     private func level(_ n: String, _ v: Binding<Double>, _ r: ClosedRange<Double> = -1...1) -> some View {
-        Field(n) { HStack(spacing: DS.Space.m) { SlimSlider(n, value: v, in: r).frame(width: 150); NumberField(n + " in percent", Binding(get: { (v.wrappedValue * 100).rounded() }, set: { v.wrappedValue = $0 / 100 }), in: r.lowerBound * 100...r.upperBound * 100, width: 50) } }
+        Field(n) { HStack(spacing: DS.Space.m) { SlimSlider(n, value: v, in: r).frame(width: 150); NumberField(n + " in percent", Binding(get: { (v.wrappedValue * 100).rounded() }, set: { v.wrappedValue = $0 / 100 }), in: r.lowerBound * 100...r.upperBound * 100, width: 62) } }
     }
 }
 
@@ -132,7 +132,7 @@ struct CornersTab: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.m) {
             HStack(spacing: DS.Space.l) {
-                Switch("Move the corners", $target.cornersEnabled, leads: true); Text("Move the corners").font(DS.body)
+                Switch("Move the corners", $target.cornersEnabled); Text("Move the corners").font(DS.body)
                 Text("Drag them in the picture or type pixels inwards.").font(DS.small).foregroundStyle(DS.ink3).lineLimit(1).opacity(target.cornersEnabled ? 1 : 0)
                 Spacer(minLength: 0); Button("Reset") { target.corners = Array(repeating: ProSize(0, 0), count: 4) }.buttonStyle(.ds(.outline)).disabled(target.corners.allSatisfy { $0 == ProSize(0, 0) })
             }

@@ -11,13 +11,13 @@ struct ArrangementMenu: View {
     var isShort = false
     var body: some View {
         let all = model.document?.content.arrangements ?? [], current = model.arrangementID, name = model.arrangementName
-        DropMenu(isShort ? "" : name, symbol: "arrow.triangle.swap") {
+        Choice("Arrangement: the order in which groups are played", current: isShort ? "" : name, symbol: "arrow.triangle.swap", look: .pill) {
             choice("Group order", current == nil) { model.useArrangement(nil) }
             ForEach(all) { a in choice(a.name, a.id == current) { model.useArrangement(a.id) } }
             Divider()
             Button("New arrangement…") { model.askForArrangement() }
             Button(model.showsArrangements ? "Close editor" : "Edit arrangement") { model.showsArrangements.toggle() }
-        }.help("Arrangement: the order in which groups are played").accessibilityLabel("Arrangement: \(name)")
+        }.accessibilityLabel("Arrangement: \(name)")
     }
     private func choice(_ t: String, _ on: Bool, _ f: @escaping () -> Void) -> some View { Button(action: f) { if on { Label(t, systemImage: "checkmark") } else { Text(t) } } }
 }

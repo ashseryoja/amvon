@@ -151,7 +151,7 @@ struct CommandFields: View {
             pick("Timer", ws.timers.items.map { ($0.id, $0.name) }, id) { .timer($0, t) }
             Segments(Binding(get: { t }, set: { command = .timer(id, $0) }), [.init(.start, "Start", symbol: "play.fill"), .init(.stop, "Stop", symbol: "pause.fill"), .init(.reset, "Reset", symbol: "arrow.counterclockwise")], iconsOnly: true).fixedSize() }
         case .showTimer(let id, let on): HStack(spacing: DS.Space.s) { pick("Timer", ws.timers.items.map { ($0.id, $0.name) }, id) { .showTimer($0, on: on) }; onOff("Show", "Hide", on) { .showTimer(id, on: $0) } }
-        case .adjustTimer(let id, let by): HStack(spacing: DS.Space.s) { pick("Timer", ws.timers.items.map { ($0.id, $0.name) }, id) { .adjustTimer($0, by: by) }; NumberField("Seconds to add", Binding(get: { by }, set: { command = .adjustTimer(id, by: $0) })); Text("s").foregroundStyle(DS.ink3) }
+        case .adjustTimer(let id, let by): HStack(spacing: DS.Space.s) { pick("Timer", ws.timers.items.map { ($0.id, $0.name) }, id) { .adjustTimer($0, by: by) }; NumberField("Seconds to add", Binding(get: { by }, set: { command = .adjustTimer(id, by: $0) }), digits: 1, width: 64); Text("s").foregroundStyle(DS.ink3) }
         case .prop(let id, let on): HStack(spacing: DS.Space.s) { pick("Prop", ws.props.items.map { ($0.id, $0.name) }, id) { .prop($0, on: on) }; onOff("Show", "Hide", on) { .prop(id, on: $0) } }
         case .media(let m): MediaChoice(tools: tools, audio: false, item: m) { command = .media($0) }
         case .audio(let m): MediaChoice(tools: tools, audio: true, item: m) { command = .audio($0) }
@@ -188,12 +188,12 @@ struct CommandExtras: View {
                     if let s = m.kind.second { midi(s, m.second, 0...127) { var n = m; n.second = $0; return n } }
                     Spacer(minLength: 0)
                 }
-            } else { ParsedField("Bytes", value: Binding(get: { b }, set: { command = .midi($0) }), prompt: "F0 7E 7F F7", width: nil, text: MidiMessage.hex, parse: MidiMessage.bytes(hex:)) }
+            } else { ValueField("Bytes", Binding(get: { b }, set: { command = .midi($0) }), prompt: "F0 7E 7F F7", text: MidiMessage.hex, parse: MidiMessage.bytes(hex:)) }
         default: EmptyView()
         }
     }
     private func midi(_ t: String, _ v: Int, _ r: ClosedRange<Double>, _ make: @escaping (Int) -> MidiMessage) -> some View {
-        HStack(spacing: DS.Space.xs) { Text(t).font(DS.small).foregroundStyle(DS.ink3).fixedSize(); NumberField(t, Binding(get: { Double(v) }, set: { command = .midi(make(Int($0)).bytes) }), in: r, width: 46) }
+        HStack(spacing: DS.Space.xs) { Text(t).font(DS.small).foregroundStyle(DS.ink3).fixedSize(); NumberField(t, Binding(get: { Double(v) }, set: { command = .midi(make(Int($0)).bytes) }), in: r, digits: 1, width: 56) }
     }
 }
 
@@ -218,7 +218,7 @@ struct PresentationChoice: View {
     let tools: LiveTools, path: String, pick: (String) -> Void
     @State private var open = false
     var body: some View {
-        Button { open = true } label: { ChoiceFace(title: path.isEmpty ? "Choose…" : URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent, isEmpty: path.isEmpty) }
+        Button { open = true } label: { ChoiceFace(path.isEmpty ? "Choose…" : URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent, isEmpty: path.isEmpty) }
             .buttonStyle(.plain).accessibilityLabel("Presentation").popover(isPresented: $open, arrowEdge: .bottom) { PresentationList(tools: tools, current: path) { pick($0); open = false } }
     }
 }

@@ -87,7 +87,7 @@ struct AdvanceSheet: View {
         Ask(title: "Auto-advance", button: "Apply", action: { model.setAdvance(seconds, all ? nil : ids, loop: loop) }) {
             VStack(alignment: .leading, spacing: DS.Space.m) {
                 if !ids.isEmpty { Segments($all, [.init(false, ids.count == 1 ? "This slide" : "\(ids.count) slides"), .init(true, "All slides")]) }
-                Field(all ? "Every slide stays for" : "Next slide after") { HStack(spacing: DS.Space.s) { NumberField("Seconds", value: $seconds, in: 0.1...86400, digits: 1).frame(width: 70); Text("s").foregroundStyle(DS.ink3) } }
+                Field(all ? "Every slide stays for" : "Next slide after") { NumberField("Seconds", $seconds, in: 0.1...86400, digits: 1, unit: "s", width: 84).environment(\.takesTypingAtOnce, true) }
                 Toggle("After the last slide, start again", isOn: $loop)
                 Button("Turn off") { model.setAdvance(nil, all ? nil : ids, loop: false); model.sheet = nil }.buttonStyle(.ds(.outline))
             }
@@ -134,24 +134,9 @@ struct SizePicker: View {
     var body: some View {
         let own = isCustom || !SlideSizes.all.contains { $0.1 == size }
         HStack(spacing: DS.Space.s) {
-            DropMenu(own ? "Custom" : SlideSizes.title(size)) { ForEach(SlideSizes.all, id: \.0) { s in Button(s.0) { isCustom = false; size = s.1 } }; Divider(); Button("Custom") { isCustom = true } }
-            if own { NumberField("Width", value: $size.width, in: 16...16384).frame(width: 64); Text("×").foregroundStyle(DS.ink3); NumberField("Height", value: $size.height, in: 16...16384).frame(width: 64) }
+            Choice("Slide size", current: own ? "Custom" : SlideSizes.title(size), look: .pill) { ForEach(SlideSizes.all, id: \.0) { s in Button(s.0) { isCustom = false; size = s.1 } }; Divider(); Button("Custom") { isCustom = true } }
+            if own { NumberField("Width", $size.width, in: 16...16384, width: 72); Text("×").foregroundStyle(DS.ink3); NumberField("Height", $size.height, in: 16...16384, width: 72).environment(\.takesTypingAtOnce, true) }
         }
-    }
-}
-/// Takes a number as it is typed, with a point or a comma, so that a button pressed right after sees it.
-struct NumberField: View {
-    let name: String, range: ClosedRange<Double>, digits: Int
-    @Binding var value: Double
-    @State private var text: String
-    @FocusState private var focused: Bool
-    init(_ name: String, value: Binding<Double>, in range: ClosedRange<Double>, digits: Int = 0) { self.name = name; _value = value; self.range = range; self.digits = digits; _text = State(initialValue: Self.show(value.wrappedValue, digits)) }
-    private static func show(_ v: Double, _ digits: Int) -> String { v.formatted(.number.grouping(.never).precision(.fractionLength(0...digits))) }
-    var body: some View {
-        TextField(name, text: $text).dsField().multilineTextAlignment(.trailing).focused($focused).accessibilityLabel(name)
-            .onChange(of: text) { if let v = Double(text.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)), v.isFinite { let scale = pow(10, Double(digits)); value = min(max((v * scale).rounded() / scale, range.lowerBound), range.upperBound) } }
-            .onChange(of: value) { if !focused { text = Self.show(value, digits) } }
-            .onChange(of: focused) { if !focused { text = Self.show(value, digits) } }
     }
 }
 struct NewPresentationSheet: View {
@@ -165,7 +150,7 @@ struct NewPresentationSheet: View {
         Ask(title: "New presentation", button: "Create", width: 440, isReady: !name.trimmingCharacters(in: .whitespaces).isEmpty && to != nil, action: { if let to { library.create(name, in: to, size: size) } }) {
             VStack(spacing: DS.Space.m) {
                 TextField("Name", text: $name).dsField().focused($focused)
-                Field("Library") { DropMenu(to?.name ?? "None") { ForEach(library.libraries) { l in Button(l.name) { target = l.url } } } }
+                Field("Library") { Choice("Library", current: to?.name ?? "None", look: .pill) { ForEach(library.libraries) { l in Button(l.name) { target = l.url } } } }
                 Field("Slide size") { SizePicker(size: $size) }
             }
         }.onAppear { focused = true }
@@ -197,26 +182,11 @@ struct PickSheet: View {
 }
 
 // MARK: Small parts the design system does not have yet
-/// A menu that looks like the other controls: current value and a small arrow.
-struct DropMenu<Content: View>: View {
-    let title: String, symbol: String?, content: Content
-    init(_ title: String, symbol: String? = nil, @ViewBuilder content: () -> Content) { self.title = title; self.symbol = symbol; self.content = content() }
-    var body: some View {
-        Menu { content } label: {
-            HStack(spacing: DS.Space.s) {
-                if let symbol { Image(systemName: symbol).font(DS.caption) }
-                if !title.isEmpty { Text(title).font(DS.small).lineLimit(1) }
-                Image(systemName: "chevron.down").font(DS.text(8, .medium)).foregroundStyle(DS.ink3)
-            }.foregroundStyle(DS.ink2).padding(.horizontal, DS.Space.l).frame(height: DS.Height.control).background(DS.raised, in: .capsule).contentShape(.capsule)
-        }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-    }
-}
 /// A key as it is printed on the keyboard.
 struct KeyBadge: View {
     let key: String
     var body: some View { Text(key).font(DS.caption.weight(.medium)).foregroundStyle(DS.ink2).frame(minWidth: 16, minHeight: 16).padding(.horizontal, 2).overlay { RoundedRectangle(cornerRadius: DS.Radius.s / 2, style: .continuous).strokeBorder(DS.line2) }.accessibilityLabel("Key \(key)") }
 }
-extension ProColor { var ui: Color { Color(.sRGB, red: r, green: g, blue: b, opacity: a) } }
 /// A round colour sample for menus, which draw no SwiftUI shapes.
 @MainActor func swatch(_ c: ProColor?) -> Image {
     Image(nsImage: NSImage(size: NSSize(width: 12, height: 12), flipped: false) { r in (c?.ns ?? .gray).setFill(); NSBezierPath(ovalIn: r.insetBy(dx: 1, dy: 1)).fill(); return true })
