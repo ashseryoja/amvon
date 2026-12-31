@@ -21,7 +21,7 @@ struct ScreenDetail: View {
                 Spacer(minLength: 0)
                 if screen.isStage { stageLayout } else { Text("Background").foregroundStyle(DS.ink2); ColorDot("Background", $screen.background) }
                 IconMenu("ellipsis", "More") {
-                    ItemMenu(list: model.screens, item: screen, among: { [isStage = screen.isStage] in $0.isStage == isStage }, duplicate: { model.duplicateScreen($0) }, delete: model.delete)
+                    ItemMenu(model.screens, screen, among: { [isStage = screen.isStage] in $0.isStage == isStage }, duplicate: { model.duplicateScreen($0) }, delete: model.delete)
                 }
             }.font(DS.body).padding(.horizontal, DS.Space.xl).frame(height: 56)
             Hairline()

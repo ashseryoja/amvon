@@ -70,7 +70,7 @@ struct LooksView: View {
                     .popover(isPresented: $naming, arrowEdge: .bottom) { NamePrompt("Save as a new Look") { looks.saveLive(as: $0) } }
             } else {
                 Button("Make live") { looks.use(shown.id); choice = .live }.buttonStyle(.ds(.primary)).help("Show this Look on the screens")
-                IconMenu("ellipsis", "More") { ItemMenu(list: looks.list, item: shown, duplicate: duplicate, delete: model.delete) }
+                IconMenu("ellipsis", "More") { ItemMenu(looks.list, shown, duplicate: duplicate, delete: model.delete) }
             }
         }.padding(.horizontal, DS.Space.xl).frame(height: 56)
     }

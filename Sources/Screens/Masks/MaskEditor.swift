@@ -25,7 +25,7 @@ struct MaskEditor: View {
                         Divider(); Button("Picture…") { choosePicture() }
                     }
                     if let open = model.context.editSlide { Button("Open in slide editor") { open(m.name, slide.wrappedValue) { slide.wrappedValue = $0 } }.buttonStyle(.ds(.outline)) }
-                    IconMenu("ellipsis", "More") { ItemMenu(list: model.masks, item: m, duplicate: { model.mask = model.masks.duplicate($0) }, delete: model.delete) }
+                    IconMenu("ellipsis", "More") { ItemMenu(model.masks, m, duplicate: { model.mask = model.masks.duplicate($0) }, delete: model.delete) }
                 }
                 BoxCanvas(size: s.size, items: s.elements.map { .init(id: $0.id, name: $0.name, frame: $0.frame, turn: $0.rotation) }, selected: $element,
                           change: { id, f in change(id) { MaskArt.resize(&$0, to: f, canvas: slide.wrappedValue.size) } }, remove: remove) { MaskPicture(slide: s) }

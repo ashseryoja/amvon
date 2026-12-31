@@ -1,4 +1,5 @@
 import AppKit
+import DragRig
 import SwiftUI
 import Testing
 import ProFormat
@@ -8,7 +9,7 @@ import ProFormat
 
 /// The window for screens, Looks, stage layouts and masks: what is changed there is taken back there.
 @Suite(.serialized) @MainActor struct WindowTests {
-    private func settle(_ hub: UndoHub) { for _ in 0..<100 { Timer.scheduledTimer(withTimeInterval: 0.001, repeats: false) { _ in }; RunLoop.main.run(until: Date().addingTimeInterval(0.01)); if hub.lists.groupingLevel == 0 { return } } }
+    private func settle(_ hub: UndoHub) { hub.lists.endEvent() }
     private func undo(_ m: ScreensModel) { m.undo.undoLists(); settle(m.undo) }
 
     // MARK: Undo
@@ -52,35 +53,20 @@ import ProFormat
     }
 
     // MARK: In the window itself
-    /// A window nobody sees; the mouse and the keys go the way they go in the app.
-    @MainActor final class Desk {
-        let m: ScreensModel, window: NSWindow, root: NSView
-        init(_ section: ScreensSection) throws {
-            m = try Sample.model(); m.section = section
-            window = NSWindow(contentRect: CGRect(x: -6000, y: -6000, width: 1000, height: 680), styleMask: [.titled], backing: .buffered, defer: false); window.isReleasedWhenClosed = false
-            let v = ScreensWindow(model: m).frame(width: 1000, height: 680); if #available(macOS 15, *) { root = NSHostingView(rootView: v.allowsWindowActivationEvents(true)) } else { root = NSHostingView(rootView: v) }
-            window.contentView = root; window.orderBack(nil)
-        }
-        func settle(_ ms: Int = 80) async { try? await Task.sleep(for: .milliseconds(ms)); root.layoutSubtreeIfNeeded() }
-        func mouse(_ t: NSEvent.EventType, _ x: Double, _ y: Double) async { window.sendEvent(NSEvent.mouseEvent(with: t, location: NSPoint(x: x, y: root.bounds.height - y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!); await settle(25) }
-        func click(_ x: Double, _ y: Double) async { await mouse(.leftMouseDown, x, y); await mouse(.leftMouseUp, x, y); await settle() }
-        func key(_ code: UInt16) async { window.sendEvent(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: code)!); await settle() }
-        var fields: [EntryField] { func all(_ v: NSView) -> [EntryField] { (v as? EntryField).map { [$0] } ?? v.subviews.flatMap(all) }; return all(root) }
-        func undo() { window.delegate?.windowWillReturnUndoManager?(window)?.undo() }
-    }
+    private func rig(_ section: ScreensSection) throws -> (ScreensModel, InputRig) { let m = try Sample.model(); m.section = section; return (m, InputRig(ScreensWindow(model: m), CGSize(width: 1000, height: 680))) }
     @Test func aTypedNameStaysWithItsLookWhenAnotherIsClicked() async throws {
-        let d = try Desk(.looks), ws = d.m.context.workspace; await d.settle(300); defer { d.window.close() }
-        d.m.look = .saved(ws.looks.items[0].id); await d.settle(); let f = try #require(d.fields.first { $0.stringValue == "Songs" }); f.beginTyping(); (d.window.firstResponder as? NSTextView)?.insertText("Hymns", replacementRange: NSRange(location: 0, length: 5))
-        d.m.look = .saved(ws.looks.items[1].id); await d.settle(200); #expect(ws.looks.items.map(\.name) == ["Hymns", "Talk"]); #expect(d.fields.contains { $0.stringValue == "Talk" })
-        d.undo(); await d.settle(); #expect(ws.looks.items.map(\.name) == ["Songs", "Talk"], "⌘Z in this window")
+        let (m, d) = try rig(.looks), ws = m.context.workspace; await d.rest(300); defer { d.close() }
+        m.look = .saved(ws.looks.items[0].id); await d.rest(); let f = try #require(d.all(EntryField.self).first { $0.stringValue == "Songs" }); f.beginTyping(); (d.window.firstResponder as? NSTextView)?.insertText("Hymns", replacementRange: NSRange(location: 0, length: 5))
+        m.look = .saved(ws.looks.items[1].id); await d.rest(200); #expect(ws.looks.items.map(\.name) == ["Hymns", "Talk"]); #expect(d.all(EntryField.self).contains { $0.stringValue == "Talk" })
+        d.undo(); await d.rest(); #expect(ws.looks.items.map(\.name) == ["Songs", "Talk"], "⌘Z in this window")
     }
     @Test func theListHasTheKeysOnceItIsClicked() async throws {
-        let d = try Desk(.stage), all = d.m.context.workspace.stageLayouts.items; await d.settle(300); defer { d.window.close() }
-        await d.click(120, 113); #expect(d.m.layout == all[0].id); await d.key(125); #expect(d.m.layout == all[1].id); await d.key(125); await d.key(125); #expect(d.m.layout == all[2].id); await d.key(51)
-        #expect(d.m.context.workspace.stageLayouts.items.map(\.id) == [all[0].id, all[1].id] && d.m.layout == all[1].id); d.undo(); await d.settle(); #expect(d.m.context.workspace.stageLayouts.items == all)
+        let (m, d) = try rig(.stage), all = m.context.workspace.stageLayouts.items; await d.rest(300); defer { d.close() }
+        await d.click(120, 113); #expect(m.layout == all[0].id); await d.key(125); #expect(m.layout == all[1].id); await d.key(125); await d.key(125); #expect(m.layout == all[2].id); await d.key(51)
+        #expect(m.context.workspace.stageLayouts.items.map(\.id) == [all[0].id, all[1].id] && m.layout == all[1].id); d.undo(); await d.rest(); #expect(m.context.workspace.stageLayouts.items == all)
     }
     @Test func theWindowKeepsTheLookItWasOn() async throws {
-        let d = try Desk(.looks), id = d.m.context.workspace.looks.items[1].id; await d.settle(300); defer { d.window.close() }
-        d.m.look = .saved(id); d.m.section = .masks; await d.settle(); d.m.section = .looks; await d.settle(); #expect(d.m.look == .saved(id) && d.fields.contains { $0.stringValue == "Talk" })
+        let (m, d) = try rig(.looks), id = m.context.workspace.looks.items[1].id; await d.rest(300); defer { d.close() }
+        m.look = .saved(id); m.section = .masks; await d.rest(); m.section = .looks; await d.rest(); #expect(m.look == .saved(id) && d.all(EntryField.self).contains { $0.stringValue == "Talk" })
     }
 }

@@ -18,7 +18,7 @@ struct SideList<Item: NamedItem, Add: View, Top: View, Extra: View, Trailing: Vi
             ScrollViewReader { scroll in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 2) {
-                        SideRows(list: list, duplicate: duplicate, delete: delete, extra: extra) { i in SideRow(i.name, selected: i.id == selected) { choose(i.id); keys.take() } trailing: { trailing(i) } }
+                        ItemRows(list, duplicate: duplicate, delete: delete, extra: extra) { i in SideRow(i.name, selected: i.id == selected) { choose(i.id); keys.take() } trailing: { trailing(i) } }
                     }.padding(.horizontal, DS.Space.m).padding(.bottom, DS.Space.m)
                 }.onChange(of: selected) { if let selected { scroll.scrollTo(selected) } }
             }.listKeys(keys, in: list.items.map(\.id), chosen: selected, choose: choose, delete: { id in list[id].map(delete) })
@@ -28,35 +28,6 @@ struct SideList<Item: NamedItem, Add: View, Top: View, Extra: View, Trailing: Vi
 extension SideList where Top == EmptyView, Extra == EmptyView {
     init(_ title: String, _ list: EditedList<Item>, selected: UUID?, choose: @escaping (UUID) -> Void, duplicate: @escaping (UUID) -> Void, delete: @escaping (Item) -> Void, @ViewBuilder add: () -> Add, @ViewBuilder trailing: @escaping (Item) -> Trailing) {
         self.init(title, list, selected: selected, choose: choose, duplicate: duplicate, delete: delete, add: add, top: { EmptyView() }, extra: { _ in EmptyView() }, trailing: trailing)
-    }
-}
-/// The rows of a list, or of a part of it: each can be dragged to another place and has the same menu.
-struct SideRows<Item: NamedItem, Row: View, Extra: View>: View {
-    let list: EditedList<Item>
-    /// Which of the items are shown together, and what tells them from the others while they are dragged.
-    var among: (Item) -> Bool = { _ in true }, kind = ""
-    let duplicate: (UUID) -> Void, delete: (Item) -> Void
-    @ViewBuilder let extra: (Item) -> Extra
-    @ViewBuilder let row: (Item) -> Row
-    var body: some View {
-        let shown = list.items.filter(among), ids = shown.map(\.id.uuidString)
-        ForEach(shown) { i in
-            row(i).reorderable("\(list.noun)\(kind)", i.id.uuidString, among: ids) { id, before in if let id = UUID(uuidString: id) { list.move(id, before: before.flatMap(UUID.init)) } }
-                .contextMenu { extra(i); ItemMenu(list: list, item: i, among: among, duplicate: duplicate, delete: delete) }
-        }
-    }
-}
-/// What can be done with an item of a list, for its row and for the menu beside its name.
-struct ItemMenu<Item: NamedItem>: View {
-    let list: EditedList<Item>, item: Item
-    var among: (Item) -> Bool = { _ in true }
-    let duplicate: (UUID) -> Void, delete: (Item) -> Void
-    var body: some View {
-        let peers = list.items.filter(among)
-        Button("Move up") { list.move(item.id, by: -1, among: among) }.disabled(item.id == peers.first?.id)
-        Button("Move down") { list.move(item.id, by: 1, among: among) }.disabled(item.id == peers.last?.id)
-        Divider(); Button("Duplicate") { duplicate(item.id) }
-        Button("Delete") { delete(item) }.disabled(!list.canDelete)
     }
 }
 struct SideRow<Trailing: View>: View {

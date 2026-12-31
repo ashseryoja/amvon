@@ -41,7 +41,7 @@ struct ScreenSetupView: View {
                 Text(title).font(DS.title).accessibilityAddTraits(.isHeader); if on.wrappedValue { Circle().fill(DS.live).frame(width: 7, height: 7).help("On air") }
                 Spacer(minLength: 0); IconMenu("plus", isStage ? "Add a stage screen" : "Add an audience screen") { NewScreenMenu(model: model, displays: outputs.displays, isStage: isStage) }
             }.padding(.horizontal, DS.Space.m).frame(height: 40)
-            SideRows(list: model.screens, among: { $0.isStage == isStage }, kind: title, duplicate: { model.duplicateScreen($0) }, delete: model.delete, extra: { _ in }) { s in
+            ItemRows(model.screens, kind: title, among: { $0.isStage == isStage }, duplicate: { model.duplicateScreen($0) }, delete: model.delete) { s in
                 ScreenRow(screen: s, outputs: outputs, signals: outputs.signals, selected: s.id == selected?.id) { model.screen = s.id; keys.take() }
             }
             if !store.items.contains(where: { $0.isStage == isStage }) { Text(isStage ? "Helps the people on stage" : "Shows slides and media").font(DS.small).foregroundStyle(DS.ink3).padding(.horizontal, DS.Space.m).frame(minHeight: DS.Height.row) }

@@ -21,7 +21,7 @@ struct StageLayoutEditor: View {
                     NameField("Name", l.name, width: 200) { model.layouts.rename(l.id, $0) }
                     Spacer()
                     IconMenu("plus", "Add a box") { StageContentMenu(ws: ws, current: nil) { c in insert(c) } }
-                    IconMenu("ellipsis", "More") { ItemMenu(list: model.layouts, item: l, duplicate: { model.layout = model.layouts.duplicate($0) }, delete: model.delete) }
+                    IconMenu("ellipsis", "More") { ItemMenu(model.layouts, l, duplicate: { model.layout = model.layouts.duplicate($0) }, delete: model.delete) }
                 }
                 BoxCanvas(size: l.size, items: l.boxes.filter { $0.content != .stageMessage }.map { b in .init(id: b.id, name: b.content.title(ws), frame: b.frame, note: isEmpty(values.value(b.content)) ? b.content.title(ws) : nil) }, selected: $box,
                           change: { id, f in if let i = layout.boxes.firstIndex(where: { $0.id == id }) { layout.boxes[i].frame = f } }, remove: remove) {

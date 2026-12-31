@@ -19,8 +19,8 @@ extension StageLayoutSpec: NamedItem {}
     public var items: [Item] { store.items }
     public subscript(id: UUID?) -> Item? { id.flatMap { id in items.first { $0.id == id } } }
 
-    /// `name`, or with a number when another item has it.
-    public func free(_ name: String) -> String { name.free(among: items.map(\.name)) }
+    /// `name`, or with a number when another item has it. What goes without a name stays so.
+    public func free(_ name: String) -> String { name.isEmpty ? "" : name.free(among: items.map(\.name)) }
     /// Behind `other`, or last.
     @discardableResult public func add(_ item: Item, after other: UUID? = nil) -> UUID {
         var item = item; item.name = free(item.name)
@@ -30,7 +30,7 @@ extension StageLayoutSpec: NamedItem {}
     /// The copy stands behind the original. `change`: what is different about it besides its name.
     @discardableResult public func duplicate(_ id: UUID, _ change: (inout Item) -> Void = { _ in }) -> UUID? {
         guard var copy = self[id] else { return nil }
-        copy.id = UUID(); copy.name = free(copy.name + " copy"); change(&copy)
+        copy.id = UUID(); copy.name = copy.name.isEmpty ? "" : free(copy.name + " copy"); change(&copy)
         step("Duplicate") { l in if let i = l.firstIndex(where: { $0.id == id }) { l.insert(copy, at: i + 1) } }
         return copy.id
     }
