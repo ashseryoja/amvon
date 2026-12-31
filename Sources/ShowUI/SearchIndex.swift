@@ -20,15 +20,6 @@ actor SearchIndex {
     private(set) var isComplete = false
     var count: Int { entries.count }
 
-    /// Case, accents and punctuation do not matter when searching; neither does ё.
-    static func fold(_ s: String) -> String {
-        var out = "", gap = false
-        for u in s.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil).unicodeScalars {
-            if CharacterSet.alphanumerics.contains(u) { if gap, !out.isEmpty { out.append(" ") }; gap = false; out.unicodeScalars.append(u) }
-            else if u != "'" && u != "’" && u != "ʼ" { gap = true }
-        }
-        return out
-    }
     /// Which of these files belong to the announcements. Quick: it opens a file without reading its slides, and only when it changed.
     func announcements(_ urls: [URL]) -> Set<URL> {
         var out: Set<URL> = []
@@ -52,13 +43,13 @@ actor SearchIndex {
             let size = v.fileSize ?? 0
             if let e = entries[url], e.stamp == stamp, e.size == size { continue }
             let name = url.deletingPathExtension().lastPathComponent
-            var e = Entry(stamp: stamp, size: size, name: name, folded: Self.fold(name), slides: [])
+            var e = Entry(stamp: stamp, size: size, name: name, folded: SearchText.fold(name), slides: [])
             if let data = try? Data(contentsOf: url), let p = try? ProPresentation(data: data) {
                 e.slides = autoreleasepool {
                     p.sequence(arrangement: "").compactMap { _, cue in
                         // Its own reading of the text, so that indexing does not push open slides out of the shared cache.
                         let t = (cue.slide?.elements ?? []).compactMap { $0.rtf.flatMap { NSAttributedString(rtf: $0, documentAttributes: nil)?.string } }.filter { !$0.isEmpty }.joined(separator: "\n")
-                        return t.isEmpty ? nil : Slide(cue: cue.id, text: t, folded: Self.fold(t))
+                        return t.isEmpty ? nil : Slide(cue: cue.id, text: t, folded: SearchText.fold(t))
                     }
                 }
             }
@@ -69,7 +60,7 @@ actor SearchIndex {
     }
     /// Every word must appear: in the name, or together on one slide, or spread over the song. Names come first.
     func search(_ query: String, limit: Int = 200) -> [SearchHit] {
-        let q = Self.fold(query), words = q.split(separator: " ").map(String.init)
+        let words = SearchText(query).words, q = words.joined(separator: " ")
         guard !words.isEmpty else { return [] }
         var hits: [SearchHit] = []
         for (url, e) in entries {
@@ -90,7 +81,7 @@ actor SearchIndex {
     }
     private static func line(_ text: String, _ words: [String], strict: Bool = false) -> String? {
         let lines = text.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        func hits(_ l: String) -> Int { let f = fold(l); return words.filter { f.contains($0) }.count }
+        func hits(_ l: String) -> Int { let f = SearchText.fold(l); return words.filter { f.contains($0) }.count }
         guard let best = lines.max(by: { hits($0) < hits($1) }), !strict || hits(best) > 0 else { return nil }
         return best
     }

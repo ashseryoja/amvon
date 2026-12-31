@@ -80,21 +80,20 @@ import SwiftUI
         if new != presentations { presentations = new; narrow() }
     }
     private var foldedNames: [String: String] = [:]
-    private func matches(_ u: URL, _ words: [Substring]) -> Bool {
-        let name = u.deletingPathExtension().lastPathComponent, folded = foldedNames[name] ?? SearchIndex.fold(name)
+    private func matches(_ u: URL, _ text: SearchText) -> Bool {
+        let name = u.deletingPathExtension().lastPathComponent, folded = foldedNames[name] ?? SearchText.fold(name)
         foldedNames[name] = folded
-        return words.allSatisfy { folded.contains($0) }
+        return text.matches(folded: folded)
     }
     private func narrow() {
-        let words = SearchIndex.fold(filter).split(separator: " "), new = words.isEmpty ? presentations : presentations.filter { matches($0, words) }
+        let text = SearchText(filter), new = text.isEmpty ? presentations : presentations.filter { matches($0, text) }
         if new != visible { visible = new }
         // What is out of sight must not be moved or deleted together with what is seen.
         if library != nil, !picked.isEmpty { let left = picked.intersection(new.map(\.path)); if left != picked { picked = left } }
     }
     /// New files show up even when their names do not fit the filter.
     private func makeRoom(for urls: [URL]) {
-        let words = SearchIndex.fold(filter).split(separator: " ")
-        if !words.isEmpty, !urls.allSatisfy({ matches($0, words) }) { filter = "" }
+        let text = SearchText(filter); if !urls.allSatisfy({ matches($0, text) }) { filter = "" }
     }
     var allPresentations: [URL] { libraries.flatMap(context.workspace.presentations) }
 
