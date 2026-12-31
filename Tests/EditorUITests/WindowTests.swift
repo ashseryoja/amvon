@@ -21,6 +21,26 @@ import Render
         let a = areas(w); #expect(a.count == 1); w.makeFirstResponder(a[0]); a[0].insertText("Slowly here", replacementRange: NSRange(location: 0, length: 0)); #expect(d.slide().notesRTF == nil)
         w.makeFirstResponder(nil); #expect(RichText.parse(d.slide().notesRTF).string == "Slowly here"); await settle(); #expect(a[0].string == "Slowly here")
     }
+    /// A click on another slide or object while the words are still being typed: they belong to where they were typed.
+    @Test func whatIsTypedStaysWithItsSlideAndObject() async throws {
+        let d = try Desk(), e = d.editor(), w = await window(ScrollView { SlideInspector(editor: e) }, CGSize(width: 292, height: 1200)); defer { w.contentView = nil }
+        let a = areas(w)[0]; w.makeFirstResponder(a); a.insertText("Slowly here", replacementRange: NSRange(location: 0, length: 0)); e.show(d.doc.content.cues[1].id); await settle(); w.makeFirstResponder(nil); await settle()
+        #expect(RichText.parse(d.slide(0).notesRTF).string == "Slowly here"); #expect(d.slide(1).notesRTF == nil); #expect(a.string.isEmpty)
+        // The same for the name of an object, also when the next one has the same name.
+        e.selection = [e.elements[0].id]; e.applySelected("n") { $0.name = "Same" }; e.selection = [e.elements[1].id]; e.applySelected("n") { $0.name = "Same" }; e.selection = [e.elements[0].id]
+        let w2 = await window(InspectorColumn(editor: e, tab: .shape), CGSize(width: 292, height: 900)); defer { w2.contentView = nil }
+        let f = try #require(all(w2.contentView, NSTextField.self).first { $0.stringValue == "Same" }); w2.makeFirstResponder(f); (w2.firstResponder as? NSTextView)?.insertText("New", replacementRange: NSRange(location: 0, length: 4)); await settle()
+        e.selection = [e.elements[1].id]; await settle(); w2.makeFirstResponder(nil); await settle(); #expect(e.elements.map(\.name) == ["New", "Same"])
+    }
+    /// The inspector opens on what was looked at last for an object.
+    @Test func theInspectorRemembersTextOrShape() async throws {
+        let old = UserDefaults.standard.string(forKey: "editor.objectTab"); defer { UserDefaults.standard.set(old, forKey: "editor.objectTab") }
+        let d = try Desk(), e = d.editor(); func fields(_ w: NSWindow) -> Int { all(w.contentView, NSTextField.self).filter { $0.stringValue == "Main" }.count }
+        for (tab, name) in [("text", 0), ("shape", 1)] {
+            UserDefaults.standard.set(tab, forKey: "editor.objectTab"); e.selection = []; let w = await window(InspectorColumn(editor: e), CGSize(width: 292, height: 900))
+            e.selection = [e.elements[0].id]; await settle(); #expect(fields(w) == name, "\(tab)"); w.contentView = nil
+        }
+    }
     @Test func retypingHandlesEmojiAndEmptyText() {
         let a = NSAttributedString(string: "a😀b"), b = a.retyped(as: "a😁b", empty: [:]); #expect(b.string == "a😁b")
         #expect(NSAttributedString().retyped(as: "new", empty: [.kern: 2]).attribute(.kern, at: 0, effectiveRange: nil) as? Int == 2); #expect(a.retyped(as: "", empty: [:]).length == 0)

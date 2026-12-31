@@ -64,6 +64,25 @@ import Render
         c.down(c.toView(CGPoint(x: 900, y: 400))); c.up(.zero); #expect(e.selection == [e.elements[2].id])
         c.down(c.toView(CGPoint(x: 900, y: 400)), [.command]); c.up(.zero); #expect(e.selection == [ids[0]])
     }
+    /// A click chooses what is seen on top, a drag takes what is selected, also from behind.
+    @Test func clicksReachTheFrontAndDragsKeepTheSelection() throws {
+        let d = try Desk(), e = d.editor(), c = canvas(e), back = e.elements[0].id; e.insert([solidShape(ProRect(160, 340, 1600, 300))], "add"); e.commit(); let front = e.elements[2].id, at = CGPoint(x: 900, y: 400)
+        func click(_ m: NSEvent.ModifierFlags = [], _ n: Int = 1) { c.down(c.toView(at), clicks: n, m); c.up(c.toView(at), m) }
+        e.selection = [back]; c.pull(from: at, to: CGPoint(x: 1000, y: 400)); #expect(e.selection == [back]); #expect(d.slide().elements[0].frame.x == 260); #expect(d.slide().elements[2].frame.x == 160)
+        click(); #expect(e.selection == [front]); click([.command]); #expect(e.selection == [back]); click([.command], 2); #expect(e.typing?.id == back); e.endTyping()
+        e.selection = [back]; click(); click([], 2); #expect(e.typing?.id == front)
+    }
+    /// Words are typed where the click was, not always at their end.
+    @Test func doubleClickPutsTheCaretUnderThePointer() throws {
+        let d = try Desk(), e = d.editor(), c = canvas(e), l = TextLayout(e.elements[0]).lines()[0]
+        func caret(_ x: Double) -> Int { e.endTyping(); c.down(c.toView(CGPoint(x: x, y: l.midY)), clicks: 2); c.up(.zero); return e.typing?.view.selectedRange().location ?? -1 }
+        #expect(caret(l.minX + 2) == 0); let m = caret(l.midX); #expect(m > 3 && m < 10); #expect(caret(l.maxX - 2) >= 12)
+    }
+    @Test func aSlideThatIsGoneMakesRoomForItsNeighbour() throws {
+        let d = try Desk(slides: 3), ids = d.doc.content.cues.map(\.id), e = d.editor(1)
+        func remove(_ id: String) { d.doc.edit("Delete") { p in p.cues.removeAll { $0.id == id }; for i in p.groups.indices { p.groups[i].cueIDs.removeAll { $0 == id } } }; e.reload() }
+        remove(ids[1]); #expect(e.slideID == ids[2]); remove(ids[2]); #expect(e.slideID == ids[0]); #expect(RichText.plain(e.elements[0]).hasPrefix("Morning"))
+    }
     @Test func lockedAndHiddenObjectsStay() throws {
         let d = try Desk(), e = d.editor(), c = canvas(e); e.selection = [e.elements[0].id]
         e.applySelected("Lock", includingLocked: true) { $0.isLocked = true }; e.commit(); let f = d.slide().elements[0].frame

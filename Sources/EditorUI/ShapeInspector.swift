@@ -9,24 +9,29 @@ struct ShapeInspector: View {
     @ObservedObject var editor: SlideEditor
 
     var body: some View {
-        let one = editor.selected.count == 1 ? editor.selected.first : nil
+        let list = editor.selected, one = list.count == 1 ? list.first : nil, locked = list.allSatisfy(\.isLocked), hidden = list.allSatisfy(\.isHidden)
         VStack(alignment: .leading, spacing: DS.Space.xl) {
-            if let one {
-                HStack(spacing: DS.Space.s) {
-                    TypedField("Object name", one.name) { v in editor.applySelected("Rename object", includingLocked: true) { $0.name = v } }
-                    IconButton(one.isLocked ? "lock.fill" : "lock.open", one.isLocked ? "Unlock" : "Lock", active: one.isLocked) { editor.applySelected("Lock", includingLocked: true) { $0.isLocked.toggle() } }
-                    IconButton(one.isHidden ? "eye.slash" : "eye", one.isHidden ? "Show" : "Hide", active: one.isHidden) { editor.applySelected("Hide", includingLocked: true) { $0.isHidden.toggle() } }
-                }
-            }
-            place
-            Hairline(); fill
-            Hairline(); outline
-            Hairline()
             VStack(alignment: .leading, spacing: DS.Space.s) {
-                MoreGroup("Shape", editor.common(\.shape).map(ShapeMenu.title) ?? "Several") { edges.padding(.bottom, DS.Space.l) }
-                MoreGroup("Soft edge", editor.selected.contains(where: \.feather.isEnabled) ? "On" : "Off") { softEdge.padding(.bottom, DS.Space.l) }
-                MoreGroup("Visibility", editor.selected.allSatisfy { $0.visibility == nil } ? "Always" : "With conditions") { VisibilityControls(editor: editor).padding(.bottom, DS.Space.l) }
+                HStack(spacing: DS.Space.s) {
+                    if let one { TypedField("Object name", one.name) { v in editor.applySelected("Rename object", includingLocked: true) { $0.name = v } } }
+                    else { Text("\(list.count) objects").foregroundStyle(DS.ink2).frame(maxWidth: .infinity, alignment: .leading) }
+                    IconButton(locked ? "lock.fill" : "lock.open", locked ? "Unlock" : "Lock", active: locked) { editor.applySelected(locked ? "Unlock" : "Lock", includingLocked: true) { $0.isLocked = !locked } }
+                    IconButton(hidden ? "eye.slash" : "eye", hidden ? "Show" : "Hide", active: hidden) { editor.applySelected(hidden ? "Show" : "Hide", includingLocked: true) { $0.isHidden = !hidden } }
+                }
+                if locked { Text("Locked. Unlock it to change its place and look.").font(DS.small).foregroundStyle(DS.ink3) }
             }
+            // A locked object takes no changes, so nothing here looks as if it did.
+            VStack(alignment: .leading, spacing: DS.Space.xl) {
+                place
+                Hairline(); fill
+                Hairline(); outline
+                Hairline()
+                VStack(alignment: .leading, spacing: DS.Space.s) {
+                    MoreGroup("Shape", editor.common(\.shape).map(ShapeMenu.title) ?? "Several") { edges.padding(.bottom, DS.Space.l) }
+                    MoreGroup("Soft edge", editor.selected.contains(where: \.feather.isEnabled) ? "On" : "Off") { softEdge.padding(.bottom, DS.Space.l) }
+                    MoreGroup("Visibility", editor.selected.allSatisfy { $0.visibility == nil } ? "Always" : "With conditions") { VisibilityControls(editor: editor).padding(.bottom, DS.Space.l) }
+                }
+            }.disabled(locked)
         }
     }
 

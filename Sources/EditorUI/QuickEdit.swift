@@ -51,7 +51,7 @@ final class QuickView: NSView {
         guard let t = editor.typing, t.id == id else { return }
         t.onCommand = { [weak self] in self?.take($0) ?? false }
         layoutTyping(); window?.makeFirstResponder(t.view)
-        if let v { t.view.setSelectedRange(NSRange(location: t.view.characterIndexForInsertion(at: t.view.convert(v, from: self)), length: 0)) }
+        if let v { t.placeCaret(at: v, in: self) }
         needsDisplay = true
     }
     /// The next box, from top to bottom and around.

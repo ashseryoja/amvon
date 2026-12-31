@@ -14,7 +14,12 @@ enum CanvasTool: Equatable { case select, pen, freehand, points(String) }
     /// What the canvas shows: the host's slide plus the gesture in progress.
     @Published private(set) var slide = ProSlide(size: ProSize(1920, 1080))
     /// Back to front order does not matter here.
-    @Published var selection: Set<String> = [] { didSet { if selection != oldValue { if case .points(let id) = tool, !selection.contains(id) { tool = .select } } } }
+    @Published var selection: Set<String> = [] {
+        willSet { if newValue != selection { leaving.send() } }
+        didSet { if selection != oldValue { if case .points(let id) = tool, !selection.contains(id) { tool = .select } } }
+    }
+    /// Sent right before other objects or another slide are chosen, and before saving. Fields put down what is typed in them while it still goes to the right place.
+    let leaving = PassthroughSubject<Void, Never>()
     @Published var tool = CanvasTool.select
     @Published private(set) var slides: [HostSlide] = []
     /// Set while words are typed in place.
@@ -36,26 +41,33 @@ enum CanvasTool: Equatable { case select, pen, freehand, points(String) }
         slides = h.slides
         show(id.flatMap { id in slides.contains { $0.id == id } ? id : nil } ?? slides.first?.id)
         h.changes.receive(on: DispatchQueue.main).sink { [weak self] in self?.reload() }.store(in: &bag)
-        c.willSave.sink { [weak self] in self?.endTyping(); self?.flush(); self?.host.saveNow() }.store(in: &bag)
+        c.willSave.sink { [weak self] in self?.finish(); self?.host.saveNow() }.store(in: &bag)
     }
 
     // MARK: Slides
+    /// Everything that is still being typed or dragged is written now.
+    func finish() { leaving.send(); endTyping(); flush() }
     func show(_ id: String?) {
-        endTyping(); flush()
+        finish()
         guard id != slideID || id == nil else { return }
         slideID = id; selection = []; tool = .select
         slide = id.flatMap(host.slide) ?? ProSlide(size: slide.size)
     }
     func reload() {
-        let now = host.slides
+        let now = host.slides, before = slides
         if now != slides { slides = now }
         guard pending == nil else { return }
-        guard let id = slideID, let s = host.slide(id) else { slideID = nil; if let first = slides.first { show(first.id) }; return }
+        guard let id = slideID, let s = host.slide(id) else { let next = Self.neighbour(of: slideID, was: before, in: now); slideID = nil; if let next { show(next) }; return }
         if s != slide { slide = s; let ids = Set(s.elements.map(\.id)); if !selection.isSubset(of: ids) { selection.formIntersection(ids) } }
         if let t = typing { if let e = s.element(t.id), !t.isStale(e) { return }; typing = nil; t.discard() }
     }
+    /// The slide that takes the place of one that is gone: the next one, otherwise the one before it.
+    static func neighbour(of id: String?, was: [HostSlide], in now: [HostSlide]) -> String? {
+        guard let i = was.firstIndex(where: { $0.id == id }) else { return now.first?.id }
+        let left = Set(now.map(\.id)); return (was[i...] + was[..<i].reversed()).first { left.contains($0.id) }?.id ?? now.first?.id
+    }
     func addSlide(copying: Bool = false) {
-        endTyping(); flush()
+        finish()
         let s: ProSlide = copying ? slide : .empty(like: slideID.flatMap(host.slide), size: slide.size)
         if let id = host.insert(s, after: slideID, copying ? "Duplicate slide" : "Add slide") { reload(); show(id) }
     }

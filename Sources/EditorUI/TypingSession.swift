@@ -33,6 +33,8 @@ extension NSAttributedString.Key {
         view.setSelectedRange(selectAll ? NSRange(location: 0, length: text.length) : NSRange(location: text.length, length: 0))
         recolor()
     }
+    /// Puts the caret where a click was, `p` in the coordinates of `v`. Beside the words it goes to the nearest place.
+    func placeCaret(at p: CGPoint, in v: NSView) { view.setSelectedRange(NSRange(location: view.characterIndexForInsertion(at: view.convert(p, from: v)), length: 0)) }
     var text: NSAttributedString { Self.restore(view.textStorage ?? NSAttributedString()) }
 
     // MARK: Style

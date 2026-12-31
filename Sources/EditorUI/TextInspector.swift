@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import Core
 import ProFormat
 import Render
@@ -188,16 +189,24 @@ struct TextInspector: View {
     }
 }
 
-/// A short text that is applied on Return or when the field is left.
+private struct LeavingKey: EnvironmentKey { static let defaultValue = PassthroughSubject<Void, Never>() }
+extension EnvironmentValues {
+    /// See `SlideEditor.leaving`.
+    var leaving: PassthroughSubject<Void, Never> { get { self[LeavingKey.self] } set { self[LeavingKey.self] = newValue } }
+}
+/// A short text that is applied on Return, when the field is left, or when other objects are about to be chosen.
 struct TypedField: View {
     let label: String, value: String, set: (String) -> Void
     @State private var text = ""
     @FocusState private var focused: Bool
+    @Environment(\.leaving) private var leaving
     init(_ label: String, _ value: String, set: @escaping (String) -> Void) { self.label = label; self.value = value; self.set = set }
     private func commit() { if text != value { set(text) } }
     var body: some View {
         TextField(label, text: $text).dsField().focused($focused).onSubmit(commit).help(label).accessibilityLabel(label)
             .onAppear { text = value }.onChange(of: value) { text = value }.onChange(of: focused) { if !focused { commit() } }
+            // The text goes back at once, so that it is never taken for the name of the next object.
+            .onReceive(leaving) { commit(); text = value }
     }
 }
 

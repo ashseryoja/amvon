@@ -38,7 +38,7 @@ struct EditMode: View {
             self.editor = d.map { d in SlideEditor(c, DocumentHost(d), slide: d.sequence().map(\.cue.id).first(where: c.documents.selectedCues.contains)) }
         }
     }
-    func leave() { editor?.endTyping(); editor?.flush() }
+    func leave() { editor?.finish() }
 }
 
 /// Canvas with its tools, and the inspector with the list of objects.
@@ -175,13 +175,16 @@ enum InspectorTab: String, Hashable { case text, shape, build, slide }
 struct InspectorColumn: View {
     @ObservedObject var editor: SlideEditor
     @State var tab: InspectorTab = .slide
+    /// What the operator looked at last for an object: Text or Shape. The next one opens on it.
+    @AppStorage("editor.objectTab") private var last = InspectorTab.text
+    private var chosen: Binding<InspectorTab> { Binding { tab } set: { tab = $0; if $0 == .text || $0 == .shape { last = $0 } } }
     @AppStorage("editor.objectsHeight") private var height = 180.0
     var body: some View {
         VStack(spacing: 0) {
             let empty = editor.selection.isEmpty
             Group {
-                if empty { Segments($tab, [.init(.slide, "Slide", symbol: "rectangle"), .init(.build, "Builds", symbol: "sparkles.rectangle.stack")]) }
-                else { Segments($tab, [.init(.text, "Text", symbol: "textformat"), .init(.shape, "Shape", symbol: "square.on.circle"), .init(.build, "Builds", symbol: "sparkles.rectangle.stack")], iconsOnly: false) }
+                if empty { Segments(chosen, [.init(.slide, "Slide", symbol: "rectangle"), .init(.build, "Builds", symbol: "sparkles.rectangle.stack")]) }
+                else { Segments(chosen, [.init(.text, "Text", symbol: "textformat"), .init(.shape, "Shape", symbol: "square.on.circle"), .init(.build, "Builds", symbol: "sparkles.rectangle.stack")], iconsOnly: false) }
             }.frame(height: 44)
             Hairline()
             ScrollView {
@@ -196,12 +199,12 @@ struct InspectorColumn: View {
             }
             Hairline().overlay { ResizeGap($height, in: 90...520, vertical: false, inverted: true) }.zIndex(1)
             ObjectList(editor: editor).frame(height: height)
-        }.onAppear { settle() }.onChange(of: editor.selection) { settle() }
+        }.environment(\.leaving, editor.leaving).onAppear { settle() }.onChange(of: editor.selection) { settle() }
     }
     /// Shows the inspector that fits what is selected, unless the chosen one still does.
     private func settle() {
-        let s = editor.selected
-        if s.isEmpty { if tab == .text || tab == .shape { tab = .slide } } else if tab == .slide { tab = s.contains(where: \.isTextBox) ? .text : .shape } else if tab == .text, !s.contains(where: \.isTextBox) { tab = .shape }
+        let s = editor.selected, words = s.contains(where: \.isTextBox)
+        if s.isEmpty { if tab == .text || tab == .shape { tab = .slide } } else if tab == .slide { tab = words ? last : .shape } else if tab == .text, !words { tab = .shape }
     }
 }
 

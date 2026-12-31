@@ -263,6 +263,7 @@ final class CanvasView: NSView {
     override func otherMouseDragged(with e: NSEvent) { moved(convert(e.locationInWindow, from: nil), []) }
     override func otherMouseUp(with e: NSEvent) { drag = .none }
 
+    /// What a drag takes: what is selected already, even behind others, otherwise the front-most.
     func hit(_ v: CGPoint) -> ProElement? {
         let p = toSlide(v), t = 5 / scale, list = editor.elements.reversed().filter { !$0.isHidden && !$0.isLocked && $0.covers(p, tolerance: t) }
         return list.first { editor.selection.contains($0.id) } ?? list.first
@@ -274,7 +275,7 @@ final class CanvasView: NSView {
         pointer = v; let p = toSlide(v)
         if options.showsRulers, v.x < ruler || v.y < ruler { ruler(v); return }
         if let t = editor.typing {
-            if let e = editor.slide.element(t.id), e.covers(p, tolerance: 0) { window?.makeFirstResponder(t.view); t.view.setSelectedRange(NSRange(location: t.view.string.utf16.count, length: 0)); return }
+            if let e = editor.slide.element(t.id), e.covers(p, tolerance: 0) { window?.makeFirstResponder(t.view); t.placeCaret(at: v, in: self); return }
             editor.endTyping()
         }
         switch editor.tool {
@@ -296,8 +297,9 @@ final class CanvasView: NSView {
             }
         }
         let list = under(v).filter { !$0.isLocked }
-        if clicks == 2, let e = hit(v) {
-            if e.shape == .custom, !e.isTextBox { editor.selection = [e.id]; editor.tool = .points(e.id); needsDisplay = true } else { editor.beginTyping(e.id) }
+        // What is seen on top is meant. With ⌘ it is what the first click reached behind it.
+        if clicks == 2, let e = m.contains(.command) ? hit(v) : list.first {
+            if e.shape == .custom, !e.isTextBox { editor.selection = [e.id]; editor.tool = .points(e.id); needsDisplay = true } else { type(in: e.id, at: v) }
             return
         }
         // ⌘-click reaches what lies behind.
@@ -308,9 +310,16 @@ final class CanvasView: NSView {
         if let e = hit(v) {
             if m.contains(.shift) { if editor.selection.contains(e.id) { editor.selection.remove(e.id); drag = .none; return }; editor.selection.insert(e.id) }
             else if !editor.selection.contains(e.id) { editor.selection = [e.id] }
-            drag = .press(p, editor.selection.count > 1 && !m.contains(.shift) ? e.id : nil)
+            // A click that does not become a drag chooses what lies on top.
+            drag = .press(p, m.contains(.shift) ? nil : list.first?.id)
         } else if let g = options.showsGuides ? editor.slide.guides.first(where: { abs(($0.isVertical ? v.x - toView(CGPoint(x: $0.position, y: 0)).x : v.y - toView(CGPoint(x: 0, y: $0.position)).y)) < 4 }) : nil { drag = .guide(g.id)
         } else { let keep = m.contains(.shift) ? editor.selection : []; editor.selection = keep; drag = .marquee(p, keep) }
+    }
+    /// Starts typing with the caret where the click was.
+    private func type(in id: String, at v: CGPoint) {
+        editor.beginTyping(id)
+        guard let t = editor.typing, t.id == id else { return }
+        layoutTyping(); window?.makeFirstResponder(t.view); t.placeCaret(at: v, in: self)
     }
     private func ruler(_ v: CGPoint) {
         guard options.showsGuides, !(v.x < ruler && v.y < ruler) else { return }
@@ -407,7 +416,7 @@ final class CanvasView: NSView {
     func up(_ v: CGPoint, _ m: NSEvent.ModifierFlags = []) {
         let was = drag; drag = .none; marquee = nil; snapX = []; snapY = []; readout = nil
         switch was {
-        case .press(_, let only): if let only { editor.selection = [only] }
+        case .press(_, let only): if let only, editor.selection != [only] { editor.selection = [only] }
         case .move, .end, .rotate: editor.commit()
         case .resize: // A box that follows its words takes their height back.
             var s = editor.slide; for id in editor.selection { s.edit(id) { SlideEditor.settle(&$0) } }; editor.preview("Resize", s); editor.commit()
