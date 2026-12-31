@@ -18,10 +18,15 @@ public enum DropPlace: Equatable, Sendable {
     public private(set) static var dragged: (kind: String, id: String)?
     public static func provider(_ kind: String, _ id: String) -> NSItemProvider {
         dragged = (kind, id)
-        let p = NSItemProvider(); p.registerDataRepresentation(forTypeIdentifier: type.identifier, visibility: .ownProcess) { done in done(Data(id.utf8), nil); return nil }
-        return p
+        let p = NSItemProvider(); p.carry(type.identifier) { Data(id.utf8) }; return p
     }
     public static func id(_ info: DropInfo, _ kind: String) -> String? { info.hasItemsConforming(to: [type]) && dragged?.kind == kind ? dragged?.id : nil }
+}
+public extension NSItemProvider {
+    /// Something that only this app understands. macOS offers a drag to a view by the types it knows, and it knows none of ours: the plain type beside it opens the door.
+    func carry(_ type: String, _ data: @escaping @Sendable () -> Data?) {
+        for t in [type, UTType.data.identifier] { registerDataRepresentation(forTypeIdentifier: t, visibility: .ownProcess) { done in done(data(), nil); return nil } }
+    }
 }
 public extension View {
     /// Lets an item be dragged to another place in its list. A line shows where it lands; `move` gets what will follow it, nil for the end. `ids` is the list as it is shown, `gap` the space between its items.

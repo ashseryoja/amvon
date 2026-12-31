@@ -94,7 +94,7 @@ enum MediaDrag {
     @MainActor static func provider(_ i: MediaItem, moving ids: Set<UUID>, file: URL?) -> NSItemProvider {
         dragged = ids.contains(i.id) ? ids : [i.id]
         let p = NSItemProvider()
-        p.registerDataRepresentation(forTypeIdentifier: DragKind.mediaItem, visibility: .ownProcess) { done in done(try? JSONEncoder().encode(i), nil); return nil }
+        p.carry(DragKind.mediaItem) { try? JSONEncoder().encode(i) }
         if let file { p.registerObject(file as NSURL, visibility: .all) }
         p.suggestedName = i.name
         return p
