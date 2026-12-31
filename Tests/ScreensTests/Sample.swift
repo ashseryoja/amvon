@@ -71,7 +71,8 @@ extension DisplayInfo {
         m.screen = ws.screens.items[1].id; try await draw("outputs-mirror", ScreensWindow(model: m))
         ws.screens.items[0].arrangement = .edgeBlend(overlap: 0.2); ws.screens.items[0].fitOutputs(); ws.screens.items[0].outputs[0].cornersEnabled = true; ws.screens.items[0].outputs[0].corners = [ProSize(0.08, 0.05), ProSize(0, 0.1), ProSize(-0.05, 0), ProSize(0, -0.04)]
         m.screen = ws.screens.items[0].id; m.outputs.setPattern(.grid, on: m.screen!); try await draw("outputs-blend", ScreensWindow(model: m)); m.outputs.setPattern(nil, on: m.screen!)
-        ws.screens.items[0].arrangement = .single; ws.screens.items[0].outputs[0].cornersEnabled = false
+        m.tab = .corners; ws.screens.items[0].arrangement = .single; ws.screens.items[0].fitOutputs(); try await draw("outputs-corners", ScreensWindow(model: m)); m.tab = .hardware
+        ws.screens.items[0].outputs[0].cornersEnabled = false
         m.section = .looks; try await draw("looks", ScreensWindow(model: m))
         m.looks.editLive { $0.screens[ws.screens.items[1].id]?.layers = [.slide] }; try await draw("looks-changed", ScreensWindow(model: m))
         m.section = .stage; try await draw("stage", ScreensWindow(model: m))

@@ -4,21 +4,6 @@ import Core
 import ProFormat
 import Render
 
-struct ScreensPreferences: Codable, Equatable {
-    var turnsOnAudience = false, turnsOnStage = false
-    /// Keys on an output window: Escape turns outputs off, arrows and Space change slides.
-    var controlsSlidesFromOutputs = true
-    var hasStartingLayouts = false
-    var lookID: UUID?, editedLook: LookSpec?
-    init() {}
-    init(from d: Decoder) throws {
-        let c = try d.container(keyedBy: CodingKeys.self)
-        turnsOnAudience = try c.decodeIfPresent(Bool.self, forKey: .turnsOnAudience) ?? false; turnsOnStage = try c.decodeIfPresent(Bool.self, forKey: .turnsOnStage) ?? false
-        controlsSlidesFromOutputs = try c.decodeIfPresent(Bool.self, forKey: .controlsSlidesFromOutputs) ?? true; hasStartingLayouts = try c.decodeIfPresent(Bool.self, forKey: .hasStartingLayouts) ?? false
-        lookID = try c.decodeIfPresent(UUID.self, forKey: .lookID); editedLook = try c.decodeIfPresent(LookSpec.self, forKey: .editedLook)
-    }
-}
-
 /// Keeps the real output windows in step with the screens, the displays and the Audience and Stage switches.
 @MainActor final class OutputController: ObservableObject {
     enum CoverAnswer { case cover, window, keepFree }
@@ -167,7 +152,7 @@ struct ScreensPreferences: Codable, Equatable {
     /// Small, and they let clicks through.
     private func showLabels() {
         labels = displays.enumerated().map { i, d in
-            let size = CGSize(width: 340, height: 210), v = NSHostingViewLabel(number: i + 1, name: d.name, detail: d.summary)
+            let size = CGSize(width: 340, height: 210), v = DisplayLabel(number: i + 1, name: d.name, detail: d.summary)
             let w = NSPanel(contentRect: CGRect(x: d.frame.midX - size.width / 2, y: d.frame.midY - size.height / 2, width: size.width, height: size.height), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
             w.level = .screenSaver + 1; w.isOpaque = false; w.backgroundColor = .clear; w.ignoresMouseEvents = true; w.isReleasedWhenClosed = false; w.contentView = v; w.collectionBehavior = [.canJoinAllSpaces, .stationary]
             w.orderFrontRegardless()
@@ -187,24 +172,5 @@ struct ScreensPreferences: Codable, Equatable {
         a.buttons[2].hasDestructiveAction = true
         let answer: (NSApplication.ModalResponse) -> Void = { r in done(r == .alertThirdButtonReturn ? .cover : r == .alertSecondButtonReturn ? .window : .keepFree) }
         if let w = NSApp.windows.first(where: { !($0 is OutputWindow) && $0.isVisible && $0.styleMask.contains(.titled) }) { a.beginSheetModal(for: w, completionHandler: answer) } else { answer(a.runModal()) }
-    }
-}
-
-/// The card shown while identifying displays.
-private final class NSHostingViewLabel: NSView {
-    private let text: NSAttributedString
-    init(number: Int, name: String, detail: String) {
-        let p = NSMutableParagraphStyle(); p.alignment = .center
-        let t = NSMutableAttributedString(string: "\(number)\n", attributes: [.font: NSFont.systemFont(ofSize: 96, weight: .semibold), .foregroundColor: NSColor.white, .paragraphStyle: p])
-        t.append(NSAttributedString(string: "\(name)\n", attributes: [.font: NSFont.systemFont(ofSize: 17, weight: .medium), .foregroundColor: NSColor.white, .paragraphStyle: p]))
-        t.append(NSAttributedString(string: detail, attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor(white: 0.7, alpha: 1), .paragraphStyle: p]))
-        text = t
-        super.init(frame: CGRect(x: 0, y: 0, width: 340, height: 210))
-    }
-    required init?(coder: NSCoder) { fatalError("not used") }
-    override func draw(_ r: NSRect) {
-        NSColor(white: 0.05, alpha: 0.94).setFill(); NSBezierPath(roundedRect: bounds, xRadius: 20, yRadius: 20).fill()
-        let h = text.boundingRect(with: bounds.size, options: .usesLineFragmentOrigin).height
-        text.draw(in: CGRect(x: 0, y: (bounds.height - h) / 2, width: bounds.width, height: h))
     }
 }

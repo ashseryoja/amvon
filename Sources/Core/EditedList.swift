@@ -13,7 +13,9 @@ extension StageLayoutSpec: NamedItem {}
     public let store: Store<Item>, undo: UndoHub
     /// What one item is called in the menu, such as “mask”.
     public let noun: String
-    public init(_ store: Store<Item>, _ noun: String, _ undo: UndoHub) { self.store = store; self.noun = noun; self.undo = undo }
+    /// The last item cannot be deleted.
+    public let keepsOne: Bool
+    public init(_ store: Store<Item>, _ noun: String, _ undo: UndoHub, keepsOne: Bool = false) { self.store = store; self.noun = noun; self.undo = undo; self.keepsOne = keepsOne }
     public var items: [Item] { store.items }
     public subscript(id: UUID?) -> Item? { id.flatMap { id in items.first { $0.id == id } } }
 
@@ -32,7 +34,8 @@ extension StageLayoutSpec: NamedItem {}
         step("Duplicate") { l in if let i = l.firstIndex(where: { $0.id == id }) { l.insert(copy, at: i + 1) } }
         return copy.id
     }
-    public func delete(_ id: UUID) { step("Delete") { $0.removeAll { $0.id == id } } }
+    public var canDelete: Bool { items.count > (keepsOne ? 1 : 0) }
+    public func delete(_ id: UUID) { if canDelete { step("Delete") { $0.removeAll { $0.id == id } } } }
     /// In front of another, or to the end.
     public func move(_ id: UUID, before other: UUID?) { step("Move") { $0.move(id, before: other) } }
     /// Up or down among those that are shown together.

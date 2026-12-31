@@ -33,7 +33,7 @@ struct HardwareTab: View {
         Columns {
             Field("Output") { Choice("Output", current: target.title(in: outputs.displays)) { choices }.frame(width: 230) }
             if case .ndi(let name) = target.kind {
-                Field("Name") { NameField("Signal name", name) { target.kind = .ndi(name: $0) }.frame(width: 230) }
+                Field("Name") { NameField("Signal name", name, width: 230) { target.kind = .ndi(name: $0) }.id(index) }
                 Field("Format") { Choice("Format", current: isOwn ? "Own size" : SignalFormat.of(screen.outputSize, signal.wrappedValue)?.title) {
                     ForEach(SignalFormat.all) { f in Tick(f.title, !isOwn && f == SignalFormat.of(screen.outputSize, signal.wrappedValue)) { model.wantsOwnFormat = nil; screen.send(index, to: .ndi(f, name: name)) } }
                     Divider(); Tick("Own size", isOwn) { model.wantsOwnFormat = screen.id }
@@ -49,7 +49,7 @@ struct HardwareTab: View {
             case .display: part
             case .ndi:
                 Field("Send sound") { Switch("Send sound", signal.sendsSound) }.help("Everything Amvon plays goes along with the picture: media, audio, DJ and video inputs")
-                Field("Groups") { NameField("Everyone", signal.wrappedValue.groups, allowsEmpty: true) { signal.wrappedValue.groups = $0 }.frame(width: 180) }.help("Only receivers in one of these groups see the signal. Separate several with commas.")
+                Field("Groups") { NameField("Groups", signal.wrappedValue.groups, prompt: "Everyone", allowsEmpty: true, width: 180) { signal.wrappedValue.groups = $0 }.id(index) }.help("Only receivers in one of these groups see the signal. Separate several with commas.")
                 SignalStatus(signals: outputs.signals, key: .init(screen: screen.id, output: index), isOn: screen.isStage ? live.stageEnabled : live.audienceEnabled, switchName: screen.isStage ? "Stage" : "Audience")
             default: EmptyView()
             }
@@ -134,18 +134,18 @@ struct CornersTab: View {
             HStack(spacing: DS.Space.l) {
                 Switch("Move the corners", $target.cornersEnabled); Text("Move the corners").font(DS.body)
                 Text("Drag them in the picture or type pixels inwards.").font(DS.small).foregroundStyle(DS.ink3).lineLimit(1).opacity(target.cornersEnabled ? 1 : 0)
-                Spacer(minLength: 0); Button("Reset") { target.corners = Array(repeating: ProSize(0, 0), count: 4) }.buttonStyle(.ds(.outline)).disabled(target.corners.allSatisfy { $0 == ProSize(0, 0) })
+                Spacer(minLength: 0); Button("Reset") { target.corners = CornerMath.straight }.buttonStyle(.ds(.outline)).disabled(target.corners.allSatisfy { $0 == ProSize(0, 0) })
             }
             if target.cornersEnabled { Grid(alignment: .leading, horizontalSpacing: DS.Space.xxl * 2, verticalSpacing: DS.Space.l) { GridRow { corner(0); corner(1) }; GridRow { corner(3); corner(2) } } }
         }
     }
     private func corner(_ n: Int) -> some View {
-        VStack(alignment: .leading, spacing: DS.Space.s) { SectionLabel(Self.names[n]); HStack(spacing: DS.Space.l) { one(n, "X", "across", \.width, size.width, n == 1 || n == 2); one(n, "Y", "down", \.height, size.height, n > 1) } }.fixedSize()
+        VStack(alignment: .leading, spacing: DS.Space.s) { SectionLabel(Self.names[n]); HStack(spacing: DS.Space.l) { one(n, "X", "across", \.width, size.width, CornerMath.isRight(n)); one(n, "Y", "down", \.height, size.height, CornerMath.isLow(n)) } }.fixedSize()
     }
     private func one(_ n: Int, _ axis: String, _ word: String, _ k: WritableKeyPath<ProSize, Double>, _ length: Double, _ isFar: Bool) -> some View {
         // Kept as a part of the length, measured to the right and down.
         HStack(spacing: DS.Space.s) { Text(axis).font(DS.body).foregroundStyle(DS.ink3); NumberField("\(Self.names[n]), \(word)", Binding(get: { target.corners.indices.contains(n) ? (abs(target.corners[n][keyPath: k]) * length).rounded() : 0 }, set: { v in
-            var c = target.corners.count == 4 ? target.corners : Array(repeating: ProSize(0, 0), count: 4); c[n][keyPath: k] = v / max(length, 1) * (isFar ? -1 : 1); target.corners = c
+            var c = target.corners.count == 4 ? target.corners : CornerMath.straight; c[n][keyPath: k] = v / max(length, 1) * (isFar ? -1 : 1); target.corners = c
         }), in: 0...(length * 0.45).rounded(), width: 64) }
     }
 }

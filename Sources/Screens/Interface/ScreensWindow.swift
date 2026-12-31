@@ -20,7 +20,10 @@ struct ScreensWindow: View {
             case .stage: StageLayoutsView(model: model)
             case .masks: MasksView(model: model)
             }
-        }.background { QuietStart() }
+        }.background { QuietStart() }.background(WindowUndo { [undo = model.undo] in undo.lists })
+            .alert("Delete “\(model.asking?.name ?? "")”?", isPresented: Binding(get: { model.asking != nil }, set: { if !$0 { model.asking = nil } }), presenting: model.asking) { d in
+                Button("Cancel", role: .cancel) {}; Button("Delete", role: .destructive, action: d.run)
+            } message: { Text($0.why) }
     }
 }
 

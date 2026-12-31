@@ -52,19 +52,3 @@ extension ScreenSpec {
         if one.width >= 16, one.height >= 16 { fill(one) }
     }
 }
-extension ScreensModel {
-    /// Signals are told apart by their names alone, so each gets one of its own.
-    func freeSignalName(_ base: String = "Amvon") -> String {
-        free(base, context.workspace.screens.items.flatMap(\.outputs).compactMap { if case .ndi(let n) = $0.kind { n } else { nil } })
-    }
-    @discardableResult func addScreen(isStage: Bool, to d: Destination, arrangement: ScreenSpec.Arrangement = .single, size: ProSize? = nil) -> UUID {
-        let id = addScreen(isStage: isStage), items = context.workspace.screens
-        guard let i = items.items.firstIndex(where: { $0.id == id }) else { return id }
-        var s = items.items[i]
-        if case .ndi = d { s.name = free("NDI signal", items.items.map(\.name)) }
-        if arrangement != .single { if arrangement == .mirror { s.outputs.append(OutputTarget()) }; s.rearrange(arrangement) }
-        if let size { s.fill(size) }
-        s.send(0, to: d); items.items[i] = s; screen = id
-        return id
-    }
-}
