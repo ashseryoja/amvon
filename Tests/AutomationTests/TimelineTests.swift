@@ -45,7 +45,7 @@ import Combine
         s.pass(1); c.commands.show(cue: s.document.content.sequence()[2].cue.id, in: s.document, position: 2); #expect(await until { s.player.timeline?.cues.count == 3 })
         let cues = try #require(s.player.timeline?.cues); #expect(cues.map(\.command) == [s.slide(0), .macro(id: m.id, name: "M"), s.slide(2)]); #expect(cues.map(\.position) == [0, nil, 2]); for (a, b) in zip(cues.map(\.time), [1.0, 2, 3]) { #expect(abs(a - b) < 0.03) }
         s.player.isRecording = false; s.player.seek(0); s.pass(3.5); s.recorder.flush(); #expect(s.player.timeline?.cues.count == 3) // playing back records nothing
-        s.player.undo.undo(); #expect(s.player.timeline?.cues.count == 2); s.player.undo.redo(); #expect(s.player.timeline?.cues.count == 3)
+        s.player.undo.undoLists(); #expect(s.player.timeline?.cues.count == 2); s.player.undo.lists.redo(); #expect(s.player.timeline?.cues.count == 3)
     }
     @Test func separatesASlideFromItsOwnActions() throws {
         let u = URL(fileURLWithPath: "/a.pro"), item = MediaItem(name: "V", path: "/v.mov", kind: .video)
@@ -92,7 +92,25 @@ import Combine
         t = 3604.5; run(1); #expect(s.ran == [sign("a"), sign("b")]); s.player.follow(nil); #expect(!s.player.isPlaying)
         s.player.open(try sample(s.context, name: "Other").url); s.player.follow(3601); #expect(s.player.timeline?.cues.count == 2); #expect(s.player.isFollowing) // finds the timeline this time belongs to
     }
-    @Test func readsTypedPositions() { #expect(TimelineWindow.seconds("1:15.5") == 75.5); #expect(TimelineWindow.seconds("90") == 90); #expect(TimelineWindow.seconds("1:00:00") == 3600); for b in ["", "x", "-1", "1::2", "nan"] { #expect(TimelineWindow.seconds(b) == nil) }; #expect(TimelineWindow.time(75.5) == "1:15.50") }
+    @Test func goesPastTheEndToAddSomethingThere() throws {
+        let s = try Stage(); #expect(s.player.timeline?.reach == 10); s.player.seek(8); #expect(s.player.position == 8); s.player.add(sign("a"), at: s.player.position); #expect(s.player.timeline?.end == 10); s.player.seek(500); #expect(s.player.position == s.player.timeline?.reach && s.player.position > 12)
+        s.player.play(); #expect(s.player.position == 0, "from the beginning"); s.player.seek(500); #expect(s.player.position == 10, "while it plays, no further than the end"); s.pass(0.1); #expect(!s.player.isPlaying)
+        s.player.isRecording = true; s.player.play(); s.pass(30, step: 0.5); #expect(s.player.position > 25 && s.player.span > s.player.position); s.player.pause(); s.player.isRecording = false; s.player.seek(0); #expect(s.player.span == s.player.timeline?.reach)
+    }
+    @Test func takesOverWhatABackupHolds() throws {
+        let s = try Stage(); s.fill([(1, sign("a")), (2, sign("b"))]); let kept = try JSONEncoder().encode(s.player.library.store.items); s.player.delete(Set(s.player.timeline!.cues.map(\.id))); s.player.play(); #expect(s.player.timeline?.cues.isEmpty == true)
+        try s.player.library.store.replace(with: kept); #expect(s.player.timeline?.cues.count == 2 && !s.player.isPlaying && !s.player.undo.lists.canUndo); s.player.edit("Loop") { $0.loops = true }; #expect(s.player.library.store.items.count == 1 && s.player.library.store.items[0].cues.count == 2, "nothing of the old one is written back")
+        try s.player.library.store.replace(with: Data("[]".utf8)); #expect(s.player.timeline?.cues.isEmpty == true && s.player.timeline?.path == "Libraries/" + s.document.url.pathComponents.suffix(2).joined(separator: "/"))
+    }
+    @Test func numbersFollowTheOrderInUse() throws {
+        let s = try Stage(), c = s.context, first = s.document.content.sequence()[0].cue.id; s.document.edit("Order") { p in
+            var refrain = ProGroup(name: "Refrain", color: ProColor(1, 0, 0)); refrain.cueIDs = [p.groups[0].cueIDs.removeLast()]
+            p.groups.append(refrain); p.arrangements = [ProArrangement(name: "Refrain first", groupIDs: [refrain.id, p.groups[0].id])]
+        }
+        let slide = Command.slide(presentation: s.document.url.path, cue: first); #expect(slide.title(in: c) == "Show “Sample”, slide 1"); s.document.arrangement = s.document.content.arrangements[0].id
+        #expect(slide.title(in: c) == "Show “Sample”, slide 2"); let api = RemoteActions(c, catalog: Catalog(c)); try api.run(["action": "slideNumber", "number": 2]); #expect(c.live.slide?.cueID == first && c.live.slide?.index == 1)
+    }
+    @Test func readsTypedPositions() { #expect(TimeText.read("1:15.5") == 75.5); #expect(TimeText.read("90") == 90); #expect(TimeText.read("1:00:00") == 3600); for b in ["", "x", "-1", "1::2", "nan"] { #expect(TimeText.read(b) == nil) }; #expect(TimeText.write(75.5) == "1:15.50") }
 }
 
 @MainActor @Suite struct Devices {
@@ -141,9 +159,9 @@ import Combine
         for (s, k) in [("t", 17), ("a", 0), ("l", 37), ("k", 40)] as [(String, UInt16)] { press(s, k) }; try await Task.sleep(for: .milliseconds(80)); press("\r", 36); #expect(await until { picked == .timer(c.workspace.timers.items[0].id, .start) }); w.close()
     }
     @Test func namesEveryCommandInPlainWords() throws {
-        let c = temporaryContext(), d = try sample(c), t = CommandText(c), timer = TimerSpec(name: "Break", kind: .countdown(seconds: 5)); c.workspace.timers.items = [timer]
+        let c = temporaryContext(), d = try sample(c), timer = TimerSpec(name: "Break", kind: .countdown(seconds: 5)); c.workspace.timers.items = [timer]
         let all: [Command] = [.clear(.videoInput), .clearAll, .clearGroup(UUID()), .look(c.workspace.looks.items[0].id), .stageLayout(screen: UUID(), layout: UUID()), .macro(id: "x", name: ""), .timer(timer.id, .start), .showTimer(timer.id, on: true), .adjustTimer(timer.id, by: -30), .prop(UUID(), on: true), .media(MediaItem(name: "A", path: "/a", kind: .image)), .audio(MediaItem(name: "A", path: "/a", kind: .audio)), .videoInput(UUID()), .slide(presentation: d.url.path, cue: d.content.sequence()[1].cue.id), .nextSlide, .previousSlide, .timeline(presentation: d.url.path, play: true), .record(true), .midi([0x90, 60, 100])]
-        for x in all { let s = t.title(x); #expect(!s.isEmpty); #expect(!s.contains("(") || s.contains("C4 (60)"), "\(s)"); #expect(s.range(of: "[0-9A-F]{8}-", options: .regularExpression) == nil, "\(s)"); #expect(s.first?.isUppercase == true) }
-        #expect(t.title(.timer(timer.id, .start)) == "Start timer “Break”"); #expect(t.title(all[13]) == "Show “Sample”, slide 2"); #expect(t.sections().allSatisfy { !$0.commands.isEmpty })
+        for x in all { let s = x.title(in: c); #expect(!s.isEmpty); #expect(!s.contains("(") || s.contains("C4 (60)"), "\(s)"); #expect(s.range(of: "[0-9A-F]{8}-", options: .regularExpression) == nil, "\(s)"); #expect(s.first?.isUppercase == true) }
+        #expect(Command.timer(timer.id, .start).title(in: c) == "Start timer “Break”"); #expect(all[13].title(in: c) == "Show “Sample”, slide 2"); #expect(CommandList(c).sections().allSatisfy { !$0.commands.isEmpty })
     }
 }

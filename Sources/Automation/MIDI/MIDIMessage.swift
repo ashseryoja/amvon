@@ -1,4 +1,5 @@
 import Foundation
+import Core
 
 /// A MIDI 1.0 message in the form people use: channels count from 1.
 struct MIDIMessage: Hashable, Sendable {
@@ -16,16 +17,7 @@ struct MIDIMessage: Hashable, Sendable {
         default: kind = .other; if s >= 0xf0 { channel = 0 }
         }
     }
-    static func noteName(_ n: Int) -> String { ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"][n % 12] + String(n / 12 - 1) }
-    var title: String {
-        switch kind {
-        case .note: "note \(Self.noteName(number)) (\(number)), velocity \(value), channel \(channel)"
-        case .noteOff: "release note \(Self.noteName(number)) (\(number)), channel \(channel)"
-        case .control: "control \(number) to \(value), channel \(channel)"
-        case .program: "program \(number + 1), channel \(channel)"
-        case .other: bytes.map { String(format: "%02X", $0) }.joined(separator: " ")
-        }
-    }
+    var title: String { MIDIWords.message(bytes) }
     static func make(_ k: Kind, channel: Int, number: Int, value: Int) -> [UInt8] {
         let c = UInt8(min(15, max(0, channel - 1))), n = UInt8(min(127, max(0, number))), v = UInt8(min(127, max(0, value)))
         switch k { case .note: return [0x90 | c, n, v]; case .noteOff: return [0x80 | c, n, 0]; case .control: return [0xb0 | c, n, v]; case .program: return [0xc0 | c, n]; case .other: return [] }

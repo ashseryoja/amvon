@@ -17,13 +17,13 @@ struct ActionError: Error, Equatable { let status: Int, message: String }
         case "previous": try command(.previousSlide, failure: "There is no previous slide")
         case "trigger":
             let doc = try catalog.document(text(o, "presentation"))
-            let seq = doc.content.sequence(), position = o["position"] as? Int
+            let seq = doc.sequence(), position = o["position"] as? Int
             guard let cue = try (o["slide"] as? String) ?? position.map({ p in guard seq.indices.contains(p) else { throw missing("slide") }; return seq[p].cue.id }) ?? seq.first?.cue.id,
                   seq.contains(where: { $0.cue.id == cue }) else { throw missing("slide") }
             guard context.commands.show(cue: cue, in: doc, position: position) else { throw ActionError(status: 409, message: "This slide is turned off") }
         case "slideNumber":
             guard let doc = context.live.slide?.document.flatMap({ try? context.documents.document($0) }) ?? context.documents.current else { throw ActionError(status: 409, message: "No presentation is open") }
-            let seq = doc.content.sequence(), i = (o["number"] as? Int ?? 0) - 1
+            let seq = doc.sequence(), i = (o["number"] as? Int ?? 0) - 1
             guard seq.indices.contains(i) else { throw missing("slide") }
             guard context.commands.show(cue: seq[i].cue.id, in: doc, position: i) else { throw ActionError(status: 409, message: "This slide is turned off") }
         case "clear":

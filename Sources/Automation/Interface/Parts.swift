@@ -2,7 +2,6 @@ import SwiftUI
 import Core
 import Render
 
-
 /// What something is doing right now, in one line.
 struct StateLine: View {
     enum Tone { case off, busy, good, problem }
@@ -36,19 +35,8 @@ struct CopyButton: View {
 func placeholder(_ s: String) -> Text { Text(s).foregroundStyle(DS.ink4) }
 
 extension View {
-    /// Arrow keys move through a list, Delete removes what is chosen.
-    func listKeys(step: @escaping (Int) -> Void, delete: @escaping () -> Void) -> some View { modifier(ListKeys(step: step, delete: delete)) }
     /// Fonts and ink for content shown outside a window's panel, such as popovers.
     func dsText() -> some View { font(DS.body).foregroundStyle(DS.ink).tint(.white).toggleStyle(.ds) }
-}
-private struct ListKeys: ViewModifier {
-    let step: (Int) -> Void, delete: () -> Void
-    @FocusState private var focused: Bool
-    func body(content: Content) -> some View {
-        content.focusable().focusEffectDisabled().focused($focused).simultaneousGesture(TapGesture().onEnded { focused = true })
-            .onKeyPress(.upArrow) { step(-1); return .handled }.onKeyPress(.downArrow) { step(1); return .handled }
-            .onDeleteCommand(perform: delete)
-    }
 }
 
 /// A port of this Mac. Only a number that can be used is taken over.

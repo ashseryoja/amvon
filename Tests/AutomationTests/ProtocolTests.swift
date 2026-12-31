@@ -101,7 +101,7 @@ import Core
     @Test func readsMessages() {
         #expect(MIDIMessage([0x92, 60, 100]).map { [$0.channel, $0.number, $0.value] } == [3, 60, 100]); #expect(MIDIMessage([0x92, 60, 100])?.kind == .note)
         #expect(MIDIMessage([0x92, 60, 0])?.kind == .noteOff); #expect(MIDIMessage([0xb0, 7, 64])?.kind == .control); #expect(MIDIMessage([0xcf, 4])?.kind == .program)
-        #expect(MIDIMessage([60, 100]) == nil); #expect(MIDIMessage([]) == nil); #expect(MIDIMessage.noteName(60) == "C4")
+        #expect(MIDIMessage([60, 100]) == nil); #expect(MIDIMessage([]) == nil); #expect(MIDIWords.note(60) == "C4")
         #expect(MIDIMessage([0x90, 60, 100])?.title == "note C4 (60), velocity 100, channel 1")
     }
     @Test func splitsTypedBytes() {
@@ -146,6 +146,8 @@ import Core
         #expect(action("/amvon/timer/start", [.string("T")]) == ["action": "timer", "do": "start", "name": "T"]); #expect(action("/amvon/prop", [.string("P"), .int(0)]) == ["action": "prop", "name": "P", "on": false]); #expect(action("/amvon/prop/P") == ["action": "prop", "name": "P"])
         #expect(action("/amvon/timer/show/Break", [.int(1)]) == ["action": "timer", "do": "show", "name": "Break"]); #expect(action("/amvon/message", [.string("M"), .int(0)]) == nil); #expect(action("/amvon/stage", [.string("Hi")]) == nil)
         #expect(action("/amvon/transport/audio/seek", [.float(12)]) == ["action": "transport", "layer": "audio", "do": "seek", "seconds": 12.0]); #expect(action("/amvon/slide", [.int(3)]) == ["action": "slideNumber", "number": 3])
+        // Everything the page offers as an example is understood.
+        for e in OSCSettingsPage.examples { for a in e.address.split(separator: ",") { let p = a.split(separator: " "); #expect(action(String(p[0]), p.dropFirst().map { x in Int(x).map { .int($0) } ?? .string(x.trimmingCharacters(in: .init(charactersIn: "\""))) }) != nil, "\(a)") } }
         #expect(action("/other/next") == nil); #expect(action("/amvon/unknown") == nil); #expect(action("/amvon") == nil); #expect(action("/amvon/slide", [.float(.nan)]) == ["action": "slideNumber", "number": 0])
     }
 }

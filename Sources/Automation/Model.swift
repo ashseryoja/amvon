@@ -14,8 +14,10 @@ struct AutomationSettings: Codable, Equatable {
 
 /// Owns the services and keeps them in step with the settings.
 @MainActor final class AutomationModel: ObservableObject {
-    let context: AppContext, api: RemoteAPI, midi = MIDIService(), osc = OSCService(), timecode: TimecodeService, player: TimelinePlayer, scheduler: Scheduler, recorder: ActionRecorder, text: CommandText
+    let context: AppContext, api: RemoteAPI, midi = MIDIService(), osc = OSCService(), timecode: TimecodeService, player: TimelinePlayer, scheduler: Scheduler, recorder: ActionRecorder
     let auth: Auth, server: NetworkServer
+    /// The calendar and the lines of the MIDI page as their windows change them, each with an undo of its own.
+    let events: EditedList<ScheduledEvent>, midiUndo = UndoHub()
     private let saved: Store<AutomationSettings>
     @Published var settings: AutomationSettings { didSet { if settings != oldValue { saved.items = [settings]; apply(oldValue) } } }
     @Published private(set) var serverState = NetworkServer.State.stopped
@@ -27,16 +29,16 @@ struct AutomationSettings: Codable, Equatable {
     private var bag: Set<AnyCancellable> = [], activity: NSObjectProtocol?, networkWatch: Timer?
 
     init(_ c: AppContext) {
-        context = c; text = CommandText(c); api = RemoteAPI(c); timecode = TimecodeService(c.live); recorder = ActionRecorder(c); player = TimelinePlayer(c, recorder: recorder)
+        context = c; api = RemoteAPI(c); timecode = TimecodeService(c.live); recorder = ActionRecorder(c); player = TimelinePlayer(c, recorder: recorder)
         saved = c.workspace.list("automation")
         let s = saved.items.first ?? AutomationSettings()
         settings = s; auth = Auth(s.access); server = NetworkServer(auth: auth)
-        scheduler = Scheduler(c.workspace.list("schedule"), limit: s.scheduleLimit)
+        scheduler = Scheduler(c.workspace.list("schedule"), limit: s.scheduleLimit); events = EditedList(scheduler.store, "event", UndoHub())
         interfaces = NetworkInterface.all()
         connect()
         if s.network.isOn { startServer() }
         midi.settings = s.midi; osc.apply(s.osc); timecode.settings = s.timecode; keepAwake()
-        saved.replaced.sink { [weak self] in if let s = self?.saved.items.first { self?.settings = s } }.store(in: &bag)
+        saved.replaced.sink { [weak self] in if let s = self?.saved.items.first { self?.midiUndo.lists.removeAllActions(); self?.settings = s } }.store(in: &bag)
         scheduler.check()
     }
     private func connect() {
@@ -57,7 +59,7 @@ struct AutomationSettings: Codable, Equatable {
         }
         timecode.changed = { [weak self] t in if self?.timecode.settings.isFollowed == true { self?.player.follow(t) } }
         scheduler.run = { [weak self] in self?.context.commands.run($0) ?? false }
-        scheduler.title = { [weak self] in self?.text.title($0) ?? "" }
+        scheduler.title = { [weak c = context] x in c.map { x.title(in: $0) } ?? "" }
         timecode.$settings.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] in self?.settings.timecode = $0 }.store(in: &bag)
         scheduler.$limit.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] in self?.settings.scheduleLimit = $0 }.store(in: &bag)
         Publishers.MergeMany(player.$isPlaying.map { _ in }.eraseToAnyPublisher(), scheduler.$next.map { _ in }.eraseToAnyPublisher(), timecode.$state.map { _ in }.eraseToAnyPublisher()).receive(on: DispatchQueue.main).sink { [weak self] in self?.keepAwake() }.store(in: &bag)
@@ -71,6 +73,11 @@ struct AutomationSettings: Codable, Equatable {
         }
         // Wi-Fi may come and go; a chosen network is picked up again when it returns.
         networkWatch = .scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.checkNetworks() } }
+    }
+    /// Changes the lines that say what notes and buttons do. `key` as in `UndoHub.change`.
+    func editLines(_ name: String, as key: String? = nil, _ change: (inout [MIDIMapping]) -> Void) {
+        let old = settings.midi.mappings; var new = old; change(&new)
+        midiUndo.change(name, as: key, from: old, to: new) { [weak self] in self?.settings.midi.mappings = $0 }
     }
     private func apply(_ old: AutomationSettings) {
         if settings.network != old.network { settings.network.isOn ? startServer() : server.stop() }
