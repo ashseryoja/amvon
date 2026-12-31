@@ -18,7 +18,7 @@ Item {
             anchors.centerIn: parent
             items: root.isEmpty ? [{ value: "slide", title: "Slide", symbol: "rectangle" }, { value: "build", title: "Builds", symbol: "sparkles.rectangle.stack" }]
                                 : [{ value: "text", title: "Text", symbol: "textformat" }, { value: "shape", title: "Shape", symbol: "square.on.circle" }, { value: "build", title: "Builds", symbol: "sparkles.rectangle.stack" }]
-            value: sheet.tab; onPicked: v => sheet.tab = v
+            value: sheet.tab; onPicked: v => sheet.choose(v)
         }
     }
     Hairline { id: top; anchors.top: head.bottom; width: parent.width }

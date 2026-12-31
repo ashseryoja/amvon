@@ -50,7 +50,7 @@ ColumnLayout {
                                     onClicked: root.applied(modelData.slide, root.everywhere)
                                     contentItem: Item {
                                         Card { id: card; width: parent.width; height: width * cell.modelData.ratio; selected: cell.hovered || cell.visualFocus; SlideThumbnail { anchors.fill: parent; radius: DS.radius.m; slide: cell.modelData.slide } }
-                                        Text { anchors { top: card.bottom; topMargin: 3 } width: parent.width; text: cell.modelData.name; font: DS.caption; color: DS.ink2; elide: Text.ElideRight }
+                                        NameText { anchors { top: card.bottom; topMargin: 3 } width: parent.width; text: cell.modelData.name; font: DS.caption }
                                     }
                                 }
                             }

@@ -50,7 +50,7 @@ Item {
             onClicked: root.editor.show(key)
             contentItem: Item {
                 Rectangle { id: dot; visible: cell.section !== "" && cell.color.a > 0; y: cell.lead - 14; width: 7; height: 7; radius: 3.5; color: cell.color }
-                Text { visible: cell.section !== ""; x: dot.visible ? 13 : 0; y: cell.lead - 19; width: parent.width - x; text: cell.section; font: DS.small; color: DS.ink2; elide: Text.ElideRight }
+                NameText { visible: cell.section !== ""; x: dot.visible ? 13 : 0; y: cell.lead - 19; width: parent.width - x; text: cell.section; font: DS.small }
                 Card {
                     id: picture
                     y: cell.lead; width: parent.width; height: Math.round(width * cell.ratio)
@@ -61,7 +61,7 @@ Item {
                 RowLayout {
                     anchors { top: picture.bottom; topMargin: 3 } width: parent.width; height: 16; spacing: DS.space.xs; opacity: cell.isOn ? 1 : 0.32
                     Text { text: cell.number; font: DS.caption; color: DS.ink3 }
-                    Text { Layout.fillWidth: true; text: cell.name; font: DS.caption; color: DS.ink2; elide: Text.ElideRight }
+                    NameText { Layout.fillWidth: true; text: cell.name; font: DS.caption }
                     Symbol { id: warning; visible: cell.isTight; name: "exclamationmark.triangle"; size: 12; color: DS.warn; Accessible.role: Accessible.Graphic; Accessible.name: "Text does not fit its box"; HoverHandler { id: over } Tip { text: "Text does not fit its box"; shown: over.hovered } }
                 }
             }

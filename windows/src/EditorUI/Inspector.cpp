@@ -3,6 +3,8 @@
 #include "LetterRows.h"
 #include "Themes.h"
 #include <QFileInfo>
+#include <QGuiApplication>
+#include <QSettings>
 #include <QTimer>
 #include <cmath>
 #include <algorithm>
@@ -28,6 +30,8 @@ QString shapeTitle(const ProShape &x) { for (const auto &c : readyShapes()) if (
 Inspector::Inspector(QObject *parent) : PropertySheet(parent), order(new RowList({"number", "title", "isIn", "start", "isSelected"}, this))
 {
     addShape(); addText(); addSlide(); addBuilds();
+    // A missing file may be there again.
+    if (qGuiApp) connect(qGuiApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState s) { if (s == Qt::ApplicationActive) refreshSoon(); });
 }
 void Inspector::setEditor(SlideEditor *v)
 {
@@ -54,13 +58,20 @@ void Inspector::setTab(const QString &v)
     emit tabChanged();
     update();
 }
+/// What was looked at last for an object: Text or Shape.
+static const QString lastTab = QStringLiteral("editor/objectTab");
+void Inspector::choose(const QString &v)
+{
+    if (v == u"text" || v == u"shape") QSettings().setValue(lastTab, v);
+    setTab(v);
+}
 void Inspector::settle()
 {
     if (!e) return;
     const auto l = e->selected();
     const bool words = std::any_of(l.begin(), l.end(), isTextBox);
     if (l.isEmpty()) { if (page == u"text" || page == u"shape") setTab(s("slide")); }
-    else if (page == u"slide") setTab(words ? s("text") : s("shape"));
+    else if (page == u"slide") setTab(words && QSettings().value(lastTab).toString() != u"shape" ? s("text") : s("shape"));
     else if (page == u"text" && !words) setTab(s("shape"));
 }
 void Inspector::update()
@@ -103,10 +114,12 @@ void Inspector::addShape()
 
     add({}, s("count"), [selected] { return int(selected().size()); });
     add({}, s("hasSlide"), [this] { return e && e->hasSlide(); });
-    add({}, s("allLocked"), [selected] { const auto l = selected(); return !l.isEmpty() && std::all_of(l.begin(), l.end(), [](const E &x) { return x.isLocked(); }); });
+    const auto every = [selected](auto f) { return [selected, f]() -> QVariant { const auto l = selected(); return !l.isEmpty() && std::all_of(l.begin(), l.end(), f); }; };
+    const auto turn = [this](const char *on, const char *off, auto f) { return [this, on, off, f](const QVariant &v) { if (e) e->applySelected(s(v.toBool() ? on : off), [&](E &x) { f(x, v.toBool()); }, true); }; };
+    add({}, s("allLocked"), every([](const E &x) { return x.isLocked(); }));
     put("name", one([](const E &x) { return x.name(); }), edit("Rename object", [](E &x, const QVariant &v) { x.setName(v.toString()); }, true));
-    put("locked", one([](const E &x) { return x.isLocked(); }), edit("Lock", [](E &x, const QVariant &v) { x.setLocked(v.toBool()); }, true));
-    put("hidden", one([](const E &x) { return x.isHidden(); }), edit("Hide", [](E &x, const QVariant &v) { x.setHidden(v.toBool()); }, true));
+    put("locked", every([](const E &x) { return x.isLocked(); }), turn("Lock", "Unlock", [](E &x, bool on) { x.setLocked(on); }));
+    put("hidden", every([](const E &x) { return x.isHidden(); }), turn("Hide", "Show", [](E &x, bool on) { x.setHidden(on); }));
 
     // Place
     const auto frame = [edit](const char *name, auto f) { return edit(name, [f](E &x, const QVariant &v) { ProRect r = x.frame(); f(r, x, v.toDouble()); place(x, r); editor::settle(x); }); };

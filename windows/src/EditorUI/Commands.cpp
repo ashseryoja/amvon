@@ -2,6 +2,7 @@
 #include "Surface.h"
 #include <QGuiApplication>
 #include <QQuickWindow>
+#include <algorithm>
 
 namespace amvon::editor {
 
@@ -10,7 +11,16 @@ using E = SlideEditor;
 static bool always(const E *) { return true; }
 /// While typing, these belong to the words.
 static bool objects(const E *e) { return e->selectedCount() > 0 && !e->isTyping(); }
-static bool several(const E *e) { return e->selectedCount() > 2; }
+static int loose(const E *e) { const auto l = e->selected(); return int(std::count_if(l.cbegin(), l.cend(), [](const ProElement &x) { return !x.isLocked(); })); }
+/// Locked objects take no changes.
+static bool changeable(const E *e) { return loose(e) > 0; }
+static bool several(const E *e) { return loose(e) > 2; }
+static bool words(const E *e)
+{
+    if (e->isTyping()) return true;
+    const auto l = e->selected();
+    return std::any_of(l.cbegin(), l.cend(), [](const ProElement &x) { return !x.isLocked() && (isTextBox(x) || x.rtf()); });
+}
 
 const QList<EditorCommand> &insert()
 {
@@ -27,7 +37,7 @@ const QList<EditorCommand> &arrange()
     using S = E::Side;
     static const QList<EditorCommand> l{
         {QStringLiteral("Duplicate"), "Ctrl+D", [](E *e) { e->duplicate(); }, objects},
-        {QStringLiteral("Delete"), {}, [](E *e) { e->remove(); }, objects},
+        {QStringLiteral("Delete"), {}, [](E *e) { e->remove(); }, [](const E *e) { return !e->isTyping() && changeable(e); }},
         {QStringLiteral("Bring to front"), "Ctrl+Shift+]", [](E *e) { e->arrange(O::Front); }},
         {QStringLiteral("Bring forward"), "Ctrl+]", [](E *e) { e->arrange(O::Forward); }},
         {QStringLiteral("Send backward"), "Ctrl+[", [](E *e) { e->arrange(O::Backward); }},
@@ -42,13 +52,13 @@ const QList<EditorCommand> &arrange()
             for (const auto &o : e->selected()) on |= !o.isHidden();
             e->applySelected(on ? QStringLiteral("Hide") : QStringLiteral("Show"), [on](ProElement &o) { o.setHidden(on); }, true);
         }},
-        {QStringLiteral("Fill slide"), {}, [](E *e) { e->fillSlide(); }},
-        {QStringLiteral("Align left"), {}, [](E *e) { e->align(S::Left); }},
-        {QStringLiteral("Align centre"), {}, [](E *e) { e->align(S::CenterX); }},
-        {QStringLiteral("Align right"), {}, [](E *e) { e->align(S::Right); }},
-        {QStringLiteral("Align top"), {}, [](E *e) { e->align(S::Top); }},
-        {QStringLiteral("Align middle"), {}, [](E *e) { e->align(S::CenterY); }},
-        {QStringLiteral("Align bottom"), {}, [](E *e) { e->align(S::Bottom); }},
+        {QStringLiteral("Fill slide"), {}, [](E *e) { e->fillSlide(); }, changeable},
+        {QStringLiteral("Align left"), {}, [](E *e) { e->align(S::Left); }, changeable},
+        {QStringLiteral("Align centre"), {}, [](E *e) { e->align(S::CenterX); }, changeable},
+        {QStringLiteral("Align right"), {}, [](E *e) { e->align(S::Right); }, changeable},
+        {QStringLiteral("Align top"), {}, [](E *e) { e->align(S::Top); }, changeable},
+        {QStringLiteral("Align middle"), {}, [](E *e) { e->align(S::CenterY); }, changeable},
+        {QStringLiteral("Align bottom"), {}, [](E *e) { e->align(S::Bottom); }, changeable},
         {QStringLiteral("Distribute horizontally"), {}, [](E *e) { e->distribute(true); }, several},
         {QStringLiteral("Distribute vertically"), {}, [](E *e) { e->distribute(false); }, several},
     };
@@ -58,18 +68,18 @@ const QList<EditorCommand> &style()
 {
     static const QList<EditorCommand> l{
         {QStringLiteral("Copy style"), "Ctrl+Shift+C", [](E *e) { e->copyStyle(); }},
-        {QStringLiteral("Paste style"), "Ctrl+Shift+V", [](E *e) { e->pasteStyle(); }, [](const E *e) { return e->selectedCount() > 0 && E::copiedStyle; }},
+        {QStringLiteral("Paste style"), "Ctrl+Shift+V", [](E *e) { e->pasteStyle(); }, [](const E *e) { return E::copiedStyle && changeable(e); }},
     };
     return l;
 }
 const QList<EditorCommand> &text()
 {
     static const QList<EditorCommand> l{
-        {QStringLiteral("Bold"), "Ctrl+B", [](E *e) { e->toggleBold(); }},
-        {QStringLiteral("Italic"), "Ctrl+I", [](E *e) { e->toggleItalic(); }},
-        {QStringLiteral("Underline"), "Ctrl+U", [](E *e) { e->toggleUnderline(); }},
-        {QStringLiteral("Bigger text"), "Ctrl+Shift+.", [](E *e) { e->resizeText(1.1); }},
-        {QStringLiteral("Smaller text"), "Ctrl+Shift+,", [](E *e) { e->resizeText(1 / 1.1); }},
+        {QStringLiteral("Bold"), "Ctrl+B", [](E *e) { e->toggleBold(); }, words},
+        {QStringLiteral("Italic"), "Ctrl+I", [](E *e) { e->toggleItalic(); }, words},
+        {QStringLiteral("Underline"), "Ctrl+U", [](E *e) { e->toggleUnderline(); }, words},
+        {QStringLiteral("Bigger text"), "Ctrl+Shift+.", [](E *e) { e->resizeText(1.1); }, words},
+        {QStringLiteral("Smaller text"), "Ctrl+Shift+,", [](E *e) { e->resizeText(1 / 1.1); }, words},
     };
     return l;
 }
@@ -127,7 +137,7 @@ QVariantList contextMenu(const E *e, const QList<ProElement> &under)
             if (!isTextBox(o) && !o.fillMedia()) m.append(plain(QStringLiteral("points"), QStringLiteral("Edit points"), nullptr, !o.isLocked()));
             m.append(line);
         }
-        m.append(plain(QStringLiteral("cut"), QStringLiteral("Cut"), "Ctrl+X"));
+        m.append(plain(QStringLiteral("cut"), QStringLiteral("Cut"), "Ctrl+X", changeable(e)));
         m.append(plain(QStringLiteral("copy"), QStringLiteral("Copy"), "Ctrl+C"));
         m.append(plain(QStringLiteral("paste"), QStringLiteral("Paste"), "Ctrl+V", e->canPaste()));
         add(arrange(), 0, 2); m.append(line);

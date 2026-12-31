@@ -31,6 +31,8 @@ class PagesTests : public QObject {
         QString id(int i) const { return e->elements()[i].id(); }
         void select(const QList<int> &l) { QSet<QString> s; for (int i : l) s.insert(id(i)); e->select(s); p->settle(); }
     };
+    /// The first one with this name: the inspector lies before the list of objects.
+    static QQuickItem *first(const Page &p, const QString &name) { for (auto *i : p.visible()) if (i->width() > 0 && Page::nameOf(i) == name) return i; return nullptr; }
     /// One object of every kind.
     static void everything(ProSlide &s, Desk &d)
     {
@@ -209,6 +211,86 @@ private slots:
         QVERIFY(x.p->click(QStringLiteral("Send to back"))); x.p->fade();
         QCOMPARE(names().mid(0, 3), (QStringList{"Picture", "Shape", "Star"})); // all three are chosen, and keep their order
         NO_COMPLAINTS(*x.p);
+    }
+    void aTypedNameStaysWithItsObject()
+    {
+        Edit x(2, everything);
+        const auto name = [&](int i) { return x.e->elements()[i].name(); };
+        const auto typeName = [&](const char *words) { auto *f = x.p->find(QStringLiteral("Object name")); QVERIFY(f); x.p->click(x.p->centre(f)); x.p->type(QLatin1String(words)); };
+        auto *c = x.p->part<CanvasItem>();
+        // Another object on the canvas, in the list, another page of the inspector, another slide: the name is where it was typed.
+        x.select({2}); typeName("Frame");
+        x.p->click(c->mapToScene(c->toView({1500, 200})));
+        QCOMPARE(x.e->selection(), QSet<QString>{x.id(3)});
+        QCOMPARE(name(2), QStringLiteral("Frame")); QCOMPARE(name(3), QStringLiteral("Star"));
+        typeName("Gold star");
+        QVERIFY(x.p->click(QStringLiteral("Frame")));
+        QCOMPARE(x.e->selection(), QSet<QString>{x.id(2)});
+        QCOMPARE(name(3), QStringLiteral("Gold star")); QCOMPARE(name(2), QStringLiteral("Frame"));
+        typeName("Card");
+        QVERIFY(x.p->click(QStringLiteral("Builds")));
+        QCOMPARE(name(2), QStringLiteral("Card"));
+        x.p->click(x.p->centre(first(*x.p, QStringLiteral("Shape"))));
+        typeName("Panel");
+        QVERIFY(x.p->click(QStringLiteral("Slide 2")));
+        QTest::qWait(60);
+        QCOMPARE(x.d.slide().elements()[2].name(), QStringLiteral("Panel"));
+        QCOMPARE(x.d.changes(), 4);
+        NO_COMPLAINTS(*x.p);
+    }
+    void theInspectorKeepsThePageChosen()
+    {
+        Edit x(1, everything);
+        x.select({0}); QCOMPARE(x.sheet->tab(), QStringLiteral("text"));
+        // Shape is wanted now, also for the next text and after nothing was selected.
+        x.p->click(x.p->centre(first(*x.p, QStringLiteral("Shape")))); // the page, not the object in the list
+        QCOMPARE(x.sheet->tab(), QStringLiteral("shape"));
+        x.select({1}); QCOMPARE(x.sheet->tab(), QStringLiteral("shape"));
+        x.select({}); QCOMPARE(x.sheet->tab(), QStringLiteral("slide"));
+        x.select({0}); QCOMPARE(x.sheet->tab(), QStringLiteral("shape"));
+        QVERIFY(x.p->click(QStringLiteral("Text")));
+        x.select({}); x.select({1}); QCOMPARE(x.sheet->tab(), QStringLiteral("text"));
+        // An object without words has no page Text, but that is not a choice.
+        x.select({2}); QCOMPARE(x.sheet->tab(), QStringLiteral("shape"));
+        x.select({}); x.select({0}); QCOMPARE(x.sheet->tab(), QStringLiteral("text"));
+    }
+    void lockedObjectsCannotBeTouchedInTheInspector()
+    {
+        Edit x(1, everything);
+        x.select({2});
+        QVERIFY(x.p->find(QStringLiteral("Width"))->isEnabled());
+        QVERIFY(x.p->click(QStringLiteral("Lock"))); x.p->settle();
+        QVERIFY(x.e->elements()[2].isLocked());
+        for (const char *f : {"Width", "Angle", "Opacity", "Align left", "Bring to front", "Fill", "Outline", "Shadow"}) QVERIFY2(!x.p->find(QLatin1String(f))->isEnabled(), f);
+        QVERIFY(x.p->says(QStringLiteral("Locked. Unlock it to make changes.")));
+        x.p->picture(QStringLiteral("i-locked"));
+        // Its name and the lock itself are free.
+        QVERIFY(x.p->write(QStringLiteral("Object name"), QStringLiteral("Fixed")));
+        QCOMPARE(x.e->elements()[2].name(), QStringLiteral("Fixed"));
+        // Several at once: one of them loose means they can be changed.
+        x.select({2, 3});
+        QVERIFY(x.p->says(QStringLiteral("2 objects")));
+        QVERIFY(x.p->find(QStringLiteral("Width"))->isEnabled());
+        QVERIFY(x.p->click(QStringLiteral("Lock"))); x.p->settle();
+        QVERIFY(x.e->elements()[2].isLocked() && x.e->elements()[3].isLocked());
+        QVERIFY(x.p->says(QStringLiteral("Locked. Unlock them to make changes.")));
+        x.p->click(x.p->centre(first(*x.p, QStringLiteral("Unlock")))); x.p->settle();
+        QVERIFY(!x.e->elements()[2].isLocked() && !x.e->elements()[3].isLocked());
+        QTest::qWait(60);
+        QCOMPARE(x.d.doc->undoName(), QStringLiteral("Unlock"));
+        QVERIFY(x.p->find(QStringLiteral("Width"))->isEnabled());
+        NO_COMPLAINTS(*x.p);
+    }
+    void namesThatAreCutAreToldInFull()
+    {
+        const QString name = QStringLiteral("A name for the second line of the translation that nobody could ever fit in here");
+        Edit x(1, [&](ProSlide &s, Desk &) { auto l = s.elements(); l[0].setName(name); s.setElements(l); });
+        const auto over = [&](const QString &row) { x.p->mouse(QEvent::MouseMove, x.p->centre(x.p->find(row)) - QPointF(60, 0)); QTest::qWait(700); x.p->settle(); };
+        const auto tips = [&] { int n = 0; for (auto *i : x.p->visible()) if (i->property("text").toString() == name && !i->property("truncated").toBool()) ++n; return n; };
+        QCOMPARE(tips(), 0);
+        over(name); QCOMPARE(tips(), 1);
+        x.p->picture(QStringLiteral("p-name"));
+        over(QStringLiteral("Translation")); QTRY_COMPARE(tips(), 0);
     }
     void numbersAreTypedSteppedAndDragged()
     {

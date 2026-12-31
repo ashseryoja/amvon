@@ -64,6 +64,8 @@ public:
     Q_INVOKABLE void selectAll();
     /// Where a point of the view is in the text.
     int positionAt(const QPointF &v) const;
+    /// Files of pictures may have changed, gone or come back: the slide is drawn once more. What is there stays until then.
+    void lookAgain() { isStale = true; refresh(); }
     /// Draws right away instead of on another thread. For tests and pictures.
     bool isDirect = false;
     /// What is on the screen now, without the scene graph.
@@ -127,7 +129,7 @@ private:
     double round = 0;
     Key shown, asked;
     QImage picture, over;
-    bool isDrawing = false, newPicture = false, newOver = false, dirtyOver = true, caretOn = true;
+    bool isDrawing = false, isStale = false, newPicture = false, newOver = false, dirtyOver = true, caretOn = true;
     /// Typing began or ended: the words change their layer, and both have to change in one frame.
     bool switches = false;
     double slowest = 0;

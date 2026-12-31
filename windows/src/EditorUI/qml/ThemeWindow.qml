@@ -39,7 +39,7 @@ Item {
                     Accessible.name: modelData
                     onClicked: desk.open(modelData)
                     Symbol { name: "paintpalette"; size: 15; color: DS.ink3 }
-                    Text { Layout.fillWidth: true; text: row.modelData; font: DS.body; color: row.inkColor; elide: Text.ElideMiddle }
+                    NameText { Layout.fillWidth: true; text: row.modelData; color: row.inkColor; elide: Text.ElideMiddle }
                     TapHandler { parent: row; acceptedButtons: Qt.RightButton; onTapped: { menu.theme = row.modelData; menu.show([{ id: "rename", title: "Rename…" }, { id: "copy", title: "Duplicate" }, { id: "reveal", title: "Show in File Explorer" }, { line: true }, { id: "delete", title: "Delete…", danger: true }]) } }
                 }
                 ListMenu {

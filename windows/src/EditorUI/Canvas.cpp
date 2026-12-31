@@ -405,14 +405,20 @@ void CanvasItem::down(const QPointF &v, int clicks, Qt::KeyboardModifiers m)
             return;
         }
     }
-    if (clicks == 2) if (const auto x = hit(v)) {
-        if (shape(*x).kind == ProShape::Kind::Custom && !isTextBox(*x)) { e->select({x->id()}); e->setTool(SlideEditor::Tool::Points, x->id()); touch(); }
-        else { e->beginTyping(x->id()); }
-        return;
-    }
     if (clicks > 2) return;
     auto behind = under(v);
     behind.removeIf([](const ProElement &x) { return x.isLocked(); });
+    // What is seen on top is meant. With Ctrl it is what the first click reached behind it.
+    if (clicks == 2 && !behind.isEmpty()) {
+        const ProElement x = m & Qt::ControlModifier ? *hit(v) : behind.first();
+        if (shape(x).kind == ProShape::Kind::Custom && !isTextBox(x)) { e->select({x.id()}); e->setTool(SlideEditor::Tool::Points, x.id()); touch(); }
+        else {
+            e->beginTyping(x.id());
+            // The caret stands where the click was, and dragging on selects from there.
+            if (e->typing() && !typingPress(v, 1, {})) { const int at = positionAt(v); e->typing()->select(at, at); }
+        }
+        return;
+    }
     // Ctrl-click reaches what lies behind; where nothing does, it adds and takes away like Shift.
     if (m & Qt::ControlModifier && behind.size() > 1) {
         qsizetype i = -1;
@@ -426,7 +432,8 @@ void CanvasItem::down(const QPointF &v, int clicks, Qt::KeyboardModifiers m)
         const bool on = e->selection().contains(x->id());
         if (adds) { auto s = e->selection(); if (on) s.remove(x->id()); else s.insert(x->id()); e->select(s); if (on) { drag = {}; return; } }
         else if (!on) e->select({x->id()});
-        drag = Press{p, e->selectedCount() > 1 && !adds ? x->id() : QString()};
+        // A click that does not become a drag chooses what lies on top.
+        drag = Press{p, adds ? QString() : behind.first().id()};
         return;
     }
     if (o->showsGuides()) for (const auto &g : guides(e->slide())) if (qAbs(g.isVertical ? v.x() - toView({g.position, 0}).x() : v.y() - toView({0, g.position}).y()) < 4) { drag = Guide{g.id}; return; }
@@ -635,7 +642,7 @@ void CanvasItem::up(const QPointF &v, Qt::KeyboardModifiers)
     const Drag was = std::exchange(drag, Drag());
     marquee.reset(); snapX.clear(); snapY.clear(); readout.clear();
     if (!e) return;
-    if (const auto *d = std::get_if<Press>(&was)) { if (!d->only.isEmpty()) e->select({d->only}); }
+    if (const auto *d = std::get_if<Press>(&was)) { if (!d->only.isEmpty() && e->selection() != QSet{d->only}) e->select({d->only}); }
     else if (std::holds_alternative<Move>(was) || std::holds_alternative<End>(was) || std::holds_alternative<Rotate>(was)) e->commit();
     else if (std::holds_alternative<Resize>(was)) {
         // A box that follows its words takes their height back.

@@ -40,7 +40,7 @@ Popup {
             RowLayout {
                 anchors { fill: parent; leftMargin: DS.space.s; rightMargin: DS.space.xl } spacing: DS.space.s
                 IconButton { symbol: "xmark"; label: "Close and keep the changes"; key: "Esc"; onClicked: root.closeWanted() }
-                Text { Layout.fillWidth: true; text: root.title; font: DS.small; color: DS.ink2; elide: Text.ElideRight }
+                NameText { Layout.fillWidth: true; text: root.title; font: DS.small }
             }
         }
         SlideWords {

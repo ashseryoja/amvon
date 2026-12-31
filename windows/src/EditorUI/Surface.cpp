@@ -1,6 +1,7 @@
 #include "Surface.h"
 #include "Commands.h"
 #include "Design/Fonts.h"
+#include "Render/SlideThumbnail.h"
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QInputMethod>
@@ -13,6 +14,7 @@
 #include <QSGRectangleNode>
 #include <QStyleHints>
 #include <QThreadPool>
+#include <algorithm>
 #include <cmath>
 
 namespace amvon::editor {
@@ -21,7 +23,7 @@ namespace amvon::editor {
 SlideDrawing drawing(const ProSlide &s, const QString &without, AppContext *context)
 {
     SlideDrawing d{LiveValues(context).withTimers(s), without, {}};
-    for (const auto &e : d.slide.elements()) if (const auto m = e.fillMedia()) if (const auto u = m->url(); u && !d.files.contains(*u)) d.files.insert(*u, context->resolve(*u).value_or(QString()));
+    for (const auto &e : d.slide.elements()) if (const auto m = e.fillMedia()) if (const auto u = m->url(); u && !d.files.contains(*u)) d.files.insert(*u, context->resolve(*m).value_or(QString()));
     return d;
 }
 QImage SlideDrawing::draw(const QSizeF &full, const QRectF &region, double density) const
@@ -99,6 +101,13 @@ SlideSurface::SlideSurface(QQuickItem *parent) : QQuickItem(parent)
     setAcceptHoverEvents(true);
     setActiveFocusOnTab(true);
     connect(&caret, &QTimer::timeout, this, &SlideSurface::blink);
+    // Whoever comes back from another program may have saved a picture there, or brought back a missing one.
+    connect(Thumbnails::shared(), &Thumbnails::replaced, this, &SlideSurface::lookAgain);
+    if (qGuiApp) connect(qGuiApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState s) {
+        if (s != Qt::ApplicationActive || !e) return;
+        const auto &l = e->elements();
+        if (std::any_of(l.cbegin(), l.cend(), [](const ProElement &x) { return x.fillMedia().has_value(); })) lookAgain();
+    });
 }
 SlideSurface::~SlideSurface() { if (auto *f = EditorFocus::shared()) f->gone(this); }
 void SlideSurface::setEditor(SlideEditor *v)
@@ -169,9 +178,9 @@ void SlideSurface::requestPicture(bool now)
     if (seen.isEmpty()) return;
     const bool coarse = isBusy() && slowest > 0.02;
     const Key want{e->slide(), e->typing() ? e->typing()->id : QString(), seen.translated(-r.topLeft()), r.size(), coarse ? 1.0 : density()};
-    if (want == shown || (isDrawing && want == asked && !now)) return;
+    if ((want == shown && !isStale) || (isDrawing && want == asked && !now)) return;
     if (isDrawing && !now) return; // asked for again when the one being drawn is ready
-    asked = want;
+    asked = want; isStale = false;
     const auto job = drawing(want.slide, want.without, e->context);
     if (now) {
         QElapsedTimer t;

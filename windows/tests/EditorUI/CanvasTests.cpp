@@ -116,6 +116,96 @@ private slots:
         click(c, {900, 400}, 1, Qt::ControlModifier); QCOMPARE(e->selection(), QSet{ids[0]});
         QCOMPARE(d.changes(), 1);
     }
+    void aClickTakesWhatLiesOnTop()
+    {
+        Desk d;
+        auto *e = d.editor(); auto *c = d.canvas(e);
+        const auto main = e->elements()[0].id();
+        e->insert({solidShape({400, 200, 600, 400})}, "add"); e->commit();
+        const auto front = e->elements()[2].id();
+        const int before = d.changes();
+        // The box behind is chosen; pressing where both lie moves it, a plain click takes the one that is seen.
+        e->select({main});
+        pull(c, {700, 450}, {760, 450});
+        QCOMPARE(e->selection(), QSet{main});
+        QCOMPARE(e->element(main)->frame().x, 220.0);
+        QCOMPARE(e->element(front)->frame().x, 400.0);
+        QCOMPARE(d.changes(), before + 1);
+        click(c, {700, 450}); QCOMPARE(e->selection(), QSet{front});
+        // With Shift nothing is taken instead: the click takes the chosen one away.
+        e->select({main}); click(c, {700, 450}, 1, Qt::ShiftModifier); QVERIFY(e->selection().isEmpty());
+        // A second click means what is seen as well, and with Ctrl what the first one reached.
+        e->select({main}); click(c, {700, 450}, 2); QVERIFY(e->isTyping()); QCOMPARE(e->typing()->id, front);
+        e->endTyping();
+        e->select({front}); click(c, {700, 450}, 1, Qt::ControlModifier); QCOMPARE(e->selection(), QSet{main});
+        click(c, {700, 450}, 2, Qt::ControlModifier); QVERIFY(e->isTyping()); QCOMPARE(e->typing()->id, main);
+    }
+    void aDoubleClickPutsTheCaretThere()
+    {
+        Desk d;
+        auto *e = d.editor(); auto *c = d.canvas(e);
+        const auto id = e->elements()[0].id();
+        // Where the letters are is known once they are typed in.
+        e->beginTyping(id);
+        e->typing()->select(8, 8);
+        const QPointF eighth = static_cast<QQuickItem *>(c)->inputMethodQuery(Qt::ImCursorRectangle).toRectF().center();
+        e->endTyping(); e->select({});
+        c->down(eighth, 1); c->up(eighth);
+        c->down(eighth, 2);
+        QVERIFY(e->isTyping());
+        QCOMPARE(e->typing()->caret(), 8);
+        QVERIFY(!e->typing()->hasSelection());
+        // A third click takes the line.
+        c->down(eighth, 3);
+        QCOMPARE(c->selectedText().trimmed(), QStringLiteral("Morning light"));
+        // Beside the words, still in the box: the nearest letter.
+        e->endTyping();
+        const auto edge = c->toView({1740, 610});
+        c->down(edge, 1); c->up(edge); c->down(edge, 2);
+        QVERIFY(e->isTyping());
+        QCOMPARE(e->typing()->caret(), e->typing()->length());
+        QCOMPARE(d.changes(), 0);
+    }
+    void commandsThatWouldDoNothingAreGrey()
+    {
+        Desk d;
+        auto *e = d.editor();
+        const auto on = [&](const char *title) { const auto *x = commands::find(QLatin1String(title)); return x && x->enabled(e); };
+        SlideEditor::copiedStyle.reset();
+        for (const char *t : {"Duplicate", "Delete", "Bring to front", "Lock or unlock", "Fill slide", "Align left", "Copy style", "Paste style", "Bold", "Bigger text"}) QVERIFY2(!on(t), t);
+        QVERIFY(on("Add text") && on("Zoom in"));
+        e->insert({solidShape({0, 0, 100, 100}), solidShape({200, 0, 100, 100}), solidShape({500, 0, 100, 100})}, "add"); e->commit();
+        QVERIFY(on("Delete") && on("Align left") && on("Distribute horizontally"));
+        e->copyStyle(); QVERIFY(on("Paste style"));
+        QVERIFY(commands::run(QStringLiteral("Lock or unlock"), e));
+        for (const char *t : {"Delete", "Fill slide", "Align left", "Distribute horizontally", "Paste style", "Bold", "Bigger text"}) QVERIFY2(!on(t), t);
+        QVERIFY(on("Duplicate") && on("Bring to front") && on("Lock or unlock") && on("Hide or show") && on("Copy style"));
+        // One loose object among them is enough.
+        e->select(e->selection() + QSet{e->elements()[0].id()});
+        QVERIFY(on("Delete") && on("Align left") && on("Bold"));
+        QVERIFY(!on("Distribute horizontally"));
+        SlideEditor::copiedStyle.reset();
+    }
+    void picturesOfOtherProgramsAreDrawnAgain()
+    {
+        Desk d;
+        const auto path = d.dir.filePath(QStringLiteral("painted.png"));
+        const auto paint = [&](const QColor &c, int side) { QImage i(side, side, QImage::Format_RGB32); i.fill(c); QVERIFY(i.save(path)); };
+        auto *e = d.editor(); auto *c = d.canvas(e);
+        auto x = solidShape({800, 40, 200, 200});
+        fillWith(x, ProMedia(QUrl::fromLocalFile(path), ProMedia::Content::Image, {200, 200}));
+        e->insert({x}, "add", false); e->commit();
+        const auto seen = [&] { return QColor(c->snapshot(1).pixel(c->toView({900, 100}).toPoint())); };
+        QCOMPARE(seen(), QColor(33, 33, 33)); // the sign for a missing file
+        // It is there when the operator comes back from the other program, and another time it is another picture.
+        paint(QColor(220, 30, 30), 40);
+        emit qGuiApp->applicationStateChanged(Qt::ApplicationActive);
+        QCOMPARE(seen(), QColor(220, 30, 30));
+        QTest::qWait(100); // the look at the files on another thread is over
+        paint(QColor(20, 40, 210), 60);
+        emit qGuiApp->applicationStateChanged(Qt::ApplicationActive);
+        QTRY_COMPARE(seen(), QColor(20, 40, 210));
+    }
     void lockedAndHiddenObjectsStay()
     {
         Desk d;

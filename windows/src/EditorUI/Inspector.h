@@ -19,6 +19,8 @@ public:
     void setEditor(SlideEditor *v);
     const QString &tab() const { return page; }
     void setTab(const QString &v);
+    /// The operator's own choice: the next object opens on it as well.
+    Q_INVOKABLE void choose(const QString &tab);
     RowList *steps() const { return order; }
     /// Moves a build before another one; an empty `before` puts it at the end.
     Q_INVOKABLE void moveStep(const QString &id, const QString &before);
