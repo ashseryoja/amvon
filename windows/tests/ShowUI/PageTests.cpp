@@ -33,6 +33,20 @@ class PageTests : public QObject {
 private slots:
     void cleanup() { if (d) { const auto l = d->warnings; d.reset(); QCOMPARE(l, QStringList()); } }
 
+    void theSmallWindowSaysWhichSlideAndMovesOn()
+    {
+        open(brief("A", "Verse:a,b Chorus:c"), "Item { ScreenGlance { width: 344 } }", {344, 460});
+        QVERIFY(!d->find("Next slide")->isEnabled());
+        d->p.context.commands()->run(Command::nextSlide());
+        d->settle(5);
+        QCOMPARE(d->p.context.live()->slidePlace(), "Verse, 1 of 3");
+        d->click("Next slide"); d->click("Next slide");
+        QCOMPARE(onAir(), "c");
+        QCOMPARE(d->p.context.live()->slidePlace(), "Chorus, 3 of 3");
+        d->click("Previous slide");
+        QCOMPARE(onAir(), "b");
+        QVERIFY(d->part("OutputView") || d->part("PreviewPanel") || d->part("ScreenGlance"));
+    }
     void aClickShowsAndOnlyThat()
     {
         open(brief("A", "Verse:a,b,c Chorus:d,e"));

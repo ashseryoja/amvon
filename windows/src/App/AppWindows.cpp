@@ -50,6 +50,7 @@ QQuickWindow *Windows::open(const QString &id)
     }
     QString file = QStringLiteral("ModuleWindow");
     QVariantMap properties;
+    if (id == u"tray") { auto *w = make(QStringLiteral("TrayWindow")); if (w) { settle(w); all.insert(id, w); } return w; } // only for pictures: see Tray
     if (id == u"main") file = QStringLiteral("MainWindow");
     else if (id == u"settings") file = QStringLiteral("SettingsWindow");
     else {
@@ -58,13 +59,13 @@ QQuickWindow *Windows::open(const QString &id)
         if (found.isEmpty()) { qWarning("Amvon: there is no window named %s", qPrintable(id)); return nullptr; }
         properties = {{"title", found["title"]}, {"view", found["view"]}, {"name", id}};
     }
-    auto *w = make(file, properties);
+    auto *w = present(make(file, properties));
     if (w) all.insert(id, w);
     return w;
 }
 QQuickWindow *Windows::open(const QString &title, const QUrl &view, const QVariantMap &properties)
 {
-    auto *w = make(QStringLiteral("ModuleWindow"), {{"title", title}, {"view", view}, {"name", QStringLiteral("own")}, {"properties", properties}});
+    auto *w = present(make(QStringLiteral("ModuleWindow"), {{"title", title}, {"view", view}, {"name", QStringLiteral("own")}, {"properties", properties}}));
     if (w) connect(w, &QWindow::visibleChanged, w, [w](bool on) { if (!on) w->deleteLater(); });
     return w;
 }
@@ -74,6 +75,11 @@ QQuickWindow *Windows::make(const QString &file, const QVariantMap &properties)
     auto *w = qobject_cast<QQuickWindow *>(component.createWithInitialProperties(properties));
     if (!w) { for (const auto &e : component.errors()) qWarning().noquote() << e.toString(); return nullptr; }
     static_cast<QObject *>(w)->setParent(this);
+    return w;
+}
+QQuickWindow *Windows::present(QQuickWindow *w)
+{
+    if (!w) return nullptr;
     connect(w, SIGNAL(systemMenuWanted()), this, SLOT(systemMenu()));
     if (visible) {
         bringOntoScreen(w); // before the window is made: it gets the scaling of its screen right away

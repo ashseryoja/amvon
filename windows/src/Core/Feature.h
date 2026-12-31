@@ -57,6 +57,9 @@ class UIRegistry : public QObject {
     Q_PROPERTY(QString mode READ mode WRITE setMode NOTIFY modeChanged)
     Q_PROPERTY(QString tool READ tool WRITE setTool NOTIFY toolChanged)
     Q_PROPERTY(QVariantList menus READ menus NOTIFY menusChanged)
+    /// The icon beside the clock, with a small window for the slot `tray`. `hasTray`: this system has a place for it. Kept by the app.
+    Q_PROPERTY(bool showsTray READ showsTray WRITE setShowsTray NOTIFY showsTrayChanged)
+    Q_PROPERTY(bool hasTray READ hasTray NOTIFY showsTrayChanged)
 public:
     struct Entry { QString id, slot, title, symbol; int order = 100; QUrl view; };
     struct MenuItem { QString id, menu, title; KeyShortcut key; std::function<void()> action; std::function<bool()> isEnabled; };
@@ -79,6 +82,10 @@ public:
     void setMode(const QString &v) { if (v == m) return; m = v; emit modeChanged(); }
     const QString &tool() const { return t; }
     void setTool(const QString &v) { if (v == t) return; t = v; emit toolChanged(); }
+    bool showsTray() const { return tray; }
+    void setShowsTray(bool v) { if (v == tray) return; tray = v; emit showsTrayChanged(); }
+    bool hasTray() const { return trays; }
+    void setHasTray(bool v) { if (v == trays) return; trays = v; emit showsTrayChanged(); }
     /// [{id, slot, title, symbol, order, view}] in their order.
     Q_INVOKABLE QVariantList entries(const QString &slot) const;
     /// [{menu, items: [{id, title, key, enabled}]}]
@@ -97,6 +104,7 @@ signals:
     void menusChanged();
     void modeChanged();
     void toolChanged();
+    void showsTrayChanged();
     void windowRequested(const QString &id);
     /// Something the user should read: shown for a moment at the foot of the main window. `isError` keeps it until it is closed.
     void notice(const QString &text, bool isError);
@@ -104,6 +112,7 @@ private:
     QList<Entry> all;
     QList<MenuItem> items;
     QString m = QStringLiteral("show"), t;
+    bool tray = true, trays = false;
 };
 
 /// Shared services handed to every module. In QML: `App`, from `import Amvon.Core`.

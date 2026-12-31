@@ -17,10 +17,12 @@ public:
     QQuickWindow *window(const QString &id) const { return all.value(id); }
     /// A window for a view of a module that can be open several times. Deleted when it closes.
     QQuickWindow *open(const QString &title, const QUrl &view, const QVariantMap &properties);
+    /// Makes one of the app's own windows without showing it.
+    QQuickWindow *make(const QString &file, const QVariantMap &properties = {});
 private slots:
     void systemMenu();
 private:
-    QQuickWindow *make(const QString &file, const QVariantMap &properties);
+    QQuickWindow *present(QQuickWindow *w);
     AppContext *context;
     QQmlApplicationEngine *engine;
     bool visible;

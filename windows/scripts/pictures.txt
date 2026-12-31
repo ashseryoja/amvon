@@ -19,3 +19,5 @@ timeline --window timeline
 sound --window settings --page audio
 network --window settings --page network
 desktop-browser --mode browser --size 1000x640
+tray --mode show --open test --slide 2 --window tray
+desktop-tray --mode show --open test --slide 2 --size 960x640 --window tray

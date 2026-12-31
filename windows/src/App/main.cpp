@@ -1,6 +1,7 @@
 #include "Design/Fonts.h"
 #include "Shortcuts.h"
 #include "System.h"
+#include "Tray.h"
 #include "AppWindows.h"
 #include "modules.h"
 #include <functional>
@@ -22,8 +23,9 @@
 // Options for development and tests:
 //   AMVON_WORKSPACE=<folder>   use another workspace instead of the user's; the app's own settings go there too
 //   AMVON_SILENT=1             modules make no sound and open no device
-//   --mode <id>                start in this mode;  --window <id>  also open this window ("settings" for settings)
+//   --mode <id>                start in this mode;  --window <id>  also open this window ("settings" for settings, "tray" for the one over the icon beside the clock)
 //   --open <text>              open the first presentation whose name contains the text;  --slide <n>  also present its slide n
+//   --play <names>             start these playlists of the DJ panel, tracks, pictures or videos, with commas between them
 //   --tool <id>, --page <id>   choose a tool in the right column, or a page in settings;  --wait <seconds>  before the snapshot
 //   --size <w>x<h>             size of the main window, or `max`
 //   --menus                    print the menus with the shortcuts of Windows and any used twice, then quit
@@ -139,7 +141,9 @@ int main(int argc, char **argv)
     if (option("--size") == QStringLiteral("max") && !quiet) main->showMaximized();
     if (quiet) Windows::settle(main);
     QObject::connect(main, &QWindow::visibleChanged, &app, [&](bool visible) { if (!visible && !quiet) app.quit(); });
-    if (const QString id = option("--window"); !id.isEmpty()) windows.open(id);
+    std::unique_ptr<Tray> tray;
+    if (!quiet) tray = std::make_unique<Tray>(&context, &windows);
+    if (const QString id = option("--window"); id == u"tray" && tray) QTimer::singleShot(1000, tray.get(), &Tray::toggle); else if (!id.isEmpty()) windows.open(id);
     if (const QString p = option("--page"); !p.isEmpty()) if (auto *w = windows.window(QStringLiteral("settings"))) w->setProperty("selected", p); // QML does not see the property set above
 
     for (const auto &a : arguments.mid(1)) if (a.endsWith(QStringLiteral(".pro"), Qt::CaseInsensitive) && QFileInfo::exists(a)) openFile(context, a);
@@ -149,6 +153,16 @@ int main(int argc, char **argv)
                 openFile(context, p, option("--mode").isEmpty());
                 if (const int slide = option("--slide").toInt(); slide > 0) if (auto *d = context.documents()->current(); d && slide <= d->sequence().size()) context.commands()->show(d->sequence()[slide - 1].cue.id(), d, slide - 1);
             }
+
+    for (const auto &wanted : option("--play").split(u',', Qt::SkipEmptyParts)) {
+        const auto name = wanted.trimmed();
+        std::optional<Command> play;
+        for (const auto &l : workspace.media.items()) {
+            if (l.name == name && l.dj) play = Command::playlist(l.id, Command::PlaylistCommand::Play);
+            for (const auto &i : l.items) if (!play && i.name == name) { if (i.kind == MediaItem::Kind::Audio) context.live()->setAudio(LiveMedia{i}); else context.live()->setMedia(LiveMedia{i}); }
+        }
+        if (play) context.commands()->run(*play);
+    }
 
     QLocalServer server;
     if (!quiet) {
@@ -169,11 +183,12 @@ int main(int argc, char **argv)
             if (!w) return app.exit(1);
             // A window nobody sees is laid out only when it is drawn: do it before, so that thumbnails learn their size and are ready.
             const std::function<void(QQuickItem *)> lay = [&](QQuickItem *i) { for (auto *c : i->childItems()) lay(c); i->ensurePolished(); };
-            for (int n = 0; n < 3; ++n) lay(w->contentItem());
+            for (int n = 0; n < 3; ++n) { Windows::settle(w); lay(w->contentItem()); }
             QTimer::singleShot(400, w, [&app, w, path] { app.exit(w->grabWindow().save(path) ? 0 : 1); });
         });
 
     const int result = app.exec();
+    tray.reset();
     context.documents()->saveAll();
     for (auto &m : modules) m->finish();
     workspace.flush();

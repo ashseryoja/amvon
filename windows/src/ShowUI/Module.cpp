@@ -39,6 +39,7 @@ void ShowUI::activate(AppContext *context)
     ui->add("mode", QStringLiteral("show"), QStringLiteral("Show"), QStringLiteral("play.rectangle"), page("ShowMode"), 1);
     ui->add("sidebar", QStringLiteral("library"), QStringLiteral("Library"), QStringLiteral("books.vertical"), page("Sidebar"), 1);
     ui->add("preview", QStringLiteral("preview"), QStringLiteral("Preview"), QStringLiteral("display"), page("PreviewPanel"), 1);
+    ui->add("tray", QStringLiteral("screen"), QStringLiteral("Screen"), QStringLiteral("display"), page("ScreenGlance"), 10);
     ui->add("settings", QStringLiteral("general"), QStringLiteral("General"), QStringLiteral("gearshape"), page("GeneralSettings"), 1);
     ui->add("settings", QStringLiteral("groups"), QStringLiteral("Groups"), QStringLiteral("square.grid.3x1.below.line.grid.1x2"), page("GroupSettings"), 2);
     ui->add("settings", QStringLiteral("labels"), QStringLiteral("Slide labels"), QStringLiteral("tag"), page("LabelSettings"), 3);

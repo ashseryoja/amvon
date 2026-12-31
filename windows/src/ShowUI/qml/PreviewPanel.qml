@@ -10,6 +10,8 @@ Item {
     id: root
     readonly property var screen: Show.screen
     readonly property bool hasScreen: !!screen.id
+    /// With the slide on the screen and the ones beside it, for places without the slides themselves.
+    property bool showsSlide: false
     implicitHeight: column.implicitHeight + 2 * DS.space.l
     ColumnLayout {
         id: column
@@ -44,6 +46,7 @@ Item {
             Text { text: App.live.audienceEnabled ? "Live" : "Output off"; font: DS.small; color: App.live.audienceEnabled ? DS.ink : DS.ink3 }
         }
         EmptyState { visible: !root.hasScreen; Layout.fillWidth: true; implicitHeight: 140; symbol: "display"; title: "No screen"; hint: "Add an audience screen in the screen setup." }
+        Loader { Layout.fillWidth: true; active: root.showsSlide; visible: active; sourceComponent: SlideSteps {} }
         // One button per layer: bright when something is on it, faint when it is empty.
         RowLayout {
             Layout.fillWidth: true

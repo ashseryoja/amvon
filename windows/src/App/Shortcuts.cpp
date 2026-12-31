@@ -24,6 +24,7 @@ bool Shortcuts::eventFilter(QObject *o, QEvent *e)
     if (k->key() == Qt::Key_Control || k->key() == Qt::Key_Shift || k->key() == Qt::Key_Alt || k->key() == Qt::Key_Meta) return false;
     const KeyShortcut s(*k);
     if (!s.isValid() || KeyShortcut::isRecording) return false;
+    if (o->property("keepsKeys").toBool()) return false;
     const bool typing = isTyping(o);
     // Cut, copy, paste, undo and select all belong to the field while something is typed. With another alphabet Qt does not know them, so they are said again in Latin.
     static const QString editing = QStringLiteral("ACVXZY");

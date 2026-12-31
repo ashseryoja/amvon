@@ -114,6 +114,7 @@ add('circle.dashed',P(' '.join(arc(12,12,8.2,45*k-10,45*k+10) for k in range(8))
 add('rectangle.split.3x1',R(3.8,5.4,20.2,18.6,2.8),P('M9.3 5.4V18.6M14.7 5.4V18.6'))
 add('rectangle.inset.filled',R(3.8,5.4,20.2,18.6,2.8),RS(7,8.6,17,15.4,1))
 add('sidebar.left',R(3.8,5.4,20.2,18.6,2.8),P('M9.6 5.4V18.6'))
+add('macwindow',R(3.8,5.4,20.2,18.6,2.8),P('M3.8 9.4H20.2'))
 seal=[pol(12,12,7.1,45*k-90+22.5) for k in range(8)]
 add('seal',P('M'+pt(seal[0])+''.join(f' A3.05 3.05 0 0 1 {pt(seal[(k+1)%8])}' for k in range(8))+'Z'))
 star=[pol(12,12.6,9.6 if k%2==0 else 4.5,36*k-90) for k in range(10)]; sr=[1.1,.6]*5

@@ -28,6 +28,8 @@ class MediaDesk : public QObject {
     Q_PROPERTY(QString browserInput READ browserInput CONSTANT)
     /// The message at the top of the bins: {text, isError, button}, or nothing.
     Q_PROPERTY(QVariantMap notice READ notice NOTIFY noticeChanged)
+    /// There is music to start.
+    Q_PROPERTY(bool hasPlaylists READ hasPlaylists NOTIFY playlistsChanged)
     /// Tracks chosen to play after the current one.
     Q_PROPERTY(QStringList upNext READ upNext NOTIFY upNextChanged)
     /// [{value, title}] of the sound cards. An empty value: the one of the system.
@@ -66,6 +68,7 @@ public:
     Browser *browser() { return engine->browser.get(); }
     static QString browserInput() { return text(MediaEngine::browserID); }
     QVariantMap notice() const;
+    bool hasPlaylists() const { return !startMenu().isEmpty(); }
     QStringList upNext() const { QStringList r; for (const auto &i : engine->upNext()) r.append(text(i)); return r; }
     QVariantList outputs() const;
     QString defaultOutput() const { return engine->outputs.defaultName(); }
@@ -103,7 +106,7 @@ public:
     Q_INVOKABLE void record(bool on) { engine->context->commands()->run(Command::record(on)); }
 
     // MARK: Menus
-    /// The rows of a menu, by name: place, places, newPlace, trackLists, item, inputs, djAdd, djPad, djTracks, presets, command
+    /// The rows of a menu, by name: place, places, newPlace, trackLists, item, inputs, djAdd, djPad, djTracks, start, presets, command
     Q_INVOKABLE QVariantList rows(const QString &name, const QString &what = {});
     /// The chosen row. When it needs an answer first, that is returned: {title, detail, action, value, wantsName, id}.
     Q_INVOKABLE QVariantMap run(int id);
@@ -113,6 +116,8 @@ public:
     MenuLines placeMenu(Bin &b, const QUuid &id);
     MenuLines placesMenu(Bin &b);
     static MenuLine newPlace(Bin &b);
+    /// Every playlist with music: those of the DJ panel do what their button there does.
+    MenuLines startMenu() const;
 
     /// The letter of a shortcut with Ctrl that is pressed in a list, whatever keyboard is active: "A", "C", "V". Empty for anything else.
     Q_INVOKABLE static QString letter(int key, int modifiers, int scan);
@@ -125,6 +130,7 @@ public:
     Q_INVOKABLE static double read(const QString &typed) { return times::read(typed).value_or(std::nan("")); }
 signals:
     void noticeChanged();
+    void playlistsChanged();
     void upNextChanged();
     void outputsChanged();
     void screensChanged();

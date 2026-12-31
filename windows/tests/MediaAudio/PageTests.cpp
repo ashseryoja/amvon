@@ -97,6 +97,28 @@ private slots:
         p->click("Pause");
         QVERIFY(soon([&] { return p->b.engine->picture()->phase() == MediaPlayback::Phase::Paused; }));
     }
+    void theSmallWindowStartsPlaylists()
+    {
+        p->open("NowPlaying", {344, 300});
+        QVERIFY(p->says(QStringLiteral("Nothing is playing")) && !p->has("Start a playlist"));
+        const auto evening = p->b.bin({p->b.item(p->b.tone("Evening song.wav", 6), Kind::Audio)}, true);
+        const auto breaks = p->b.library.addDJ(QStringLiteral("Break"), {}, false, true, {p->b.item(p->b.tone("Coffee.wav", 6), Kind::Audio)});
+        p->settle(20);
+        QVERIFY(p->has("Start a playlist"));
+        const auto start = [&](const QUuid &id) {
+            const auto name = p->b.library.playlist(id)->name;
+            for (const auto &r : p->desk->rows(QStringLiteral("start"))) if (r.toMap()["title"] == name) { p->desk->run(r.toMap()["id"].toInt()); return true; }
+            return false;
+        };
+        QVERIFY(start(breaks));
+        QVERIFY(soon([&] { return p->b.track() == QStringLiteral("Coffee"); }));
+        QVERIFY(p->desk->rows(QStringLiteral("start"))[0].toMap()["checked"].toBool());
+        QVERIFY(start(evening));
+        QVERIFY(soon([&] { return p->b.track() == QStringLiteral("Evening song"); }));
+        p->settle(20);
+        QVERIFY(p->says(QStringLiteral("Evening song")) && p->has("Pause") && !p->has("Edit “Evening song”"));
+        p->shot("now-playing");
+    }
     void inspectorKnowsEveryKind()
     {
         auto lost = p->b.item(p->b.file("gone.mp4"));

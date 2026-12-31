@@ -43,6 +43,7 @@ private:
         ui->add("center", QStringLiteral("browser"), QStringLiteral("Browser"), QStringLiteral("globe"), view("BrowserButton"), 10);
         ui->add("bottom", QStringLiteral("media"), QStringLiteral("Media"), QStringLiteral("photo.on.rectangle"), view("MediaBin"), 10);
         ui->add("transport", QStringLiteral("transport"), QStringLiteral("Playback"), QStringLiteral("play"), view("TransportPanel"), 10);
+        ui->add("tray", QStringLiteral("playing"), QStringLiteral("Playback"), QStringLiteral("play"), view("NowPlaying"), 20);
         ui->add("tool", QStringLiteral("audio"), QStringLiteral("Audio"), QStringLiteral("music.note"), view("AudioBin"), 10);
         ui->add("tool", QStringLiteral("dj"), QStringLiteral("DJ"), QStringLiteral("headphones"), view("DJPanel"), 15);
         ui->add("window", QStringLiteral("media-inspector"), QStringLiteral("Media inspector"), QStringLiteral("slider.horizontal.below.rectangle"), view("MediaInspector"), 60);

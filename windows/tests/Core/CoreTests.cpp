@@ -104,6 +104,7 @@ private slots:
         p.context.documents()->setCurrent(d);
         QVERIFY(p.context.commands()->run(Command::nextSlide()));
         QCOMPARE(live->slideIndex(), 0); QCOMPARE(live->slide()->total, 3); QVERIFY(live->slide()->next);
+        QCOMPARE(live->slideTitle(), "One"); QVERIFY2(live->slidePlace().endsWith("1 of 3"), qPrintable(live->slidePlace()));
         QVERIFY(p.context.commands()->perform({{"nextSlide", QJsonObject()}}));
         QVERIFY(p.context.commands()->run(Command::nextSlide()));
         QCOMPARE(live->slideIndex(), 2); QVERIFY(!live->slide()->next);
@@ -112,7 +113,7 @@ private slots:
         QTRY_COMPARE(settled.size(), 1); // once for the whole burst
         QCOMPARE(live->activeLayers(), QStringList{"slide"});
         p.context.commands()->run(Command::clearAll());
-        QVERIFY(!live->slide());
+        QVERIFY(!live->slide()); QCOMPARE(live->slideTitle() + live->slidePlace(), QString());
     }
     void disabledSlidesAreSkipped()
     {

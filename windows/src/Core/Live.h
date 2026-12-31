@@ -45,6 +45,9 @@ class LiveState : public QObject {
     Q_PROPERTY(QString slideDocument READ slideDocument NOTIFY slideChanged)
     Q_PROPERTY(QString slideCue READ slideCue NOTIFY slideChanged)
     Q_PROPERTY(int slideIndex READ slideIndex NOTIFY slideChanged)
+    /// For places without the slides themselves: “Lanterns”, and “Chorus, 2 of 5”. Empty when there is none.
+    Q_PROPERTY(QString slideTitle READ slideTitle NOTIFY slideChanged)
+    Q_PROPERTY(QString slidePlace READ slidePlace NOTIFY slideChanged)
     Q_PROPERTY(QString lookID READ lookText NOTIFY lookChanged)
     /// Names of the layers with something on them, as in files: "slide", "media"… For the clear buttons.
     Q_PROPERTY(QStringList activeLayers READ activeLayers NOTIFY activeLayersChanged)
@@ -106,6 +109,8 @@ public:
     QString slideDocument() const { return slide_ ? slide_->document : QString(); }
     QString slideCue() const { return slide_ ? slide_->cueID : QString(); }
     int slideIndex() const { return slide_ ? slide_->index : -1; }
+    QString slideTitle() const;
+    QString slidePlace() const;
     QString lookText() const { return text(look_); }
 signals:
     void slideChanged();

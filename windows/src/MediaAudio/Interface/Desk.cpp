@@ -18,6 +18,7 @@ MediaDesk::MediaDesk(MediaEngine *e) : engine(e), bin(e, Bin::Kind::Media), trac
     connect(e->context->live(), &LiveState::transitionsChanged, this, [this] { settings.refresh(); });
     connect(e, &MediaEngine::noticeChanged, this, &MediaDesk::noticeChanged);
     connect(e, &MediaEngine::queueChanged, this, &MediaDesk::upNextChanged);
+    connect(&e->context->workspace()->media, &StoreBase::changed, this, &MediaDesk::playlistsChanged);
     connect(&e->outputs, &SoundOutputs::changed, this, &MediaDesk::outputsChanged);
     connect(&e->context->workspace()->screens, &StoreBase::changed, this, [this] { emit screensChanged(); settings.refresh(); });
 }
@@ -199,9 +200,21 @@ MenuLines MediaDesk::build(const QString &name, const QString &what)
         return l;
     }
     if (name.startsWith(QStringLiteral("dj"))) return dj.menu(name, id);
+    if (name == u"start") return startMenu();
     if (name == u"presets") return inspector.presetMenu();
     if (name == u"command") return commandChoices(engine->context, [this, id](const std::optional<Command> &c) { inspector.setMarkerCommand(id, c); });
     return {};
+}
+MenuLines MediaDesk::startMenu() const
+{
+    MenuLines l;
+    for (const auto &p : engine->library.djPlaylists())
+        l << MenuLine(p.name, [this, id = p.id] { engine->context->commands()->run(Command::playlist(id, Command::PlaylistCommand::Press)); }).on(engine->dj.current() == p.id);
+    MenuLines rest;
+    for (const auto &p : engine->library.playlists(true)) if (!p.items.isEmpty())
+        rest << MenuLine(p.name, [this, id = p.id] { if (const auto *from = engine->library.playlist(id)) if (const auto track = engine->library.pick(*from, {}, {}, true)) engine->play(*track); });
+    if (!l.isEmpty() && !rest.isEmpty()) l << MenuLine::line();
+    return l << rest;
 }
 MenuLines MediaDesk::placeMenu(Bin &b, const QUuid &id)
 {

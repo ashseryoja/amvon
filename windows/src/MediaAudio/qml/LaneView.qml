@@ -7,13 +7,14 @@ import Amvon.MediaAudio
 ColumnLayout {
     id: root
     required property var lane
+    property bool inspects: true
     readonly property string place: lane.layer
     readonly property bool isWeb: place === "videoInput"
     readonly property bool isSound: place === "audio"
     readonly property bool kept: { Media.bin.items.count; return !isWeb && Media.isKept(lane.key) }
     readonly property int jump: Media.settings.jump
     // In a narrow column the rarer jumps give way; they stay in the Media menu. Both widths are known in advance, so nothing is tried out while the time runs.
-    readonly property bool all: width - DS.space.l - DS.space.m >= 34 + 28 * ((isSound ? 5 : 3) + (lane.markers.length ? 1 : 0)) + (lane.length >= 3600 ? 130 : 105)
+    readonly property bool all: width - 2 * DS.space.l >= 34 + 28 * ((isSound ? 5 : 3) + (lane.markers.length ? 1 : 0)) + (lane.length >= 3600 ? 130 : 105)
     spacing: 2
     RowLayout {
         Layout.fillWidth: true; Layout.preferredHeight: 28; Layout.topMargin: DS.space.s; Layout.leftMargin: DS.space.l; Layout.rightMargin: DS.space.m
@@ -26,7 +27,7 @@ ColumnLayout {
             name: root.lane.mode === "loop" ? "repeat" : "text.line.first.and.arrowtriangle.forward"; size: 13; color: DS.ink3
             HoverHandler { id: onWay } Tip { text: parent.way ? parent.way.title : ""; shown: onWay.hovered }
         }
-        IconButton { opacity: root.kept ? 1 : 0; enabled: root.kept; symbol: "slider.horizontal.3"; label: "Edit “" + root.lane.name + "”"; size: 28; onClicked: Media.inspect(root.lane.key); Layout.rightMargin: -DS.space.s }
+        IconButton { visible: root.inspects; opacity: root.kept ? 1 : 0; enabled: root.kept; symbol: "slider.horizontal.3"; label: "Edit “" + root.lane.name + "”"; size: 28; onClicked: Media.inspect(root.lane.key); Layout.rightMargin: -DS.space.s }
         IconButton { symbol: "xmark"; label: root.isWeb ? "Take the page off the screen" : root.place === "announcements" ? "Clear announcements" : root.lane.kind === "audio" ? "Clear audio" : "Clear media"; size: 28; onClicked: Media.clear(root.place) }
     }
     RowLayout {
@@ -37,16 +38,16 @@ ColumnLayout {
         Text { Layout.fillWidth: true; text: "Then “" + root.lane.back + "”"; font: DS.caption; color: DS.ink3; elide: Text.ElideMiddle }
         LinkButton { text: "Go back now"; font: DS.caption; color: DS.ink2; underlined: false; tip: "End “" + root.lane.name + "” and go on with “" + root.lane.back + "”"; onClicked: Media.goBack(root.place) }
     }
-    Text { visible: root.lane.problem !== ""; Layout.fillWidth: true; Layout.leftMargin: DS.space.l; Layout.rightMargin: DS.space.m; Layout.bottomMargin: DS.space.s; text: root.lane.problem; font: DS.small; color: DS.bad; wrapMode: Text.Wrap }
+    Text { visible: root.lane.problem !== ""; Layout.fillWidth: true; Layout.leftMargin: DS.space.l; Layout.rightMargin: DS.space.l; Layout.bottomMargin: DS.space.s; text: root.lane.problem; font: DS.small; color: DS.bad; wrapMode: Text.Wrap }
     Scrubber {
         visible: root.lane.hasLength && root.lane.problem === ""
-        Layout.fillWidth: true; Layout.leftMargin: DS.space.l; Layout.rightMargin: DS.space.m
+        Layout.fillWidth: true; Layout.leftMargin: DS.space.l; Layout.rightMargin: DS.space.l
         position: root.lane.position; length: root.lane.length; from: root.lane.from; to: root.lane.end; markers: root.lane.markers; names: root.lane.markerNames
         onSeek: t => Media.seek(root.place, t)
     }
     Item {
         visible: root.lane.hasLength && root.lane.problem === ""
-        Layout.fillWidth: true; Layout.preferredHeight: 34; Layout.leftMargin: DS.space.l; Layout.rightMargin: DS.space.m
+        Layout.fillWidth: true; Layout.preferredHeight: 34; Layout.leftMargin: DS.space.l; Layout.rightMargin: DS.space.l
         readonly property font numbers: DS.digits(root.lane.length >= 3600 ? 12 : 15)
         Text { anchors { left: parent.left; verticalCenter: parent.verticalCenter } text: Media.passed(root.lane.position - root.lane.from); font: parent.numbers; color: DS.ink2; Accessible.name: "Elapsed " + text }
         Row {

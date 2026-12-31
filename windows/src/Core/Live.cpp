@@ -1,4 +1,5 @@
 #include "Live.h"
+#include <QFileInfo>
 #include "Feature.h"
 
 namespace amvon {
@@ -39,6 +40,19 @@ void LiveState::clear(OutputLayer l)
     }
 }
 QStringList LiveState::activeLayers() const { QStringList r; for (auto l : allLayers) if (isActive(l)) r.append(json::name(l)); return r; }
+QString LiveState::slideTitle() const
+{
+    if (!slide_) return {};
+    if (!slide_->document.isEmpty()) return QFileInfo(slide_->document).completeBaseName();
+    return slide_->groupName.isEmpty() ? QStringLiteral("Slide") : slide_->groupName;
+}
+QString LiveState::slidePlace() const
+{
+    QStringList r;
+    if (slide_ && !slide_->document.isEmpty() && !slide_->groupName.isEmpty()) r << slide_->groupName;
+    if (slide_ && slide_->total > 1) r << QStringLiteral("%1 of %2").arg(slide_->index + 1).arg(slide_->total);
+    return r.join(QStringLiteral(", "));
+}
 
 CommandCenter::CommandCenter(AppContext *c) : QObject(c), context(c) {}
 bool CommandCenter::perform(const QJsonObject &command)
