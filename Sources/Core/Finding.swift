@@ -33,7 +33,8 @@ public extension AppContext {
     /// Where a picture, video or sound is now: its own place, the media folder of the workspace, or the file the media bin was pointed at.
     func locate(media path: String) -> URL? {
         let url = URL(fileURLWithPath: path); if let u = resolve(url) { return u }
-        return workspace.media.items.lazy.flatMap(\.items).map { URL(fileURLWithPath: $0.path) }.first { $0.lastPathComponent == url.lastPathComponent && FileManager.default.fileExists(atPath: $0.path) }
+let name = (path as NSString).lastPathComponent
+        return workspace.media.items.lazy.flatMap(\.items).first { ($0.path as NSString).lastPathComponent == name && FileManager.default.fileExists(atPath: $0.path) }.map { URL(fileURLWithPath: $0.path) }
     }
     /// The file of a playlist entry. Nil for headings and placeholders, and when the file is nowhere to be found.
     func locate(_ i: PlaylistItem) -> URL? {

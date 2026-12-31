@@ -93,7 +93,8 @@ public struct LiveMedia: Equatable { public var item: MediaItem; public var stam
             guard let i = ws.screens.items.firstIndex(where: { $0.id == screen }) else { return false }
             ws.screens.items[i].stageLayout = layout
         case .slide(let path, let cue):
-            guard let d = try? context.documents.document(URL(fileURLWithPath: path)) else { return false }
+            // Playlists, macros and timelines name the file; it may have moved to another library since.
+            guard let d = try? context.documents.document(context.locate(presentation: path) ?? URL(fileURLWithPath: path)) else { return false }
             return show(cue: cue, in: d)
         case .nextSlide: return step(1)
         case .previousSlide: return step(-1)

@@ -13,6 +13,7 @@ import Testing
         let other = c.workspace.librariesURL.appendingPathComponent("Second"), song = try put(other.appendingPathComponent("S.pro")); c.workspace.reloadLibraries()
         let old = c.workspace.libraries[0].url.appendingPathComponent("S.pro").path, entry = PlaylistItem(name: "S", content: .presentation(path: old, arrangement: nil))
         #expect(c.locate(entry)?.standardizedFileURL == song.standardizedFileURL); #expect(c.locate(presentation: "/x/T.pro") == nil); #expect(c.locate(PlaylistItem(name: "H", content: .placeholder)) == nil)
+        #expect(!c.commands.run(.slide(presentation: "/x/T.pro", cue: "a")))
         // Media: the folder of the workspace, then the place the bin was pointed at.
         let clip = try put(c.workspace.mediaURL.appendingPathComponent("a.mp4")), far = try put(c.workspace.root.appendingPathComponent("new place/b.mp4"))
         #expect(c.locate(media: "/old/a.mp4")?.standardizedFileURL == clip.standardizedFileURL); #expect(c.locate(media: "/old/b.mp4") == nil)
