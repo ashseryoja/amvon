@@ -80,5 +80,8 @@ int main(int argc, char **argv)
         if (QTestLog::totalCount() == 0) { ++failed; std::printf("FAIL!  : %s ran no test at all\n", e.name); }
     }
     std::printf("%s: %d classes, %d failed\n", failed ? "FAILED" : "PASSED", ran, failed);
-    return failed || !ran ? 1 : 0;
+    std::fflush(stdout);
+    // Whatever happens while the program goes away, it cannot turn a failure into a success.
+    if (failed || !ran) std::_Exit(1);
+    return 0;
 }
