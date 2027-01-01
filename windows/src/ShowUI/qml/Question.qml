@@ -16,7 +16,7 @@ Modal {
     default property alias parts: inside.data
     signal accepted()
     width: 340
-    onClosed: Show.dismiss()
+    onClosed: Show.questions.dismiss()
     contentItem: ColumnLayout {
         id: page
         spacing: DS.space.xl

@@ -16,15 +16,15 @@ Item {
         spacing: DS.space.l
         RowLayout {
             spacing: DS.space.m
-            Text { Layout.fillWidth: true; text: Show.arrangement; font: DS.title; color: DS.ink; elide: Text.ElideRight }
-            ShowChoice { look: "icon"; visible: Show.isArranged; symbol: "ellipsis"; label: "Arrangement actions"; name: "arrangementActions" }
-            DSButton { text: "New"; kind: "outline"; onClicked: Show.askForArrangement() }
-            IconButton { symbol: "xmark"; label: "Close arrangement editor"; onClicked: Show.showsArrangements = false }
+            Text { Layout.fillWidth: true; text: Show.arrangements.name; font: DS.title; color: DS.ink; elide: Text.ElideRight }
+            ShowChoice { look: "icon"; visible: Show.arrangements.isArranged; symbol: "ellipsis"; label: "Arrangement actions"; name: "arrangementActions" }
+            DSButton { text: "New"; kind: "outline"; onClicked: Show.arrangements.ask() }
+            IconButton { symbol: "xmark"; label: "Close arrangement editor"; onClicked: Show.arrangements.isOpen = false }
         }
-        Text { visible: !Show.isArranged; Layout.fillWidth: true; text: "Repeat, skip or reorder groups without copying slides."; font: DS.small; color: DS.ink3; wrapMode: Text.Wrap }
+        Text { visible: !Show.arrangements.isArranged; Layout.fillWidth: true; text: "Repeat, skip or reorder groups without copying slides."; font: DS.small; color: DS.ink3; wrapMode: Text.Wrap }
         Flow {
             id: flow
-            visible: Show.isArranged
+            visible: Show.arrangements.isArranged
             Layout.fillWidth: true
             spacing: DS.space.s
             /// The gap between chips that is closest to a point.
@@ -40,7 +40,7 @@ Item {
             }
             Repeater {
                 id: chips
-                model: Show.order
+                model: Show.arrangements.order
                 Rectangle {
                     id: chip
                     required property int index
@@ -65,7 +65,7 @@ Item {
                             const p = mapToItem(flow, m.x, m.y)
                             root.target = p.y < -30 || p.y > flow.height + 30 ? -1 : flow.gapAt(p.x, p.y)
                         }
-                        onReleased: { const from = root.dragging, to = root.target; root.dragging = -1; root.target = -1; if (from >= 0 && to >= 0 && to !== from && to !== from + 1) Show.moveChip(from, to) }
+                        onReleased: { const from = root.dragging, to = root.target; root.dragging = -1; root.target = -1; if (from >= 0 && to >= 0 && to !== from && to !== from + 1) Show.arrangements.moveChip(from, to) }
                         onCanceled: { root.dragging = -1; root.target = -1 }
                         onClicked: m => { if (m.button === Qt.RightButton) menu.of("chip", chip.index) }
                     }
@@ -76,25 +76,25 @@ Item {
                         contentItem: Item { Symbol { anchors.centerIn: parent; name: "xmark"; size: 10; color: DS.ink3 } }
                         background: Rectangle { radius: 14; color: "transparent"; border.color: DS.line3; border.width: parent.visualFocus ? 1 : 0 }
                         Tip { text: "Remove"; shown: parent.hovered }
-                        onClicked: Show.removeChip(chip.index)
+                        onClicked: Show.arrangements.removeChip(chip.index)
                     }
                 }
             }
         }
-        SectionLabel { visible: Show.isArranged; text: "Add a group" }
+        SectionLabel { visible: Show.arrangements.isArranged; text: "Add a group" }
         Flow {
-            visible: Show.isArranged
+            visible: Show.arrangements.isArranged
             Layout.fillWidth: true
             spacing: DS.space.s
             Repeater {
-                model: Show.groups
+                model: Show.arrangements.groups
                 AbstractButton {
                     id: add
                     required property int index
                     required property var modelData
                     width: Math.min(200, name.implicitWidth + 53); height: 28; focusPolicy: Qt.TabFocus
                     Accessible.name: "Add “" + modelData.name + "” at the end"
-                    onClicked: Show.addChip(index)
+                    onClicked: Show.arrangements.addChip(index)
                     contentItem: Item {
                         Symbol { x: DS.space.l; anchors.verticalCenter: parent.verticalCenter; name: "plus"; size: 10; color: DS.ink3 }
                         Rectangle { x: 28; anchors.verticalCenter: parent.verticalCenter; width: 7; height: 7; radius: 3.5; color: add.modelData.color }

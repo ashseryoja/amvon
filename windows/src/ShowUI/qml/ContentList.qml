@@ -20,7 +20,7 @@ Item {
             Layout.fillWidth: true; Layout.topMargin: DS.space.xs; implicitHeight: 28
             Text { anchors { left: parent.left; leftMargin: DS.space.l; right: parent.right; rightMargin: 40; verticalCenter: parent.verticalCenter } text: Show.library.heading; font: DS.caption; color: DS.ink3; elide: Text.ElideMiddle; Accessible.role: Accessible.Heading }
             ShowChoice { look: "icon"; visible: root.isPlaylist; anchors { right: parent.right; rightMargin: DS.space.s; verticalCenter: parent.verticalCenter } size: 28; symbol: "plus"; label: "Add to playlist"; name: "addToPlaylist" }
-            IconButton { visible: root.isLibrary; anchors { right: parent.right; rightMargin: DS.space.s; verticalCenter: parent.verticalCenter } size: 28; symbol: "plus"; label: "New presentation"; onClicked: Show.library.newPresentation() }
+            IconButton { visible: root.isLibrary; anchors { right: parent.right; rightMargin: DS.space.s; verticalCenter: parent.verticalCenter } size: 28; symbol: "plus"; label: "New presentation"; onClicked: Show.library.libraries.newPresentation() }
         }
         Item {
             Layout.fillWidth: true; Layout.fillHeight: true
@@ -51,7 +51,7 @@ Item {
                     Accessible.name: name + (missing ? ", missing" : live ? ", on air" : announced ? ", on air as an announcement" : "")
                     onClicked: modifiers => Show.library.clickRow(index, modifiers)
                     onMenuWanted: menu.of("row", index)
-                    onDragged: from => Show.library.dragRow(index, from)
+                    onDragged: from => Show.library.drop.dragRow(index, from)
                     Rectangle { visible: row.isHeader; anchors.verticalCenter: parent.verticalCenter; width: 3; height: 14; radius: 1.5; color: row.color }
                     Symbol { visible: root.isPlaylist && !row.isHeader; anchors.verticalCenter: parent.verticalCenter; name: row.isHeader ? "" : row.symbol; size: 16; color: row.missing ? DS.warn : DS.ink3 }
                     Text {
@@ -79,7 +79,7 @@ Item {
             EmptyState {
                 anchors.fill: parent; visible: root.isLibrary && Show.library.isEmpty
                 symbol: "music.note.list"; title: "Empty library"; hint: "Create a presentation, or put .pro files into this folder."
-                DSButton { kind: "outline"; text: "New presentation"; onClicked: Show.library.newPresentation() }
+                DSButton { kind: "outline"; text: "New presentation"; onClicked: Show.library.libraries.newPresentation() }
             }
             EmptyState {
                 anchors.fill: parent; visible: root.isLibrary && !Show.library.isEmpty && list.count === 0
@@ -89,16 +89,16 @@ Item {
             EmptyState {
                 anchors.fill: parent; visible: Show.library.kind === ""
                 symbol: "folder"; title: "No library"; hint: "Create a library first."
-                DSButton { kind: "outline"; text: "New library"; onClicked: Show.library.newLibrary() }
+                DSButton { kind: "outline"; text: "New library"; onClicked: Show.library.libraries.newLibrary() }
             }
             DropZone {
                 anchors.fill: parent
                 takes: root.isPlaylist ? ["things", "entries"] : root.isLibrary ? ["things"] : []
                 scrolls: list
                 function gap(y) { const r = list.rowAt(0, y); if (r < 0) return y + list.contentY < 0 ? 0 : list.count; const i = list.itemAtIndex(r); return i && y + list.contentY > i.y + i.height / 2 ? r + 1 : r }
-                onHeld: (x, y, kind) => { const r = list.rowAt(x, y); root.into = Show.library.fills(r, kind) ? r : -1; root.target = root.isPlaylist && root.into < 0 ? gap(y) : -1 }
+                onHeld: (x, y, kind) => { const r = list.rowAt(x, y); root.into = Show.library.drop.fills(r, kind) ? r : -1; root.target = root.isPlaylist && root.into < 0 ? gap(y) : -1 }
                 onLeaving: { root.target = -1; root.into = -1 }
-                onDropped: (x, y, kind) => { const on = list.rowAt(x, y), fills = Show.library.fills(on, kind), r = fills ? on : gap(y); Show.library.dropOnRow(r < list.count ? r : -1, fills) }
+                onDropped: (x, y, kind) => { const on = list.rowAt(x, y), fills = Show.library.drop.fills(on, kind), r = fills ? on : gap(y); Show.library.drop.dropOnRow(r < list.count ? r : -1, fills) }
             }
         }
         Hairline { visible: filter.visible }

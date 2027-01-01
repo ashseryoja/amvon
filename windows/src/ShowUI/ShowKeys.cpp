@@ -16,7 +16,7 @@ static bool belongsElsewhere(const QQuickItem *i) { for (; i; i = i->parentItem(
 
 bool ShowKeys::take(QKeyEvent *e)
 {
-    if (model->context->ui()->mode() != u"show" || KeyShortcut::isRecording || model->sheet().kind != Sheet::Kind::None || !model->hasFocus()) return false;
+    if (model->context->ui()->mode() != u"show" || KeyShortcut::isRecording || model->questions->sheet().kind != Sheet::Kind::None || !model->hasFocus()) return false;
     const auto *item = model->window->activeFocusItem();
     if (belongsElsewhere(item)) return false;
     const KeyShortcut s(*e);
@@ -36,10 +36,10 @@ bool ShowKeys::take(QKeyEvent *e)
 bool ShowKeys::clip(int code)
 {
     switch (code) {
-    case pos::X: if (model->selection().isEmpty()) return false; model->cut(model->targets()); return true;
-    case pos::C: if (model->selection().isEmpty()) return false; model->copy(model->targets()); return true;
-    case pos::V: if (!model->canPaste()) return false; model->paste(); return true;
-    case pos::A: if (!model->count()) return false; model->selectAll(); return true;
+    case pos::X: if (model->selection->ids().isEmpty()) return false; model->order->cut(model->selection->targets()); return true;
+    case pos::C: if (model->selection->ids().isEmpty()) return false; model->order->copy(model->selection->targets()); return true;
+    case pos::V: if (!model->order->canPaste()) return false; model->order->paste(); return true;
+    case pos::A: if (!model->slides->count()) return false; model->selection->selectAll(); return true;
     default: return false;
     }
 }
@@ -55,18 +55,18 @@ bool ShowKeys::press(int code, bool shift)
     switch (code) {
     case Space: case Right: case Down: case PageDown: model->step(1); return true;
     case Left: case Up: case PageUp: model->step(-1); return true;
-    case Home: for (const auto &e : model->entries()) if (e.info->isEnabled) { const auto first = e; model->select(first.id); model->show(first); break; } return true;
+    case Home: for (const auto &e : model->slides->list()) if (e.info->isEnabled) { const auto first = e; model->selection->select(first.id); model->show(first); break; } return true;
     case Return: case Enter: if (model->typed().isEmpty()) model->showSelected(); else model->commitNumber(); return true;
     case Escape:
-        if (model->typed().isEmpty() && model->selectionCount() < 2) return false;
+        if (model->typed().isEmpty() && model->selection->count() < 2) return false;
         model->setTyped({});
-        if (model->selectionCount() > 1) model->setSelection({});
+        if (model->selection->count() > 1) model->selection->set({});
         return true;
     case Backspace: case Delete:
         if (!model->typed().isEmpty()) model->untype();
-        else if (model->side == ShowModel::Side::Sidebar) model->library()->removeChosen();
-        else if (model->selection().isEmpty()) return false;
-        else model->remove(model->targets());
+        else if (model->side == ShowModel::Side::Sidebar) model->library->removeChosen();
+        else if (model->selection->ids().isEmpty()) return false;
+        else model->order->remove(model->selection->targets());
         return true;
     default: break;
     }
@@ -74,7 +74,7 @@ bool ShowKeys::press(int code, bool shift)
     const QString c = name(code);
     if (c.isEmpty()) return false;
     if (c[0] >= u'A') return model->press(c);
-    if (model->typed().isEmpty() && std::any_of(model->entries().begin(), model->entries().end(), [&](const SlideEntry &e) { return e.info->hotKey == c; })) return model->press(c);
+    if (model->typed().isEmpty() && std::any_of(model->slides->list().begin(), model->slides->list().end(), [&](const SlideEntry &e) { return e.info->hotKey == c; })) return model->press(c);
     model->type(c);
     return true;
 }

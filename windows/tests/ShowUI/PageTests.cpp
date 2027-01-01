@@ -21,10 +21,10 @@ class PageTests : public QObject {
         d->p.open(p);
         ready();
     }
-    void ready() { d->settle(5); [&] { QTRY_VERIFY(!m->isBusy() && !m->library()->isBusy()); }(); d->settle(5); }
+    void ready() { d->settle(5); [&] { QTRY_VERIFY(!m->looks->isBusy() && !m->library->isBusy()); }(); d->settle(5); }
     QString onAir() const { return d->p.onAir(); }
-    QString shown() const { QStringList l; for (const auto &e : m->entries()) l.append(wordsOf(e.info->cue)); return l.join(u','); }
-    QString picked() const { QStringList l; for (const auto &e : m->entries()) if (m->selection().contains(e.id)) l.append(wordsOf(e.info->cue)); return l.join(u','); }
+    QString shown() const { QStringList l; for (const auto &e : m->slides->list()) l.append(wordsOf(e.info->cue)); return l.join(u','); }
+    QString picked() const { QStringList l; for (const auto &e : m->slides->list()) if (m->selection->ids().contains(e.id)) l.append(wordsOf(e.info->cue)); return l.join(u','); }
     QQuickItem *grid() const { return qvariant_cast<QQuickItem *>(d->part("SlideBoard")->property("view")); }
     double place() const { return grid()->property("contentY").toDouble(); }
     static ProPresentation many(int n) { QStringList l; for (int i = 0; i < n; ++i) l.append(QStringLiteral("w%1").arg(i)); return song("Long", {{"Verse", l}}); }
@@ -53,7 +53,7 @@ private slots:
         d->click(d->slide(1));
         QCOMPARE(onAir(), "b");
         QCOMPARE(picked(), "b");
-        QCOMPARE(d->p.live.slide()->slide.id(), m->entries()[1].info->cue.slide()->id());
+        QCOMPARE(d->p.live.slide()->slide.id(), m->slides->list()[1].info->cue.slide()->id());
         // With Ctrl and Shift slides are chosen, and the screen stays.
         d->click(d->slide(3), Qt::LeftButton, Qt::ControlModifier);
         QCOMPARE(picked(), "b,d");
@@ -68,7 +68,7 @@ private slots:
     void slidesCanWaitForADoubleClick()
     {
         open(brief("A", "Verse:a,b"));
-        m->setClickShows(false);
+        m->options->setClickShows(false);
         d->click(d->slide(1));
         QCOMPARE(onAir(), "");
         QCOMPARE(picked(), "b");
@@ -121,14 +121,14 @@ private slots:
     void keysStayWithTheWordsBeingTyped()
     {
         open(brief("A", "Verse:a,b"));
-        emit m->library()->focusSearch();
+        emit m->library->focusSearch();
         d->settle();
         d->type("ab ");
-        QCOMPARE(m->library()->query(), "ab ");
+        QCOMPARE(m->library->search->query(), "ab ");
         QCOMPARE(onAir(), "");
         // Esc puts the search away, and the slides have the keyboard again.
         d->key(Qt::Key_Escape);
-        QCOMPARE(m->library()->query(), "");
+        QCOMPARE(m->library->search->query(), "");
         d->key(Qt::Key_Space);
         QCOMPARE(onAir(), "a");
         // In another mode keys do nothing here.
@@ -143,10 +143,10 @@ private slots:
         QVERIFY(save(brief("Beta", "Verse:x,mountain"), d->p.main() + "/Beta.pro"));
         d->p.ws.reloadLibraries();
         ready();
-        emit m->library()->focusSearch();
+        emit m->library->focusSearch();
         d->settle();
         d->type("mountain");
-        QTRY_VERIFY(!m->library()->hits().isEmpty());
+        QTRY_VERIFY(!m->library->search->hits().isEmpty());
         d->settle();
         d->key(Qt::Key_Return);
         ready();
@@ -159,7 +159,7 @@ private slots:
     void nothingJumps()
     {
         open(many(60));
-        m->setSize(200);
+        m->options->setSize(200);
         d->settle();
         d->window.contentItem();
         grid()->setProperty("contentY", 700);
@@ -173,13 +173,13 @@ private slots:
         d->fade();
         QCOMPARE(place(), 700.0);
         // A changed name of a group, a label and a disabled slide leave the page alone.
-        m->setEnabled(false, {m->entries()[r].info->cue.id()});
-        m->setLabel(ProLabel{"Quiet", ProColor(0.3, 0.4, 0.5)}, {m->entries()[r].info->cue.id()});
+        m->changes->setEnabled(false, {m->slides->list()[r].info->cue.id()});
+        m->changes->setLabel(ProLabel{"Quiet", ProColor(0.3, 0.4, 0.5)}, {m->slides->list()[r].info->cue.id()});
         d->fade();
         QCOMPARE(place(), 700.0);
         // With another size the slide on air stays under the eye.
         const double before = d->slide(r + 1).y();
-        m->setSize(240);
+        m->options->setSize(240);
         d->fade();
         QVERIFY2(qAbs(d->slide(r + 1).y() - before) < 60, qPrintable(QString::number(d->slide(r + 1).y() - before)));
         // Arrows bring the next slide into sight when it is outside.
@@ -214,8 +214,8 @@ private slots:
     void slidesAreDroppedBetweenOthers()
     {
         open(brief("A", "Verse:a,b,c,d"));
-        m->dragged = {m->entries()[0].id}; // as the drag that starts on a slide does
-        const auto data = m->dragData({m->entries()[0].cueID()});
+        m->drag->dragged = {m->slides->list()[0].id}; // as the drag that starts on a slide does
+        const auto data = m->order->data({m->slides->list()[0].cueID()});
         // On the right half of the third one: behind it.
         QVERIFY(d->drop(data.get(), d->slide(2) + QPointF(60, 0)));
         ready();
@@ -224,15 +224,15 @@ private slots:
         ready();
         QCOMPARE(shown(), "a,b,c,d");
         // With Ctrl a copy lands there.
-        m->dragged = {m->entries()[0].id};
+        m->drag->dragged = {m->slides->list()[0].id};
         QVERIFY(d->drop(data.get(), d->slide(2) - QPointF(60, 0), Qt::CopyAction));
         ready();
         QCOMPARE(shown(), "a,b,a,c,d");
         m->document()->undo();
         ready();
         // Leaving the page takes the mark away and changes nothing.
-        m->dragged = {m->entries()[3].id};
-        const auto again = m->dragData({m->entries()[3].cueID()});
+        m->drag->dragged = {m->slides->list()[3].id};
+        const auto again = m->order->data({m->slides->list()[3].cueID()});
         QVERIFY(d->drop(again.get(), d->slide(0) - QPointF(60, 0), Qt::MoveAction, true));
         d->leave();
         QCOMPARE(shown(), "a,b,c,d");
@@ -260,8 +260,8 @@ private slots:
         open(brief("A", "Verse:a,b"));
         QVERIFY(save(brief("B", "Verse:x"), d->p.main() + "/B.pro"));
         d->p.ws.reloadLibraries();
-        auto *lib = m->library();
-        const auto list = lib->addPlaylist("Plan");
+        auto *lib = m->library;
+        const auto list = lib->plans->add("Plan");
         lib->setSource(LibraryModel::Source::library(d->p.main()));
         ready();
         QVERIFY(row("B"));
@@ -294,12 +294,12 @@ private slots:
         open(brief("A", "Verse:a,b"));
         QVERIFY(save(brief("B", "Verse:x,y"), d->p.main() + "/B.pro"));
         d->p.ws.reloadLibraries();
-        auto *lib = m->library();
-        const auto list = lib->addPlaylist("Plan");
-        lib->insert(QStringList{d->p.main() + "/A.pro", d->p.main() + "/B.pro"}, list);
+        auto *lib = m->library;
+        const auto list = lib->plans->add("Plan");
+        lib->plans->insert(QStringList{d->p.main() + "/A.pro", d->p.main() + "/B.pro"}, list);
         lib->setSource(LibraryModel::Source::playlist(list));
         ready();
-        const auto entries = [&] { const auto *p = lib->playlist(list); return p ? int(p->items.size()) : -1; };
+        const auto entries = [&] { const auto *p = lib->plans->find(list); return p ? int(p->items.size()) : -1; };
         QVERIFY(row("B"));
         ready();
         QCOMPARE(shown(), "x,y");
@@ -323,9 +323,9 @@ private slots:
         QVERIFY(row("Plan"));
         ready();
         d->key(Qt::Key_Delete);
-        QVERIFY(m->sheet().kind != Sheet::Kind::None);
-        QVERIFY(m->sheet().title.contains("Plan"));
-        m->dismiss();
+        QVERIFY(m->questions->sheet().kind != Sheet::Kind::None);
+        QVERIFY(m->questions->sheet().title.contains("Plan"));
+        m->questions->dismiss();
         d->fade();
         QCOMPARE(entries(), 2);
         // A song in a library.
@@ -334,8 +334,8 @@ private slots:
         QVERIFY(row("A"));
         ready();
         d->key(Qt::Key_Delete);
-        QVERIFY(m->sheet().title.contains(QStringLiteral("“A”")));
-        m->dismiss();
+        QVERIFY(m->questions->sheet().title.contains(QStringLiteral("“A”")));
+        m->questions->dismiss();
         d->fade();
         QCOMPARE(shown(), "a,b");
         // And with the keyboard, in the list itself.
@@ -351,7 +351,7 @@ private slots:
         d->key(Qt::Key_Delete);
         ready();
         QCOMPARE(entries(), 1);
-        QCOMPARE(lib->playlist(list)->items[0].name, "B");
+        QCOMPARE(lib->plans->find(list)->items[0].name, "B");
     }
     /// The cross empties a field and leaves the caret in it; Esc puts it away.
     void fieldsAreEmptied()
@@ -359,23 +359,23 @@ private slots:
         open(brief("Alpha", "Verse:a,river"));
         d->p.ws.reloadLibraries();
         ready();
-        emit m->library()->focusSearch();
+        emit m->library->focusSearch();
         d->settle();
         d->type("river");
         ready();
         QVERIFY(d->click("Clear search"));
         ready();
-        QCOMPARE(m->library()->query(), "");
+        QCOMPARE(m->library->search->query(), "");
         d->type("x");
-        QCOMPARE(m->library()->query(), "x");
+        QCOMPARE(m->library->search->query(), "x");
         d->key(Qt::Key_Escape);
         ready();
-        emit m->library()->focusFilter();
+        emit m->library->focusFilter();
         d->settle();
         d->type("z");
-        QCOMPARE(m->library()->filter(), "z");
+        QCOMPARE(m->library->filter(), "z");
         d->key(Qt::Key_Escape);
-        QCOMPARE(m->library()->filter(), "");
+        QCOMPARE(m->library->filter(), "");
         d->key(Qt::Key_Space);
         QCOMPARE(onAir(), "a");
     }
@@ -384,7 +384,7 @@ private slots:
     {
         const QString name = "A very long name of a song that will never fit into the narrow sidebar of this window";
         open(brief(name, "Verse:a"));
-        m->library()->refresh();
+        m->library->refresh();
         ready();
         auto *r = d->find(name);
         QVERIFY(r);
@@ -411,14 +411,14 @@ private slots:
         for (const auto &t : {"Rename presentation…", "Save a copy", "Add slide", "Delete slides", "Show selected slide", "Edit arrangements", "Quick edit", "Undo", "Pause or resume auto-advance"}) QVERIFY2(grey().contains(QString::fromUtf8(t)), t);
         d->p.open(brief("A", "Verse:a,b"));
         ready();
-        m->setSelection({});
+        m->selection->set({});
         for (const auto &t : {"Rename presentation…", "Save a copy", "Add slide", "Show selected slide", "Edit arrangements"}) QVERIFY2(!grey().contains(QString::fromUtf8(t)), t);
         QVERIFY(grey().contains("Delete slides"));
         d->click(d->slide(0));
         QVERIFY(!grey().contains("Delete slides"));
-        m->library()->setSource(LibraryModel::Source::library(d->p.main()));
+        m->library->setSource(LibraryModel::Source::library(d->p.main()));
         QVERIFY(!grey().contains("Filter library by name"));
-        m->library()->addPlaylist("Plan");
+        m->library->plans->add("Plan");
         QVERIFY(grey().contains("Filter library by name"));
     }
     void theFilterOfALibrary()
@@ -426,13 +426,13 @@ private slots:
         open(brief("Alpha", "Verse:a"));
         QVERIFY(save(brief("Beta", "Verse:x"), d->p.main() + "/Beta.pro"));
         d->p.ws.reloadLibraries();
-        m->library()->setSource(LibraryModel::Source::library(d->p.main()));
+        m->library->setSource(LibraryModel::Source::library(d->p.main()));
         ready();
-        emit m->library()->focusFilter();
+        emit m->library->focusFilter();
         d->settle();
         d->type("bet");
         ready();
-        QTRY_COMPARE(m->library()->rows->rowCount(), 1);
+        QTRY_COMPARE(m->library->rows->rowCount(), 1);
         d->settle();
         QVERIFY(d->has("Beta"));
         d->key(Qt::Key_Return);
@@ -445,7 +445,7 @@ private slots:
     {
         open(brief("A", "Verse:a,b"));
         QString named;
-        m->present(Sheet::ask("Rename", "Old", "Rename", [&](const QString &s) { named = s; }));
+        m->questions->present(Sheet::ask("Rename", "Old", "Rename", [&](const QString &s) { named = s; }));
         d->fade();
         // The old name is selected: typing replaces it.
         d->type("new");
@@ -453,14 +453,14 @@ private slots:
         d->key(Qt::Key_Return);
         d->fade();
         QCOMPARE(named, "new");
-        QVERIFY(m->sheet().kind == Sheet::Kind::None);
+        QVERIFY(m->questions->sheet().kind == Sheet::Kind::None);
         bool sure = false;
-        m->present(Sheet::sure("Sure?", "It goes away.", "Remove", [&] { sure = true; }));
+        m->questions->present(Sheet::sure("Sure?", "It goes away.", "Remove", [&] { sure = true; }));
         d->fade();
         d->key(Qt::Key_Escape);
         d->fade();
-        QVERIFY(!sure && m->sheet().kind == Sheet::Kind::None);
-        m->present(Sheet::sure("Sure?", "It goes away.", "Remove", [&] { sure = true; }));
+        QVERIFY(!sure && m->questions->sheet().kind == Sheet::Kind::None);
+        m->questions->present(Sheet::sure("Sure?", "It goes away.", "Remove", [&] { sure = true; }));
         d->fade();
         d->key(Qt::Key_Return);
         d->fade();
@@ -472,23 +472,23 @@ private slots:
     void aNewPresentation()
     {
         open(brief("A", "Verse:a"));
-        m->library()->newPresentation();
+        m->library->libraries->newPresentation();
         d->fade();
         d->key(Qt::Key_Return); // without a name nothing happens
-        QVERIFY(m->sheet().kind == Sheet::Kind::NewPresentation);
+        QVERIFY(m->questions->sheet().kind == Sheet::Kind::NewPresentation);
         d->type("fresh");
         d->key(Qt::Key_Return);
         d->fade();
         ready();
         QCOMPARE(m->title(), "fresh");
         QVERIFY(QFile::exists(d->p.main() + "/fresh.pro"));
-        QCOMPARE(m->count(), 1);
+        QCOMPARE(m->slides->count(), 1);
     }
     void aHotKeyIsPressedNotTyped()
     {
         open(brief("A", "Verse:a,b"));
-        const Cues ids{m->entries()[1].info->cue.id()};
-        m->present(Sheet::hotKey("Key", std::nullopt, [&](std::optional<int> k) { m->setHotKey(k, ids); }));
+        const Cues ids{m->slides->list()[1].info->cue.id()};
+        m->questions->present(Sheet::hotKey("Key", std::nullopt, [&](std::optional<int> k) { m->changes->setHotKey(k, ids); }));
         d->fade();
         d->key(Qt::Key_Q, {}, "q");
         QCOMPARE(onAir(), "");
@@ -500,39 +500,39 @@ private slots:
     void arrangements()
     {
         open(brief("A", "Verse:a Chorus:b Ending:c"));
-        m->setShowsArrangements(true);
+        m->arrangements->setOpen(true);
         d->settle();
         QVERIFY(d->click("New"));
         d->fade();
-        if (m->sheet().kind != Sheet::Kind::None) { d->type("short"); d->key(Qt::Key_Return); d->fade(); }
+        if (m->questions->sheet().kind != Sheet::Kind::None) { d->type("short"); d->key(Qt::Key_Return); d->fade(); }
         ready();
-        QVERIFY(m->arrangementID());
-        const int before = m->count();
+        QVERIFY(m->arrangements->id());
+        const int before = m->slides->count();
         QVERIFY(d->click(QStringLiteral("Add “Chorus” at the end")));
         ready();
-        QCOMPARE(m->count(), before + 1);
+        QCOMPARE(m->slides->count(), before + 1);
         QVERIFY(d->click("Remove Chorus"));
         ready();
-        QCOMPARE(m->count(), before);
+        QCOMPARE(m->slides->count(), before);
     }
     void theLengthOfTheTransitionIsTyped()
     {
         open(brief("A", "Verse:a,b"));
-        m->setOptions([](ShowOptions &o) { o.transition = {Transition::Kind::Dissolve, 1}; });
+        m->options->change([](ShowOptions &o) { o.transition = {Transition::Kind::Dissolve, 1}; });
         d->settle();
         const QString field = QStringLiteral("Transition between slides: how long");
         for (const auto &[words, seconds] : {std::pair{"5", 5.0}, {"7", 7.0}, {"1,25", 1.25}}) {
             QVERIFY(d->click(field));
             d->type(QString::fromLatin1(words));
             d->key(Qt::Key_Return);
-            QCOMPARE(m->options().transition.duration, seconds);
-            QCOMPARE(m->options().transition.kind, Transition::Kind::Dissolve);
+            QCOMPARE(m->options->now().transition.duration, seconds);
+            QCOMPARE(m->options->now().transition.kind, Transition::Kind::Dissolve);
             QCOMPARE(d->p.live.slideTransition().duration, seconds);
         }
         // The digits were for the field: no slide was asked for with them.
         QCOMPARE(m->typed(), "");
         QCOMPARE(onAir(), "");
-        m->setOptions([](ShowOptions &o) { o.transition = {Transition::Kind::Cut, 0}; });
+        m->options->change([](ShowOptions &o) { o.transition = {Transition::Kind::Cut, 0}; });
         d->settle();
         QVERIFY(!d->has(field));
     }
@@ -540,7 +540,7 @@ private slots:
     void theFooterFitsIntoTheSmallestWindow()
     {
         open(brief("A", "Verse:a,b,c,d"), "Item { ShowMode { anchors.fill: parent; focus: true } }", {420, 600});
-        m->setOptions([](ShowOptions &o) { o.transition = {Transition::Kind::Dissolve, 12.25}; });
+        m->options->change([](ShowOptions &o) { o.transition = {Transition::Kind::Dissolve, 12.25}; });
         const auto isWhole = [&] {
             d->settle(20);
             QList<QQuickItem *> parts;
@@ -560,19 +560,19 @@ private slots:
             return parts.size() > 3;
         };
         QVERIFY(isWhole());
-        m->setAdvance(12.5, std::nullopt, false);
-        m->show(m->entries()[0]);
-        m->selectAll();
-        QVERIFY(m->clock()->isRunning());
+        m->changes->setAdvance(12.5, std::nullopt, false);
+        m->show(m->slides->list()[0]);
+        m->selection->selectAll();
+        QVERIFY(m->clock->isRunning());
         QVERIFY(isWhole());
         m->setTyped("12");
         QVERIFY(isWhole());
-        m->clock()->setPaused(true);
+        m->clock->setPaused(true);
         QVERIFY(isWhole());
         m->setTyped({});
         QVERIFY(isWhole());
-        m->clock()->setPaused(false);
-        m->setAdvance(std::nullopt, std::nullopt, false);
+        m->clock->setPaused(false);
+        m->changes->setAdvance(std::nullopt, std::nullopt, false);
         d->p.context.commands()->run(Command::clear(OutputLayer::Slide));
         QVERIFY(isWhole());
     }
@@ -608,10 +608,10 @@ private slots:
         QRectF at, room;
         QQuickWindow *in = nullptr;
         d->p.context.quickEdit = [&](const QString &c, PresentationDocument *, const QRectF &p, const QRectF &r, QQuickWindow *w) { cue = c; at = p; room = r; in = w; };
-        m->select(m->entries()[2].id);
+        m->selection->select(m->slides->list()[2].id);
         m->quickEdit();
         QTRY_VERIFY(!cue.isEmpty());
-        QCOMPARE(cue, m->entries()[2].info->cue.id());
+        QCOMPARE(cue, m->slides->list()[2].info->cue.id());
         QVERIFY(at.contains(d->slide(2)) && room.contains(at));
         QCOMPARE(in, &d->window);
     }
@@ -635,7 +635,7 @@ private slots:
         open(brief("A", "Verse:a,b"));
         QVERIFY(!d->has("Reload"));
         auto o = m->document()->content();
-        m->setEnabled(false, {m->entries()[0].info->cue.id()});
+        m->changes->setEnabled(false, {m->slides->list()[0].info->cue.id()});
         o.setName("other");
         QVERIFY(save(o, m->document()->path()));
         { QFile f(m->document()->path()); QVERIFY(f.open(QIODevice::ReadWrite)); f.setFileTime(QDateTime::currentDateTime().addSecs(9), QFileDevice::FileModificationTime); }
@@ -644,7 +644,7 @@ private slots:
         QVERIFY(d->click("Reload"));
         ready();
         QVERIFY(!d->has("Reload"));
-        QVERIFY(m->entries()[0].info->isEnabled);
+        QVERIFY(m->slides->list()[0].info->isEnabled);
     }
     /// The Mac app has 120 and 60 milliseconds for the same; a page of cells is drawn beside it here.
     void aLongPresentationStaysQuick()
@@ -652,11 +652,11 @@ private slots:
         QList<Part> parts;
         for (int g = 0; g < 60; ++g) { QStringList l; for (int i = 0; i < 5; ++i) l.append(QStringLiteral("line %1 of %2").arg(i).arg(g)); parts.append({g % 2 ? "Chorus" : "Verse", l}); }
         open(song("Long", parts));
-        QCOMPARE(m->count(), 300);
+        QCOMPARE(m->slides->count(), 300);
         QElapsedTimer t;
         double worstShow = 0, worstEdit = 0;
-        for (int i = 10; i < 20; ++i) { const auto e = m->entries()[i]; t.start(); m->show(e); QCoreApplication::processEvents(); worstShow = qMax(worstShow, t.nsecsElapsed() / 1e6); }
-        for (int i = 0; i < 5; ++i) { const auto id = m->entries()[i * 3].info->cue.id(); t.start(); m->setEnabled(i % 2, {id}); QCoreApplication::processEvents(); worstEdit = qMax(worstEdit, t.nsecsElapsed() / 1e6); }
+        for (int i = 10; i < 20; ++i) { const auto e = m->slides->list()[i]; t.start(); m->show(e); QCoreApplication::processEvents(); worstShow = qMax(worstShow, t.nsecsElapsed() / 1e6); }
+        for (int i = 0; i < 5; ++i) { const auto id = m->slides->list()[i * 3].info->cue.id(); t.start(); m->changes->setEnabled(i % 2, {id}); QCoreApplication::processEvents(); worstEdit = qMax(worstEdit, t.nsecsElapsed() / 1e6); }
         qInfo("300 slides: showing %.1f ms, changing one %.1f ms", worstShow, worstEdit);
         QVERIFY(worstShow < 60);
         QVERIFY(worstEdit < 120);

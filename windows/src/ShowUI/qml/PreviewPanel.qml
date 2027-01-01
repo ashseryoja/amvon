@@ -8,7 +8,7 @@ import Amvon.ShowUI
 /// What the audience sees, and the buttons that take it away.
 Item {
     id: root
-    readonly property var screen: Show.screen
+    readonly property var screen: Show.options.screen
     readonly property bool hasScreen: !!screen.id
     /// With the slide on the screen and the ones beside it, for places without the slides themselves.
     property bool showsSlide: false
@@ -39,8 +39,8 @@ Item {
         RowLayout {
             visible: root.hasScreen
             spacing: DS.space.m
-            ShowChoice { visible: Show.screens.length > 1; symbol: "display"; text: root.screen.name || ""; label: "Screen"; name: "screens" }
-            Text { visible: Show.screens.length === 1; text: root.screen.name || ""; font: DS.small; color: DS.ink3; elide: Text.ElideRight; Layout.fillWidth: true }
+            ShowChoice { visible: Show.options.screens.length > 1; symbol: "display"; text: root.screen.name || ""; label: "Screen"; name: "screens" }
+            Text { visible: Show.options.screens.length === 1; text: root.screen.name || ""; font: DS.small; color: DS.ink3; elide: Text.ElideRight; Layout.fillWidth: true }
             Item { Layout.fillWidth: true }
             Rectangle { width: 7; height: 7; radius: 3.5; color: App.live.audienceEnabled ? DS.live : DS.ink4 }
             Text { text: App.live.audienceEnabled ? "Live" : "Output off"; font: DS.small; color: App.live.audienceEnabled ? DS.ink : DS.ink3 }

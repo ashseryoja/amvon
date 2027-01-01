@@ -50,7 +50,7 @@ private slots:
         Desk d(Desk::whole(), {1920, 1080}, [&](AppContext &c) { c.mediaSurfaces = &films; }, &easel);
         d.p.open(song("Long", parts));
         for (int i = 0; i < 100; ++i) d.settle(5);
-        QCOMPARE(d.m->count(), 500);
+        QCOMPARE(d.m->slides->count(), 500);
         auto *board = Bench::board(d.window.contentItem());
         QVERIFY(board);
         /// `work` gets the seconds since the start of the part. Every frame has 1/60 s, as on a common screen.
@@ -78,12 +78,12 @@ private slots:
         double last = 0;
         const auto step = [&](double t) { if (t < last) last = 0; if (t - last > 0.4) { last = t; d.m->step(1); } };
         for (const char *style : {"grid", "list", "text"}) {
-            d.m->setStyle(QLatin1String(style));
+            d.m->options->setStyle(QLatin1String(style));
             for (int i = 0; i < 20; ++i) d.settle(5);
             measure(QStringLiteral("%1, first time").arg(QLatin1String(style)), 4, scroll);
             measure(QStringLiteral("%1, again").arg(QLatin1String(style)), 4, scroll);
         }
-        d.m->setStyle(QStringLiteral("grid"));
+        d.m->options->setStyle(QStringLiteral("grid"));
         measure(QStringLiteral("showing slides"), 4, step);
         MediaItem film;
         film.name = QStringLiteral("film");

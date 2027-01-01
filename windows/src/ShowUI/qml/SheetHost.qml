@@ -8,9 +8,9 @@ import Amvon.ShowUI
 Item {
     id: root
     Connections {
-        target: Show
-        function onSheetChanged() {
-            const s = Show.sheet, kind = s.kind || ""
+        target: Show.questions
+        function onChanged() {
+            const s = Show.questions.sheet, kind = s.kind || ""
             // One question can follow another at once: the new one replaces the old.
             if (host.item) host.item.done()
             host.sourceComponent = null
@@ -24,13 +24,13 @@ Item {
         property bool isOver: false
         function done() { isOver = true; exit = null; close() }
         function start() { open() }
-        onClosed: if (!isOver) Show.dismiss()
+        onClosed: if (!isOver) Show.questions.dismiss()
     }
     Component {
         id: namePart
         Sheet {
             heading: host.sheet.title; button: host.sheet.button; ready: field.text.trim() !== ""
-            onAccepted: Show.answer(field.text)
+            onAccepted: Show.questions.answer(field.text)
             onOpened: { field.forceActiveFocus(); field.selectAll() }
             TextBox { id: field; Layout.fillWidth: true; placeholderText: "Name"; Accessible.name: "Name"; Component.onCompleted: text = host.sheet.text }
             Text { visible: text !== ""; Layout.fillWidth: true; text: host.sheet.hint || ""; font: DS.small; color: DS.ink3; wrapMode: Text.Wrap }
@@ -40,7 +40,7 @@ Item {
         id: confirmPart
         Sheet {
             heading: host.sheet.title; button: host.sheet.button; cancels: !host.sheet.isAlert; confirms: true
-            onAccepted: Show.answer()
+            onAccepted: Show.questions.answer()
             Text { Layout.fillWidth: true; text: host.sheet.text; font: DS.small; color: DS.ink2; wrapMode: Text.Wrap }
         }
     }
@@ -53,12 +53,12 @@ Item {
             property bool loop: false
             heading: "Auto-advance"; button: "Apply"
             // The number as it is typed counts, also when Return is pressed in the field.
-            onAccepted: { seconds.finish(); Show.applyAdvance(seconds.value, all, loop, false) }
-            Component.onCompleted: { const s = Show.advanceStart(); slides = s.count; all = s.count === 0; loop = s.loop; seconds.value = s.seconds }
+            onAccepted: { seconds.finish(); Show.changes.applyAdvance(seconds.value, all, loop, false) }
+            Component.onCompleted: { const s = Show.changes.advanceStart(); slides = s.count; all = s.count === 0; loop = s.loop; seconds.value = s.seconds }
             Segments { visible: advance.slides > 0; items: [{ value: false, title: advance.slides === 1 ? "This slide" : advance.slides + " slides" }, { value: true, title: "All slides" }]; value: advance.all; onPicked: v => advance.all = v }
             Field { title: advance.all ? "Every slide stays for" : "Next slide after"; NumberBox { id: seconds; Accessible.name: "Seconds"; from: 0.1; to: 86400; decimals: 1; unit: "s"; onChanged: v => value = v } }
             Toggle { Layout.fillWidth: true; text: "After the last slide, start again"; checked: advance.loop; onToggled: advance.loop = checked }
-            DSButton { kind: "outline"; text: "Turn off"; onClicked: Show.applyAdvance(0, advance.all, false, true) }
+            DSButton { kind: "outline"; text: "Turn off"; onClicked: Show.changes.applyAdvance(0, advance.all, false, true) }
         }
     }
     Component {
@@ -67,7 +67,7 @@ Item {
             id: hot
             property string key: host.sheet.key || ""
             heading: host.sheet.title; button: "Set key"
-            onAccepted: Show.answer(key)
+            onAccepted: Show.questions.answer(key)
             onOpened: box.forceActiveFocus()
             RowLayout {
                 spacing: DS.space.l
@@ -93,10 +93,10 @@ Item {
         Sheet {
             id: fresh
             property string target: Show.library.targetPath
-            property size size: Show.slideSize
+            property size size: Show.options.slideSize
             width: 440
             heading: "New presentation"; button: "Create"; ready: title.text.trim() !== "" && target !== ""
-            onAccepted: { const n = title.text.trim(), t = target, s = size; Show.dismiss(); Show.library.create(n, t, s) }
+            onAccepted: { const n = title.text.trim(), t = target, s = size; Show.questions.dismiss(); Show.library.libraries.create(n, t, s) }
             onOpened: title.forceActiveFocus()
             TextBox { id: title; Layout.fillWidth: true; placeholderText: "Name"; Accessible.name: "Name" }
             Field { title: "Library"; Choice { look: "pill"; items: Show.library.libraryNames.map(l => ({ value: l.path, title: l.name })); value: fresh.target; placeholder: "None"; onPicked: v => fresh.target = v } }
@@ -115,13 +115,13 @@ Item {
             contentItem: ColumnLayout {
                 spacing: DS.space.l
                 Text { Layout.fillWidth: true; Layout.margins: DS.space.xxl; Layout.bottomMargin: 0; text: host.sheet.title; font: DS.display(15); color: DS.ink; elide: Text.ElideRight }
-                TextBox { id: words; Layout.fillWidth: true; Layout.leftMargin: DS.space.xxl; Layout.rightMargin: DS.space.xxl; placeholderText: "Search songs and words"; Accessible.name: placeholderText; onTextEdited: Show.library.findForPick(text); onAccepted: if (pick.rows.length) found.add(0); Keys.onDownPressed: found.forceActiveFocus(Qt.TabFocusReason) }
+                TextBox { id: words; Layout.fillWidth: true; Layout.leftMargin: DS.space.xxl; Layout.rightMargin: DS.space.xxl; placeholderText: "Search songs and words"; Accessible.name: placeholderText; onTextEdited: Show.library.search.findForPick(text); onAccepted: if (pick.rows.length) found.add(0); Keys.onDownPressed: found.forceActiveFocus(Qt.TabFocusReason) }
                 SideListView {
                     id: found
                     Layout.fillWidth: true; Layout.fillHeight: true; Layout.leftMargin: DS.space.xxl - DS.space.s; Layout.rightMargin: DS.space.xxl - DS.space.s
                     topMargin: 0; bottomMargin: 0
                     model: pick.rows
-                    function take(i) { const p = pick.rows[i].path; Show.library.addPicked(p); const a = Object.assign({}, pick.added); a[p] = true; pick.added = a }
+                    function take(i) { const p = pick.rows[i].path; Show.library.plans.addPicked(p); const a = Object.assign({}, pick.added); a[p] = true; pick.added = a }
                     onOpened: row => take(row)
                     delegate: SideRowItem {
                         id: row
@@ -134,16 +134,16 @@ Item {
                         Text { width: parent.width - 24; anchors.verticalCenter: parent.verticalCenter; text: row.modelData.name; font: DS.body; color: DS.ink2; elide: Text.ElideRight }
                         Symbol { anchors { right: parent.right; verticalCenter: parent.verticalCenter } name: row.isIn ? "checkmark" : "plus"; size: 14; color: row.isIn ? DS.good : DS.ink3 }
                     }
-                    Text { visible: found.count === 0 && words.text !== ""; anchors.centerIn: parent; text: Show.library.isIndexing ? "Reading songs" : "Nothing found"; font: DS.small; color: DS.ink3 }
+                    Text { visible: found.count === 0 && words.text !== ""; anchors.centerIn: parent; text: Show.library.search.isIndexing ? "Reading songs" : "Nothing found"; font: DS.small; color: DS.ink3 }
                 }
                 RowLayout {
                     Layout.fillWidth: true; Layout.margins: DS.space.xxl; Layout.topMargin: 0
                     Text { Layout.fillWidth: true; text: pick.count ? pick.count + " added" : ""; font: DS.body; color: DS.ink3 }
-                    DSButton { kind: "primary"; text: "Done"; onClicked: Show.dismiss() }
+                    DSButton { kind: "primary"; text: "Done"; onClicked: Show.questions.dismiss() }
                 }
             }
-            onOpened: { words.forceActiveFocus(); Show.library.findForPick("") }
-            Connections { target: Show.library; function onPicksFound(rows) { pick.rows = rows } }
+            onOpened: { words.forceActiveFocus(); Show.library.search.findForPick("") }
+            Connections { target: Show.library.search; function onPicksFound(rows) { pick.rows = rows } }
         }
     }
 }

@@ -45,7 +45,7 @@ Item {
                 Accessible.name: row.name
                 onClicked: Show.library.clickSource(row.index)
                 onMenuWanted: menu.of("source", row.index)
-                onDragged: from => Show.library.dragSource(row.index, from)
+                onDragged: from => Show.library.drop.dragSource(row.index, from)
                 Symbol { id: sign; anchors.verticalCenter: parent.verticalCenter; x: row.kind === "folder" ? 1 : 0; name: row.symbol; size: row.kind === "folder" ? 12 : 16; color: row.kind === "folder" ? DS.ink2 : DS.ink3 }
                 Text { id: title; x: row.kind === "folder" ? 14 + DS.space.s : 16 + DS.space.m; width: Math.max(0, count.x - x - DS.space.s); anchors.verticalCenter: parent.verticalCenter; text: row.name; font: DS.body; color: row.picked ? DS.ink : DS.ink2; elide: Text.ElideRight }
                 Text { id: count; anchors { right: parent.right; verticalCenter: parent.verticalCenter } text: row.detail; font: DS.caption; color: DS.ink3 }
@@ -58,9 +58,9 @@ Item {
         takes: ["things", "playlist", "entries"]
         scrolls: list
         function isBehind(r, y) { const i = list.itemAtIndex(r); return !!i && y + list.contentY > i.y + i.height / 2 }
-        onHeld: (x, y, kind) => { const r = list.rowAt(x, y), how = Show.library.takes(r, kind); root.after = isBehind(r, y); root.aim = how === 1 ? r : -1; root.beside = how === 2 ? r : -1 }
+        onHeld: (x, y, kind) => { const r = list.rowAt(x, y), how = Show.library.drop.takes(r, kind); root.after = isBehind(r, y); root.aim = how === 1 ? r : -1; root.beside = how === 2 ? r : -1 }
         onLeaving: { root.aim = -1; root.beside = -1 }
-        onDropped: (x, y, kind, copying) => { const r = list.rowAt(x, y); Show.library.dropOnSource(r, isBehind(r, y), copying) }
+        onDropped: (x, y, kind, copying) => { const r = list.rowAt(x, y); Show.library.drop.dropOnSource(r, isBehind(r, y), copying) }
     }
     MenuTree { id: menu }
 }

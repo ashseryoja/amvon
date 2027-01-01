@@ -17,8 +17,8 @@ Item {
                 leftPadding: DS.space.l + 15 + DS.space.m
                 background: Item { Symbol { x: DS.space.l; anchors.verticalCenter: parent.verticalCenter; name: "magnifyingglass"; size: 15; color: DS.ink3 } }
                 placeholderText: "Search songs and words"
-                text: Show.library.query
-                onTextEdited: Show.library.query = text
+                text: Show.library.search.query
+                onTextEdited: Show.library.search.query = text
                 onAccepted: if (Show.library.openFirstFound()) Show.wantsKeys()
                 // It is empty then, and the slides have the keys again.
                 Keys.onEscapePressed: Show.wantsKeys()
@@ -26,10 +26,10 @@ Item {
             }
         }
         Hairline {}
-        SourceList { visible: Show.library.query === ""; Layout.fillWidth: true; Layout.preferredHeight: Math.min(Show.sourcesHeight, root.height - 200) }
-        Hairline { visible: Show.library.query === ""; ResizeGap { anchors.verticalCenter: parent.verticalCenter; width: parent.width; vertical: false; value: Show.sourcesHeight; from: 90; to: 520; onDragged: v => Show.sourcesHeight = v } z: 1 }
-        ContentList { visible: Show.library.query === ""; Layout.fillWidth: true; Layout.fillHeight: true }
-        Loader { id: results; active: Show.library.query !== ""; visible: active; Layout.fillWidth: true; Layout.fillHeight: true; sourceComponent: SearchResults {} }
+        SourceList { visible: Show.library.search.query === ""; Layout.fillWidth: true; Layout.preferredHeight: Math.min(Show.options.sourcesHeight, root.height - 200) }
+        Hairline { visible: Show.library.search.query === ""; ResizeGap { anchors.verticalCenter: parent.verticalCenter; width: parent.width; vertical: false; value: Show.options.sourcesHeight; from: 90; to: 520; onDragged: v => Show.options.sourcesHeight = v } z: 1 }
+        ContentList { visible: Show.library.search.query === ""; Layout.fillWidth: true; Layout.fillHeight: true }
+        Loader { id: results; active: Show.library.search.query !== ""; visible: active; Layout.fillWidth: true; Layout.fillHeight: true; sourceComponent: SearchResults {} }
     }
     Connections {
         target: Show.library

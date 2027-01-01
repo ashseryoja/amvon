@@ -139,14 +139,14 @@ private slots:
         const QString a = order::addArrangement(p, "A", all({g[1], g[0], "missing", g[1]}));
         QHash<QString, std::shared_ptr<const SlideInfo>> cache;
         for (const auto &one : {std::optional(a), std::optional(QString("")), std::optional<QString>()}) {
-            const auto e = ShowModel::makeEntries(p, one, {}, cache);
+            const auto e = SlideList::entriesOf(p, one, {}, cache);
             const auto steps = p.sequence(one);
             QCOMPARE(e.size(), steps.size());
             QSet<QString> seen;
             for (int i = 0; i < e.size(); ++i) { QCOMPARE(e[i].cueID(), steps[i].cue.id()); QCOMPARE(e[i].position, i); seen.insert(e[i].id); }
             QCOMPARE(seen.size(), e.size());
         }
-        const auto e = ShowModel::makeEntries(p, a, {}, cache);
+        const auto e = SlideList::entriesOf(p, a, {}, cache);
         QStringList opened;
         for (const auto &x : e) if (x.opensGroup()) opened.append(x.group.name);
         QCOMPARE(opened, all({"Chorus", "Verse", "Chorus"}));

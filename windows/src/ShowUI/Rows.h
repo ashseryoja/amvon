@@ -11,6 +11,8 @@ public:
     using QAbstractListModel::QAbstractListModel;
     int rowCount(const QModelIndex &parent = {}) const override { return parent.isValid() ? 0 : int(rows.size()); }
     const QList<T> &list() const { return rows; }
+    /// Null when there is no such row.
+    const T *at(int row) const { return row >= 0 && row < rows.size() ? &rows[row] : nullptr; }
 
 protected:
     QList<T> rows;

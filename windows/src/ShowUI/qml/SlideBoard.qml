@@ -8,8 +8,8 @@ import Amvon.ShowUI
 FocusScope {
     id: page
     readonly property real gap: 14
-    readonly property bool isText: Show.style === "text"
-    readonly property bool isList: Show.style === "list"
+    readonly property bool isText: Show.options.style === "text"
+    readonly property bool isList: Show.options.style === "list"
     // Set together by `measure`, so that the page can keep its place.
     property int columns: 1
     property real cell: 100
@@ -31,14 +31,14 @@ FocusScope {
         const keep = anchorRow(), was = keep >= 0 ? topOf(keep) - grid.contentY : 0
         let n = 1, c = 0, l = 0, h = 0, all = 0, p = 40
         if (isList) {
-            p = Math.max(40, Math.min(110, Show.size * 0.3)); l = DS.space.m; c = width - 2 * l; h = Math.round(Math.max(p, 50) + 10); all = h + 2
+            p = Math.max(40, Math.min(110, Show.options.size * 0.3)); l = DS.space.m; c = width - 2 * l; h = Math.round(Math.max(p, 50) + 10); all = h + 2
         } else {
-            const wish = isText ? Math.max(Show.size, 200) : Show.size, room = width - 2 * DS.space.xl
+            const wish = isText ? Math.max(Show.options.size, 200) : Show.options.size, room = width - 2 * DS.space.xl
             n = Math.max(1, Math.floor((room + gap) / (wish + gap)))
             c = Math.min((room - gap * (n - 1)) / n, wish * 1.6)
             l = (width - n * c - (n - 1) * gap) / 2
-            if (isText) wordsHeight = Math.max(96, Show.mostLines(c - 2 * DS.space.l, DS.text(14)) * wordsLine) + 2 * DS.space.l
-            h = (isText ? wordsHeight : Math.round(c / Show.aspect)) + 2 * DS.space.s + 23; all = h + DS.space.l
+            if (isText) wordsHeight = Math.max(96, Show.looks.mostLines(c - 2 * DS.space.l, DS.text(14)) * wordsLine) + 2 * DS.space.l
+            h = (isText ? wordsHeight : Math.round(c / Show.slides.aspect)) + 2 * DS.space.s + 23; all = h + DS.space.l
         }
         pictureHeight = p; columns = n; cell = c; margin = l; cellHeight = h; pitch = width / n - 0.01; rowHeight = all
         if (keep < 0 || !grid.count) return
@@ -80,20 +80,20 @@ FocusScope {
     function showRow(row) { Show.showRow(row) }
     /// The picture of a slide, in the window.
     function pictureOf(row) {
-        const shape = Show.shapeOf(row), y = topOf(row) - grid.contentY
+        const shape = Show.slides.shapeOf(row), y = topOf(row) - grid.contentY
         if (isList) { const w = Math.min(pictureHeight * 16 / 9, pictureHeight * shape); return mapToItem(null, margin + lead + (pictureHeight * 16 / 9 - w) / 2, y + (cellHeight - w / shape) / 2, w, w / shape) }
         return mapToItem(null, margin + (row % columns) * (cell + gap), y, cell, cell / shape)
     }
-    function openMenu(row) { menu.of(row < 0 ? "board" : "slide", row < 0 ? null : Show.idAt(row)) }
+    function openMenu(row) { menu.of(row < 0 ? "board" : "slide", row < 0 ? null : Show.slides.idAt(row)) }
     function explain(item, words) { if (words) { tip.parent = item; tip.text = words; tip.shown = true } else if (tip.parent === item) tip.shown = false }
 
     onWidthChanged: measure()
     onIsTextChanged: measure()
     onIsListChanged: measure()
+    Connections { target: Show.options; function onChanged() { page.measure() } }
+    Connections { target: Show.slides; function onChanged() { page.measure() } }
     Connections {
         target: Show
-        function onOptionsChanged() { page.measure() }
-        function onEntriesChanged() { page.measure() }
         function onReveal(row, start) { page.reveal(row, start) }
         function onWantsKeys() { grid.forceActiveFocus() }
         function onQuickWanted(row) { quick.row = row; quick.tries = 30; quick.last = NaN; quick.restart() }
@@ -134,7 +134,7 @@ FocusScope {
             function drawFrame() {
                 const x = Math.min(start.x, mouseX), y = Math.min(corner.y, mouseY + grid.contentY)
                 band.x = x; band.y = y - grid.contentY; band.width = Math.abs(mouseX - start.x); band.height = Math.abs(mouseY + grid.contentY - corner.y)
-                Show.frame(Qt.rect(x - page.margin, y, band.width, band.height), page.columns, Qt.size(page.isList ? page.pitch : page.cell + page.gap, page.rowHeight), Qt.size(page.cell, page.cellHeight), adding)
+                Show.selection.frame(Qt.rect(x - page.margin, y, band.width, band.height), page.columns, Qt.size(page.isList ? page.pitch : page.cell + page.gap, page.rowHeight), Qt.size(page.cell, page.cellHeight), adding)
             }
             onPressed: m => {
                 grid.forceActiveFocus()
@@ -145,9 +145,9 @@ FocusScope {
             onPositionChanged: m => {
                 if (framing) { drawFrame(); return }
                 if (idle || !pressed || Math.abs(m.x - start.x) + Math.abs(m.y - start.y) < Application.styleHints.startDragDistance) return
-                if (from >= 0) { idle = true; Show.dragRow(from, area); return }
+                if (from >= 0) { idle = true; Show.drag.start(from, area); return }
                 adding = !!(m.modifiers & (Qt.ControlModifier | Qt.ShiftModifier)); framing = true
-                Show.beginFrame(); drawFrame()
+                Show.selection.beginFrame(); drawFrame()
             }
             onReleased: framing = false
             onCanceled: framing = false
@@ -155,7 +155,7 @@ FocusScope {
                 if (m.button === Qt.RightButton) { page.openMenu(page.rowAt(m.x, m.y, false)); return }
                 if (Math.abs(m.x - start.x) + Math.abs(m.y - start.y) >= Application.styleHints.startDragDistance && idle === false && from < 0) return
                 const r = page.rowAt(m.x, m.y, false)
-                if (r < 0) Show.clearSelection(); else if (r === from) Show.clickRow(r, m.modifiers, 1)
+                if (r < 0 || r === from) Show.clickRow(r, m.modifiers, 1)
             }
             onDoubleClicked: m => { const r = page.rowAt(m.x, m.y, false); if (m.button === Qt.LeftButton && r >= 0) Show.clickRow(r, m.modifiers, 2) }
             // At the edge the page moves on under the frame.
@@ -174,14 +174,14 @@ FocusScope {
         scrolls: grid
         function point(x, y, kind) {
             const r = page.rowAt(x, y, kind === "slides")
-            if (kind !== "slides") { Show.hold(r, 3); return r }
+            if (kind !== "slides") { Show.drag.hold(r, 3); return r }
             const past = page.isList ? y + grid.contentY - page.topOf(r) > page.cellHeight / 2 : x - page.margin - (r % page.columns) * (page.cell + page.gap) > page.cell / 2 || Math.floor((y + grid.contentY) / page.rowHeight) > Math.floor(r / page.columns)
-            Show.hold(r, past ? 2 : 1)
+            Show.drag.hold(r, past ? 2 : 1)
             return r
         }
         onHeld: (x, y, kind) => point(x, y, kind)
-        onLeaving: Show.hold(-1, 0)
-        onDropped: (x, y, kind, copying) => { const r = point(x, y, kind); if (kind === "slides") Show.dropSlides(copying); else Show.dropThings(r) }
+        onLeaving: Show.drag.hold(-1, 0)
+        onDropped: (x, y, kind, copying) => { const r = point(x, y, kind); if (kind === "slides") Show.drag.dropSlides(copying); else Show.drag.dropThings(r) }
     }
     // The page may still be gliding to the slide that is to be edited.
     Timer {

@@ -6,12 +6,12 @@ import Amvon.ShowUI
 Item {
     id: root
     function takeKeys() { if (list.count) { list.currentIndex = 0; list.forceActiveFocus(Qt.TabFocusReason) } }
-    EmptyState { anchors.fill: parent; visible: list.count === 0; symbol: "magnifyingglass"; title: Show.library.isIndexing ? "Reading songs" : "Nothing found"; hint: Show.library.isIndexing ? "Results appear as soon as the words are read." : "Try fewer words." }
+    EmptyState { anchors.fill: parent; visible: list.count === 0; symbol: "magnifyingglass"; title: Show.library.search.isIndexing ? "Reading songs" : "Nothing found"; hint: Show.library.search.isIndexing ? "Results appear as soon as the words are read." : "Try fewer words." }
     SideListView {
         id: list
         anchors.fill: parent
         visible: count > 0
-        model: Show.library.found
+        model: Show.library.search.rows
         onOpened: row => Show.library.clickFound(row)
         onMenuWanted: row => menu.of("hit", row)
         Accessible.name: "Search results"
@@ -29,7 +29,7 @@ Item {
             words: line.truncated ? line : title
             onClicked: Show.library.clickFound(index)
             onMenuWanted: menu.of("hit", index)
-            onDragged: from => Show.library.dragFound(index, from)
+            onDragged: from => Show.library.drop.dragFound(index, from)
             Column {
                 anchors.verticalCenter: parent.verticalCenter; width: parent.width; spacing: 2
                 Item {

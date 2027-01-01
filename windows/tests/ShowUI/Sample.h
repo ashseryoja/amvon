@@ -102,7 +102,7 @@ struct Place {
     }
     ~Place() { model.reset(); }
 
-    LibraryModel &lib() const { return *model->library(); }
+    LibraryModel &lib() const { return *model->library; }
     QString main() const { return ws.libraries().first().path; }
     /// Writes a presentation into the first library, or another one, and opens it.
     PresentationDocument *open(const ProPresentation &p, const QString &library = {})
@@ -117,8 +117,8 @@ struct Place {
     QString onAir() const { return words(live.slide()); }
     QString announced() const { return words(live.announcement()); }
     /// The slide with these words in the open presentation.
-    SlideEntry at(const QString &w) const { for (const auto &e : model->entries()) if (wordsOf(e.info->cue) == w) return e; return {}; }
-    QString shown() const { QStringList l; for (const auto &e : model->entries()) l.append(wordsOf(e.info->cue)); return l.join(u','); }
+    SlideEntry at(const QString &w) const { for (const auto &e : model->slides->list()) if (wordsOf(e.info->cue) == w) return e; return {}; }
+    QString shown() const { QStringList l; for (const auto &e : model->slides->list()) l.append(wordsOf(e.info->cue)); return l.join(u','); }
 };
 /// Fills a workspace with neutral content of our own for looking at the pages: the same as the tests of the Mac app make.
 void fill(AppContext &c);
