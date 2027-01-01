@@ -97,7 +97,7 @@ func option(_ n: String) -> String? { arguments.firstIndex(of: n).flatMap { argu
         if isMenuBar || isShown { menuBar = MenuBar(context) }
         if isMenuBar { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.windows["menubar"] = self.menuBar?.sample() } } else if let id = option("--window") { open(id) }
         if arguments.contains("--menus") { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.printMenus(); exit(0) } }
-        if arguments.contains("--bench") { let b = Bench(context, w); bench = b; w.orderBack(nil); Task { await b.run() }; return }
+        if arguments.contains("--bench") { let b = Bench(context, w); bench = b; w.alphaValue = 0; w.ignoresMouseEvents = true; w.orderBack(nil); Task { await b.run() }; return }
         // Runs a menu item by its title once everything is open, to look at what it does.
         if let title = option("--do") { DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self.context.ui.menuItems.first { $0.title == title }?.action() } }
         if let path = option("--snapshot") { DispatchQueue.main.asyncAfter(deadline: .now() + (option("--wait").flatMap(Double.init) ?? 2)) { self.snapshot(path) } } else if isShown { NSApp.activate() }

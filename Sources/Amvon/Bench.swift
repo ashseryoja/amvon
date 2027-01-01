@@ -2,7 +2,7 @@ import AppKit
 import Core
 
 /// `--bench`: scrolls the open presentation and steps through it, without a video and with one, and prints how long the main thread was busy at a time.
-/// A stretch longer than 8 ms loses a frame on a 120 Hz display. The window stays behind the others and outputs stay off. Use it with AMVON_WORKSPACE and AMVON_SILENT.
+/// A stretch longer than 8 ms loses a frame on a 120 Hz display. Nobody sees the window, and outputs stay off. Use it with AMVON_WORKSPACE and AMVON_SILENT.
 @MainActor final class Bench {
     private let context: AppContext, window: NSWindow
     private var stretches: [Double] = [], since = 0.0, observers: [CFRunLoopObserver] = [], link: CADisplayLink?, onFrame: (Double) -> Void = { _ in }
