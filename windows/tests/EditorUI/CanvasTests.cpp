@@ -83,7 +83,7 @@ private slots:
         auto *e = d.editor(); auto *c = d.canvas(e);
         d.doc->edit("x", [&](ProPresentation &p) { auto s = *p.cues[0].slide(); s.setElements({solidShape({200, 200, 200, 200}), solidShape({600, 400, 200, 200})}); p.cues[0].setSlide(s); });
         e->selectAll();
-        QCOMPARE(c->handles().size(), 4); QVERIFY(!c->rotationKnob());
+        QCOMPARE(c->grips.handles().size(), 4); QVERIFY(!c->grips.knob());
         pull(c, {800, 600}, {1400, 1000});
         const auto l = d.slide().elements();
         NEAR(l[0].frame().width, 400, 2); NEAR(l[1].frame().x, 1000, 3); NEAR(l[1].frame().y, 600, 3); QCOMPARE(d.changes(), 2);
@@ -94,9 +94,9 @@ private slots:
         auto *e = d.editor(); auto *c = d.canvas(e);
         e->select({e->elements()[0].id()});
         const QPointF m = rectOf(e->elements()[0]).center();
-        pull(c, c->toSlide(*c->rotationKnob()), m + QPointF(300, 0), {});
+        pull(c, c->toSlide(*c->grips.knob()), m + QPointF(300, 0), {});
         QCOMPARE(d.slide().elements()[0].rotation(), 90);
-        pull(c, c->toSlide(*c->rotationKnob()), m + QPointF(0, -300), {});
+        pull(c, c->toSlide(*c->grips.knob()), m + QPointF(0, -300), {});
         QCOMPARE(d.slide().elements()[0].rotation(), 0);
         QVERIFY(!d.slide().elements()[0].raw.message(1)->has(4));
     }
@@ -218,11 +218,11 @@ private slots:
         pull(c, {900, 400}, {1100, 500});
         QVERIFY(d.slide().elements()[0].frame() == f);
         e->select({d.slide().elements()[0].id()});
-        QVERIFY(c->handles().isEmpty());
+        QVERIFY(c->grips.handles().isEmpty());
         e->remove(); QCOMPARE(d.slide().elements().size(), 2);
         QVERIFY(commands::run(QStringLiteral("Lock or unlock"), e)); QVERIFY(!d.slide().elements()[0].isLocked());
         QVERIFY(commands::run(QStringLiteral("Hide or show"), e)); QVERIFY(d.slide().elements()[0].isHidden());
-        QVERIFY(!c->hit(c->toView({900, 400})));
+        QVERIFY(!c->grips.hit(c->toView({900, 400})));
     }
     void keysNudgeDeleteAndWalk()
     {
@@ -310,6 +310,41 @@ private slots:
         QCOMPARE(e->zoom(), 2);
         QVERIFY(commands::run(KeyShortcut("Ctrl+0"), e)); QVERIFY(c->fits()); QVERIFY(c->boundingRect().contains(c->slideRect()));
         QVERIFY(commands::run(KeyShortcut("Ctrl+="), e)); QVERIFY(!c->fits());
+    }
+    void theMiddleButtonMovesTheSlideAndNothingOnIt()
+    {
+        Desk d;
+        auto *e = d.editor(); auto *c = d.canvas(e);
+        const auto send = [&](QEvent::Type type, const QPointF &v, Qt::MouseButton b, Qt::MouseButtons held) { QMouseEvent m(type, v, v, b, held, {}); QCoreApplication::sendEvent(c, &m); };
+        const QPointF was = c->origin(), at = c->toView({900, 400});
+        send(QEvent::MouseButtonPress, at, Qt::MiddleButton, Qt::MiddleButton);
+        send(QEvent::MouseMove, at + QPointF(40, -25), Qt::NoButton, Qt::MiddleButton);
+        NEAR(distance(c->origin(), was + QPointF(40, -25)), 0, 1);
+        QVERIFY(!c->fits());
+        send(QEvent::MouseButtonRelease, at + QPointF(40, -25), Qt::MiddleButton, {});
+        send(QEvent::MouseMove, at, Qt::NoButton, {});
+        NEAR(distance(c->origin(), was + QPointF(40, -25)), 0, 1);
+        QCOMPARE(d.changes(), 0); QVERIFY(e->selection().isEmpty());
+        // While an object is being dragged it does nothing, and the object arrives.
+        const auto move = [&](const QPointF &v) { c->moved(c->toView(v), Qt::ControlModifier); };
+        c->down(c->toView({900, 400})); move({950, 400});
+        send(QEvent::MouseButtonPress, c->toView({950, 400}), Qt::MiddleButton, Qt::LeftButton | Qt::MiddleButton);
+        move({1000, 450}); c->up(c->toView({1000, 450}));
+        QCOMPARE(d.slide().elements()[0].frame().x, 260); QCOMPARE(d.changes(), 1);
+    }
+    void handlesSayWhichWayTheyPull()
+    {
+        Desk d;
+        auto *e = d.editor(); auto *c = d.canvas(e);
+        only(d, e, solidShape({700, 400, 500, 300}));
+        e->selectAll();
+        const auto over = [&](double x, double y) { const auto h = c->grips.handleAt(c->toView({x, y})); return h ? c->grips.cursor(*h) : Qt::ArrowCursor; };
+        QCOMPARE(over(700, 550), Qt::SizeHorCursor); QCOMPARE(over(950, 400), Qt::SizeVerCursor);
+        QCOMPARE(over(700, 400), Qt::SizeFDiagCursor); QCOMPARE(over(1200, 400), Qt::SizeBDiagCursor);
+        QCOMPARE(over(950, 550), Qt::ArrowCursor);
+        // Turned by a quarter, the left side lies on top.
+        e->applySelected(QStringLiteral("Rotate"), [](ProElement &x) { x.setRotation(90); });
+        QCOMPARE(over(950, 300), Qt::SizeVerCursor);
     }
     void alignsDistributesAndOrders()
     {
@@ -401,6 +436,49 @@ private slots:
         e->redo();
         QCOMPARE(d.doc->content().cues.size(), 4);
         QVERIFY(e->slideID() == d.doc->content().cues[2].id());
+    }
+    /// Everything that is drawn over the slide, to be looked at: AMVON_PICTURES=<folder>.
+    void picturesOfHandlesLinesAndOutlines()
+    {
+        const QString to = qEnvironmentVariable("AMVON_PICTURES");
+        if (to.isEmpty()) QSKIP("only for looking at");
+        Desk d;
+        auto *e = d.editor(); auto *c = d.canvas(e);
+        const auto picture = [&](const char *name) { QVERIFY(c->snapshot(2).save(to + QStringLiteral("/canvas-%1.png").arg(QLatin1String(name)))); };
+        const auto at = [&](double x, double y) { return c->toView({x, y}); };
+        using T = SlideEditor::Tool;
+        // Guides from both rulers.
+        c->down({500, 10}); c->moved(at(900, 250), Qt::ControlModifier); picture("guide-pulled"); c->up(at(900, 250));
+        c->down({10, 400}); c->moved(at(300, 300), Qt::ControlModifier); c->up(at(300, 300));
+        click(c, {900, 400}); picture("chosen");
+        click(c, {900, 750}, 1, Qt::ShiftModifier); picture("two-chosen");
+        c->options->setShowsGrid(true); c->options->setShowsSafeArea(true); picture("grid");
+        c->options->setShowsGrid(false); c->options->setShowsSafeArea(false);
+        click(c, {900, 400}, 2); picture("typing"); e->endTyping();
+        // Objects turned, small, locked, and words that do not fit.
+        d.doc->edit("x", [&](ProPresentation &p) {
+            auto s = *p.cues[0].slide();
+            auto turned = solidShape({200, 200, 400, 200}), tiny = solidShape({900, 200, 30, 20}), held = solidShape({1200, 200, 300, 200});
+            turned.setRotation(30); held.setLocked(true);
+            s.setElements({turned, tiny, held, box(QStringLiteral("Long"), QStringLiteral("Words that are far too long\nfor the room they have\nhere"), {200, 700, 500, 120}, 90)});
+            p.cues[0].setSlide(s);
+        });
+        e->reload();
+        click(c, {400, 300}); picture("turned"); click(c, {915, 210}); picture("tiny");
+        e->select({e->elements()[2].id()}); picture("locked");
+        c->down(at(400, 300)); c->moved(at(500, 310)); c->moved(at(960, 540)); picture("moving"); c->up(at(960, 540));
+        c->press(Qt::Key_Right); picture("nudged");
+        c->down(at(100, 100)); c->moved(at(1000, 600)); picture("frame"); c->up(at(1000, 600));
+        // Lines and outlines.
+        e->setTool(T::Pen);
+        c->down(at(300, 300)); c->up(at(300, 300)); c->down(at(700, 250)); c->moved(at(800, 400)); c->up(at(800, 400)); c->moved(at(1000, 900)); picture("pen");
+        c->press(Qt::Key_Return);
+        click(c, {500, 200}, 2); e->setTool(T::Points, e->elements().last().id());
+        c->down(at(700, 250)); c->up(at(700, 250)); picture("points");
+        e->setTool(T::Select); picture("line");
+        e->setTool(T::Freehand);
+        c->down(at(300, 900)); for (int i = 1; i < 40; ++i) c->moved(at(300 + 30 * i, 900 + 80 * std::sin(i / 4.0))); picture("freehand"); c->up(at(1470, 900)); picture("freehand-done");
+        c->zoom(2, QPointF(500, 300)); picture("zoomed");
     }
 };
 AMVON_TEST(CanvasTests)

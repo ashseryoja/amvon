@@ -200,7 +200,7 @@ private slots:
                 p.cues[0].setSlide(s);
             });
             auto *c = d.canvas(e, {1000, 640});
-            c->options()->setShowsRulers(false);
+            c->options->setShowsRulers(false);
             c->zoom(0.5);
             const auto idle = c->snapshot(1);
             e->beginTyping(e->elements()[0].id());

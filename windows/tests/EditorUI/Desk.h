@@ -70,9 +70,9 @@ struct Desk {
     }
     CanvasItem *canvas(SlideEditor *e, const QSizeF &size = {1000, 640})
     {
-        auto *c = new CanvasItem;
-        auto *o = new CanvasOptions(c, false);
-        c->setOptions(o);
+        auto *o = new CanvasOptions(nullptr, false);
+        auto *c = new CanvasItem(nullptr, o);
+        o->setParent(c);
         c->isDirect = true;
         c->setSize(size);
         c->setEditor(e);
@@ -88,9 +88,9 @@ struct Desk {
 /// One drag in slide coordinates, with a stop on the way like a real one.
 inline void pull(CanvasItem *c, const QPointF &a, const QPointF &b, Qt::KeyboardModifiers m = Qt::ControlModifier)
 {
-    c->down(c->toView(a)); c->moved(c->toView((a + b) / 2), m); c->moved(c->toView(b), m); c->up(c->toView(b), m);
+    c->down(c->toView(a)); c->moved(c->toView((a + b) / 2), m); c->moved(c->toView(b), m); c->up(c->toView(b));
 }
-inline void click(CanvasItem *c, const QPointF &a, int clicks = 1, Qt::KeyboardModifiers m = {}) { c->down(c->toView(a), clicks, m); c->up(c->toView(a), m); }
+inline void click(CanvasItem *c, const QPointF &a, int clicks = 1, Qt::KeyboardModifiers m = {}) { c->down(c->toView(a), clicks, m); c->up(c->toView(a)); }
 inline bool key(QQuickItem *c, int k, Qt::KeyboardModifiers m = {}, const QString &text = {})
 {
     QKeyEvent e(QEvent::KeyPress, k, m, text);

@@ -53,6 +53,9 @@ public:
     QPointF toView(const QPointF &p) const { return corner + p * k; }
     QTransform placement() const { return QTransform(k, 0, 0, k, corner.x(), corner.y()); }
 
+    /// A colour of the design, by its name.
+    QColor color(const char *name) const;
+
     // The words
     QVariant cursorPosition() const;
     bool readOnly() const { return false; }
@@ -89,7 +92,6 @@ protected:
     void refresh();
     /// Only what lies over the slide changed.
     void touch();
-    QColor color(const char *name) const;
 
     bool typingKey(QKeyEvent *event);
     /// A press on the words. False when it is not in the object being typed in.
