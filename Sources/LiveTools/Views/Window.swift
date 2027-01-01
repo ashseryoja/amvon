@@ -176,7 +176,7 @@ struct LiveToolsSettingsPage: View {
             Toggle("Keep counting past the end", isOn: d.timerOverrun).toggleStyle(.ds)
             Field("Look on the screen") { Button("Change…") { tools.router.editLook() }.buttonStyle(.ds(.outline)).help("Opens the look of timers in the Timers panel") }
             SectionLabel("New props").padding(.top, DS.Space.xl)
-            Field("Transition") { TransitionFields(d.propTransition).frame(width: 260) }
+            Field("Transition") { TransitionFields(d.propTransition, look: .pill).fixedSize() }
             OptionalLength("Hide by themselves", d.propAutoClear)
             SectionLabel("All props").padding(.top, DS.Space.xl)
             Toggle("Show one prop at a time", isOn: $settings.config.onePropAtATime).toggleStyle(.ds)

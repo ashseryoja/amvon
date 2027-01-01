@@ -10,9 +10,9 @@ struct GeneralSettings: View {
         VStack(alignment: .leading, spacing: DS.Space.m) {
             SectionLabel("Presentations")
             Field("Size of new slides") { SizePicker(size: model.binding(\.slideSize)) }
-            Field("Transition between slides") { TransitionFields($model.options.transition, label: "Transition between slides", look: .pill) }
+            Field("Transition between slides") { TransitionFields($model.options.transition, label: "Transition between slides", look: .pill).fixedSize() }
             SectionLabel("Showing").padding(.top, DS.Space.l)
-            Field("A slide goes on air with") { Segments(model.binding(\.clickShows), [.init(true, "One click"), .init(false, "Double-click")]) }
+            Field("A slide goes on air with") { Segments(model.binding(\.clickShows), [.init(true, "One click"), .init(false, "Double-click")]).fixedSize() }
             Toggle("After the last slide, go on with the playlist", isOn: model.binding(\.continuesPlaylist))
             Toggle("Edits change the slide on air at once", isOn: model.binding(\.updatesLive))
             Toggle("Show the screen and the music in the menu bar", isOn: $isInMenuBar)
