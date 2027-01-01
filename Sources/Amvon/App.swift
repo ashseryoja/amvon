@@ -143,7 +143,7 @@ func option(_ n: String) -> String? { arguments.firstIndex(of: n).flatMap { argu
         let v = NSHostingView(rootView: view.environment(\.mediaFinder, context.mediaFinder)); if id == "main" { v.sizingOptions = [] }; w.contentView = v; w.setContentSize(size); w.center()
         w.keepPlace(id == "main" ? "Main" : "Window " + id, smallest: smallest)
         if !isShown { w.alphaValue = 0 } // it is drawn all the same, and nobody sees it flash up
-        if !isShown, let s = option("--size")?.split(separator: "x").compactMap({ Double($0) }), s.count == 2 { w.setContentSize(CGSize(width: s[0], height: s[1])) }
+        if !isShown, let s = option("--size")?.split(separator: "x").compactMap({ Double($0) }), s.count == 2 { w.setContentSize(CGSize(width: max(s[0], smallest.width), height: max(s[1], smallest.height))) }
         windows[id] = w
         return w
     }
