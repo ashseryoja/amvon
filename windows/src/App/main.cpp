@@ -6,6 +6,7 @@
 #include "AppWindows.h"
 #include "modules.h"
 #include <functional>
+#include <algorithm>
 #include <QDir>
 #include <QFileInfo>
 #include <QGuiApplication>
@@ -139,7 +140,8 @@ int main(int argc, char **argv)
     if (const QString t = option("--tool"); !t.isEmpty()) ui->setTool(t);
     auto *main = windows.open(QStringLiteral("main"));
     if (!main) return 1;
-    if (const auto s = option("--size").split(u'x'); s.size() == 2) main->resize(s[0].toInt(), s[1].toInt());
+    const auto sized = [](QWindow *w) { if (const auto s = option("--size").split(u'x'); s.size() == 2) w->resize(std::max(s[0].toInt(), w->minimumWidth()), std::max(s[1].toInt(), w->minimumHeight())); };
+    sized(main);
     if (option("--size") == QStringLiteral("max") && !quiet) main->showMaximized();
     if (quiet) Windows::settle(main);
     QObject::connect(main, &QWindow::visibleChanged, &app, [&](bool visible) { if (!visible && !quiet) app.quit(); });
@@ -180,10 +182,11 @@ int main(int argc, char **argv)
     if (const QString title = option("--do"); !title.isEmpty()) QTimer::singleShot(1500, &app, [ui, title] { for (const auto &i : ui->menuItems()) if (i.title == title && i.action) { const auto run = i.action; run(); return; } });
     if (has("--menus")) QTimer::singleShot(500, &app, [&] { printMenus(*ui); app.quit(); });
     if (const QString path = option("--snapshot"); !path.isEmpty())
-        QTimer::singleShot(int(1000 * (option("--wait").isEmpty() ? 2.0 : option("--wait").toDouble())), &app, [&, path] {
+        QTimer::singleShot(int(1000 * (option("--wait").isEmpty() ? 2.0 : option("--wait").toDouble())), &app, [&, path, sized] {
             const QString id = option("--window");
             auto *w = windows.window(id.isEmpty() ? QStringLiteral("main") : id);
             if (!w) return app.exit(1);
+            sized(w);
             // A window nobody sees is laid out only when it is drawn: do it before, so that thumbnails learn their size and are ready.
             const std::function<void(QQuickItem *)> lay = [&](QQuickItem *i) { for (auto *c : i->childItems()) lay(c); i->ensurePolished(); };
             for (int n = 0; n < 3; ++n) { Windows::settle(w); lay(w->contentItem()); }

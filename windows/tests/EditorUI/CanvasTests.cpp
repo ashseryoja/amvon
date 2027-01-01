@@ -52,6 +52,7 @@ private slots:
         QVERIFY(!blue(300, 540));
         c->moved(at(957, 538));
         QVERIFY(blue(960, 20) && blue(300, 540));
+        if (const auto to = qEnvironmentVariable("AMVON_PICTURES"); !to.isEmpty()) c->snapshot(2).save(to + QStringLiteral("/alignment-lines.png"));
         c->up(at(957, 538));
         QVERIFY(!blue(960, 20) && !blue(300, 540));
         // A step with the arrows shows them for a moment too.

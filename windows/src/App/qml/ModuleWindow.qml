@@ -10,8 +10,8 @@ AppWindow {
     property var properties: ({})
     width: loader.item && loader.item.preferredWidth ? loader.item.preferredWidth : 1000
     height: loader.item && loader.item.preferredHeight ? loader.item.preferredHeight : 680
-    minimumWidth: loader.item && loader.item.smallestWidth ? loader.item.smallestWidth + 16 : 480
-    minimumHeight: loader.item && loader.item.smallestHeight ? loader.item.smallestHeight + 48 : 320
+    minimumWidth: loader.item && loader.item.smallestWidth ? loader.item.smallestWidth + 16 : 860
+    minimumHeight: loader.item && loader.item.smallestHeight ? loader.item.smallestHeight + 48 : 520
     Text { anchors.horizontalCenter: parent.horizontalCenter; height: 40; verticalAlignment: Text.AlignVCenter; text: root.title; font: DS.display(13); color: DS.ink }
     Panel { anchors { fill: parent; topMargin: 40; leftMargin: 8; rightMargin: 8; bottomMargin: 8 } Loader { id: loader; anchors.fill: parent; Component.onCompleted: setSource(root.view, root.properties) } }
     WindowPlace { name: "Window " + root.name; window: root }
