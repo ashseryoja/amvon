@@ -36,6 +36,7 @@ struct Room {
         if (!engine) {
             start();
             w = std::make_unique<QQuickWindow>();
+            w->setColor(Qt::black);
             w->setGeometry(0, 0, size.width(), size.height());
             w->contentItem()->setSize(size);
         }
