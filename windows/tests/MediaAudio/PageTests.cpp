@@ -116,7 +116,8 @@ private slots:
         QVERIFY(start(evening));
         QVERIFY(soon([&] { return p->b.track() == QStringLiteral("Evening song"); }));
         p->settle(20);
-        QVERIFY(p->says(QStringLiteral("Evening song")) && p->has("Pause") && !p->has("Edit “Evening song”"));
+        QVERIFY(soon([&] { return p->says(QStringLiteral("Evening song")) && p->has("Pause"); })); // it begins when enough of it is read
+        QVERIFY(!p->has("Edit “Evening song”"));
         p->shot("now-playing");
     }
     void inspectorKnowsEveryKind()

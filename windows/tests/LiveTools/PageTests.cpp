@@ -64,7 +64,8 @@ private slots:
         Desk d(QStringLiteral("TimersPanel"), {340, 620}, some);
         auto names = [&] { QStringList r; for (const auto &t : d.b.ws().timers.items()) r.append(t.name); return r; };
         const auto first = d.centre(d.find(QStringLiteral("Timer 1"))) - QPointF(100, 0), third = d.centre(d.find(QStringLiteral("Timer 3")));
-        d.drag(first, QPointF(0, third.y() - first.y()));
+        // Onto its upper half: it goes above.
+        d.drag(first, QPointF(0, third.y() - first.y() - 12));
         QCOMPARE(names(), (QStringList{QStringLiteral("Timer 2"), QStringLiteral("Timer 1"), QStringLiteral("Timer 3")}));
         QVERIFY(!d.b.live().shownTimer()); // A drag is no click.
         // Under the last one: to the end.
