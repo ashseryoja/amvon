@@ -23,11 +23,13 @@ struct FileStamp {
 };
 }
 struct ImageCache::Private {
+    /// A file, and where in it a video begins.
+    using Name = std::pair<QString, double>;
     QMutex lock;
     QWaitCondition done;
     /// In kilobytes; the ones not used for longest go first.
-    QCache<QString, QImage> known{192 << 10};
-    QSet<QString> busy;
+    QCache<Name, QImage> known{192 << 10};
+    QSet<Name> busy;
     /// Of every file asked for, also when its picture is no longer kept.
     QHash<QString, FileStamp> stamps;
     QMutex smallLock;
@@ -37,43 +39,49 @@ ImageCache::ImageCache() : d(std::make_unique<Private>()) {}
 ImageCache &ImageCache::shared() { static ImageCache c; return c; }
 
 static bool isVideo(const QString &path) { return mediafiles::kind(path) == MediaItem::Kind::Video; }
-static QImage read(const QString &path, const std::function<QImage(const QString &)> &videoFrame, const std::function<QImage(const QString &)> &documentPage)
+static QImage read(const QString &path, double start, const std::function<QImage(const QString &, double)> &videoFrame, const std::function<QImage(const QString &)> &documentPage)
 {
     constexpr int most = 3840;
-    if (isVideo(path)) return videoFrame ? videoFrame(path) : QImage();
+    if (isVideo(path)) return videoFrame ? videoFrame(path, start) : QImage();
     if (documentPage && !QFileInfo(path).suffix().compare(QStringLiteral("pdf"), Qt::CaseInsensitive)) return documentPage(path).convertToFormat(QImage::Format_ARGB32_Premultiplied);
     QImageReader r(path);
     r.setAutoTransform(true);
     if (const auto s = r.size(); s.width() > most || s.height() > most) r.setScaledSize(s.scaled(most, most, Qt::KeepAspectRatio));
     QImage i = r.read();
     if (i.isNull()) i = systemPicture(path, most);
-    if (i.isNull() && videoFrame) i = videoFrame(path);
+    if (i.isNull() && videoFrame) i = videoFrame(path, start);
     // Pictures with a colour profile of their own, as phones make them, would look pale.
     if (!i.isNull() && i.colorSpace().isValid() && i.colorSpace() != QColorSpace(QColorSpace::SRgb)) i.convertToColorSpace(QColorSpace(QColorSpace::SRgb));
     return i.isNull() ? i : i.convertToFormat(QImage::Format_ARGB32_Premultiplied);
 }
-QImage ImageCache::image(const QString &path)
+QImage ImageCache::image(const QString &path, double start)
 {
     if (path.isEmpty()) return {};
+    const Private::Name name(path, start);
     {
         QMutexLocker l(&d->lock);
         // Slides that share a picture ask for it at the same time: one reads, the others wait.
         while (true) {
-            if (const auto *i = d->known.object(path)) return *i;
-            if (!d->busy.contains(path)) break;
+            if (const auto *i = d->known.object(name)) return *i;
+            if (!d->busy.contains(name)) break;
             d->done.wait(&d->lock);
         }
-        d->busy.insert(path);
+        d->busy.insert(name);
     }
     const auto stamp = FileStamp::of(path);
-    const QImage i = stamp.isThere() ? read(path, videoFrame, documentPage) : QImage();
+    const QImage i = stamp.isThere() ? read(path, start, videoFrame, documentPage) : QImage();
     QMutexLocker l(&d->lock);
     d->stamps.insert(path, stamp);
-    d->busy.remove(path);
+    d->busy.remove(name);
     // What cannot be read is asked for again: the file may arrive later.
-    if (!i.isNull()) d->known.insert(path, new QImage(i), qMax<qsizetype>(1, i.sizeInBytes() >> 10));
+    if (!i.isNull()) d->known.insert(name, new QImage(i), qMax<qsizetype>(1, i.sizeInBytes() >> 10));
     d->done.wakeAll();
     return i;
+}
+QImage ImageCache::image(const ProMedia &m, const QHash<QUrl, QString> &files)
+{
+    const auto u = m.url();
+    return u ? image(files.value(*u), mediafiles::start(m)) : QImage();
 }
 bool ImageCache::lookAgain()
 {
@@ -82,7 +90,8 @@ bool ImageCache::lookAgain()
     QStringList other;
     for (auto i = was.cbegin(); i != was.cend(); ++i) if (const auto now = FileStamp::of(i.key()); now.isThere() && now != i.value()) other.append(i.key());
     QMutexLocker l(&d->lock);
-    for (const auto &path : std::as_const(other)) { d->known.remove(path); d->stamps.remove(path); }
+    for (const auto &name : d->known.keys()) if (other.contains(name.first)) d->known.remove(name);
+    for (const auto &path : std::as_const(other)) d->stamps.remove(path);
     return !other.isEmpty();
 }
 QImage ImageCache::reduced(const QImage &image, double scale)

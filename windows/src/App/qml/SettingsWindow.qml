@@ -38,5 +38,6 @@ AppWindow {
             }
         }
     }
+    WindowPlace { name: "SettingsWindow"; window: root }
     Notice {}
 }

@@ -27,6 +27,11 @@ std::optional<Kind> kind(const QString &path)
     if (type.startsWith(u"audio/")) return Kind::Audio;
     return std::nullopt;
 }
+double start(const ProMedia &m)
+{
+    const auto t = m.content() == ProMedia::Content::Video ? m.raw.at({6, 3}) : std::nullopt;
+    return t ? std::max(0.0, t->real(2).value_or(0)) : 0;
+}
 std::optional<MediaItem> item(const QString &path)
 {
     const auto k = kind(path);

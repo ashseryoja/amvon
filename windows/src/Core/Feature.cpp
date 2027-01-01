@@ -174,11 +174,19 @@ std::optional<QString> AppContext::resolve(const ProMedia &m) const
     }
     return u ? resolve(*u) : std::nullopt;
 }
+QHash<QUrl, QString> AppContext::files(const QList<ProElement> &elements) const
+{
+    QHash<QUrl, QString> r;
+    for (const auto &e : elements) if (const auto m = e.fillMedia()) if (const auto u = m->url(); u && !r.contains(*u)) if (const auto f = resolve(*m)) r.insert(*u, *f);
+    return r;
+}
 std::optional<MediaItem> AppContext::mediaItem(const ProMedia &m) const
 {
     const auto p = resolve(m);
     if (!p) return std::nullopt;
-    return MediaItem(QFileInfo(*p).completeBaseName(), *p, m.content() == ProMedia::Content::Audio ? MediaItem::Kind::Audio : m.content() == ProMedia::Content::Video ? MediaItem::Kind::Video : MediaItem::Kind::Image);
+    MediaItem item(QFileInfo(*p).completeBaseName(), *p, m.content() == ProMedia::Content::Audio ? MediaItem::Kind::Audio : m.content() == ProMedia::Content::Video ? MediaItem::Kind::Video : MediaItem::Kind::Image);
+    item.inPoint = mediafiles::start(m);
+    return item;
 }
 
 } // namespace amvon

@@ -22,9 +22,7 @@ namespace amvon::editor {
 // MARK: Drawing the slide
 SlideDrawing drawing(const ProSlide &s, const QString &without, AppContext *context)
 {
-    SlideDrawing d{LiveValues(context).withTimers(s), without, {}};
-    for (const auto &e : d.slide.elements()) if (const auto m = e.fillMedia()) if (const auto u = m->url(); u && !d.files.contains(*u)) d.files.insert(*u, context->resolve(*m).value_or(QString()));
-    return d;
+    return {LiveValues(context).withTimers(s), without, context->files(s.elements())};
 }
 QImage SlideDrawing::draw(const QSizeF &full, const QRectF &region, double density) const
 {
@@ -34,9 +32,8 @@ QImage SlideDrawing::draw(const QSizeF &full, const QRectF &region, double densi
     SlideRenderer r;
     r.hidesText = [id = without](const ProElement &e) { return !id.isEmpty() && e.id() == id; };
     r.image = [f = files](const ProMedia &m) {
+        const QImage i = ImageCache::shared().image(m, f);
         const auto u = m.url();
-        const QString path = u ? f.value(*u) : QString();
-        const QImage i = path.isEmpty() ? QImage() : ImageCache::shared().image(path);
         return i.isNull() && u ? missingPicture(u->fileName()) : i;
     };
     QPainter p(&out);

@@ -10,6 +10,8 @@ ApplicationWindow {
     /// Room the system's window buttons need.
     readonly property real buttonsLeft: Qt.platform.os === "osx" ? 76 : 0
     readonly property real buttonsRight: Qt.platform.os === "windows" ? 138 : 0
+    /// Set by `WindowPlace` before the window is seen.
+    property bool startsMaximized: false
     signal systemMenuWanted()
     default property alias content: page.data
     flags: Qt.platform.os === "windows" ? Qt.Window : Qt.Window | Qt.ExpandedClientAreaHint | Qt.NoTitleBarBackgroundHint

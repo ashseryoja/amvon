@@ -10,7 +10,7 @@ QString help(ExportOptions::Format f);
 QString symbol(ExportOptions::Format f);
 
 /// A slide as it is exported: its look, and the background that would be on air with it.
-struct ExportSlide { QString group, name; ProSlide slide; QString media; bool isVideo = false; };
+struct ExportSlide { QString group, name; ProSlide slide; QString media; double start = 0; };
 
 /// Writes presentations in formats of other programs. Works in any thread.
 namespace exporter {

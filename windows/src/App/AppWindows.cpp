@@ -5,6 +5,7 @@
 #include <QQuickItem>
 #include <QResizeEvent>
 #include <QScreen>
+#include <algorithm>
 
 namespace amvon {
 
@@ -29,6 +30,13 @@ static void bringOntoScreen(QQuickWindow *w)
     if (reachable) to.moveTo(qBound(a.left(), r.x(), a.right() - size.width() + 1), qBound(a.top(), r.y(), a.bottom() - size.height() + 1));
     else to.moveCenter(a.center());
     w->setGeometry(to);
+}
+
+/// Another window is open just where this one was left: both would look like one.
+static bool isTaken(const QQuickWindow *w)
+{
+    const auto open = QGuiApplication::topLevelWindows();
+    return std::any_of(open.cbegin(), open.cend(), [w](const QWindow *o) { return o != w && o->isVisible() && o->type() == Qt::Window && o->position() == w->position(); });
 }
 
 void Windows::settle(QQuickWindow *w)
@@ -82,6 +90,7 @@ QQuickWindow *Windows::present(QQuickWindow *w)
     if (!w) return nullptr;
     connect(w, SIGNAL(systemMenuWanted()), this, SLOT(systemMenu()));
     if (visible) {
+        while (isTaken(w)) w->setPosition(w->position() + QPoint(24, 24));
         bringOntoScreen(w); // before the window is made: it gets the scaling of its screen right away
         platform::frame(w);
         platform::dress(w);

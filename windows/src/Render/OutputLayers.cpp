@@ -26,9 +26,7 @@ SlideNode::Work SlideNode::jobs(const SlidePlan::Part &part, const LiveContent &
 {
     if (!live.isVisible) return {};
     PartJob job{part, plan.canvas, scale, live, {}, std::nullopt};
-    const auto look = [&](const QList<ProElement> &l) { for (const auto &e : l) if (const auto m = e.fillMedia()) if (const auto u = m->url()) if (const auto f = context->resolve(*m)) job.files.insert(*u, *f); };
-    look(part.elements);
-    if (live.slide) look(live.slide->elements());
+    job.files = context->files(live.slide ? part.elements + live.slide->elements() : part.elements);
     if (part.kind != SlidePlan::Part::Kind::Ticker || part.elements.isEmpty()) {
         if (isGround) { job.ground = plan.background; job.part.region = QRectF({0, 0}, plan.canvas); }
         return {{job}, {}};

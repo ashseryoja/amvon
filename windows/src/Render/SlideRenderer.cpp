@@ -1,5 +1,6 @@
 #include "SlideRenderer.h"
 #include "Blur.h"
+#include "Core/MediaFiles.h"
 #include "Core/Workspace.h"
 #include <QConicalGradient>
 #include <QLinearGradient>
@@ -167,7 +168,7 @@ bool isEven(const QPainter *p, const QPainterPath &area)
 }
 }
 
-SlideRenderer::SlideRenderer() { image = [](const ProMedia &m) { const auto u = m.url(); return u ? ImageCache::shared().image(files::standard(u->toLocalFile())) : QImage(); }; }
+SlideRenderer::SlideRenderer() { image = [](const ProMedia &m) { const auto u = m.url(); return u ? ImageCache::shared().image(files::standard(u->toLocalFile()), mediafiles::start(m)) : QImage(); }; }
 QImage SlideRenderer::draw(const ProSlide &slide, const QSize &pixels) const
 {
     QImage i(pixels.expandedTo({1, 1}), QImage::Format_ARGB32_Premultiplied);

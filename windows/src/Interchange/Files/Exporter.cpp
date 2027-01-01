@@ -1,4 +1,5 @@
 #include "Exporter.h"
+#include "Core/MediaFiles.h"
 #include "Core/Workspace.h"
 #include "Documents.h"
 #include "Interchange/DeckBuilder.h"
@@ -57,7 +58,7 @@ QList<ExportSlide> exporter::slides(const ProPresentation &p, const std::optiona
 {
     QList<ExportSlide> out;
     QString media;
-    bool isVideo = false;
+    double start = 0;
     for (const auto &[g, c] : p.sequence()) {
         if (skipsDisabled && !c.isEnabled()) continue;
         for (const auto &a : c.actions()) {
@@ -67,9 +68,9 @@ QList<ExportSlide> exporter::slides(const ProPresentation &p, const std::optiona
             if (!m || (m->content() != ProMedia::Content::Image && m->content() != ProMedia::Content::Video)) continue;
             const auto r = m->raw.message(2) ? medialink::reference(*m->raw.message(2)) : std::nullopt;
             media = r ? medialink::resolve(QUrl::fromLocalFile(medialink::here(*r)), mediaFolder) : QString();
-            isVideo = m->content() == ProMedia::Content::Video;
+            start = mediafiles::start(*m);
         }
-        if (const auto s = c.slide()) out.append({g.name(), c.name(), !p.isScripture(c) ? theming::apply(theme, *s) : verses ? theming::scripture(*verses, *s) : theming::fit(theme, *s), media, isVideo});
+        if (const auto s = c.slide()) out.append({g.name(), c.name(), !p.isScripture(c) ? theming::apply(theme, *s) : verses ? theming::scripture(*verses, *s) : theming::fit(theme, *s), media, start});
     }
     return out;
 }
@@ -102,7 +103,7 @@ static QImage drawn(const ExportSlide &s, int width, const ExportOptions &o, con
     p.setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform);
     auto &cache = ImageCache::shared();
     if (o.includesMedia && !clear && !s.media.isEmpty()) {
-        const QImage i = s.isVideo ? (cache.videoFrame ? cache.videoFrame(s.media) : QImage()) : cache.image(s.media);
+        const QImage i = cache.image(s.media, s.start);
         if (!i.isNull()) {
             const double k = qMax(double(size.width()) / i.width(), double(size.height()) / i.height()), w = i.width() * k, h = i.height() * k;
             p.drawImage(QRectF((size.width() - w) / 2, (size.height() - h) / 2, w, h), cache.reduced(i, k));
@@ -112,7 +113,7 @@ static QImage drawn(const ExportSlide &s, int width, const ExportOptions &o, con
     r.image = [&](const ProMedia &m) {
         const auto f = m.raw.message(2) ? medialink::reference(*m.raw.message(2)) : std::nullopt;
         const QString path = f ? medialink::resolve(QUrl::fromLocalFile(medialink::here(*f)), mediaFolder) : QString();
-        return path.isEmpty() ? QImage() : cache.image(path);
+        return path.isEmpty() ? QImage() : cache.image(path, mediafiles::start(m));
     };
     r.drawsBackground = !clear;
     p.drawImage(0, 0, r.draw(s.slide, size));

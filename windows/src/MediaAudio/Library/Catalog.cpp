@@ -174,11 +174,11 @@ QImage MediaCatalog::thumbnail(const MediaItem &i, QObject *who, std::function<v
     }, 1);
     return {};
 }
-QImage MediaCatalog::videoFrame(const QString &path)
+QImage MediaCatalog::videoFrame(const QString &path, double start)
 {
     // Asked from threads of all kinds; a player needs one of its own.
     QImage r;
-    std::unique_ptr<QThread> t(QThread::create([&] { r = FileLook::at(path, true, 0, 1920).picture; }));
+    std::unique_ptr<QThread> t(QThread::create([&] { r = FileLook::at(path, true, start, 1920).picture; }));
     t->start(); t->wait();
     return r;
 }

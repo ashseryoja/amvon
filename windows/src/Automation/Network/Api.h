@@ -16,9 +16,9 @@ public:
     /// The same after a restart, another as soon as the slide or its media changes.
     static QString version(const ProCue &cue, const ProSlide &slide);
     /// `done` gets nothing when it could not be drawn. It may run on another thread.
-    void jpeg(const ProSlide &slide, const std::optional<MediaItem> &background, int width, const QString &key, std::function<void(const QByteArray &)> done);
+    void jpeg(const ProSlide &slide, const std::optional<MediaItem> &background, int width, const QHash<QUrl, QString> &files, const QString &key, std::function<void(const QByteArray &)> done);
 private:
-    static QByteArray draw(const ProSlide &slide, const std::optional<MediaItem> &background, int width);
+    static QByteArray draw(const ProSlide &slide, const std::optional<MediaItem> &background, int width, const QHash<QUrl, QString> &files);
     QThreadPool pool;
     QMutex lock;
     QCache<QString, QByteArray> kept{48 << 10}; ///< in KB

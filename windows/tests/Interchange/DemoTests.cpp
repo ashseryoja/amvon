@@ -71,6 +71,9 @@ Chorus
         ws.playlists.save();
         Store<InterchangeSettings> st(ws.settingsPath(u"interchange"_s), {InterchangeSettings()});
         BibleShelf shelf(ws);
+        shelf.add(gardenText(), u"Made up"_s);
+        shelf.list.save();
+        shelf.list.flush();
         BackupKeeper keeper(&c.c, &st, &shelf);
         keeper.make(BackupManifest::Kind::Automatic);
         const auto made = keeper.make(BackupManifest::Kind::Manual);

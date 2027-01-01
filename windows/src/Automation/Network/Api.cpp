@@ -57,19 +57,19 @@ QString WebThumbnails::version(const ProCue &cue, const ProSlide &slide)
     for (const auto &a : cue.actions()) if (a.isEnabled()) if (const auto m = a.media()) if (const auto u = m->url()) add(u->toEncoded());
     return QString::number(h, 36);
 }
-void WebThumbnails::jpeg(const ProSlide &slide, const std::optional<MediaItem> &background, int width, const QString &key, std::function<void(const QByteArray &)> done)
+void WebThumbnails::jpeg(const ProSlide &slide, const std::optional<MediaItem> &background, int width, const QHash<QUrl, QString> &files, const QString &key, std::function<void(const QByteArray &)> done)
 {
     {
         const QMutexLocker l(&lock);
         if (const auto *hit = kept.object(key)) { const auto d = *hit; return done(d); }
     }
-    pool.start([this, slide, background, width, key, done = std::move(done)] {
-        const auto d = draw(slide, background, width);
+    pool.start([this, slide, background, width, files, key, done = std::move(done)] {
+        const auto d = draw(slide, background, width, files);
         if (!d.isEmpty()) { const QMutexLocker l(&lock); kept.insert(key, new QByteArray(d), std::max<qsizetype>(1, d.size() >> 10)); }
         done(d);
     });
 }
-QByteArray WebThumbnails::draw(const ProSlide &slide, const std::optional<MediaItem> &background, int width)
+QByteArray WebThumbnails::draw(const ProSlide &slide, const std::optional<MediaItem> &background, int width, const QHash<QUrl, QString> &files)
 {
     const auto size = slide.size();
     const QSize pixels(width, std::max(1, int(std::lround(width * size.height / std::max(1.0, size.width)))));
@@ -79,14 +79,15 @@ QByteArray WebThumbnails::draw(const ProSlide &slide, const std::optional<MediaI
         QPainter p(&out);
         p.setRenderHints(QPainter::SmoothPixmapTransform | QPainter::Antialiasing);
         if (background) {
-            auto &cache = ImageCache::shared();
-            const QImage i = background->kind == MediaItem::Kind::Image ? cache.image(background->path) : cache.videoFrame ? cache.videoFrame(background->path) : QImage();
+            const QImage i = ImageCache::shared().image(background->path, background->inPoint);
             if (!i.isNull()) {
                 const double k = std::max(double(pixels.width()) / i.width(), double(pixels.height()) / i.height()), w = i.width() * k, h = i.height() * k;
                 p.drawImage(QRectF((pixels.width() - w) / 2, (pixels.height() - h) / 2, w, h), i);
             }
         }
-        p.drawImage(0, 0, SlideRenderer().draw(slide, pixels));
+        SlideRenderer r;
+        r.image = [&files](const ProMedia &m) { return ImageCache::shared().image(m, files); };
+        p.drawImage(0, 0, r.draw(slide, pixels));
     }
     QByteArray d;
     QBuffer b(&d);
@@ -339,7 +340,7 @@ void RemoteApi::thumbnail(PresentationDocument *d, const QString &id, const Http
         const auto item = m ? context->mediaItem(*m) : std::nullopt;
         if (item && (item->kind == MediaItem::Kind::Image || item->kind == MediaItem::Kind::Video)) { background = item; break; }
     }
-    thumbnails.jpeg(LiveValues(context).withTimers(*slide), background, width, QString::fromLatin1(tag), [x, done](const QByteArray &jpeg) mutable {
+    thumbnails.jpeg(LiveValues(context).withTimers(*slide), background, width, context->files(slide->elements()), QString::fromLatin1(tag), [x, done](const QByteArray &jpeg) mutable {
         if (jpeg.isEmpty()) return done(HttpResponse::error(503, QStringLiteral("The picture could not be drawn")));
         x.with("Content-Type", "image/jpeg");
         x.body = jpeg;

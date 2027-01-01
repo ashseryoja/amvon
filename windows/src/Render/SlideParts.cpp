@@ -1,5 +1,6 @@
 #include "SlideParts.h"
 #include "Core/DayTime.h"
+#include "Core/MediaFiles.h"
 #include <QCache>
 #include <QCoreApplication>
 #include <QCryptographicHash>
@@ -103,7 +104,7 @@ Picture PartJob::draw() const
     SlideRenderer r;
     r.drawsBackground = false;
     if (live.text) { const QString id = part.element; r.liveText = [id, t = *live.text](const ProElement &e) { return e.id() == id ? std::optional(t) : std::nullopt; }; }
-    r.image = [this](const ProMedia &m) { const auto u = m.url(); return u ? ImageCache::shared().image(files.contains(*u) ? files[*u] : files::standard(u->toLocalFile())) : QImage(); };
+    r.image = [this](const ProMedia &m) { const auto u = m.url(); return u ? ImageCache::shared().image(files.contains(*u) ? files[*u] : files::standard(u->toLocalFile()), mediafiles::start(m)) : QImage(); };
     QImage image(px.size(), QImage::Format_ARGB32_Premultiplied);
     image.fill(ground ? ground->color() : QColor(Qt::transparent));
     {

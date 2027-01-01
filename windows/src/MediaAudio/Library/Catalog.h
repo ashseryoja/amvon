@@ -45,7 +45,7 @@ public:
     /// The picture for the grid: at once when it is there already, otherwise `done` is called later on the main thread. Nothing for sound.
     QImage thumbnail(const MediaItem &i, QObject *who, std::function<void(const QImage &)> done);
     /// For slides that show a video. On any thread.
-    static QImage videoFrame(const QString &path);
+    static QImage videoFrame(const QString &path, double start = 0);
     /// Waits until nothing is read any more.
     void finish();
 signals:

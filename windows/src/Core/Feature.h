@@ -180,6 +180,8 @@ public:
     static QString folder(int relativeRoot);
     std::optional<QString> resolve(const ProMedia &m) const;
     std::optional<QString> resolve(const QUrl &u) const;
+    /// Where the media in these objects really is, by its address in the file. Looked up before drawing, because that happens on other threads. What is gone is left out.
+    QHash<QUrl, QString> files(const QList<ProElement> &elements) const;
     std::optional<MediaItem> mediaItem(const ProMedia &m) const;
 signals:
     void didShow(amvon::PresentationDocument *document, const QString &cue);

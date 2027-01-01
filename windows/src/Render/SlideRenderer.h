@@ -40,15 +40,17 @@ public:
 class ImageCache {
 public:
     static ImageCache &shared();
-    /// Decodes at most 4K, which keeps large photos from exhausting memory. Turned the way the camera held it.
-    QImage image(const QString &path);
+    /// Decodes at most 4K, which keeps large photos from exhausting memory. Turned the way the camera held it. Of a video: a still, never from what is cut off before `start`, in seconds.
+    QImage image(const QString &path, double start = 0);
+    /// The picture of media in a slide. `files`: see `AppContext::files`.
+    QImage image(const ProMedia &m, const QHash<QUrl, QString> &files);
     /// The same picture with half, a quarter … of its pixels when it is drawn so much smaller. `scale`: pixels on the screen for each of its own.
     QImage reduced(const QImage &image, double scale);
     /// Files that were put in the place of others, or came back, since they were read here are read anew. True when there were any; their pictures drawn before are out of date.
     /// One that went away keeps its picture: what is on air must not lose it. Asks for every file, so not on the main thread.
     bool lookAgain();
     /// A picture from a video, a moment after its start because many begin black. MediaAudio sets how.
-    std::function<QImage(const QString &path)> videoFrame;
+    std::function<QImage(const QString &path, double start)> videoFrame;
     /// The first page of a PDF, on white: chord charts on stage screens. Interchange sets how.
     std::function<QImage(const QString &path)> documentPage;
 private:

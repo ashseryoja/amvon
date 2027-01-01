@@ -61,7 +61,7 @@ QVariantList BackupModel::parts() const
 QString BackupModel::same() const
 {
     QStringList l;
-    if (result) for (const auto &p : *result) if (!p.differs()) l.append(p.title.toLower());
+    if (result) for (const auto &p : *result) if (!p.differs()) l.append(p.title);
     return l.isEmpty() ? QString() : u"The same as now: "_s + l.join(u", "_s);
 }
 void BackupModel::toggle(const QString &id) { if (!chosen.remove(id)) chosen.insert(id); emit changed(); }
