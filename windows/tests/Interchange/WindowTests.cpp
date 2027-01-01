@@ -90,6 +90,37 @@ private slots:
         QCOMPARE(opened(files[0]).sequence().size(), 3);
         QVERIFY2(r.warnings.isEmpty(), qPrintable(r.warnings.join(u'\n')));
     }
+    /// A count is typed as it is said, and a word stands there for none.
+    void countsAreTyped()
+    {
+        Room r;
+        r.pages->setPage(u"text"_s);
+        r.show("InterchangeWindow");
+        QFocusEvent in(QEvent::FocusIn, Qt::ActiveWindowFocusReason);
+        QCoreApplication::sendEvent(r.w.get(), &in);
+        QQuickItem *field = nullptr;
+        std::function<void(QQuickItem *)> look = [&](QQuickItem *i) { if (i->isVisible() && i->property("label").toString() == u"Lines per slide" && i->property("count").isValid()) field = i; for (auto *x : i->childItems()) look(x); };
+        look(r.w->contentItem());
+        QVERIFY(field);
+        const auto type = [&](const QString &t) { field->forceActiveFocus(); QTest::qWait(10); QMetaObject::invokeMethod(field, "selectAll"); QTest::keyClick(r.w.get(), Qt::Key_Delete); for (const auto x : t) { QKeyEvent e(QEvent::KeyPress, x.unicode(), {}, QString(x)); QCoreApplication::sendEvent(r.w.get(), &e); } QTest::keyClick(r.w.get(), Qt::Key_Return); };
+        const auto step = [&] { field->forceActiveFocus(); QTest::keyClick(r.w.get(), Qt::Key_Up); };
+        const auto lines = [&] { return r.m.options().lyrics.linesPerSlide; };
+        QCOMPARE(field->property("placeholderText").toString(), u"As written"_s);
+        type(u"3"_s); QCOMPARE(lines(), 3); QCOMPARE(field->property("text").toString(), u"3"_s);
+        type(u"12"_s); QCOMPARE(lines(), 12); // not 1 and then 2
+        type(u"40"_s); QCOMPARE(lines(), 12); QCOMPARE(field->property("text").toString(), u"12"_s);
+        type({}); QCOMPARE(lines(), 0); QCOMPARE(field->property("text").toString(), QString());
+        step(); QCOMPARE(lines(), 0); // nothing to step from
+        // The same in the choices of the Bible, where a long way would be many clicks.
+        look = [&](QQuickItem *i) { if (i->isVisible() && i->property("caption").toString() == u"letters") field = i; for (auto *x : i->childItems()) look(x); };
+        field = nullptr; r.show("BibleOptions", {376, 700}); look(r.w->contentItem()); QVERIFY(field);
+        const auto letters = [&] { return r.m.bible->options().longest; };
+        type(u"260"_s); QCOMPARE(letters(), 260);
+        step(); QCOMPARE(letters(), 280);
+        type({}); QCOMPARE(letters(), 0); QCOMPARE(field->property("placeholderText").toString(), u"Never"_s);
+        if (const auto to = qEnvironmentVariable("AMVON_WRITTEN"); !to.isEmpty()) { type(u"260"_s); r.w->grabWindow().save(to + u"/bible-options.png"_s); }
+        QVERIFY2(r.warnings.isEmpty(), qPrintable(r.warnings.join(u'\n')));
+    }
     void textFromAFile()
     {
         Room r;

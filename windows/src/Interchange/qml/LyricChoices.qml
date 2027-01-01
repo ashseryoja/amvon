@@ -10,7 +10,7 @@ ColumnLayout {
     readonly property var o: Interchange.options.lyrics
     Layout.fillWidth: true
     spacing: DS.space.s
-    Field { title: "Lines per slide"; Counter { label: "Lines per slide"; value: root.o.linesPerSlide; from: 0; to: 12; words: v => v === 0 ? "As written" : String(v); onPicked: v => Interchange.set("lyrics.linesPerSlide", v) } }
+    Field { title: "Lines per slide"; CountBox { implicitWidth: 104; label: "Lines per slide"; count: root.o.linesPerSlide; to: 12; zero: "As written"; onPicked: v => Interchange.set("lyrics.linesPerSlide", v) } }
     component Switch: Toggle { property string name; Layout.fillWidth: true; Layout.minimumHeight: DS.height.control; checked: root.o[name]; onToggled: Interchange.set("lyrics." + name, checked) }
     Switch { text: "Recognise group names"; name: "recognisesGroups" }
     Switch { text: "Two languages"; name: "twoLanguages" }

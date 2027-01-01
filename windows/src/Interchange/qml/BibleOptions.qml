@@ -20,8 +20,8 @@ ColumnLayout {
         SlideThumbnail { id: picture; anchors.fill: parent; slide: Bible.sample; radius: DS.radius.m; Accessible.role: Accessible.Graphic; Accessible.name: "How the chosen verse will look" }
         Rectangle { anchors.fill: parent; radius: DS.radius.m; color: "transparent"; border.color: DS.line }
     }
-    Field { title: "Verses per slide"; Counter { label: "Verses per slide"; value: root.o.versesPerSlide; from: 1; to: 12; onPicked: v => Bible.setOption("versesPerSlide", v) } }
-    Field { title: "Divide verses longer than"; Counter { label: "Divide long verses"; value: root.o.longest; from: 0; to: 1000; step: 20; words: v => v === 0 ? "Never" : v + " letters"; onPicked: v => Bible.setOption("longest", v) } }
+    Field { title: "Verses per slide"; CountBox { label: "Verses per slide"; count: root.o.versesPerSlide; to: 12; onPicked: v => Bible.setOption("versesPerSlide", v) } }
+    Field { title: "Divide verses longer than"; CountBox { implicitWidth: 124; label: "Letters a slide takes before a verse is divided"; caption: "letters"; count: root.o.longest; from: 20; to: 1000; step: 20; zero: "Never"; onPicked: v => Bible.setOption("longest", v) } }
     component Switch: Toggle { property string name; Layout.fillWidth: true; Layout.minimumHeight: DS.height.control; checked: root.o[name]; onToggled: Bible.setOption(name, checked) }
     Switch { text: "Verse numbers"; name: "numbers" }
     Switch { text: "Each verse on a new line"; name: "newLines" }

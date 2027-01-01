@@ -28,7 +28,7 @@ Never written again in a module, from `Sources/Render`:
 
 ### The same in the Windows version
 Every QML file of `windows/src/Design/qml` and `windows/src/Render/qml` begins with what it is for and how it is used; `import Amvon.Design`, or `import Amvon.Render` for the second.
-- Fields: `NumberBox`, `ValueBox`, `Seconds`, `Counter`, `NameBox`, `NameAsk`, `SearchBox`, `TextBox` (one line), `WordsBox` (several), `ShortcutBox`. All of them stand on `Entry`, so they behave alike.
+- Fields: `NumberBox`, `CountBox` (with a word for none), `ValueBox`, `Seconds`, `Counter` (− and +, for a few), `NameBox`, `NameAsk`, `SearchBox`, `TextBox` (one line), `WordsBox` (several), `ShortcutBox`. All of them stand on `Entry`, so they behave alike.
 - Choices: `Choice`, `MenuButton`, `PickList` (long lists, found by typing), `Segments`, `Toggle`, `ColorWell`, `Swatch`, `FontField`, `TransitionFields`, `TextFitFields`.
 - Menus: `ListMenu` draws a tree of `MenuRow` (`Core/Menu.h`), made in C++ when the menu opens; `DSMenu` for what never changes.
 - Lists: `ListRow`, `Reorder`, `RowList` (`Core/RowList.h`: only what changed moves), `EditedList` (`Core/EditedList.h`).
