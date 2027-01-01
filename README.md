@@ -38,6 +38,7 @@ It opens and saves ProPresenter `.pro` files.
 | **Media** | Videos, pictures, cameras, effects, recording, and a web browser that can go on screen |
 | **DJ** | Music playlists on shortcuts. A walk-on track plays, then the background music returns by itself |
 | **Live tools** | Timers, props and macros |
+| **Menu bar icon** | What is on screen and what plays, with controls, from any program. Beside the clock on Windows |
 | **Automation** | Phone remote, HTTP and WebSocket API, MIDI, OSC, timecode, timeline, calendar |
 | **Import** | ProPresenter libraries, PowerPoint, Word, PDF, plain text, QLab playlists |
 

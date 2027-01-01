@@ -20,11 +20,21 @@ Never written again in a module, from `Sources/Render`:
 - Fields: `NumberField` (a number with its unit, its range and its step; also one that may stay empty) · `ValueField` (a time, a port, anything that is typed and read) · `NameField` (a name in place; give it `.id(item.id)`) · `NamePrompt` (asks for a name in a popover) · `SearchField` (with `ListCursor` for ↑ ↓ and Return while typing). What is typed counts when typing ends, however it ends; Escape brings the old value back.
 - Choices: `Choice` (a menu that shows what is chosen; looks `.field`, `.pill`, `.smallPill`) · `Tick` (a menu item that can be on) · `IconMenu` · `Switch` (without a label of its own) · `TransitionFields` (kind and length) · `FontPicker` · `ColorDot`, `Swatch`.
 - Lists: `ListKeys` with `.listKeys` (arrows, Return, Delete, ⌘A, Escape) · `.reorderable` (drag to another place, with the line that shows where) · `.takesDragged` (into a group or a folder) · `.dropPlace` for lists that take other things too. A drag of our own is registered with `NSItemProvider.carry`, or macOS offers it to nobody.
-- On a picture: `BoxCanvas` and `SlideBoxes` (boxes that are moved), `Snapping` for the places they stick to and the lines that show it. `SlideThumbnail` for a slide; `context.mediaFinder` finds the file behind media, `ImageCache` keeps its picture.
+- On a picture: `BoxCanvas` and `SlideBoxes` (boxes that are moved), `Snapping` for the places they stick to and the lines that show it. `SlideThumbnail` for a slide (`waits: true` where it is being edited); `context.mediaFinder` finds the file behind media, `ImageCache` keeps its picture, also the still of a video.
 - Menus and windows: `ActionItem` (says what it would do now, grey when that is nothing), `NSWindow.keepPlace` (comes back where it was, never off screen).
 - Lists in files, from `Sources/Core`: `Store[id:]`, `Store.binding`, `Store.move`, and `EditedList` for a window that edits a list by name.
 
 `context.postUndoable` says what was just deleted or changed, with a button that takes it back. The same thing has the same name everywhere: such words stand in `Sources/Core/Words.swift`.
+
+### The same in the Windows version
+Every QML file of `windows/src/Design/qml` and `windows/src/Render/qml` begins with what it is for and how it is used; `import Amvon.Design`, or `import Amvon.Render` for the second.
+- Fields: `NumberBox`, `ValueBox`, `Seconds`, `Counter`, `NameBox`, `NameAsk`, `SearchBox`, `TextBox` (one line), `WordsBox` (several), `ShortcutBox`. All of them stand on `Entry`, so they behave alike.
+- Choices: `Choice`, `MenuButton`, `PickList` (long lists, found by typing), `Segments`, `Toggle`, `ColorWell`, `Swatch`, `FontField`, `TransitionFields`, `TextFitFields`.
+- Menus: `ListMenu` draws a tree of `MenuRow` (`Core/Menu.h`), made in C++ when the menu opens; `DSMenu` for what never changes.
+- Lists: `ListRow`, `Reorder`, `RowList` (`Core/RowList.h`: only what changed moves), `EditedList` (`Core/EditedList.h`).
+- On a picture: `BoxCanvas`, `AlignmentLines`; `AppContext::files` finds the files of a slide, `ImageCache` keeps their pictures.
+- Windows: `Modal`, `Popover`, `SidePopover`, `Ask`, `WindowPlace` (comes back where it was), `WindowUndo` (Ctrl+Z of its own), `Notice` with `AppContext::postUndoable`.
+- Words, numbers and free names: `Core/Words.h`. `scripts/w lint` after a full build finds what QML would only say while it runs.
 
 `DS.guide`, a light blue, belongs to alignment lines alone: they must be seen on any slide and last only as long as the drag.
 
