@@ -7,16 +7,28 @@ import Render
 enum OutputTab: String, CaseIterable { case hardware, colour, corners, alpha
     var title: String { switch self { case .hardware: "Hardware"; case .colour: "Colour"; case .corners: "Corners"; case .alpha: "Alpha key" } }
 }
-/// Settings in two columns, as wide as the window allows.
+/// Settings in two columns, as wide as the window allows. What stands in them is alike in width, and gives way in a small window so that the names before it stay whole.
 private struct Columns<Left: View, Right: View>: View {
     let left: Left, right: Right
+    @State private var width = 420.0
     init(@ViewBuilder left: () -> Left, @ViewBuilder right: () -> Right) { self.left = left(); self.right = right() }
     var body: some View {
         HStack(alignment: .top, spacing: DS.Space.xxl) {
-            VStack(alignment: .leading, spacing: DS.Space.s) { left }.frame(maxWidth: 420, alignment: .leading)
+            VStack(alignment: .leading, spacing: DS.Space.s) { left }.frame(maxWidth: 420, alignment: .leading).onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
             VStack(alignment: .leading, spacing: DS.Space.s) { right }.frame(maxWidth: 420, alignment: .leading)
-        }.frame(maxWidth: .infinity, alignment: .leading)
+        }.frame(maxWidth: .infinity, alignment: .leading).environment(\.columnWidth, width)
     }
+}
+private struct ColumnWidth: EnvironmentKey { static let defaultValue = 420.0 }
+private extension EnvironmentValues { var columnWidth: Double { get { self[ColumnWidth.self] } set { self[ColumnWidth.self] = newValue } } }
+private struct InColumn: ViewModifier {
+    let most: Double, rest: Double
+    @Environment(\.columnWidth) private var column
+    func body(content: Content) -> some View { content.frame(width: max(40, min(most, column - rest))) }
+}
+private extension View {
+    /// `rest`: what the name and everything else in the line need.
+    func inColumn(_ most: Double = 230, rest: Double = 100) -> some View { modifier(InColumn(most: most, rest: rest)) }
 }
 
 struct HardwareTab: View {
@@ -31,13 +43,13 @@ struct HardwareTab: View {
 
     var body: some View {
         Columns {
-            Field("Output") { Choice("Output", current: target.title(in: outputs.displays)) { choices }.frame(width: 230) }
+            Field("Output") { Choice("Output", current: target.title(in: outputs.displays)) { choices }.inColumn() }
             if case .ndi(let name) = target.kind {
-                Field("Name") { NameField("Signal name", name, width: 230) { target.kind = .ndi(name: $0) }.id(index) }
+                Field("Name") { NameField("Signal name", name) { target.kind = .ndi(name: $0) }.id(index).inColumn() }
                 Field("Format") { Choice("Format", current: isOwn ? "Own size" : SignalFormat.of(screen.outputSize, signal.wrappedValue)?.title) {
                     ForEach(SignalFormat.all) { f in Tick(f.title, !isOwn && f == SignalFormat.of(screen.outputSize, signal.wrappedValue)) { model.wantsOwnFormat = nil; screen.send(index, to: .ndi(f, name: name)) } }
                     Divider(); Tick("Own size", isOwn) { model.wantsOwnFormat = screen.id }
-                }.frame(width: 230) }
+                }.inColumn() }
                 if isOwn {
                     size
                     Field("Frame rate") { Choice("Frames per second", current: SignalFormat.rate(signal.wrappedValue)) { ForEach(SignalFormat.rates, id: \.title) { r in Tick(r.title, signal.wrappedValue.rateN == r.n && signal.wrappedValue.rateD == r.d) { signal.wrappedValue.rateN = r.n; signal.wrappedValue.rateD = r.d } } }.frame(width: 110) }
@@ -98,7 +110,7 @@ private struct SignalStatus: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.s) {
             Text(text).font(DS.small).foregroundStyle(DS.ink3).fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: DS.Space.xs) { Text(NDILibrary.notice); Link("ndi.video", destination: URL(string: "https://ndi.video/")!).foregroundStyle(DS.ink3) }.font(DS.caption).foregroundStyle(DS.ink4)
+            HStack(alignment: .firstTextBaseline, spacing: DS.Space.xs) { Text(NDILibrary.notice); Link("ndi.video", destination: URL(string: "https://ndi.video/")!).foregroundStyle(DS.ink3) }.font(DS.caption).foregroundStyle(DS.ink4)
         }.padding(.top, DS.Space.s)
     }
     private var text: String {
@@ -121,7 +133,7 @@ struct ColourTab: View {
         }
     }
     private func level(_ n: String, _ v: Binding<Double>, _ r: ClosedRange<Double> = -1...1) -> some View {
-        Field(n) { HStack(spacing: DS.Space.m) { SlimSlider(n, value: v, in: r).frame(width: 150); NumberField(n + " in percent", Binding(get: { (v.wrappedValue * 100).rounded() }, set: { v.wrappedValue = $0 / 100 }), in: r.lowerBound * 100...r.upperBound * 100, width: 62) } }
+        Field(n) { HStack(spacing: DS.Space.m) { SlimSlider(n, value: v, in: r).inColumn(150, rest: 190); NumberField(n + " in percent", Binding(get: { (v.wrappedValue * 100).rounded() }, set: { v.wrappedValue = $0 / 100 }), in: r.lowerBound * 100...r.upperBound * 100, width: 62) } }
     }
 }
 
