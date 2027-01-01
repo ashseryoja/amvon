@@ -515,6 +515,67 @@ private slots:
         ready();
         QCOMPARE(m->count(), before);
     }
+    void theLengthOfTheTransitionIsTyped()
+    {
+        open(brief("A", "Verse:a,b"));
+        m->setOptions([](ShowOptions &o) { o.transition = {Transition::Kind::Dissolve, 1}; });
+        d->settle();
+        const QString field = QStringLiteral("Transition between slides: how long");
+        for (const auto &[words, seconds] : {std::pair{"5", 5.0}, {"7", 7.0}, {"1,25", 1.25}}) {
+            QVERIFY(d->click(field));
+            d->type(QString::fromLatin1(words));
+            d->key(Qt::Key_Return);
+            QCOMPARE(m->options().transition.duration, seconds);
+            QCOMPARE(m->options().transition.kind, Transition::Kind::Dissolve);
+            QCOMPARE(d->p.live.slideTransition().duration, seconds);
+        }
+        // The digits were for the field: no slide was asked for with them.
+        QCOMPARE(m->typed(), "");
+        QCOMPARE(onAir(), "");
+        m->setOptions([](ShowOptions &o) { o.transition = {Transition::Kind::Cut, 0}; });
+        d->settle();
+        QVERIFY(!d->has(field));
+    }
+    /// The page is never narrower than this between its neighbours.
+    void theFooterFitsIntoTheSmallestWindow()
+    {
+        open(brief("A", "Verse:a,b,c,d"), "Item { ShowMode { anchors.fill: parent; focus: true } }", {420, 600});
+        m->setOptions([](ShowOptions &o) { o.transition = {Transition::Kind::Dissolve, 12.25}; });
+        const auto isWhole = [&] {
+            d->settle(20);
+            QList<QQuickItem *> parts;
+            auto *footer = d->part("ShowFooter");
+            // Buttons, the field and words that stand by themselves.
+            const std::function<void(QQuickItem *)> gather = [&](QQuickItem *i) {
+                if (!i->isVisible()) return;
+                if (i->inherits("QQuickAbstractButton") || i->inherits("QQuickTextInput") || i->inherits("QQuickText")) parts.append(i); else for (auto *c : i->childItems()) gather(c);
+            };
+            gather(footer);
+            double end = 0;
+            for (auto *i : std::as_const(parts)) {
+                const double x = i->mapToItem(footer, QPointF()).x();
+                if (x < end || i->width() < (i->inherits("QQuickText") ? 1 : 28) || x + i->width() > footer->width()) { qWarning("%s stands at %.0f to %.0f, after %.0f", qPrintable(Desk::nameOf(i)), x, x + i->width(), end); return false; }
+                end = x + i->width();
+            }
+            return parts.size() > 3;
+        };
+        QVERIFY(isWhole());
+        m->setAdvance(12.5, std::nullopt, false);
+        m->show(m->entries()[0]);
+        m->selectAll();
+        QVERIFY(m->clock()->isRunning());
+        QVERIFY(isWhole());
+        m->setTyped("12");
+        QVERIFY(isWhole());
+        m->clock()->setPaused(true);
+        QVERIFY(isWhole());
+        m->setTyped({});
+        QVERIFY(isWhole());
+        m->clock()->setPaused(false);
+        m->setAdvance(std::nullopt, std::nullopt, false);
+        d->p.context.commands()->run(Command::clear(OutputLayer::Slide));
+        QVERIFY(isWhole());
+    }
     void clearing()
     {
         open(brief("A", "Verse:a,b"));

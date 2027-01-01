@@ -1,5 +1,6 @@
 #pragma once
 #include "Options.h"
+#include "Render/Fields.h"
 #include "RowSelection.h"
 #include "Rows.h"
 #include "Sheet.h"
@@ -61,7 +62,8 @@ class ShowModel : public QObject {
     Q_PROPERTY(bool continuesPlaylist READ continuesPlaylist WRITE setContinuesPlaylist NOTIFY optionsChanged)
     Q_PROPERTY(bool updatesLive READ updatesLive WRITE setUpdatesLive NOTIFY optionsChanged)
     Q_PROPERTY(QSizeF slideSize READ slideSize WRITE setSlideSize NOTIFY optionsChanged)
-    Q_PROPERTY(QString transition READ transitionText NOTIFY optionsChanged)
+    /// Between slides: {kind, duration}, as `TransitionFields` takes it.
+    Q_PROPERTY(QVariantMap transition READ transition WRITE setTransition NOTIFY optionsChanged)
     Q_PROPERTY(qreal sourcesHeight READ sourcesHeight WRITE setSourcesHeight NOTIFY optionsChanged)
     // Preview
     /// [{id, name, aspect}] of the audience screens, and the one the operator looks at.
@@ -141,7 +143,8 @@ public:
     void setUpdatesLive(bool v) { setOptions([&](auto &o) { o.updatesLive = v; }); }
     QSizeF slideSize() const { return options().slideSize.size(); }
     void setSlideSize(const QSizeF &s) { setOptions([&](auto &o) { o.slideSize = {s.width(), s.height()}; }); }
-    QString transitionText() const { return text(options().transition); }
+    QVariantMap transition() const { return transitions::map(options().transition); }
+    void setTransition(const QVariantMap &v) { setOptions([&](auto &o) { o.transition = transitions::read(v, o.transition); }); }
     qreal sourcesHeight() const { return options().sourcesHeight; }
     void setSourcesHeight(qreal v) { setOptions([&](auto &o) { o.sourcesHeight = v; }); }
 

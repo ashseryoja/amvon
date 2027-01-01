@@ -29,7 +29,6 @@ MenuRows Menus::build(const QString &name, const QVariant &what)
     auto *s = show;
     if (name == u"slide") return slide(what.toString());
     if (name == u"board") return board();
-    if (name == u"transition") return transition(s->options().transition, {}, [s](const std::optional<Transition> &t) { if (t) s->setOptions([&](ShowOptions &o) { o.transition = *t; }); });
     if (name == u"advance") return {{QStringLiteral("Set auto-advance…"), [s] { s->present(Sheet::advance(s->targets())); }}, MenuRow(QStringLiteral("Turn off for all slides"), [s] { s->setAdvance(std::nullopt, std::nullopt, false); }).when(s->advanceSummary() != u"Manual")};
     if (name == u"view") return {
         MenuRow(QStringLiteral("Draw slides in the theme of the current look"), [s] { s->setUsesTheme(!s->usesTheme()); }).on(s->usesTheme()),
@@ -108,10 +107,9 @@ MenuRows Menus::groupMenu(const SlideEntry::Group &g)
     l.append(MenuRow(QStringLiteral("Delete group"), [s, g] { s->edit(QStringLiteral("Delete group"), [&](ProPresentation &p) { order::deleteGroup(p, g.id); }); }).asDanger());
     return l;
 }
-MenuRows Menus::transition(const std::optional<Transition> &current, const QString &inherited, const std::function<void(const std::optional<Transition> &)> &f)
+MenuRows Menus::transition(const std::optional<Transition> &current, const std::function<void(const std::optional<Transition> &)> &f)
 {
-    MenuRows l, times;
-    if (!inherited.isEmpty()) l << MenuRow(inherited, [f] { f(std::nullopt); }) << MenuRow::line();
+    MenuRows l{{QStringLiteral("Same as presentation"), [f] { f(std::nullopt); }}, MenuRow::line()}, times;
     for (int n = 0; n <= int(Transition::Kind::Wipe); ++n) {
         const auto k = Transition::Kind(n);
         const double was = current && current->duration > 0 ? current->duration : 0.5;
@@ -201,7 +199,7 @@ MenuRows Menus::slide(const QString &id)
     });
     l.append(MenuRow::menu(QStringLiteral("Label"), labels));
     l.append({QStringLiteral("Hot key…"), [s, ids, many, was = e.info->cue.hotKey()] { s->present(Sheet::hotKey(many ? QStringLiteral("Key for these slides") : QStringLiteral("Key for this slide"), was, [s, ids](std::optional<int> k) { s->setHotKey(k, ids); })); }});
-    l.append(MenuRow::menu(QStringLiteral("Transition"), transition(e.info->transition, QStringLiteral("Same as presentation"), [s, ids](const std::optional<Transition> &t) { s->setTransition(t, ids); })));
+    l.append(MenuRow::menu(QStringLiteral("Transition"), transition(e.info->transition, [s, ids](const std::optional<Transition> &t) { s->setTransition(t, ids); })));
     l.append({QStringLiteral("Auto-advance…"), [s, ids] { s->present(Sheet::advance(ids)); }});
     l.append(MenuRow::line());
 

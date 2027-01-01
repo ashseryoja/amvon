@@ -132,7 +132,7 @@ private slots:
         desk("Item { MenuTree { id: tree; objectName: \"tree\" } function open(name, what) { tree.show(name, what); tree.x = 20; tree.y = 20 } function look(i) { const t = tree.itemAt(i); tree.currentIndex = i; t.subMenu.open() } }", {760, 900});
         auto *lib = m->library();
         const auto open = [&](const QString &name, const QVariant &what) { QMetaObject::invokeMethod(d->view.get(), "open", Q_ARG(QVariant, name), Q_ARG(QVariant, what)); d->fade(); };
-        for (const auto &[name, what] : QList<std::pair<QString, QVariant>>{{"slide", m->idAt(0)}, {"board", {}}, {"transition", {}}, {"advance", {}}, {"view", {}}, {"layer", {}}, {"arrangement", {}}, {"arrangementActions", {}}, {"chip", 1}, {"screens", {}}, {"addLibrary", {}},
+        for (const auto &[name, what] : QList<std::pair<QString, QVariant>>{{"slide", m->idAt(0)}, {"board", {}}, {"advance", {}}, {"view", {}}, {"layer", {}}, {"arrangement", {}}, {"arrangementActions", {}}, {"chip", 1}, {"screens", {}}, {"addLibrary", {}},
                 {"addToPlaylist", {}}, {"source", 1}, {"source", 4}, {"row", 0}, {"row", 2}, {"row", 4}}) {
             open(name, what);
             shot("menu-" + name + (what.typeId() == QMetaType::Int ? QString::number(what.toInt()) : QString()));
