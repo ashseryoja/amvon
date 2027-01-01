@@ -59,6 +59,8 @@ import Core
     }
     private func scroll(_ name: String) async {
         guard let s = board, let d = s.documentView else { print("no slides to scroll"); return }
+        // From the top: getting there from the slide on air would draw a whole screen of slides in the first frame.
+        s.contentView.scroll(to: .zero); s.reflectScrolledClipView(s.contentView); try? await Task.sleep(for: .seconds(0.5))
         var from: Double?
         await measure(name, 4) {
             onFrame = { t in
