@@ -69,15 +69,17 @@ public extension EnvironmentValues {
 }
 /// A slide thumbnail, drawn off the main thread and kept until the slide changes.
 public struct SlideThumbnail: View {
-    let slide: ProSlide, width: Double
+    let slide: ProSlide, width: Double, waits: Bool
     @State private var image: CGImage?
     @Environment(\.mediaFinder) private var find
-    public init(_ slide: ProSlide, width: Double) { self.slide = slide; self.width = width }
+    /// `waits`: it is not drawn again at every step of a drag or with every letter.
+    public init(_ slide: ProSlide, width: Double, waits: Bool = false) { self.slide = slide; self.width = width; self.waits = waits }
     public var body: some View {
         ZStack { Color.black; if let image { Image(decorative: image, scale: 2).resizable() } }
             .aspectRatio(slide.size.width / max(slide.size.height, 1), contentMode: .fit)
             .task(id: Key(raw: slide.raw, width: width, find: find)) {
                 let s = slide, w = width * 2, find = find
+                if waits, image != nil { try? await Task.sleep(for: .milliseconds(120)); guard !Task.isCancelled else { return } }
                 let r = await Task.detached(priority: .userInitiated) {
                     var d = SlideRenderer(); d.image = { ImageCache.shared.image(find($0.url), from: $0.start) }
                     return d.image(s, pixels: CGSize(width: w, height: w * s.size.height / max(s.size.width, 1)))

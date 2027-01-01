@@ -142,7 +142,7 @@ struct SlideColumn: View {
     private func cell(_ i: Int, _ s: HostSlide) -> some View {
         Button { editor.show(s.id) } label: {
             VStack(alignment: .leading, spacing: 3) {
-                SlidePicture(slide: LiveValues(editor.context).withTimers(s.id == editor.slideID ? editor.slide : s.slide), width: 200, media: editor.context.workspace.mediaURL).dsCard(selected: s.id == editor.slideID).opacity(s.isEnabled ? 1 : 0.32)
+                SlideThumbnail(LiveValues(editor.context).withTimers(s.id == editor.slideID ? editor.slide : s.slide), width: 200, waits: true).dsCard(selected: s.id == editor.slideID).opacity(s.isEnabled ? 1 : 0.32)
                 HStack(spacing: DS.Space.xs) {
                     Text("\(i + 1)").font(DS.caption.monospacedDigit()).foregroundStyle(DS.ink3); if !s.name.isEmpty { Text(s.name).font(DS.caption).foregroundStyle(DS.ink2).lineLimit(1) }; Spacer(minLength: 0)
                     if s.slide.elements.contains(where: { !$0.isHidden && RichText.overflows($0) }) { Image(systemName: "exclamationmark.triangle").font(DS.caption).foregroundStyle(DS.warn).help("Text does not fit its box").accessibilityLabel("Text does not fit its box") }

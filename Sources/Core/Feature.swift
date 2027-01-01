@@ -62,7 +62,8 @@ public protocol SoundSource: AnyObject, Sendable {
     public func mediaItem(_ m: ProMedia) -> MediaItem? {
         guard let url = resolve(m.url) else { return nil }
         let kind: MediaItem.Kind = m.content == .audio ? .audio : m.content == .video ? .video : .image
-        return MediaItem(name: url.deletingPathExtension().lastPathComponent, path: url.path, kind: kind)
+        var item = MediaItem(name: url.deletingPathExtension().lastPathComponent, path: url.path, kind: kind)
+        item.inPoint = m.start; return item
     }
 }
 

@@ -34,7 +34,7 @@ struct ThemeChoice: View {
                             LazyVGrid(columns: [GridItem(.flexible(), spacing: DS.Space.m), GridItem(.flexible(), spacing: DS.Space.m)], spacing: DS.Space.m) {
                                 ForEach(t.theme.slides) { s in
                                     Button { apply(s.slide, all || scopes.count < 2) } label: {
-                                        VStack(alignment: .leading, spacing: 3) { SlidePicture(slide: s.slide, width: 140, media: context.workspace.mediaURL).dsCard(); Text(s.name.isEmpty ? "Untitled" : s.name).font(DS.caption).foregroundStyle(DS.ink2).lineLimit(1) }
+                                        VStack(alignment: .leading, spacing: 3) { SlideThumbnail(s.slide, width: 140, waits: true).dsCard(); Text(s.name.isEmpty ? "Untitled" : s.name).font(DS.caption).foregroundStyle(DS.ink2).lineLimit(1) }
                                     }.buttonStyle(.plain).accessibilityLabel("\(t.name), \(s.name)")
                                 }
                             }

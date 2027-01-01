@@ -155,7 +155,7 @@ import ProFormat
         let headers = [("ETag", tag), ("Cache-Control", "private, max-age=86400")]
         if r.header("if-none-match") == tag { return HTTPResponse(status: 304, headers: headers) }
         let media = cue.actions.lazy.filter(\.isEnabled).compactMap(\.media).compactMap { self.context.mediaItem($0) }.first { $0.kind == .image || $0.kind == .video }
-        guard let jpeg = await thumbnails.jpeg(LiveValues(context).withTimers(slide), background: media, width: width, key: tag) else { throw ActionError(status: 503, message: "The picture could not be drawn") }
+        guard let jpeg = await thumbnails.jpeg(LiveValues(context).withTimers(slide), background: media, width: width, find: context.mediaFinder, key: tag) else { throw ActionError(status: 503, message: "The picture could not be drawn") }
         return HTTPResponse(status: 200, headers: headers + [("Content-Type", "image/jpeg")], body: jpeg)
     }
 }

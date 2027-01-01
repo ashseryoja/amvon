@@ -61,7 +61,7 @@ struct BackupPage: View {
                             ForEach(parts.filter(\.differs)) { p in
                                 CheckRow(p.title, detail: words(p), symbol: p.symbol, isOn: Binding { chosen.contains(p.id) } set: { if $0 { chosen.insert(p.id) } else { chosen.remove(p.id) } }).help((p.missing.prefix(15) + p.changed.prefix(15)).joined(separator: "\n"))
                             }
-                            let same = parts.filter { !$0.differs }.map { $0.title.lowercased(with: nil) }
+                            let same = parts.filter { !$0.differs }.map(\.title)
                             if !same.isEmpty { Text("The same as now: \(same.joined(separator: ", "))").font(DS.small).foregroundStyle(DS.ink3).frame(maxWidth: .infinity, alignment: .leading).padding(DS.Space.m) }
                         }.padding(DS.Space.l)
                     }

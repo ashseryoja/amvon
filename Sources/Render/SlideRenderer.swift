@@ -252,17 +252,17 @@ public final class ImageCache: @unchecked Sendable {
         guard let url, let stamp = FileStamp(url) else { return nil }
         let box = Box(Name(url: url, start: start))
         if let hit = cache.object(forKey: box), hit.stamp == stamp { return hit.image }
-        guard let img = UTType(filenameExtension: url.pathExtension)?.conforms(to: .audiovisualContent) == true ? still(url, start) : picture(url) else { return nil }
+        guard let img = UTType(filenameExtension: url.pathExtension)?.conforms(to: .audiovisualContent) == true ? Self.still(url, from: start, pixels: min(pixels, 1920)) : picture(url) else { return nil }
         cache.setObject(Kept(img, stamp), forKey: box, cost: img.bytesPerRow * img.height)
         return img
     }
     private func picture(_ url: URL) -> CGImage? {
         CGImageSourceCreateWithURL(url as CFURL, nil).flatMap { CGImageSourceCreateThumbnailAtIndex($0, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: pixels] as CFDictionary) }
     }
-    /// A picture from a video, a moment after its start because many begin black, and never from what is cut off before it.
-    private func still(_ url: URL, _ start: Double) -> CGImage? {
-        let g = AVAssetImageGenerator(asset: AVURLAsset(url: url)), most = Double(min(pixels, 1920))
-        g.appliesPreferredTrackTransform = true; g.maximumSize = CGSize(width: most, height: most)
+    /// A picture from a video, a moment after its start because many begin black, and never from what is cut off before it. `pixels`: the longer side at most.
+    public static func still(_ url: URL, from start: Double, pixels: Int) -> CGImage? {
+        let g = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+        g.appliesPreferredTrackTransform = true; g.maximumSize = CGSize(width: pixels, height: pixels)
         final class Box: @unchecked Sendable { var image: CGImage? }
         func frame(_ t: Double, before: CMTime) -> CGImage? {
             g.requestedTimeToleranceBefore = before; g.requestedTimeToleranceAfter = .positiveInfinity

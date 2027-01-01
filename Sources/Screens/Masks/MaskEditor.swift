@@ -94,6 +94,7 @@ struct MaskEditor: View {
 struct MaskPicture: View {
     let slide: ProSlide
     @State private var image: CGImage?
+    @Environment(\.mediaFinder) private var find
     var body: some View {
         GeometryReader { g in
             ZStack {
@@ -104,8 +105,8 @@ struct MaskPicture: View {
                 }
                 if let image { Image(decorative: image, scale: 2).resizable() }
             }.task(id: Key(raw: slide.raw, width: Int(g.size.width))) {
-                let s = slide, w = max(1, g.size.width * 2)
-                let r = await Task.detached(priority: .userInitiated) { var d = SlideRenderer(); d.drawsBackground = false; return d.image(s, pixels: CGSize(width: w, height: w * s.size.height / max(s.size.width, 1))) }.value
+                let s = slide, w = max(1, g.size.width * 2), find = find
+                let r = await Task.detached(priority: .userInitiated) { var d = SlideRenderer(); d.drawsBackground = false; d.image = { ImageCache.shared.image(find($0.url), from: $0.start) }; return d.image(s, pixels: CGSize(width: w, height: w * s.size.height / max(s.size.width, 1))) }.value
                 if !Task.isCancelled { image = r }
             }
         }

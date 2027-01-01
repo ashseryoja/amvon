@@ -72,7 +72,7 @@ struct QuickStylePanel: View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: DS.Space.m) {
                 if !model.picked.isEmpty { Segments($model.whole, [.init(false, model.picked.count == 1 ? "1 slide" : "\(model.picked.count) slides"), .init(true, "Whole presentation")]) } else { Text("Whole presentation").font(DS.display(13)) }
-                if let s = model.slide { SlidePicture(slide: s, width: 270, media: model.context.workspace.mediaURL).dsCard() }
+                if let s = model.slide { SlideThumbnail(s, width: 270, waits: true).dsCard() }
                 if model.tight > 0 { Label(model.tight == 1 ? "Text does not fit on 1 slide" : "Text does not fit on \(model.tight) slides", systemImage: "exclamationmark.triangle").font(DS.small).foregroundStyle(DS.warn) }
             }.padding(DS.Space.l)
             Hairline()

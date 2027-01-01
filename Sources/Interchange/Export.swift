@@ -27,19 +27,19 @@ public struct ExportOptions: Codable, Equatable, Sendable {
 }
 
 /// A slide as it is exported: its look, and the background that would be on air with it.
-public struct ExportSlide: Sendable { public var group: String, name: String, slide: ProSlide, media: URL?, isVideo: Bool }
+public struct ExportSlide: Sendable { public var group: String, name: String, slide: ProSlide, media: URL?, isVideo: Bool, start = 0.0 }
 
 public enum Exporter {
     /// Slides in running order. A background stays until another one replaces it or a clear action removes it, as in a live show.
     /// `verses`: the look of Bible verses, if they have one of their own.
     public static func slides(_ p: ProPresentation, theme: ProSlide?, verses: ProSlide? = nil, skipsDisabled: Bool = true) -> [ExportSlide] {
-        var out: [ExportSlide] = [], media: URL?, isVideo = false
+        var out: [ExportSlide] = [], media: URL?, isVideo = false, start = 0.0
         for (g, c) in p.sequence() where c.isEnabled || !skipsDisabled {
             for a in c.actions where a.isEnabled {
                 if a.kind == .clear, a.raw.message(26)?.int(4) != 1, [0, 2].contains(a.raw.message(26)?.int(2) ?? 0) { media = nil }
-                if let m = a.media, m.content == .image || m.content == .video { media = m.url; isVideo = m.content == .video }
+                if let m = a.media, m.content == .image || m.content == .video { media = m.url; isVideo = m.content == .video; start = m.start }
             }
-            if let s = c.slide { out.append(ExportSlide(group: g.name, name: c.name, slide: p.isScripture(c) ? verses.map { Theming.scripture($0, to: s) } ?? Theming.fit(theme, to: s) : Theming.apply(theme, to: s), media: media, isVideo: isVideo)) }
+            if let s = c.slide { out.append(ExportSlide(group: g.name, name: c.name, slide: p.isScripture(c) ? verses.map { Theming.scripture($0, to: s) } ?? Theming.fit(theme, to: s) : Theming.apply(theme, to: s), media: media, isVideo: isVideo, start: start)) }
         }
         return out
     }
@@ -56,29 +56,21 @@ public enum Exporter {
 
     /// Finds the file behind a reference the way the live output does.
     static func resolve(_ u: URL?, mediaFolder: URL) -> URL? {
-        guard let u else { return nil }
-        if FileManager.default.fileExists(atPath: u.path) { return u }
-        let local = mediaFolder.appendingPathComponent(u.lastPathComponent)
-        return FileManager.default.fileExists(atPath: local.path) ? local : nil
+        u?.isFileURL == true ? MediaFinder(folder: mediaFolder)(u) : nil
     }
-    static func image(_ s: ExportSlide, width: Int, options o: ExportOptions, mediaFolder: URL) async -> CGImage? {
+    static func image(_ s: ExportSlide, width: Int, options o: ExportOptions, mediaFolder: URL) -> CGImage? {
         let w = Double(width), size = CGSize(width: w, height: (w * s.slide.size.height / max(s.slide.size.width, 1)).rounded())
         guard let ctx = CGContext(data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         let clear = o.transparent && o.format == .png
         if !clear { ctx.setFillColor(.black); ctx.fill(CGRect(origin: .zero, size: size)) }
-        if o.includesMedia, !clear, let u = resolve(s.media, mediaFolder: mediaFolder), let img = s.isVideo ? await frame(u) : ImageCache.shared.image(u) {
+        if o.includesMedia, !clear, let u = resolve(s.media, mediaFolder: mediaFolder), let img = s.isVideo ? ImageCache.still(u, from: s.start, pixels: 3840) : ImageCache.shared.image(u) {
             let k = max(size.width / Double(img.width), size.height / Double(img.height)), iw = Double(img.width) * k, ih = Double(img.height) * k
             ctx.draw(img, in: CGRect(x: (size.width - iw) / 2, y: (size.height - ih) / 2, width: iw, height: ih))
         }
-        var r = SlideRenderer(); r.image = { ImageCache.shared.image(resolve($0.url, mediaFolder: mediaFolder)) }; r.drawsBackground = !clear
+        var r = SlideRenderer(); r.image = { ImageCache.shared.image(resolve($0.url, mediaFolder: mediaFolder), from: $0.start) }; r.drawsBackground = !clear
         guard let drawn = r.image(s.slide, pixels: size) else { return nil }
         ctx.draw(drawn, in: CGRect(origin: .zero, size: size))
         return ctx.makeImage()
-    }
-    private static func frame(_ u: URL) async -> CGImage? {
-        let g = AVAssetImageGenerator(asset: AVURLAsset(url: u)); g.appliesPreferredTrackTransform = true; g.maximumSize = CGSize(width: 3840, height: 2160)
-        g.requestedTimeToleranceBefore = .positiveInfinity; g.requestedTimeToleranceAfter = .positiveInfinity
-        return try? await g.image(at: CMTime(seconds: 1, preferredTimescale: 600)).image
     }
     /// Writes numbered pictures into a new folder and returns it.
     public static func pictures(_ slides: [ExportSlide], name: String, to parent: URL, options o: ExportOptions, mediaFolder: URL, progress: @escaping @Sendable (Progress) -> Void = { _ in }) async throws -> URL {
@@ -88,7 +80,7 @@ public enum Exporter {
         do {
             for (i, s) in slides.enumerated() {
                 try Task.checkCancellation(); progress(Progress("Drawing slides", i, slides.count))
-                guard let img = await image(s, width: o.width, options: o, mediaFolder: mediaFolder), let png = NSBitmapImageRep(cgImage: img).representation(using: .png, properties: [:]) else { throw CocoaError(.fileWriteUnknown) }
+                guard let img = image(s, width: o.width, options: o, mediaFolder: mediaFolder), let png = NSBitmapImageRep(cgImage: img).representation(using: .png, properties: [:]) else { throw CocoaError(.fileWriteUnknown) }
                 try png.write(to: part.appendingPathComponent(FileName.safe(String(format: "%03d", i + 1) + (s.group.isEmpty ? "" : " \(s.group)")) + ".png"))
             }
             try fm.moveItem(at: part, to: final)
@@ -108,7 +100,7 @@ public enum Exporter {
             let cw = (page.width - margin * 2 - gap * Double(columns - 1)) / Double(columns), ch = (page.height - margin * 2 - header - gap * Double(rows - 1)) / Double(rows)
             for (i, s) in slides.enumerated() {
                 try Task.checkCancellation(); progress(Progress("Drawing slides", i, slides.count))
-                guard let img = await image(s, width: grid ? 1000 : o.width, options: o, mediaFolder: mediaFolder) else { throw CocoaError(.fileWriteUnknown) }
+                guard let img = image(s, width: grid ? 1000 : o.width, options: o, mediaFolder: mediaFolder) else { throw CocoaError(.fileWriteUnknown) }
                 let packed = s.media == nil ? img : jpeg(img) // photographs would make the file enormous otherwise
                 let n = i % count
                 if n == 0 {
